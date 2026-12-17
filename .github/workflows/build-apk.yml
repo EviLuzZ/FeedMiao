@@ -1,0 +1,71 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: 'URL pubblico dell’app pubblicata (es. https://...run.app) per il backend RSS'
+        required: false
+        default: ''
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build web assets
+        env:
+          VITE_API_BASE_URL: ${{ inputs.app_url || vars.VITE_API_BASE_URL || '' }}
+        run: npm run build
+
+      - name: Install Capacitor Android tooling
+        run: npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+
+      - name: Configure Capacitor Android project
+        env:
+          LIVE_APP_URL: ${{ inputs.app_url || vars.APP_URL || '' }}
+        run: |
+          if [ -n "$LIVE_APP_URL" ]; then
+            node -e "
+              const fs = require('fs');
+              const cfg = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
+              cfg.server = { url: process.env.LIVE_APP_URL, cleartext: false };
+              fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg, null, 2));
+            "
+          fi
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sfoglia-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

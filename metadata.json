@@ -1,0 +1,6 @@
+{
+  "name": "Sfoglia",
+  "description": "Il tuo feed RSS in stile Google Discover: aggiungi i siti che preferisci, leggi le notizie in tempo reale e salva i tuoi articoli preferiti.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

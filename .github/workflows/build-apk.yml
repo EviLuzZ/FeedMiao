@@ -29,24 +29,31 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
+
       - name: Install dependencies
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       - name: Build web assets
         env:
-          VITE_API_BASE_URL: ${{ inputs.app_url || vars.VITE_API_BASE_URL || '' }}
+          VITE_API_BASE_URL: ${{ github.event.inputs.app_url || vars.VITE_API_BASE_URL || '' }}
         run: npm run build
 
-      - name: Install Capacitor Android tooling
-        run: npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+      - name: Install Capacitor 7 Android tooling
+        run: npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
 
       - name: Configure Capacitor Android project
         env:
-          LIVE_APP_URL: ${{ inputs.app_url || vars.APP_URL || '' }}
+          CI: 'true'
+          LIVE_APP_URL: ${{ github.event.inputs.app_url || vars.APP_URL || '' }}
         run: |
           if [ -n "$LIVE_APP_URL" ]; then
-            node -e "
-              const fs = require('fs');
+            node --input-type=module -e "
+              import fs from 'node:fs';
               const cfg = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
               cfg.server = { url: process.env.LIVE_APP_URL, cleartext: false };
               fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg, null, 2));
@@ -61,7 +68,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

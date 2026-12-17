@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, Globe, Loader2, Plus, Search, X } from 'lucide-react';
 import {
   CATEGORIES,
+  getSwatchByIndex,
   SUGGESTED_FEEDS,
   type DiscoveredFeed,
   type FeedSource,
@@ -91,25 +92,27 @@ export function AddSiteModal({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#14131B]/55 backdrop-blur-xs p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="add-site-modal-title"
     >
       <div
-        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#16191F] border border-zinc-200 dark:border-zinc-800 shadow-2xl"
+        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#FFFDF8] dark:bg-[#1D1B26] border border-[#E6DFD0] dark:border-white/12 shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-6 py-5 border-b border-zinc-200/80 dark:border-zinc-800">
+        <div className="h-1.5 w-full pastel-ribbon" aria-hidden="true" />
+
+        <div className="flex items-center justify-between px-6 py-5 border-b border-[#EAE3D5] dark:border-white/10">
           <div>
             <h2
               id="add-site-modal-title"
-              className="font-editorial text-xl font-semibold text-zinc-900 dark:text-zinc-50"
+              className="font-editorial text-xl font-semibold text-[#1F1D2B] dark:text-[#F5F3FA]"
             >
               Aggiungi un sito
             </h2>
-            <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">
+            <p className="mt-0.5 text-sm text-[#59536B] dark:text-[#B9B3CB]">
               Inserisci l’indirizzo di un sito web o un link RSS: verrà salvato nel tuo account Google.
             </p>
           </div>
@@ -117,7 +120,7 @@ export function AddSiteModal({
             type="button"
             onClick={onClose}
             aria-label="Chiudi finestra"
-            className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl text-[#59536B] hover:text-[#1F1D2B] dark:hover:text-white hover:bg-[#DBD0FA]/30 dark:hover:bg-white/10 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -127,14 +130,14 @@ export function AddSiteModal({
           <form onSubmit={handleDiscover} className="space-y-3">
             <label
               htmlFor="site-url-input"
-              className="block text-sm font-medium text-zinc-800 dark:text-zinc-200"
+              className="block text-sm font-medium text-[#1F1D2B] dark:text-[#F5F3FA]"
             >
               Indirizzo del sito o feed RSS
             </label>
             <div className="flex gap-2">
               <div className="relative flex-1">
                 <Globe
-                  className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="w-4 h-4 text-[#7A748D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                   aria-hidden="true"
                 />
                 <input
@@ -143,14 +146,14 @@ export function AddSiteModal({
                   value={urlInput}
                   onChange={(e) => setUrlInput(e.target.value)}
                   placeholder="es. ilpost.it, wired.it oppure https://sito.it/feed"
-                  className="w-full h-11 pl-10 pr-4 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full h-11 pl-10 pr-4 rounded-xl bg-white dark:bg-[#14131B] border border-[#E6DFD0] dark:border-white/15 text-sm text-[#1F1D2B] dark:text-[#F5F3FA] placeholder:text-[#86809A] focus:outline-none focus:ring-2 focus:ring-[#DBD0FA]"
                   autoFocus
                 />
               </div>
               <button
                 type="submit"
                 disabled={discovering || !urlInput.trim()}
-                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-sm font-medium whitespace-nowrap shrink-0 transition-colors"
+                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-[#B9EDFF] hover:bg-[#A3E5FD] border border-[#8AD8F8] disabled:opacity-50 text-[#1F1D2B] text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
               >
                 {discovering ? (
                   <>
@@ -169,7 +172,7 @@ export function AddSiteModal({
             {discoverError && (
               <div
                 role="alert"
-                className="rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 px-4 py-3 text-sm text-red-700 dark:text-red-300"
+                className="rounded-xl bg-[#FCB5B8]/35 dark:bg-[#FCB5B8]/15 border border-[#F29BA0] dark:border-[#FCB5B8]/35 px-4 py-3 text-sm text-[#1F1D2B] dark:text-[#FFD6D8]"
               >
                 {discoverError}
               </div>
@@ -177,7 +180,7 @@ export function AddSiteModal({
           </form>
 
           {discovered && (
-            <div className="rounded-2xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
+            <div className="rounded-2xl bg-[#DBD0FA]/28 dark:bg-[#DBD0FA]/[0.08] border border-[#C4B4F2]/75 dark:border-[#DBD0FA]/25 p-5 space-y-4">
               <div className="flex items-start gap-3">
                 <SourceFavicon
                   src={discovered.faviconUrl}
@@ -186,29 +189,29 @@ export function AddSiteModal({
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                    <p className="text-sm font-semibold text-[#1F1D2B] dark:text-[#F5F3FA] truncate">
                       Feed RSS trovato
                     </p>
-                    <span className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
+                    <span className="text-xs font-mono tabular-nums text-[#59536B] dark:text-[#C4BED6] shrink-0">
                       {discovered.sampleCount} articoli
                     </span>
                   </div>
-                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                  <p className="mt-0.5 text-xs text-[#59536B] dark:text-[#B1ABC4] truncate">
                     {discovered.feedUrl}
                   </p>
                   {discovered.sampleTitle && (
-                    <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-300 line-clamp-1">
+                    <p className="mt-2 text-xs text-[#464158] dark:text-[#D5CFE5] line-clamp-1">
                       Ultimo articolo: {discovered.sampleTitle}
                     </p>
                   )}
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-zinc-200/80 dark:border-zinc-800">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#C4B4F2]/50 dark:border-white/10">
                 <div>
                   <label
                     htmlFor="feed-display-name"
-                    className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1"
+                    className="block text-xs font-medium text-[#4D4761] dark:text-[#C4BED6] mb-1"
                   >
                     Nome del sito
                   </label>
@@ -218,13 +221,13 @@ export function AddSiteModal({
                     maxLength={120}
                     value={customName}
                     onChange={(e) => setCustomName(e.target.value)}
-                    className="w-full h-10 px-3 rounded-lg bg-white dark:bg-[#16191F] border border-zinc-200 dark:border-zinc-700 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    className="w-full h-10 px-3 rounded-lg bg-white dark:bg-[#14131B] border border-black/10 dark:border-white/15 text-sm text-[#1F1D2B] dark:text-[#F5F3FA] focus:outline-none focus:ring-2 focus:ring-[#DBD0FA]"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="feed-category-select"
-                    className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1"
+                    className="block text-xs font-medium text-[#4D4761] dark:text-[#C4BED6] mb-1"
                   >
                     Categoria
                   </label>
@@ -232,7 +235,7 @@ export function AddSiteModal({
                     id="feed-category-select"
                     value={selectedCategory}
                     onChange={(e) => setSelectedCategory(e.target.value)}
-                    className="w-full h-10 px-3 rounded-lg bg-white dark:bg-[#16191F] border border-zinc-200 dark:border-zinc-700 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    className="w-full h-10 px-3 rounded-lg bg-white dark:bg-[#14131B] border border-black/10 dark:border-white/15 text-sm text-[#1F1D2B] dark:text-[#F5F3FA] focus:outline-none focus:ring-2 focus:ring-[#DBD0FA]"
                   >
                     {CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
@@ -247,14 +250,14 @@ export function AddSiteModal({
                 <button
                   type="button"
                   onClick={() => setDiscovered(null)}
-                  className="px-4 py-2 text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 rounded-xl transition-colors"
+                  className="px-4 py-2 text-sm font-medium text-[#59536B] dark:text-[#B9B3CB] hover:text-[#1F1D2B] dark:hover:text-white rounded-xl transition-colors"
                 >
                   Annulla
                 </button>
                 <button
                   type="button"
                   onClick={handleConfirmAdd}
-                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-sm font-medium hover:opacity-90 transition-opacity"
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#1F1D2B] dark:bg-[#DBD0FA] text-white dark:text-[#1F1D2B] text-sm font-semibold hover:opacity-90 transition-opacity"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Aggiungi sito</span>
@@ -263,15 +266,15 @@ export function AddSiteModal({
             </div>
           )}
 
-          <div className="pt-2 border-t border-zinc-200/80 dark:border-zinc-800">
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          <div className="pt-2 border-t border-[#EAE3D5] dark:border-white/10">
+            <h3 className="text-sm font-semibold text-[#1F1D2B] dark:text-[#F5F3FA]">
               Siti consigliati
             </h3>
-            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            <p className="mt-0.5 text-xs text-[#59536B] dark:text-[#B9B3CB]">
               Seleziona uno o più siti per aggiungerli rapidamente al tuo elenco.
             </p>
             <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {SUGGESTED_FEEDS.map((site) => {
+              {SUGGESTED_FEEDS.map((site, idx) => {
                 const added = existingUrls.has(site.url.toLowerCase());
                 return (
                   <button
@@ -281,8 +284,8 @@ export function AddSiteModal({
                     onClick={() => handleQuickAdd(site)}
                     className={`flex items-center justify-between gap-3 p-3 rounded-xl border text-left transition-colors ${
                       added
-                        ? 'bg-zinc-50 dark:bg-zinc-900/50 border-zinc-200/70 dark:border-zinc-800 text-zinc-400 cursor-default'
-                        : 'bg-white dark:bg-[#16191F] border-zinc-200 dark:border-zinc-800 hover:border-blue-600 dark:hover:border-blue-500 text-zinc-900 dark:text-zinc-100'
+                        ? 'bg-black/[0.03] dark:bg-white/[0.03] border-[#EAE3D5] dark:border-white/10 text-[#86809A] cursor-default'
+                        : getSwatchByIndex(idx).cardClass
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -292,19 +295,19 @@ export function AddSiteModal({
                         size="md"
                       />
                       <div className="min-w-0">
-                        <div className="text-sm font-medium truncate">
+                        <div className="text-sm font-semibold text-[#1F1D2B] dark:text-[#F5F3FA] truncate">
                           {site.name}
                         </div>
-                        <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                        <div className="text-xs text-[#59536B] dark:text-[#B9B3CB]">
                           {site.category}
                         </div>
                       </div>
                     </div>
                     <span className="shrink-0">
                       {added ? (
-                        <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                        <Check className="w-4 h-4 text-[#1F1D2B] dark:text-[#B9EDFF]" />
                       ) : (
-                        <Plus className="w-4 h-4 text-zinc-400" />
+                        <Plus className="w-4 h-4 text-[#464158] dark:text-[#D5CFE5]" />
                       )}
                     </span>
                   </button>

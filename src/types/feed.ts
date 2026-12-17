@@ -184,3 +184,92 @@ export function formatRelativeTimeIt(isoDate: string): string {
     month: 'short',
   }).format(dt);
 }
+
+export interface PastelSwatch {
+  name: string;
+  hex: string;
+  cardClass: string;
+  activeTabClass: string;
+  softSurfaceClass: string;
+}
+
+export const PASTEL_SWATCHES: PastelSwatch[] = [
+  {
+    name: 'yellow',
+    hex: '#FFF0AA',
+    cardClass:
+      'bg-[#FFF0AA]/32 hover:bg-[#FFF0AA]/48 border-[#F0DC7A]/70 dark:bg-[#FFF0AA]/[0.07] dark:hover:bg-[#FFF0AA]/[0.11] dark:border-[#FFF0AA]/22',
+    activeTabClass:
+      'bg-[#FFF0AA] text-[#1F1D2B] border border-[#EBD56E] dark:bg-[#FFF0AA] dark:text-[#1F1D2B] dark:border-[#FFF0AA]',
+    softSurfaceClass:
+      'bg-[#FFF0AA]/35 border-[#F0DC7A]/70 dark:bg-[#FFF0AA]/[0.08] dark:border-[#FFF0AA]/20',
+  },
+  {
+    name: 'peach',
+    hex: '#FFD0A7',
+    cardClass:
+      'bg-[#FFD0A7]/30 hover:bg-[#FFD0A7]/46 border-[#F3B885]/70 dark:bg-[#FFD0A7]/[0.07] dark:hover:bg-[#FFD0A7]/[0.11] dark:border-[#FFD0A7]/22',
+    activeTabClass:
+      'bg-[#FFD0A7] text-[#1F1D2B] border border-[#F0B580] dark:bg-[#FFD0A7] dark:text-[#1F1D2B] dark:border-[#FFD0A7]',
+    softSurfaceClass:
+      'bg-[#FFD0A7]/32 border-[#F3B885]/70 dark:bg-[#FFD0A7]/[0.08] dark:border-[#FFD0A7]/20',
+  },
+  {
+    name: 'pink',
+    hex: '#FCB5B8',
+    cardClass:
+      'bg-[#FCB5B8]/26 hover:bg-[#FCB5B8]/40 border-[#F29BA0]/65 dark:bg-[#FCB5B8]/[0.07] dark:hover:bg-[#FCB5B8]/[0.11] dark:border-[#FCB5B8]/22',
+    activeTabClass:
+      'bg-[#FCB5B8] text-[#1F1D2B] border border-[#F0979C] dark:bg-[#FCB5B8] dark:text-[#1F1D2B] dark:border-[#FCB5B8]',
+    softSurfaceClass:
+      'bg-[#FCB5B8]/28 border-[#F29BA0]/65 dark:bg-[#FCB5B8]/[0.08] dark:border-[#FCB5B8]/20',
+  },
+  {
+    name: 'lavender',
+    hex: '#DBD0FA',
+    cardClass:
+      'bg-[#DBD0FA]/32 hover:bg-[#DBD0FA]/48 border-[#C4B4F2]/75 dark:bg-[#DBD0FA]/[0.08] dark:hover:bg-[#DBD0FA]/[0.12] dark:border-[#DBD0FA]/24',
+    activeTabClass:
+      'bg-[#DBD0FA] text-[#1F1D2B] border border-[#C0AFF0] dark:bg-[#DBD0FA] dark:text-[#1F1D2B] dark:border-[#DBD0FA]',
+    softSurfaceClass:
+      'bg-[#DBD0FA]/34 border-[#C4B4F2]/75 dark:bg-[#DBD0FA]/[0.08] dark:border-[#DBD0FA]/24',
+  },
+  {
+    name: 'aqua',
+    hex: '#B9EDFF',
+    cardClass:
+      'bg-[#B9EDFF]/30 hover:bg-[#B9EDFF]/46 border-[#93DCFA]/75 dark:bg-[#B9EDFF]/[0.07] dark:hover:bg-[#B9EDFF]/[0.11] dark:border-[#B9EDFF]/22',
+    activeTabClass:
+      'bg-[#B9EDFF] text-[#1F1D2B] border border-[#8AD8F8] dark:bg-[#B9EDFF] dark:text-[#1F1D2B] dark:border-[#B9EDFF]',
+    softSurfaceClass:
+      'bg-[#B9EDFF]/32 border-[#93DCFA]/75 dark:bg-[#B9EDFF]/[0.08] dark:border-[#B9EDFF]/22',
+  },
+];
+
+const CATEGORY_SWATCH_INDEX: Record<string, number> = {
+  Tutti: 3, // Lavender
+  Notizie: 0, // Butter Yellow
+  Economia: 1, // Soft Peach
+  Sport: 1, // Soft Peach
+  Design: 2, // Blush Pink
+  Cultura: 2, // Blush Pink
+  Tecnologia: 3, // Lavender
+  Scienza: 4, // Sky Aqua
+  Generale: 4, // Sky Aqua
+};
+
+export function getSwatchByIndex(index: number): PastelSwatch {
+  return PASTEL_SWATCHES[((index % PASTEL_SWATCHES.length) + PASTEL_SWATCHES.length) % PASTEL_SWATCHES.length];
+}
+
+export function getSwatchForCategory(category: string): PastelSwatch {
+  if (category in CATEGORY_SWATCH_INDEX) {
+    return PASTEL_SWATCHES[CATEGORY_SWATCH_INDEX[category]];
+  }
+  let sum = 0;
+  for (let i = 0; i < category.length; i++) {
+    sum += category.charCodeAt(i);
+  }
+  return getSwatchByIndex(sum);
+}
+

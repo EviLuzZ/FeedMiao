@@ -8,7 +8,7 @@ import {
   type FeedSource,
 } from '../types/feed';
 import { SourceFavicon } from './ArticleImage';
-import { apiUrl } from '../lib/api';
+import { discoverFeed } from '../lib/clientRss';
 import { logAppError } from '../lib/errorLogger';
 
 interface AddSiteModalProps {
@@ -68,31 +68,18 @@ export function AddSiteModal({
     setDiscovered(null);
 
     try {
-      const response = await fetch(apiUrl('/api/rss/discover'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: trimmed }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        const msg = data.error || 'Impossibile trovare un feed RSS su questo sito.';
-        setDiscoverError(msg);
-        logAppError({
-          source: 'rss',
-          message: msg,
-          details: trimmed,
-        });
-        return;
-      }
-      setDiscovered(data as DiscoveredFeed);
-      setCustomName((data as DiscoveredFeed).name || '');
-    } catch {
+      const data = await discoverFeed(trimmed);
+      setDiscovered(data);
+      setCustomName(data.name || '');
+    } catch (err) {
       const msg =
-        'Impossibile analizzare automaticamente il sito. Puoi comunque aggiungerlo manualmente qui sotto.';
+        err instanceof Error && err.message
+          ? err.message
+          : 'Impossibile analizzare automaticamente il sito. Puoi comunque aggiungerlo manualmente qui sotto.';
       setDiscoverError(msg);
       logAppError({
-        source: 'network',
-        message: 'Errore di connessione durante la ricerca del feed RSS',
+        source: 'rss',
+        message: msg,
         details: trimmed,
       });
     } finally {
@@ -151,7 +138,7 @@ export function AddSiteModal({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-pal-dark-bg/60 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-pal-dark-bg/60 backdrop-blur-xs p-4 safe-pt safe-pb safe-px"
       onClick={onClose}
       role="dialog"
       aria-modal="true"

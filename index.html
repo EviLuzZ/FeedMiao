@@ -2,7 +2,8 @@
 <html lang="it">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#F5F0FB" />
     <title>Sfoglia — Feed RSS in stile Discover</title>
     <meta
       name="description"
@@ -35,6 +36,19 @@
           var pal = localStorage.getItem('sfoglia_palette_v1');
           if (/^(violet|sage|ocean|terracotta|graphite)$/.test(pal || '')) {
             r.dataset.palette = pal;
+          } else {
+            pal = 'violet';
+          }
+          var barColors = {
+            violet: ['#F5F0FB', '#190D2B'],
+            sage: ['#F1F7F4', '#0C1B15'],
+            ocean: ['#F0F5FA', '#0B1626'],
+            terracotta: ['#FAF3EF', '#1D0E0B'],
+            graphite: ['#F4F4F5', '#111114'],
+          };
+          var metaTheme = document.querySelector('meta[name="theme-color"]');
+          if (metaTheme && barColors[pal]) {
+            metaTheme.setAttribute('content', barColors[pal][isDark ? 1 : 0]);
           }
           var size = localStorage.getItem('sfoglia_text_size_v1');
           if (/^(sm|md|lg|xl)$/.test(size || '')) {

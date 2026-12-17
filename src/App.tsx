@@ -22,7 +22,7 @@ import { SettingsView } from './components/SettingsView';
 import { SitesView } from './components/SitesView';
 import { useFeedLibrary } from './hooks/useFeedLibrary';
 import { useReadingStats } from './hooks/useReadingStats';
-import { apiUrl } from './lib/api';
+import { fetchBatchFeeds } from './lib/clientRss';
 import { logAppError } from './lib/errorLogger';
 import { getRecommendedSites } from './lib/recommendations';
 import {
@@ -99,27 +99,19 @@ export default function App() {
       setLoadingFeeds(true);
       setFetchError(null);
       try {
-        const res = await fetch(apiUrl('/api/rss/batch'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal,
-          body: JSON.stringify({
-            feeds: enabledFeeds.map((f) => ({
-              id: f.id,
-              url: f.url,
-              name: f.name,
-              siteUrl: f.siteUrl,
-              category: f.category,
-              faviconUrl: f.faviconUrl,
-            })),
-            forceRefresh,
-          }),
-        });
-        const data = await res.json();
+        const data = await fetchBatchFeeds(
+          enabledFeeds.map((f) => ({
+            id: f.id,
+            url: f.url,
+            name: f.name,
+            siteUrl: f.siteUrl,
+            category: f.category,
+            faviconUrl: f.faviconUrl,
+          })),
+          forceRefresh,
+          controller.signal
+        );
         if (requestSeq !== fetchSeqRef.current) return;
-        if (!res.ok) {
-          throw new Error(data.error || 'Impossibile aggiornare i feed RSS.');
-        }
 
         setArticles(Array.isArray(data.articles) ? data.articles : []);
         const statusMap: Record<string, FeedFetchStatus> = {};
@@ -367,9 +359,14 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-pal-mist dark:bg-pal-dark-bg text-pal-deep dark:text-pal-mist pb-24">
-      {/* Signature 5-Color Violet Ribbon */}
-      <div className="h-1.5 w-full pastel-ribbon sticky top-0 z-40" aria-hidden="true" />
+    <div className="min-h-dvh bg-pal-mist dark:bg-pal-dark-bg text-pal-deep dark:text-pal-mist safe-main-pb safe-px">
+      {/* Signature 5-Color Ribbon with top safe-area inset */}
+      <div
+        className="sticky top-0 z-40 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md safe-pt"
+        aria-hidden="true"
+      >
+        <div className="h-1.5 w-full pastel-ribbon" />
+      </div>
 
       <main className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-5 sm:pt-7">
         {library.driveError && (
@@ -733,7 +730,7 @@ export default function App() {
       {/* Bottom Navigation Bar: Feed, Siti, Impostazioni + icon-only Add button */}
       <nav
         aria-label="Navigazione principale"
-        className="fixed bottom-0 inset-x-0 z-30 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-t border-pal-lilac/65 dark:border-pal-amethyst/25"
+        className="fixed bottom-0 inset-x-0 z-30 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-t border-pal-lilac/65 dark:border-pal-amethyst/25 safe-pb safe-px"
       >
         <div className="max-w-lg mx-auto grid grid-cols-[1fr_1fr_1fr_auto] h-16 px-3 items-center gap-1.5">
           <button

@@ -94,10 +94,12 @@ export function ReaderDrawer({
       aria-labelledby="reader-article-title"
     >
       <div
-        className="w-full max-w-xl h-full overflow-y-auto bg-pal-mist dark:bg-pal-dark-card border-l border-pal-lilac/70 dark:border-pal-amethyst/25 shadow-2xl flex flex-col"
+        className="w-full max-w-xl h-full overflow-y-auto bg-pal-mist dark:bg-pal-dark-card border-l border-pal-lilac/70 dark:border-pal-amethyst/25 shadow-2xl flex flex-col safe-pb"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="h-1.5 w-full pastel-ribbon shrink-0" aria-hidden="true" />
+        <div className="bg-pal-mist dark:bg-pal-dark-card safe-pt shrink-0" aria-hidden="true">
+          <div className="h-1.5 w-full pastel-ribbon" />
+        </div>
 
         <div className="sticky top-0 z-10 flex items-center justify-between gap-4 px-6 py-4 bg-pal-mist/95 dark:bg-pal-dark-card/95 backdrop-blur-md border-b border-pal-lilac/60 dark:border-pal-amethyst/20">
           <div className="flex items-center gap-2 text-sm font-semibold text-pal-deep dark:text-pal-mist min-w-0">

@@ -238,6 +238,36 @@ export function useFeedLibrary() {
     }
   }, [colorPalette]);
 
+  // Sync browser theme-color and Android native system bar colors/icons
+  useEffect(() => {
+    const paletteBarColors: Record<ColorPalette, { light: string; dark: string }> = {
+      violet: { light: '#F5F0FB', dark: '#190D2B' },
+      sage: { light: '#F1F7F4', dark: '#0C1B15' },
+      ocean: { light: '#F0F5FA', dark: '#0B1626' },
+      terracotta: { light: '#FAF3EF', dark: '#1D0E0B' },
+      graphite: { light: '#F4F4F5', dark: '#111114' },
+    };
+    const isDark = resolvedTheme === 'dark';
+    const colors = paletteBarColors[colorPalette] || paletteBarColors.violet;
+    const barHex = isDark ? colors.dark : colors.light;
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', barHex);
+    }
+
+    try {
+      const nativeBridge = (
+        window as unknown as {
+          SfogliaNative?: { syncSystemBars?: (hex: string, dark: boolean) => void };
+        }
+      ).SfogliaNative;
+      nativeBridge?.syncSystemBars?.(barHex, isDark);
+    } catch {
+      // Ignore when not running inside the Android wrapper
+    }
+  }, [colorPalette, resolvedTheme]);
+
   // Apply global text scale via root data attribute
   useEffect(() => {
     document.documentElement.dataset.textSize = textSize;

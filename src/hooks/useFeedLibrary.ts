@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import type { PendingDriveConfirmation } from '../components/ConfirmDriveModal';
 import {
@@ -14,14 +14,60 @@ import {
   initAuth,
   logout,
 } from '../lib/firebase';
+import { logAppError } from '../lib/errorLogger';
 import {
+  CATEGORIES,
   isSafeHttpUrl,
   makeSafeFeedId,
+  type ColorPalette,
   type FeedSource,
+  type FontPreset,
+  type TextSize,
   type ThemeMode,
 } from '../types/feed';
 
 const LS_THEME_KEY = 'sfoglia_theme_v2';
+const LS_PALETTE_KEY = 'sfoglia_palette_v1';
+const LS_TEXT_SIZE_KEY = 'sfoglia_text_size_v1';
+const LS_FONT_PRESET_KEY = 'sfoglia_font_preset_v1';
+const LS_FEEDS_KEY = 'sfoglia_local_feeds_v1';
+const LS_CUSTOM_CATEGORIES_KEY = 'sfoglia_custom_categories_v1';
+
+const VALID_THEMES: readonly ThemeMode[] = ['light', 'dark', 'auto'];
+const VALID_PALETTES: readonly ColorPalette[] = ['violet', 'sage', 'ocean', 'terracotta', 'graphite'];
+const VALID_TEXT_SIZES: readonly TextSize[] = ['sm', 'md', 'lg', 'xl'];
+const VALID_FONT_PRESETS: readonly FontPreset[] = ['outfit', 'jakarta', 'manrope', 'lora'];
+
+function getSystemDarkPreference(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+function readCustomCategories(): string[] {
+  try {
+    const raw = localStorage.getItem(LS_CUSTOM_CATEGORIES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is string => typeof item === 'string')
+      .map((s) => s.trim().slice(0, 40))
+      .filter(Boolean)
+      .slice(0, 30);
+  } catch {
+    return [];
+  }
+}
+
+function writeCustomCategories(categories: string[]) {
+  try {
+    localStorage.setItem(LS_CUSTOM_CATEGORIES_KEY, JSON.stringify(categories));
+  } catch {
+    // Ignore storage error
+  }
+}
 
 function normalizeFeed(
   input: Omit<FeedSource, 'id' | 'enabled'> & { id?: string; enabled?: boolean }
@@ -46,6 +92,43 @@ function normalizeFeed(
   };
 }
 
+function readLocalFeeds(): FeedSource[] {
+  try {
+    const raw = localStorage.getItem(LS_FEEDS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const clean: FeedSource[] = [];
+    for (const item of parsed.slice(0, 50)) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Partial<FeedSource>;
+      if (typeof rec.url !== 'string' || !isSafeHttpUrl(rec.url)) continue;
+      clean.push(
+        normalizeFeed({
+          id: typeof rec.id === 'string' ? rec.id : undefined,
+          name: typeof rec.name === 'string' ? rec.name : 'Sito RSS',
+          url: rec.url,
+          siteUrl: typeof rec.siteUrl === 'string' ? rec.siteUrl : rec.url,
+          category: typeof rec.category === 'string' ? rec.category : 'Notizie',
+          faviconUrl: typeof rec.faviconUrl === 'string' ? rec.faviconUrl : '',
+          enabled: rec.enabled !== false,
+        })
+      );
+    }
+    return clean;
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalFeeds(feeds: FeedSource[]) {
+  try {
+    localStorage.setItem(LS_FEEDS_KEY, JSON.stringify(feeds));
+  } catch {
+    // Ignore storage quota or private mode error
+  }
+}
+
 export function useFeedLibrary() {
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [needsAuth, setNeedsAuth] = useState(true);
@@ -54,11 +137,15 @@ export function useFeedLibrary() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
-  const [feeds, setFeeds] = useState<FeedSource[]>([]);
+  const [feeds, setFeeds] = useState<FeedSource[]>(() => readLocalFeeds());
+  const [customCategories, setCustomCategories] = useState<string[]>(() =>
+    readCustomCategories()
+  );
   const [driveFileId, setDriveFileId] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [driveLoading, setDriveLoading] = useState(false);
   const [driveError, setDriveError] = useState<string | null>(null);
+  const [hasUnsyncedLocalChanges, setHasUnsyncedLocalChanges] = useState(false);
 
   const [pendingConfirmation, setPendingConfirmation] =
     useState<PendingDriveConfirmation | null>(null);
@@ -67,16 +154,69 @@ export function useFeedLibrary() {
 
   const [theme, setThemeState] = useState<ThemeMode>(() => {
     try {
-      return localStorage.getItem(LS_THEME_KEY) === 'dark' ? 'dark' : 'light';
+      const saved = localStorage.getItem(LS_THEME_KEY) as ThemeMode | null;
+      return saved && VALID_THEMES.includes(saved) ? saved : 'light';
     } catch {
       return 'light';
     }
   });
 
-  // Apply Tailwind v4 .dark class
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    getSystemDarkPreference()
+  );
+
+  const [colorPalette, setColorPaletteState] = useState<ColorPalette>(() => {
+    try {
+      const saved = localStorage.getItem(LS_PALETTE_KEY) as ColorPalette | null;
+      return saved && VALID_PALETTES.includes(saved) ? saved : 'violet';
+    } catch {
+      return 'violet';
+    }
+  });
+
+  const [textSize, setTextSizeState] = useState<TextSize>(() => {
+    try {
+      const saved = localStorage.getItem(LS_TEXT_SIZE_KEY) as TextSize | null;
+      return saved && VALID_TEXT_SIZES.includes(saved) ? saved : 'md';
+    } catch {
+      return 'md';
+    }
+  });
+
+  const [fontPreset, setFontPresetState] = useState<FontPreset>(() => {
+    try {
+      const saved = localStorage.getItem(LS_FONT_PRESET_KEY) as FontPreset | null;
+      return saved && VALID_FONT_PRESETS.includes(saved) ? saved : 'outfit';
+    } catch {
+      return 'outfit';
+    }
+  });
+
+  // Track device/OS dark mode changes in real time
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mql = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (event: MediaQueryListEvent) => {
+      setSystemPrefersDark(event.matches);
+    };
+    setSystemPrefersDark(mql.matches);
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', handleChange);
+      return () => mql.removeEventListener('change', handleChange);
+    }
+    mql.addListener(handleChange);
+    return () => mql.removeListener(handleChange);
+  }, []);
+
+  const resolvedTheme: 'light' | 'dark' =
+    theme === 'auto' ? (systemPrefersDark ? 'dark' : 'light') : theme;
+
+  // Apply Tailwind v4 .dark class based on explicit or automatic system theme
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === 'dark') {
+    if (resolvedTheme === 'dark') {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
@@ -86,15 +226,93 @@ export function useFeedLibrary() {
     } catch {
       // Ignore storage error
     }
-  }, [theme]);
+  }, [theme, resolvedTheme]);
+
+  // Apply global color palette via root data attribute
+  useEffect(() => {
+    document.documentElement.dataset.palette = colorPalette;
+    try {
+      localStorage.setItem(LS_PALETTE_KEY, colorPalette);
+    } catch {
+      // Ignore storage error
+    }
+  }, [colorPalette]);
+
+  // Apply global text scale via root data attribute
+  useEffect(() => {
+    document.documentElement.dataset.textSize = textSize;
+    try {
+      localStorage.setItem(LS_TEXT_SIZE_KEY, textSize);
+    } catch {
+      // Ignore storage error
+    }
+  }, [textSize]);
+
+  // Apply global font preset via root data attribute
+  useEffect(() => {
+    document.documentElement.dataset.font = fontPreset;
+    try {
+      localStorage.setItem(LS_FONT_PRESET_KEY, fontPreset);
+    } catch {
+      // Ignore storage error
+    }
+  }, [fontPreset]);
+
+  // Persist local copy on device so the user's sites stay available even offline
+  useEffect(() => {
+    writeLocalFeeds(feeds);
+  }, [feeds]);
+
+  useEffect(() => {
+    writeCustomCategories(customCategories);
+  }, [customCategories]);
+
+  const allCategories = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    const addUnique = (cat: string) => {
+      const clean = cat.trim().slice(0, 40);
+      if (!clean) return;
+      const lower = clean.toLowerCase();
+      if (seen.has(lower)) return;
+      seen.add(lower);
+      list.push(clean);
+    };
+    for (const c of CATEGORIES) addUnique(c);
+    for (const c of customCategories) addUnique(c);
+    for (const f of feeds) {
+      if (f.category) addUnique(f.category);
+    }
+    return list;
+  }, [customCategories, feeds]);
+
+  const addCustomCategory = useCallback(
+    (name: string): string | null => {
+      const clean = name.trim().replace(/\s+/g, ' ').slice(0, 40);
+      if (!clean) return null;
+      const existing = allCategories.find(
+        (c) => c.toLowerCase() === clean.toLowerCase()
+      );
+      if (existing) return existing;
+      setCustomCategories((prev) => [...prev, clean].slice(0, 30));
+      return clean;
+    },
+    [allCategories]
+  );
+
+  const removeCustomCategory = useCallback((name: string) => {
+    const lower = name.toLowerCase();
+    setCustomCategories((prev) => prev.filter((c) => c.toLowerCase() !== lower));
+  }, []);
 
   const handleUnauthorized = useCallback(() => {
     clearAccessToken();
     setToken(null);
     setNeedsAuth(true);
     setPendingConfirmation(null);
+    setHasUnsyncedLocalChanges(false);
     setAuthNotice(
-      'La sessione di Google Drive è scaduta. Accedi nuovamente con Google per continuare.'
+      'La sessione di Google Drive è scaduta. Accedi nuovamente con Google per sincronizzare.'
     );
   }, []);
 
@@ -106,7 +324,27 @@ export function useFeedLibrary() {
         const loaded = await loadFeedsFromDrive(activeToken);
         setDriveFileId(loaded.fileId);
         setLastSyncedAt(loaded.modifiedTime);
-        setFeeds(loaded.feeds);
+
+        const localFeeds = readLocalFeeds();
+        const driveUrls = new Set(loaded.feeds.map((f) => f.url.toLowerCase()));
+        const localOnly = localFeeds.filter(
+          (f) => !driveUrls.has(f.url.toLowerCase())
+        );
+
+        if (loaded.feeds.length > 0 && localOnly.length === 0) {
+          setFeeds(loaded.feeds);
+          setHasUnsyncedLocalChanges(false);
+        } else if (loaded.feeds.length > 0 && localOnly.length > 0) {
+          setFeeds([...localOnly, ...loaded.feeds]);
+          setHasUnsyncedLocalChanges(true);
+        } else if (loaded.feeds.length === 0 && localOnly.length > 0) {
+          setFeeds(localOnly);
+          setHasUnsyncedLocalChanges(true);
+        } else {
+          setFeeds([]);
+          setHasUnsyncedLocalChanges(false);
+        }
+
         if (loaded.theme) {
           setThemeState(loaded.theme);
         }
@@ -115,11 +353,15 @@ export function useFeedLibrary() {
           handleUnauthorized();
           return;
         }
-        setDriveError(
+        const msg =
           err instanceof Error
             ? err.message
-            : 'Impossibile leggere i tuoi siti da Google Drive.'
-        );
+            : 'Impossibile leggere i tuoi siti da Google Drive.';
+        setDriveError(msg);
+        logAppError({
+          source: 'drive',
+          message: msg,
+        });
       } finally {
         setDriveLoading(false);
       }
@@ -180,10 +422,10 @@ export function useFeedLibrary() {
     setUser(null);
     setToken(null);
     setNeedsAuth(true);
-    setFeeds([]);
     setDriveFileId(null);
     setLastSyncedAt(null);
     setDriveError(null);
+    setHasUnsyncedLocalChanges(false);
     setPendingConfirmation(null);
   }, []);
 
@@ -199,11 +441,30 @@ export function useFeedLibrary() {
       setLastSyncedAt(saved.modifiedTime);
       setFeeds(nextFeeds);
       setThemeState(nextTheme);
+      setHasUnsyncedLocalChanges(false);
     },
     [token, driveFileId, theme, handleUnauthorized]
   );
 
-  // Explicit confirmation handlers (no silent Drive mutations)
+  // Sync local feeds to Google Drive with explicit user confirmation
+  const requestSyncLocalToDrive = useCallback(() => {
+    if (!token) return;
+    setConfirmError(null);
+    setPendingConfirmation({
+      title: 'Sincronizza i tuoi siti su Google Drive',
+      description: driveFileId
+        ? `Vuoi aggiornare il file "${SYNC_FILENAME}" su Google Drive con tutti i ${feeds.length} siti presenti su questo dispositivo?`
+        : `Vuoi creare il file "${SYNC_FILENAME}" nel tuo spazio privato su Google Drive con questi ${feeds.length} siti?`,
+      items: feeds.map((f) => `${f.name} (${f.category})`),
+      confirmLabel: 'Salva su Drive',
+      destructive: false,
+      onConfirm: async () => {
+        await commitFeedsToDrive(feeds);
+      },
+    });
+  }, [token, driveFileId, feeds, commitFeedsToDrive]);
+
+  // Add feed: immediate in local mode, explicit confirmation when synced to Google Drive
   const requestAddFeed = useCallback(
     (
       input: Omit<FeedSource, 'id' | 'enabled'> & { id?: string },
@@ -211,9 +472,17 @@ export function useFeedLibrary() {
     ) => {
       const nextItem = normalizeFeed(input);
       if (feeds.some((f) => f.url.toLowerCase() === nextItem.url.toLowerCase())) {
+        onSuccess?.();
         return;
       }
       const nextFeeds = [nextItem, ...feeds];
+
+      if (!token) {
+        setFeeds(nextFeeds);
+        onSuccess?.();
+        return;
+      }
+
       setConfirmError(null);
       setPendingConfirmation({
         title: 'Salva nuovo sito su Google Drive',
@@ -229,12 +498,18 @@ export function useFeedLibrary() {
         },
       });
     },
-    [feeds, driveFileId, commitFeedsToDrive]
+    [feeds, token, driveFileId, commitFeedsToDrive]
   );
 
   const requestRemoveFeed = useCallback(
     (feed: FeedSource) => {
       const nextFeeds = feeds.filter((f) => f.id !== feed.id);
+
+      if (!token) {
+        setFeeds(nextFeeds);
+        return;
+      }
+
       setConfirmError(null);
       setPendingConfirmation({
         title: 'Rimuovi sito da Google Drive',
@@ -247,7 +522,7 @@ export function useFeedLibrary() {
         },
       });
     },
-    [feeds, commitFeedsToDrive]
+    [feeds, token, commitFeedsToDrive]
   );
 
   const requestToggleFeed = useCallback(
@@ -256,6 +531,12 @@ export function useFeedLibrary() {
       const nextFeeds = feeds.map((f) =>
         f.id === feed.id ? { ...f, enabled: nextEnabled } : f
       );
+
+      if (!token) {
+        setFeeds(nextFeeds);
+        return;
+      }
+
       setConfirmError(null);
       setPendingConfirmation({
         title: nextEnabled ? 'Riattiva fonte su Drive' : 'Metti in pausa fonte su Drive',
@@ -269,7 +550,7 @@ export function useFeedLibrary() {
         },
       });
     },
-    [feeds, commitFeedsToDrive]
+    [feeds, token, commitFeedsToDrive]
   );
 
   const requestUpdateCategory = useCallback(
@@ -278,6 +559,12 @@ export function useFeedLibrary() {
       const nextFeeds = feeds.map((f) =>
         f.id === feed.id ? { ...f, category: nextCategory } : f
       );
+
+      if (!token) {
+        setFeeds(nextFeeds);
+        return;
+      }
+
       setConfirmError(null);
       setPendingConfirmation({
         title: 'Aggiorna categoria su Drive',
@@ -289,11 +576,11 @@ export function useFeedLibrary() {
         },
       });
     },
-    [feeds, commitFeedsToDrive]
+    [feeds, token, commitFeedsToDrive]
   );
 
   const requestDeleteAllFromDrive = useCallback(() => {
-    if (!driveFileId) return;
+    if (!driveFileId || !token) return;
     setConfirmError(null);
     setPendingConfirmation({
       title: 'Elimina elenco salvato da Google Drive',
@@ -312,6 +599,7 @@ export function useFeedLibrary() {
         setDriveFileId(null);
         setLastSyncedAt(null);
         setFeeds([]);
+        setHasUnsyncedLocalChanges(false);
       },
     });
   }, [driveFileId, feeds, token, handleUnauthorized]);
@@ -328,11 +616,15 @@ export function useFeedLibrary() {
         handleUnauthorized();
         return;
       }
-      setConfirmError(
+      const msg =
         err instanceof Error
           ? err.message
-          : 'Errore durante l’aggiornamento su Google Drive.'
-      );
+          : 'Errore durante l’aggiornamento su Google Drive.';
+      setConfirmError(msg);
+      logAppError({
+        source: 'drive',
+        message: msg,
+      });
     } finally {
       setConfirmBusy(false);
     }
@@ -352,18 +644,31 @@ export function useFeedLibrary() {
     isLoggingIn,
     authNotice,
     feeds,
+    customCategories,
+    allCategories,
+    addCustomCategory,
+    removeCustomCategory,
     driveFileId,
     lastSyncedAt,
     driveLoading,
     driveError,
+    hasUnsyncedLocalChanges,
     theme,
+    resolvedTheme,
     setTheme: setThemeState,
+    colorPalette,
+    setColorPalette: setColorPaletteState,
+    textSize,
+    setTextSize: setTextSizeState,
+    fontPreset,
+    setFontPreset: setFontPresetState,
     pendingConfirmation,
     confirmBusy,
     confirmError,
     signIn,
     signOut,
     reloadFromDrive: () => (token ? reloadFromDrive(token) : Promise.resolve()),
+    requestSyncLocalToDrive,
     requestAddFeed,
     requestRemoveFeed,
     requestToggleFeed,

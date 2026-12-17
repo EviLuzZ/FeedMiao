@@ -30,7 +30,7 @@ export function ArticleImage({
   if (stage === 'css') {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-gradient-to-br from-zinc-100 to-zinc-200 dark:from-zinc-800 dark:to-zinc-900 text-zinc-500 dark:text-zinc-400 p-4 text-center ${className}`}
+        className={`flex flex-col items-center justify-center bg-gradient-to-br from-pal-mist to-pal-lilac/60 dark:from-pal-deep dark:to-pal-dark-bg text-pal-royal dark:text-pal-lilac p-4 text-center ${className}`}
       >
         <Newspaper className="w-6 h-6 opacity-60 mb-1.5" aria-hidden="true" />
         <span className="text-xs font-medium line-clamp-1">{sourceName}</span>
@@ -78,7 +78,7 @@ export function SourceFavicon({ src, name, size = 'sm' }: SourceFaviconProps) {
     return (
       <span
         aria-hidden="true"
-        className={`${dims} inline-flex shrink-0 items-center justify-center rounded-sm bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-semibold`}
+        className={`${dims} inline-flex shrink-0 items-center justify-center rounded-sm bg-pal-lilac/55 dark:bg-pal-royal/60 text-pal-deep dark:text-pal-mist font-semibold`}
       >
         {initial}
       </span>
@@ -92,7 +92,7 @@ export function SourceFavicon({ src, name, size = 'sm' }: SourceFaviconProps) {
       aria-hidden="true"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      className={`${dims} shrink-0 rounded-sm object-contain bg-white dark:bg-zinc-900`}
+      className={`${dims} shrink-0 rounded-sm object-contain bg-white dark:bg-pal-deep`}
     />
   );
 }

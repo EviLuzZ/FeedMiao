@@ -5,24 +5,157 @@
   --font-display: "Outfit", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-sans: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
 
-  --color-pastel-yellow: #FFF0AA;
-  --color-pastel-peach: #FFD0A7;
-  --color-pastel-pink: #FCB5B8;
-  --color-pastel-lavender: #DBD0FA;
-  --color-pastel-aqua: #B9EDFF;
-  --color-ink: #1F1D2B;
+@theme inline {
+  --color-pal-mist: var(--pal-mist);
+  --color-pal-lilac: var(--pal-lilac);
+  --color-pal-amethyst: var(--pal-amethyst);
+  --color-pal-royal: var(--pal-royal);
+  --color-pal-deep: var(--pal-deep);
+  --color-pal-muted: var(--pal-muted);
+  --color-pal-subtle: var(--pal-subtle);
+  --color-pal-body: var(--pal-body);
+  --color-pal-dark-body: var(--pal-dark-body);
+  --color-pal-dark-card: var(--pal-dark-card);
+  --color-pal-dark-bg: var(--pal-dark-bg);
+}
+
+:root,
+:root[data-palette="violet"] {
+  --pal-mist: #F5F0FB;
+  --pal-lilac: #C8B2E5;
+  --pal-amethyst: #9B73D0;
+  --pal-royal: #532D89;
+  --pal-deep: #2F194C;
+  --pal-muted: #5A4678;
+  --pal-subtle: #8E76B2;
+  --pal-body: #3E285E;
+  --pal-dark-body: #E5DAF5;
+  --pal-dark-card: #24133B;
+  --pal-dark-bg: #190D2B;
+
+  --app-font-display: "Outfit", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --app-font-sans: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root[data-palette="sage"] {
+  --pal-mist: #F1F7F4;
+  --pal-lilac: #B7D8C9;
+  --pal-amethyst: #6AA48B;
+  --pal-royal: #2B624B;
+  --pal-deep: #173428;
+  --pal-muted: #416354;
+  --pal-subtle: #709484;
+  --pal-body: #264538;
+  --pal-dark-body: #DCEEE5;
+  --pal-dark-card: #142A21;
+  --pal-dark-bg: #0C1B15;
+}
+
+:root[data-palette="ocean"] {
+  --pal-mist: #F0F5FA;
+  --pal-lilac: #B5CEE8;
+  --pal-amethyst: #6892C4;
+  --pal-royal: #285185;
+  --pal-deep: #162A45;
+  --pal-muted: #435C7A;
+  --pal-subtle: #728DAC;
+  --pal-body: #253B59;
+  --pal-dark-body: #DDE9F7;
+  --pal-dark-card: #13233A;
+  --pal-dark-bg: #0B1626;
+}
+
+:root[data-palette="terracotta"] {
+  --pal-mist: #FAF3EF;
+  --pal-lilac: #E6BFB2;
+  --pal-amethyst: #C77E67;
+  --pal-royal: #8B422E;
+  --pal-deep: #422018;
+  --pal-muted: #744D42;
+  --pal-subtle: #A67C6E;
+  --pal-body: #542F25;
+  --pal-dark-body: #F3DFD8;
+  --pal-dark-card: #2F1813;
+  --pal-dark-bg: #1D0E0B;
+}
+
+:root[data-palette="graphite"] {
+  --pal-mist: #F4F4F5;
+  --pal-lilac: #C8C8D0;
+  --pal-amethyst: #9A9AA6;
+  --pal-royal: #45454D;
+  --pal-deep: #1D1D20;
+  --pal-muted: #575760;
+  --pal-subtle: #868691;
+  --pal-body: #2E2E34;
+  --pal-dark-body: #E5E5EA;
+  --pal-dark-card: #1C1C20;
+  --pal-dark-bg: #111114;
+}
+
+:root[data-font="outfit"] {
+  --app-font-display: "Outfit", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --app-font-sans: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root[data-font="jakarta"] {
+  --app-font-display: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --app-font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root[data-font="manrope"] {
+  --app-font-display: "Manrope", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --app-font-sans: "Manrope", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root[data-font="lora"] {
+  --app-font-display: "Fraunces", Georgia, serif;
+  --app-font-sans: "Lora", Georgia, serif;
+}
+
+:root[data-text-size="sm"] {
+  font-size: 14.5px;
+}
+
+:root[data-text-size="md"] {
+  font-size: 16px;
+}
+
+:root[data-text-size="lg"] {
+  font-size: 17.5px;
+}
+
+:root[data-text-size="xl"] {
+  font-size: 19px;
+}
+
+.font-preview-outfit {
+  font-family: "Outfit", "DM Sans", system-ui, sans-serif;
+}
+
+.font-preview-jakarta {
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+.font-preview-manrope {
+  font-family: "Manrope", system-ui, sans-serif;
+}
+
+.font-preview-lora {
+  font-family: "Fraunces", "Lora", Georgia, serif;
 }
 
 @layer base {
   html {
-    font-family: var(--font-sans);
+    font-family: var(--app-font-sans);
     scroll-behavior: smooth;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
   h1, h2, h3, .font-editorial {
-    font-family: var(--font-display);
+    font-family: var(--app-font-display);
     letter-spacing: -0.02em;
     text-wrap: balance;
   }
@@ -31,11 +164,11 @@
 .pastel-ribbon {
   background: linear-gradient(
     90deg,
-    #FFF0AA 0% 20%,
-    #FFD0A7 20% 40%,
-    #FCB5B8 40% 60%,
-    #DBD0FA 60% 80%,
-    #B9EDFF 80% 100%
+    var(--pal-mist) 0% 20%,
+    var(--pal-deep) 20% 40%,
+    var(--pal-royal) 40% 60%,
+    var(--pal-amethyst) 60% 80%,
+    var(--pal-lilac) 80% 100%
   );
 }
 

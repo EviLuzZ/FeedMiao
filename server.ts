@@ -12,7 +12,10 @@ const FETCH_TIMEOUT_MS = 8000;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024; // 2 MB
 const MAX_REDIRECTS = 3;
 const CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes
-const MAX_BATCH_FEEDS = 20;
+const OG_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const MAX_FEED_CACHE_ENTRIES = 150;
+const MAX_OG_CACHE_ENTRIES = 300;
+const MAX_BATCH_FEEDS = 30;
 const USER_AGENT =
   'SfogliaRSSReader/1.0 (+https://sfoglia.app; RSS/Atom Feed Fetcher)';
 
@@ -72,7 +75,36 @@ interface FeedCacheEntry {
 }
 
 const feedCache = new Map<string, FeedCacheEntry>();
+const inFlightFeeds = new Map<string, Promise<FeedCacheEntry>>();
 const ogImageCache = new Map<string, { url: string; fetchedAt: number }>();
+
+function setBoundedCache<T extends { fetchedAt: number }>(
+  cache: Map<string, T>,
+  key: string,
+  value: T,
+  maxSize: number,
+  ttlMs: number
+) {
+  if (cache.has(key)) {
+    cache.delete(key);
+  }
+  cache.set(key, value);
+  if (cache.size <= maxSize) return;
+
+  const now = Date.now();
+  for (const [k, entry] of cache.entries()) {
+    if (now - entry.fetchedAt >= ttlMs) {
+      cache.delete(k);
+    }
+    if (cache.size <= maxSize) return;
+  }
+
+  while (cache.size > maxSize) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey === undefined) break;
+    cache.delete(oldestKey);
+  }
+}
 
 // --- SSRF Protection Helpers ---
 
@@ -98,7 +130,14 @@ function isBlockedIpv4(ip: string): boolean {
 
 function isBlockedIpv6(ip: string): boolean {
   const normalized = ip.toLowerCase();
-  if (normalized === '::' || normalized === '::1') return true;
+  if (
+    normalized === '::' ||
+    normalized === '::1' ||
+    normalized === '0:0:0:0:0:0:0:0' ||
+    normalized === '0:0:0:0:0:0:0:1'
+  ) {
+    return true;
+  }
   if (normalized.startsWith('::ffff:')) {
     const mappedV4 = normalized.slice(7);
     if (net.isIPv4(mappedV4)) {
@@ -106,6 +145,7 @@ function isBlockedIpv6(ip: string): boolean {
     }
     return true;
   }
+  if (normalized.startsWith('64:ff9b:')) return true; // NAT64 IPv4-embedded prefix
   if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true; // ULA fc00::/7
   if (
     normalized.startsWith('fe8') ||
@@ -226,6 +266,7 @@ async function safeFetchText(
 
     if (response.status >= 300 && response.status < 400) {
       clearTimeout(timer);
+      await response.body?.cancel().catch(() => {});
       const location = response.headers.get('location');
       if (!location || hop === MAX_REDIRECTS) {
         throw new Error('Troppi reindirizzamenti dal sito.');
@@ -237,12 +278,14 @@ async function safeFetchText(
 
     if (!response.ok) {
       clearTimeout(timer);
+      await response.body?.cancel().catch(() => {});
       throw new Error(`Il sito ha risposto con stato HTTP ${response.status}.`);
     }
 
     const contentLengthHeader = response.headers.get('content-length');
     if (contentLengthHeader && Number(contentLengthHeader) > MAX_RESPONSE_BYTES) {
       clearTimeout(timer);
+      await response.body?.cancel().catch(() => {});
       throw new Error('Il contenuto del feed supera il limite consentito.');
     }
 
@@ -323,7 +366,11 @@ function makeArticleKey(link: string, title: string): string {
   return `art_${hash}`;
 }
 
-function extractImageFromItem(item: Parser.Item & CustomRssItem, baseUrl: string): string {
+function extractImageFromItem(
+  item: Parser.Item & CustomRssItem,
+  baseUrl: string,
+  parsedHtml?: cheerio.CheerioAPI | null
+): string {
   // 1. media:content
   const mediaContent = item['media:content'];
   if (Array.isArray(mediaContent)) {
@@ -365,17 +412,15 @@ function extractImageFromItem(item: Parser.Item & CustomRssItem, baseUrl: string
     if (candidate) return candidate;
   }
 
-  // 5. First meaningful <img> in HTML content
-  const htmlBody = item['content:encoded'] || item.content || item.summary || '';
-  if (htmlBody && htmlBody.includes('<img')) {
-    const $ = cheerio.load(htmlBody);
-    const imgs = $('img').toArray();
+  // 5. First meaningful <img> in already-parsed HTML content
+  if (parsedHtml) {
+    const imgs = parsedHtml('img').toArray();
     for (const imgEl of imgs) {
       const src =
-        $(imgEl).attr('src') ||
-        $(imgEl).attr('data-src') ||
-        $(imgEl).attr('data-lazy-src');
-      const widthAttr = Number($(imgEl).attr('width') || 0);
+        parsedHtml(imgEl).attr('src') ||
+        parsedHtml(imgEl).attr('data-src') ||
+        parsedHtml(imgEl).attr('data-lazy-src');
+      const widthAttr = Number(parsedHtml(imgEl).attr('width') || 0);
       if (widthAttr > 0 && widthAttr < 60) continue; // skip tracking pixels
       const candidate = sanitizeHttpUrl(src, baseUrl);
       if (
@@ -392,14 +437,18 @@ function extractImageFromItem(item: Parser.Item & CustomRssItem, baseUrl: string
   return '';
 }
 
-function extractCleanTextAndParagraphs(
-  item: Parser.Item & CustomRssItem
-): { excerpt: string; paragraphs: string[]; readMinutes: number } {
+function extractItemContentAndImage(
+  item: Parser.Item & CustomRssItem,
+  baseUrl: string
+): { excerpt: string; paragraphs: string[]; readMinutes: number; imageUrl: string } {
   const rawHtml = item['content:encoded'] || item.content || item.summary || '';
-  const paragraphs: string[] = [];
+  const $ = rawHtml ? cheerio.load(rawHtml) : null;
 
-  if (rawHtml) {
-    const $ = cheerio.load(rawHtml);
+  // Extract image before stripping elements from DOM
+  const imageUrl = extractImageFromItem(item, baseUrl, $);
+
+  const paragraphs: string[] = [];
+  if ($) {
     $('script, style, iframe, noscript, svg, form, button, figure figcaption').remove();
 
     $('p, li, blockquote, h2, h3').each((_, el) => {
@@ -433,7 +482,7 @@ function extractCleanTextAndParagraphs(
   const wordCount = fullText.split(/\s+/).filter(Boolean).length;
   const readMinutes = Math.max(1, Math.min(25, Math.ceil(wordCount / 190)));
 
-  return { excerpt, paragraphs: trimmedParagraphs, readMinutes };
+  return { excerpt, paragraphs: trimmedParagraphs, readMinutes, imageUrl };
 }
 
 function looksLikeFeedXml(text: string, contentType: string): boolean {
@@ -454,6 +503,25 @@ function looksLikeFeedXml(text: string, contentType: string): boolean {
   );
 }
 
+function attachFeedMetadata(
+  entry: FeedCacheEntry,
+  feedId: string,
+  sourceName: string,
+  category: string,
+  faviconUrl: string
+): FeedCacheEntry {
+  return {
+    ...entry,
+    articles: entry.articles.map((art) => ({
+      ...art,
+      feedId,
+      sourceName: sourceName || art.sourceName,
+      category,
+      faviconUrl: faviconUrl || art.faviconUrl,
+    })),
+  };
+}
+
 async function fetchAndParseFeed(
   feedId: string,
   feedUrl: string,
@@ -463,92 +531,104 @@ async function fetchAndParseFeed(
   faviconUrl: string,
   bypassCache: boolean
 ): Promise<FeedCacheEntry> {
-  const cacheKey = `${feedUrl}|${category}`;
+  const cacheKey = feedUrl.trim();
   const cached = feedCache.get(cacheKey);
   if (!bypassCache && cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
-    // Re-attach caller's custom feedId/sourceName/category if customized
-    return {
-      ...cached,
-      articles: cached.articles.map((art) => ({
-        ...art,
-        feedId,
-        sourceName: sourceName || art.sourceName,
-        category,
-        faviconUrl: faviconUrl || art.faviconUrl,
-      })),
-    };
+    return attachFeedMetadata(cached, feedId, sourceName, category, faviconUrl);
   }
 
-  const { text, finalUrl } = await safeFetchText(
-    feedUrl,
-    'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5'
-  );
+  let pending = !bypassCache ? inFlightFeeds.get(cacheKey) : undefined;
+  if (!pending) {
+    pending = (async () => {
+      const { text, finalUrl } = await safeFetchText(
+        feedUrl,
+        'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5'
+      );
 
-  const parsed = await rssParser.parseString(text);
-  const resolvedSiteUrl =
-    sanitizeHttpUrl(siteUrl) ||
-    sanitizeHttpUrl(parsed.link) ||
-    new URL(finalUrl).origin;
-  const resolvedFavicon = faviconUrl || buildFaviconUrl(resolvedSiteUrl);
-  const resolvedTitle = (sourceName || parsed.title || new URL(resolvedSiteUrl).hostname)
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 120);
+      const parsed = await rssParser.parseString(text);
+      const resolvedSiteUrl =
+        sanitizeHttpUrl(siteUrl) ||
+        sanitizeHttpUrl(parsed.link) ||
+        new URL(finalUrl).origin;
+      const resolvedFavicon = faviconUrl || buildFaviconUrl(resolvedSiteUrl);
+      const resolvedTitle = (
+        sourceName ||
+        parsed.title ||
+        new URL(resolvedSiteUrl).hostname
+      )
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 120);
 
-  const items = (parsed.items || []).slice(0, 14);
-  const articles: ParsedArticle[] = [];
+      const items = (parsed.items || []).slice(0, 14);
+      const articles: ParsedArticle[] = [];
 
-  for (const rawItem of items) {
-    const item = rawItem as Parser.Item & CustomRssItem;
-    const title = (item.title || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-    const link = sanitizeHttpUrl(item.link || item.guid, resolvedSiteUrl);
-    if (!title || !link) continue;
+      for (const rawItem of items) {
+        const item = rawItem as Parser.Item & CustomRssItem;
+        const title = (item.title || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+        const link = sanitizeHttpUrl(item.link || item.guid, resolvedSiteUrl);
+        if (!title || !link) continue;
 
-    const rawDate = item.isoDate || item.pubDate || '';
-    let publishedAt = '';
-    if (rawDate) {
-      const dt = new Date(rawDate);
-      if (!Number.isNaN(dt.getTime())) {
-        publishedAt = dt.toISOString();
+        const rawDate = item.isoDate || item.pubDate || '';
+        let publishedAt = '';
+        if (rawDate) {
+          const dt = new Date(rawDate);
+          if (!Number.isNaN(dt.getTime())) {
+            publishedAt = dt.toISOString();
+          }
+        }
+
+        const { excerpt, paragraphs, readMinutes, imageUrl } =
+          extractItemContentAndImage(item, resolvedSiteUrl);
+        const author = (item['dc:creator'] || item.creator || item.author || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 80);
+        const articleKey = makeArticleKey(link, title);
+
+        articles.push({
+          id: articleKey,
+          articleKey,
+          feedId,
+          title,
+          link,
+          sourceName: resolvedTitle,
+          sourceUrl: resolvedSiteUrl,
+          faviconUrl: resolvedFavicon,
+          category,
+          author,
+          publishedAt,
+          excerpt,
+          paragraphs,
+          imageUrl,
+          readMinutes,
+        });
       }
-    }
 
-    const { excerpt, paragraphs, readMinutes } = extractCleanTextAndParagraphs(item);
-    const imageUrl = extractImageFromItem(item, resolvedSiteUrl);
-    const author = (item['dc:creator'] || item.creator || item.author || '')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 80);
-    const articleKey = makeArticleKey(link, title);
-
-    articles.push({
-      id: articleKey,
-      articleKey,
-      feedId,
-      title,
-      link,
-      sourceName: resolvedTitle,
-      sourceUrl: resolvedSiteUrl,
-      faviconUrl: resolvedFavicon,
-      category,
-      author,
-      publishedAt,
-      excerpt,
-      paragraphs,
-      imageUrl,
-      readMinutes,
+      const entry: FeedCacheEntry = {
+        fetchedAt: Date.now(),
+        articles,
+        siteTitle: resolvedTitle,
+        siteUrl: resolvedSiteUrl,
+        faviconUrl: resolvedFavicon,
+      };
+      setBoundedCache(
+        feedCache,
+        cacheKey,
+        entry,
+        MAX_FEED_CACHE_ENTRIES,
+        CACHE_TTL_MS
+      );
+      return entry;
+    })().finally(() => {
+      inFlightFeeds.delete(cacheKey);
     });
+
+    inFlightFeeds.set(cacheKey, pending);
   }
 
-  const entry: FeedCacheEntry = {
-    fetchedAt: Date.now(),
-    articles,
-    siteTitle: resolvedTitle,
-    siteUrl: resolvedSiteUrl,
-    faviconUrl: resolvedFavicon,
-  };
-  feedCache.set(cacheKey, entry);
-  return entry;
+  const baseEntry = await pending;
+  return attachFeedMetadata(baseEntry, feedId, sourceName, category, faviconUrl);
 }
 
 async function discoverFeedFromUrl(inputUrl: string): Promise<{
@@ -591,55 +671,69 @@ async function discoverFeedFromUrl(inputUrl: string): Promise<{
 
   // Case 2: HTML page — inspect <link rel="alternate"> tags
   const $ = cheerio.load(text);
-  const candidateFeedUrls: string[] = [];
+  const alternateCandidates: string[] = [];
   $(
     'link[rel~="alternate"][type*="rss"], link[rel~="alternate"][type*="atom"], link[rel~="alternate"][type*="xml"]'
   ).each((_, el) => {
     const href = $(el).attr('href');
     const resolved = sanitizeHttpUrl(href, finalUrl);
-    if (resolved && !candidateFeedUrls.includes(resolved)) {
-      candidateFeedUrls.push(resolved);
+    if (resolved && !alternateCandidates.includes(resolved)) {
+      alternateCandidates.push(resolved);
     }
   });
 
-  // Also probe common RSS paths as fallback
   const origin = new URL(finalUrl).origin;
-  for (const suffix of ['/feed/', '/feed', '/rss.xml', '/rss', '/atom.xml', '/feed.xml']) {
-    const probe = `${origin}${suffix}`;
-    if (!candidateFeedUrls.includes(probe)) {
-      candidateFeedUrls.push(probe);
+  const pageTitle = $('title').first().text().replace(/\s+/g, ' ').trim().slice(0, 100);
+
+  const tryCandidate = async (candidate: string) => {
+    const res = await safeFetchText(
+      candidate,
+      'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9'
+    );
+    if (!looksLikeFeedXml(res.text, res.contentType)) {
+      throw new Error('Not a feed');
+    }
+    const parsed = await rssParser.parseString(res.text);
+    if (!parsed.items || parsed.items.length === 0) {
+      throw new Error('Empty feed');
+    }
+
+    const siteUrl = sanitizeHttpUrl(parsed.link) || origin;
+    const name = (parsed.title || pageTitle || new URL(siteUrl).hostname)
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 120);
+
+    return {
+      feedUrl: res.finalUrl,
+      siteUrl,
+      name,
+      description: (parsed.description || '').replace(/\s+/g, ' ').trim().slice(0, 220),
+      faviconUrl: buildFaviconUrl(siteUrl),
+      sampleCount: parsed.items.length,
+      sampleTitle: parsed.items[0]?.title?.trim().slice(0, 140) || '',
+    };
+  };
+
+  // Try declared <link rel="alternate"> candidates first in parallel
+  if (alternateCandidates.length > 0) {
+    try {
+      return await Promise.any(alternateCandidates.slice(0, 4).map(tryCandidate));
+    } catch {
+      // Fall through to common RSS path probes
     }
   }
 
-  const pageTitle = $('title').first().text().replace(/\s+/g, ' ').trim().slice(0, 100);
+  // Probe common RSS paths in parallel as fallback
+  const fallbackProbes = ['/feed/', '/feed', '/rss.xml', '/rss', '/atom.xml', '/feed.xml']
+    .map((suffix) => `${origin}${suffix}`)
+    .filter((probe) => !alternateCandidates.includes(probe));
 
-  for (const candidate of candidateFeedUrls.slice(0, 6)) {
+  if (fallbackProbes.length > 0) {
     try {
-      const res = await safeFetchText(
-        candidate,
-        'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9'
-      );
-      if (!looksLikeFeedXml(res.text, res.contentType)) continue;
-      const parsed = await rssParser.parseString(res.text);
-      if (!parsed.items || parsed.items.length === 0) continue;
-
-      const siteUrl = sanitizeHttpUrl(parsed.link) || origin;
-      const name = (parsed.title || pageTitle || new URL(siteUrl).hostname)
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 120);
-
-      return {
-        feedUrl: res.finalUrl,
-        siteUrl,
-        name,
-        description: (parsed.description || '').replace(/\s+/g, ' ').trim().slice(0, 220),
-        faviconUrl: buildFaviconUrl(siteUrl),
-        sampleCount: parsed.items.length,
-        sampleTitle: parsed.items[0]?.title?.trim().slice(0, 140) || '',
-      };
+      return await Promise.any(fallbackProbes.map(tryCandidate));
     } catch {
-      // Try next candidate
+      // All probes failed
     }
   }
 
@@ -659,6 +753,12 @@ const ALLOWED_CAPACITOR_ORIGINS = new Set([
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '100kb' }));
+
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
 
   app.use('/api/rss', (req, res, next) => {
     const origin = req.headers.origin;
@@ -778,14 +878,14 @@ async function startServer() {
 
   // Safe OpenGraph image lookup for articles missing a thumbnail in XML
   app.get('/api/rss/og-image', async (req, res) => {
-    const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
-    if (!rawUrl) {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    if (!rawUrl || rawUrl.length > 1000) {
       res.status(400).json({ imageUrl: '' });
       return;
     }
 
     const cached = ogImageCache.get(rawUrl);
-    if (cached && Date.now() - cached.fetchedAt < 30 * 60 * 1000) {
+    if (cached && Date.now() - cached.fetchedAt < OG_CACHE_TTL_MS) {
       res.json({ imageUrl: cached.url });
       return;
     }
@@ -798,7 +898,13 @@ async function startServer() {
         $('meta[name="twitter:image"]').attr('content') ||
         '';
       const safeImg = sanitizeHttpUrl(ogImg, finalUrl);
-      ogImageCache.set(rawUrl, { url: safeImg, fetchedAt: Date.now() });
+      setBoundedCache(
+        ogImageCache,
+        rawUrl,
+        { url: safeImg, fetchedAt: Date.now() },
+        MAX_OG_CACHE_ENTRIES,
+        OG_CACHE_TTL_MS
+      );
       res.json({ imageUrl: safeImg });
     } catch {
       res.json({ imageUrl: '' });

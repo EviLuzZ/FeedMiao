@@ -117,7 +117,9 @@ export async function loadFeedsFromDrive(
       modifiedTime: existing.modifiedTime,
       feeds: sanitizeLoadedFeeds(parsed.feeds),
       theme:
-        parsed.theme === 'dark' || parsed.theme === 'light'
+        parsed.theme === 'dark' ||
+        parsed.theme === 'light' ||
+        parsed.theme === 'auto'
           ? parsed.theme
           : null,
     };

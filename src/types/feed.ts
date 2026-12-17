@@ -43,8 +43,103 @@ export interface DiscoveredFeed {
   sampleTitle: string;
 }
 
-export type ActiveView = 'feed' | 'sites';
-export type ThemeMode = 'light' | 'dark';
+export type ActiveView = 'feed' | 'sites' | 'settings';
+export type ThemeMode = 'light' | 'dark' | 'auto';
+export type ColorPalette = 'violet' | 'sage' | 'ocean' | 'terracotta' | 'graphite';
+export type TextSize = 'sm' | 'md' | 'lg' | 'xl';
+export type FontPreset = 'outfit' | 'jakarta' | 'manrope' | 'lora';
+
+export const COLOR_PALETTE_OPTIONS: Array<{
+  id: ColorPalette;
+  name: string;
+  subtitle: string;
+  swatches: [string, string, string, string, string];
+}> = [
+  {
+    id: 'violet',
+    name: 'Lavanda',
+    subtitle: 'Palette standard',
+    swatches: ['#F5F0FB', '#2F194C', '#532D89', '#9B73D0', '#C8B2E5'],
+  },
+  {
+    id: 'sage',
+    name: 'Salvia',
+    subtitle: 'Verde botanico rilassante',
+    swatches: ['#F1F7F4', '#173428', '#2B624B', '#6AA48B', '#B7D8C9'],
+  },
+  {
+    id: 'ocean',
+    name: 'Ardesia Blu',
+    subtitle: 'Blu nordico essenziale',
+    swatches: ['#F0F5FA', '#162A45', '#285185', '#6892C4', '#B5CEE8'],
+  },
+  {
+    id: 'terracotta',
+    name: 'Terracotta',
+    subtitle: 'Toni caldi da rivista',
+    swatches: ['#FAF3EF', '#422018', '#8B422E', '#C77E67', '#E6BFB2'],
+  },
+  {
+    id: 'graphite',
+    name: 'Grafite',
+    subtitle: 'Monocromatico minimal',
+    swatches: ['#F4F4F5', '#1D1D20', '#45454D', '#9A9AA6', '#C8C8D0'],
+  },
+];
+
+export const TEXT_SIZE_OPTIONS: Array<{ id: TextSize; label: string; short: string }> = [
+  { id: 'sm', label: 'Piccolo', short: '90%' },
+  { id: 'md', label: 'Normale', short: '100%' },
+  { id: 'lg', label: 'Grande', short: '110%' },
+  { id: 'xl', label: 'Extra', short: '120%' },
+];
+
+export const FONT_PRESET_OPTIONS: Array<{
+  id: FontPreset;
+  name: string;
+  subtitle: string;
+  previewClass: string;
+}> = [
+  {
+    id: 'outfit',
+    name: 'Outfit',
+    subtitle: 'Geometrico e leggero',
+    previewClass: 'font-preview-outfit',
+  },
+  {
+    id: 'jakarta',
+    name: 'Plus Jakarta',
+    subtitle: 'Minimal moderno',
+    previewClass: 'font-preview-jakarta',
+  },
+  {
+    id: 'manrope',
+    name: 'Manrope',
+    subtitle: 'Essenziale e nitido',
+    previewClass: 'font-preview-manrope',
+  },
+  {
+    id: 'lora',
+    name: 'Fraunces & Lora',
+    subtitle: 'Editoriale da lettura',
+    previewClass: 'font-preview-lora',
+  },
+];
+
+export function formatDurationIt(totalSeconds: number): string {
+  const sec = Math.max(0, Math.round(totalSeconds));
+  if (sec < 60) {
+    return `${sec} s`;
+  }
+  const minutes = Math.floor(sec / 60);
+  const remSec = sec % 60;
+  if (minutes < 60) {
+    return remSec > 0 && minutes < 10 ? `${minutes} min ${remSec} s` : `${minutes} min`;
+  }
+  const hours = Math.floor(minutes / 60);
+  const remMin = minutes % 60;
+  return remMin > 0 ? `${hours} h ${remMin} min` : `${hours} h`;
+}
 
 export const CATEGORIES = [
   'Notizie',
@@ -167,6 +262,11 @@ export function isSafeHttpUrl(url: string): boolean {
   }
 }
 
+const SHORT_DATE_FORMATTER = new Intl.DateTimeFormat('it-IT', {
+  day: 'numeric',
+  month: 'short',
+});
+
 export function formatRelativeTimeIt(isoDate: string): string {
   if (!isoDate) return 'Di recente';
   const dt = new Date(isoDate);
@@ -179,10 +279,7 @@ export function formatRelativeTimeIt(isoDate: string): string {
   if (diffHours < 24) return `${diffHours} ${diffHours === 1 ? 'ora' : 'ore'} fa`;
   const diffDays = Math.floor(diffHours / 24);
   if (diffDays < 7) return `${diffDays} ${diffDays === 1 ? 'giorno' : 'giorni'} fa`;
-  return new Intl.DateTimeFormat('it-IT', {
-    day: 'numeric',
-    month: 'short',
-  }).format(dt);
+  return SHORT_DATE_FORMATTER.format(dt);
 }
 
 export interface PastelSwatch {
@@ -195,67 +292,67 @@ export interface PastelSwatch {
 
 export const PASTEL_SWATCHES: PastelSwatch[] = [
   {
-    name: 'yellow',
-    hex: '#FFF0AA',
+    name: 'mist',
+    hex: 'var(--pal-mist)',
     cardClass:
-      'bg-[#FFF0AA]/32 hover:bg-[#FFF0AA]/48 border-[#F0DC7A]/70 dark:bg-[#FFF0AA]/[0.07] dark:hover:bg-[#FFF0AA]/[0.11] dark:border-[#FFF0AA]/22',
+      'bg-white hover:bg-pal-mist border-pal-lilac/70 dark:bg-pal-dark-card dark:hover:bg-pal-deep dark:border-pal-amethyst/25',
     activeTabClass:
-      'bg-[#FFF0AA] text-[#1F1D2B] border border-[#EBD56E] dark:bg-[#FFF0AA] dark:text-[#1F1D2B] dark:border-[#FFF0AA]',
+      'bg-pal-royal text-pal-mist border border-pal-royal dark:bg-pal-amethyst dark:text-pal-dark-bg dark:border-pal-amethyst',
     softSurfaceClass:
-      'bg-[#FFF0AA]/35 border-[#F0DC7A]/70 dark:bg-[#FFF0AA]/[0.08] dark:border-[#FFF0AA]/20',
+      'bg-pal-mist border-pal-lilac/70 dark:bg-pal-deep/70 dark:border-pal-amethyst/25',
   },
   {
-    name: 'peach',
-    hex: '#FFD0A7',
+    name: 'lilac',
+    hex: 'var(--pal-lilac)',
     cardClass:
-      'bg-[#FFD0A7]/30 hover:bg-[#FFD0A7]/46 border-[#F3B885]/70 dark:bg-[#FFD0A7]/[0.07] dark:hover:bg-[#FFD0A7]/[0.11] dark:border-[#FFD0A7]/22',
+      'bg-pal-lilac/24 hover:bg-pal-lilac/36 border-pal-lilac/85 dark:bg-pal-deep/80 dark:hover:bg-pal-deep dark:border-pal-lilac/24',
     activeTabClass:
-      'bg-[#FFD0A7] text-[#1F1D2B] border border-[#F0B580] dark:bg-[#FFD0A7] dark:text-[#1F1D2B] dark:border-[#FFD0A7]',
+      'bg-pal-deep text-pal-mist border border-pal-deep dark:bg-pal-lilac dark:text-pal-dark-bg dark:border-pal-lilac',
     softSurfaceClass:
-      'bg-[#FFD0A7]/32 border-[#F3B885]/70 dark:bg-[#FFD0A7]/[0.08] dark:border-[#FFD0A7]/20',
+      'bg-pal-lilac/28 border-pal-lilac/80 dark:bg-pal-lilac/[0.10] dark:border-pal-lilac/24',
   },
   {
-    name: 'pink',
-    hex: '#FCB5B8',
+    name: 'amethyst',
+    hex: 'var(--pal-amethyst)',
     cardClass:
-      'bg-[#FCB5B8]/26 hover:bg-[#FCB5B8]/40 border-[#F29BA0]/65 dark:bg-[#FCB5B8]/[0.07] dark:hover:bg-[#FCB5B8]/[0.11] dark:border-[#FCB5B8]/22',
+      'bg-pal-amethyst/12 hover:bg-pal-amethyst/20 border-pal-amethyst/45 dark:bg-pal-amethyst/[0.12] dark:hover:bg-pal-amethyst/[0.18] dark:border-pal-amethyst/30',
     activeTabClass:
-      'bg-[#FCB5B8] text-[#1F1D2B] border border-[#F0979C] dark:bg-[#FCB5B8] dark:text-[#1F1D2B] dark:border-[#FCB5B8]',
+      'bg-pal-amethyst text-white border border-pal-amethyst dark:bg-pal-amethyst dark:text-pal-dark-bg dark:border-pal-amethyst',
     softSurfaceClass:
-      'bg-[#FCB5B8]/28 border-[#F29BA0]/65 dark:bg-[#FCB5B8]/[0.08] dark:border-[#FCB5B8]/20',
+      'bg-pal-amethyst/16 border-pal-amethyst/45 dark:bg-pal-amethyst/[0.12] dark:border-pal-amethyst/28',
   },
   {
-    name: 'lavender',
-    hex: '#DBD0FA',
+    name: 'royal',
+    hex: 'var(--pal-royal)',
     cardClass:
-      'bg-[#DBD0FA]/32 hover:bg-[#DBD0FA]/48 border-[#C4B4F2]/75 dark:bg-[#DBD0FA]/[0.08] dark:hover:bg-[#DBD0FA]/[0.12] dark:border-[#DBD0FA]/24',
+      'bg-white hover:bg-pal-lilac/20 border-pal-amethyst/45 dark:bg-pal-royal/25 dark:hover:bg-pal-royal/35 dark:border-pal-amethyst/35',
     activeTabClass:
-      'bg-[#DBD0FA] text-[#1F1D2B] border border-[#C0AFF0] dark:bg-[#DBD0FA] dark:text-[#1F1D2B] dark:border-[#DBD0FA]',
+      'bg-pal-royal text-white border border-pal-royal dark:bg-pal-lilac dark:text-pal-dark-bg dark:border-pal-lilac',
     softSurfaceClass:
-      'bg-[#DBD0FA]/34 border-[#C4B4F2]/75 dark:bg-[#DBD0FA]/[0.08] dark:border-[#DBD0FA]/24',
+      'bg-pal-royal/10 border-pal-royal/30 dark:bg-pal-royal/25 dark:border-pal-amethyst/30',
   },
   {
-    name: 'aqua',
-    hex: '#B9EDFF',
+    name: 'deep',
+    hex: 'var(--pal-deep)',
     cardClass:
-      'bg-[#B9EDFF]/30 hover:bg-[#B9EDFF]/46 border-[#93DCFA]/75 dark:bg-[#B9EDFF]/[0.07] dark:hover:bg-[#B9EDFF]/[0.11] dark:border-[#B9EDFF]/22',
+      'bg-pal-lilac/18 hover:bg-pal-lilac/30 border-pal-lilac/80 dark:bg-pal-dark-card dark:hover:bg-pal-deep dark:border-pal-lilac/22',
     activeTabClass:
-      'bg-[#B9EDFF] text-[#1F1D2B] border border-[#8AD8F8] dark:bg-[#B9EDFF] dark:text-[#1F1D2B] dark:border-[#B9EDFF]',
+      'bg-pal-deep text-pal-mist border border-pal-deep dark:bg-pal-amethyst dark:text-pal-dark-bg dark:border-pal-amethyst',
     softSurfaceClass:
-      'bg-[#B9EDFF]/32 border-[#93DCFA]/75 dark:bg-[#B9EDFF]/[0.08] dark:border-[#B9EDFF]/22',
+      'bg-pal-deep/[0.07] border-pal-deep/25 dark:bg-pal-deep/70 dark:border-pal-lilac/24',
   },
 ];
 
 const CATEGORY_SWATCH_INDEX: Record<string, number> = {
-  Tutti: 3, // Lavender
-  Notizie: 0, // Butter Yellow
-  Economia: 1, // Soft Peach
-  Sport: 1, // Soft Peach
-  Design: 2, // Blush Pink
-  Cultura: 2, // Blush Pink
-  Tecnologia: 3, // Lavender
-  Scienza: 4, // Sky Aqua
-  Generale: 4, // Sky Aqua
+  Tutti: 3, // Royal Violet
+  Notizie: 0, // Mist
+  Economia: 1, // Lilac
+  Sport: 1, // Lilac
+  Design: 2, // Amethyst
+  Cultura: 2, // Amethyst
+  Tecnologia: 3, // Royal Violet
+  Scienza: 4, // Deep Plum
+  Generale: 4, // Deep Plum
 };
 
 export function getSwatchByIndex(index: number): PastelSwatch {

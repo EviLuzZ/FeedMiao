@@ -18,11 +18,37 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=JetBrains+Mono:wght@400;500&family=Outfit:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500&family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Manrope:wght@400;500;600;700&family=Outfit:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var r = document.documentElement;
+          var theme = localStorage.getItem('sfoglia_theme_v2');
+          var isDark =
+            theme === 'dark' ||
+            (theme === 'auto' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (isDark) r.classList.add('dark');
+          var pal = localStorage.getItem('sfoglia_palette_v1');
+          if (/^(violet|sage|ocean|terracotta|graphite)$/.test(pal || '')) {
+            r.dataset.palette = pal;
+          }
+          var size = localStorage.getItem('sfoglia_text_size_v1');
+          if (/^(sm|md|lg|xl)$/.test(size || '')) {
+            r.dataset.textSize = size;
+          }
+          var font = localStorage.getItem('sfoglia_font_preset_v1');
+          if (/^(outfit|jakarta|manrope|lora)$/.test(font || '')) {
+            r.dataset.font = font;
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-[#FFFDF8] text-[#1F1D2B] antialiased dark:bg-[#14131B] dark:text-[#F5F3FA]">
+  <body class="bg-pal-mist text-pal-deep antialiased dark:bg-pal-dark-bg dark:text-pal-mist">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp, type FirebaseOptions } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -6,7 +6,21 @@ import {
   signInWithPopup,
   type User,
 } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
+
+const configModules = import.meta.glob<{ default: FirebaseOptions }>(
+  '../../firebase-applet-config.json',
+  { eager: true }
+);
+const fileConfig = Object.values(configModules)[0]?.default;
+
+const firebaseConfig: FirebaseOptions = fileConfig ?? {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
+};
 
 export const SCOPES = ['https://www.googleapis.com/auth/drive.appdata'] as const;
 

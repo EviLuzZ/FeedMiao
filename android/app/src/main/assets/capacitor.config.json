@@ -1,0 +1,9 @@
+{
+	"appId": "app.sfoglia.rss",
+	"appName": "Sfoglia",
+	"webDir": "dist",
+	"android": {
+		"allowMixedContent": false,
+		"backgroundColor": "#FFFDF8"
+	}
+}

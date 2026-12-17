@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Newspaper } from 'lucide-react';
 import { getFallbackEditorialImage, isSafeHttpUrl } from '../types/feed';
 
@@ -22,6 +22,10 @@ export function ArticleImage({
   const [stage, setStage] = useState<'primary' | 'editorial' | 'css'>(
     validPrimary ? 'primary' : 'editorial'
   );
+
+  useEffect(() => {
+    setStage(validPrimary ? 'primary' : 'editorial');
+  }, [validPrimary, fallbackAsset]);
 
   if (stage === 'css') {
     return (
@@ -62,6 +66,11 @@ interface SourceFaviconProps {
 
 export function SourceFavicon({ src, name, size = 'sm' }: SourceFaviconProps) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
   const dims = size === 'md' ? 'w-6 h-6 text-xs' : 'w-4 h-4 text-[10px]';
   const initial = (name || 'R').trim().charAt(0).toUpperCase();
 

@@ -84,8 +84,8 @@ function nativeFetchText(
 ): Promise<{ text: string; finalUrl: string; contentType: string }> {
   return new Promise((resolve, reject) => {
     const win = window as unknown as SfogliaNativeGlobal;
-    const fetchFn = win.SfogliaNative?.fetchUrl;
-    if (typeof fetchFn !== 'function') {
+    const bridge = win.SfogliaNative;
+    if (!bridge || typeof bridge.fetchUrl !== 'function') {
       reject(new Error('Bridge nativo Android non disponibile.'));
       return;
     }
@@ -113,11 +113,12 @@ function nativeFetchText(
     });
 
     try {
-      fetchFn(reqId, url, acceptHeader);
-    } catch {
+      bridge.fetchUrl(reqId, url, acceptHeader);
+    } catch (err) {
       pendingNativeRequests.delete(reqId);
       clearTimeout(timer);
-      reject(new Error('Errore durante la chiamata di rete nativa.'));
+      const detail = err instanceof Error && err.message ? ` (${err.message})` : '';
+      reject(new Error(`Errore durante la chiamata di rete nativa.${detail}`));
     }
   });
 }
@@ -722,8 +723,8 @@ export function syncNativeWidget(articles: Article[], feeds: FeedSource[]): void
   if (typeof window === 'undefined') return;
   try {
     const win = window as unknown as SfogliaNativeGlobal;
-    const syncFn = win.SfogliaNative?.syncWidgetData;
-    if (typeof syncFn !== 'function') return;
+    const bridge = win.SfogliaNative;
+    if (!bridge || typeof bridge.syncWidgetData !== 'function') return;
 
     const compactArticles = articles.slice(0, 25).map((a) => ({
       title: a.title,
@@ -741,7 +742,7 @@ export function syncNativeWidget(articles: Article[], feeds: FeedSource[]): void
         url: f.url,
       }));
 
-    syncFn(JSON.stringify(compactArticles), JSON.stringify(enabledFeedSources));
+    bridge.syncWidgetData(JSON.stringify(compactArticles), JSON.stringify(enabledFeedSources));
   } catch {
     // Ignore when running outside the Android wrapper
   }

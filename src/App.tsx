@@ -22,6 +22,7 @@ import { SettingsView } from './components/SettingsView';
 import { SitesView } from './components/SitesView';
 import { useFeedLibrary } from './hooks/useFeedLibrary';
 import { useReadingStats } from './hooks/useReadingStats';
+import { APP_ICON_URL, APP_NAME } from './lib/appInfo';
 import { fetchBatchFeeds, syncNativeWidget } from './lib/clientRss';
 import { logAppError } from './lib/errorLogger';
 import { getRecommendedSites } from './lib/recommendations';
@@ -398,28 +399,37 @@ export default function App() {
             <div className="min-w-0 space-y-5">
               {/* Utility Bar */}
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div>
-                  <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac">
-                    {todayFormatted}
-                    <span aria-hidden="true" className="mx-2">
-                      ·
-                    </span>
-                    <span className="font-mono tabular-nums">
-                      {enabledFeeds.length}{' '}
-                      {enabledFeeds.length === 1 ? 'sito attivo' : 'siti attivi'}
-                    </span>
-                    {lastUpdated && (
-                      <>
-                        <span aria-hidden="true" className="mx-2">
-                          ·
-                        </span>
-                        <span>Aggiornato {formatRelativeTimeIt(lastUpdated)}</span>
-                      </>
-                    )}
-                  </p>
-                  <h1 className="mt-1 font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
-                    {selectedSourceObj ? selectedSourceObj.name : 'Il tuo feed'}
-                  </h1>
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <img
+                    src={APP_ICON_URL}
+                    alt={APP_NAME}
+                    width={46}
+                    height={46}
+                    className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac truncate">
+                      {todayFormatted}
+                      <span aria-hidden="true" className="mx-2">
+                        ·
+                      </span>
+                      <span className="font-mono tabular-nums">
+                        {enabledFeeds.length}{' '}
+                        {enabledFeeds.length === 1 ? 'sito attivo' : 'siti attivi'}
+                      </span>
+                      {lastUpdated && (
+                        <>
+                          <span aria-hidden="true" className="mx-2">
+                            ·
+                          </span>
+                          <span>Aggiornato {formatRelativeTimeIt(lastUpdated)}</span>
+                        </>
+                      )}
+                    </p>
+                    <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist truncate">
+                      {selectedSourceObj ? selectedSourceObj.name : APP_NAME}
+                    </h1>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-2">

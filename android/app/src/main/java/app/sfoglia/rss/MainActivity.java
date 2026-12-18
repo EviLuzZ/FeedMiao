@@ -373,7 +373,7 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    private final class SfogliaNativeBridge {
+    public final class SfogliaNativeBridge {
         @JavascriptInterface
         public void syncSystemBars(String hexColor, boolean isDark) {
             if (hexColor == null || !hexColor.matches("^#[0-9A-Fa-f]{6}$")) {

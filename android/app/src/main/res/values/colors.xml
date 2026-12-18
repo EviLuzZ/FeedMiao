@@ -8,4 +8,19 @@
     <color name="widget_muted">#5A4678</color>
     <color name="widget_divider">#E4D7F4</color>
     <color name="widget_refresh_bg">#EAE0F7</color>
+
+    <!-- 5-color FeedMiao pastel ribbon -->
+    <color name="widget_ribbon_1">#E8DCF8</color>
+    <color name="widget_ribbon_2">#2F194C</color>
+    <color name="widget_ribbon_3">#532D89</color>
+    <color name="widget_ribbon_4">#9B73D0</color>
+    <color name="widget_ribbon_5">#C8B2E5</color>
+
+    <!-- Alternating Discover-style pastel card surfaces -->
+    <color name="widget_card_0_bg">#FFFFFF</color>
+    <color name="widget_card_0_border">#DCD0EE</color>
+    <color name="widget_card_1_bg">#F3ECFC</color>
+    <color name="widget_card_1_border">#CEBBE8</color>
+    <color name="widget_card_2_bg">#ECE1FA</color>
+    <color name="widget_card_2_border">#C2ACE3</color>
 </resources>

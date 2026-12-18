@@ -742,6 +742,8 @@ export function syncNativeWidget(articles: Article[], feeds: FeedSource[]): void
         title: a.title,
         link: a.link,
         sourceName: a.sourceName,
+        category: a.category || '',
+        imageUrl: a.imageUrl || '',
         publishedAt: a.publishedAt,
         excerpt: a.excerpt,
       }));
@@ -752,6 +754,7 @@ export function syncNativeWidget(articles: Article[], feeds: FeedSource[]): void
       .map((f) => ({
         name: f.name,
         url: f.url,
+        category: f.category || '',
       }));
 
     bridge.syncWidgetData(JSON.stringify(compactArticles), JSON.stringify(enabledFeedSources));

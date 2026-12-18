@@ -262,19 +262,62 @@ public class MainActivity extends BridgeActivity {
         return StandardCharsets.UTF_8;
     }
 
-    private static byte[] readBoundedBytes(InputStream in) throws IOException {
+    private static byte[] readBoundedBytes(InputStream in, int maxBytes) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream(8192);
         byte[] buffer = new byte[8192];
         int total = 0;
         int read;
         while ((read = in.read(buffer)) != -1) {
             total += read;
-            if (total > MAX_RESPONSE_BYTES) {
+            if (total > maxBytes) {
                 throw new IOException("Risposta troppo grande.");
             }
             out.write(buffer, 0, read);
         }
         return out.toByteArray();
+    }
+
+    static byte[] performSafeFetchBytes(String initialUrl, int maxBytes) {
+        int safeMax = Math.max(16 * 1024, Math.min(maxBytes, MAX_RESPONSE_BYTES));
+        try {
+            URL currentUrl = validateExternalUrl(initialUrl);
+            for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
+                HttpURLConnection conn = null;
+                try {
+                    conn = (HttpURLConnection) currentUrl.openConnection();
+                    conn.setRequestMethod("GET");
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setConnectTimeout(5000);
+                    conn.setReadTimeout(5000);
+                    conn.setRequestProperty("User-Agent", USER_AGENT);
+                    conn.setRequestProperty("Accept", "image/webp, image/jpeg, image/png, image/*;q=0.8");
+
+                    int status = conn.getResponseCode();
+                    if (status >= 300 && status < 400) {
+                        String location = conn.getHeaderField("Location");
+                        if (location == null || location.trim().isEmpty() || hop == MAX_REDIRECTS) {
+                            return null;
+                        }
+                        URL resolvedNext = new URL(currentUrl, location.trim());
+                        currentUrl = validateExternalUrl(resolvedNext.toString());
+                        continue;
+                    }
+                    if (status < 200 || status >= 300) {
+                        return null;
+                    }
+                    try (InputStream in = conn.getInputStream()) {
+                        return readBoundedBytes(in, safeMax);
+                    }
+                } finally {
+                    if (conn != null) {
+                        conn.disconnect();
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            return null;
+        }
+        return null;
     }
 
     static JSONObject performSafeFetch(String initialUrl, String acceptHeader) {
@@ -322,7 +365,7 @@ public class MainActivity extends BridgeActivity {
                     String contentType = conn.getContentType() != null ? conn.getContentType() : "";
                     byte[] bytes;
                     try (InputStream in = conn.getInputStream()) {
-                        bytes = readBoundedBytes(in);
+                        bytes = readBoundedBytes(in, MAX_RESPONSE_BYTES);
                     }
                     Charset charset = detectCharset(contentType, bytes);
                     String text = new String(bytes, charset);
@@ -414,8 +457,19 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void syncWidgetData(String articlesJson, String feedsJson) {
-            FeedWidgetStore.saveFromWeb(getApplicationContext(), articlesJson, feedsJson);
-            FeedWidgetProvider.updateAllWidgets(getApplicationContext());
+            android.content.Context appCtx = getApplicationContext();
+            FeedWidgetStore.saveFromWeb(appCtx, articlesJson, feedsJson);
+            FeedWidgetProvider.updateAllWidgets(appCtx);
+
+            ExecutorService exec = fetchExecutor;
+            if (exec != null && !exec.isShutdown()) {
+                exec.execute(() -> {
+                    boolean downloaded = FeedWidgetStore.prefetchThumbnails(appCtx);
+                    if (downloaded) {
+                        FeedWidgetProvider.updateAllWidgets(appCtx);
+                    }
+                });
+            }
         }
 
         @JavascriptInterface

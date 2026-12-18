@@ -30,6 +30,7 @@ import {
   formatArticleTimeIt,
   formatDurationIt,
   formatRelativeTimeIt,
+  getSwatchByIndex,
   sortArticlesByDateDesc,
   type Article,
   type ColorPalette,
@@ -48,7 +49,7 @@ import {
   readErrorLogs,
   subscribeErrorStore,
 } from '../lib/errorLogger';
-import { SourceFavicon } from './ArticleImage';
+import { ArticleImage, SourceFavicon } from './ArticleImage';
 import { BugReportView } from './BugReportView';
 
 interface SettingsViewProps {
@@ -935,81 +936,161 @@ export function SettingsView({
           </div>
         </div>
 
-        {/* Interactive Live Preview of the Home Screen Widget */}
-        <div className="rounded-3xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac dark:border-pal-amethyst/35 p-4 shadow-sm space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <img
-                src={APP_ICON_URL}
-                alt={APP_NAME}
-                width={32}
-                height={32}
-                className="h-8 w-8 rounded-full shadow-xs shrink-0"
-              />
-              <div className="min-w-0">
-                <p className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
-                  {APP_NAME}
-                </p>
-                <p className="text-[11px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac truncate">
-                  {articles.length > 0
-                    ? `${articles.length} ${articles.length === 1 ? 'articolo' : 'articoli'} pronti`
-                    : 'I tuoi ultimi articoli'}
+        {/* Interactive Live Preview of the Home Screen Widget (Discover Feed style) */}
+        <div className="overflow-hidden rounded-3xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac dark:border-pal-amethyst/35 shadow-sm">
+          <div className="pastel-ribbon h-1.5 w-full" aria-hidden="true" />
+
+          <div className="p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src={APP_ICON_URL}
+                  alt={APP_NAME}
+                  width={32}
+                  height={32}
+                  className="h-8 w-8 rounded-full shadow-xs shrink-0"
+                />
+                <div className="min-w-0">
+                  <p className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
+                    {APP_NAME}
+                  </p>
+                  <p className="text-[11px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac truncate">
+                    {articles.length > 0
+                      ? `${articles.length} ${articles.length === 1 ? 'articolo' : 'articoli'} pronti`
+                      : 'I tuoi ultimi articoli'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onRefreshFeeds}
+                disabled={loadingFeeds || feeds.filter((f) => f.enabled).length === 0}
+                aria-label="Aggiorna anteprima widget"
+                title="Aggiorna feed"
+                className="inline-flex items-center justify-center h-9 w-9 rounded-xl bg-pal-lilac/40 dark:bg-pal-deep text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/65 dark:hover:bg-pal-royal/60 disabled:opacity-50 transition-colors shrink-0"
+              >
+                <RefreshCw className={`w-4 h-4 ${loadingFeeds ? 'animate-spin' : ''}`} />
+              </button>
+            </div>
+
+            {previewArticles.length > 0 ? (
+              <div className="space-y-2.5">
+                {previewArticles.map((art, idx) => {
+                  const swatch = getSwatchByIndex(idx);
+                  const artTime = formatArticleTimeIt(art.publishedAt);
+
+                  if (idx === 0) {
+                    return (
+                      <button
+                        key={art.articleKey}
+                        type="button"
+                        onClick={() => onOpenArticle(art)}
+                        className={`group w-full overflow-hidden rounded-2xl border text-left transition-colors ${swatch.cardClass}`}
+                      >
+                        <div className="relative aspect-[16/9] w-full overflow-hidden bg-pal-mist dark:bg-pal-deep">
+                          <ArticleImage
+                            src={art.imageUrl}
+                            alt={art.title}
+                            category={art.category}
+                            sourceName={art.sourceName}
+                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                          />
+                        </div>
+                        <div className="p-3.5">
+                          <div className="flex items-center gap-1.5 text-[11px] text-pal-muted dark:text-pal-lilac min-w-0">
+                            <SourceFavicon src={art.faviconUrl} name={art.sourceName} />
+                            <span className="font-semibold text-pal-deep dark:text-pal-mist truncate">
+                              {art.sourceName}
+                            </span>
+                            {art.category && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="shrink-0">{art.category}</span>
+                              </>
+                            )}
+                            {artTime && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="shrink-0 font-mono tabular-nums text-[10.5px]">
+                                  {artTime}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          <p className="mt-1.5 font-editorial text-base font-semibold leading-snug text-pal-deep dark:text-pal-mist group-hover:text-pal-royal dark:group-hover:text-pal-lilac line-clamp-2">
+                            {art.title}
+                          </p>
+                          {art.excerpt && (
+                            <p className="mt-1 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac/90 line-clamp-2">
+                              {art.excerpt}
+                            </p>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <button
+                      key={art.articleKey}
+                      type="button"
+                      onClick={() => onOpenArticle(art)}
+                      className={`group w-full rounded-2xl border p-3 text-left transition-colors ${swatch.cardClass}`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 text-[11px] text-pal-muted dark:text-pal-lilac min-w-0">
+                            <SourceFavicon src={art.faviconUrl} name={art.sourceName} />
+                            <span className="font-semibold text-pal-deep dark:text-pal-mist truncate">
+                              {art.sourceName}
+                            </span>
+                            {art.category && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="shrink-0 truncate max-w-[80px]">{art.category}</span>
+                              </>
+                            )}
+                            {artTime && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="shrink-0 font-mono tabular-nums text-[10.5px]">
+                                  {artTime}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          <p className="mt-1 font-editorial text-[13.5px] font-semibold leading-snug text-pal-deep dark:text-pal-mist group-hover:text-pal-royal dark:group-hover:text-pal-lilac line-clamp-2">
+                            {art.title}
+                          </p>
+                          {art.excerpt && (
+                            <p className="mt-1 text-[11.5px] leading-relaxed text-pal-muted dark:text-pal-lilac/90 line-clamp-2">
+                              {art.excerpt}
+                            </p>
+                          )}
+                        </div>
+                        <div className="relative h-[72px] w-[72px] sm:w-[88px] shrink-0 overflow-hidden rounded-xl bg-pal-mist dark:bg-pal-deep">
+                          <ArticleImage
+                            src={art.imageUrl}
+                            alt={art.title}
+                            category={art.category}
+                            sourceName={art.sourceName}
+                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+                          />
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-white/80 dark:bg-pal-dark-card/80 border border-pal-lilac/65 dark:border-pal-amethyst/25 px-4 py-6 text-center">
+                <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+                  Aggiungi almeno un sito nella sezione Siti per popolare subito il widget con i tuoi articoli.
                 </p>
               </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={onRefreshFeeds}
-              disabled={loadingFeeds || feeds.filter((f) => f.enabled).length === 0}
-              aria-label="Aggiorna anteprima widget"
-              title="Aggiorna feed"
-              className="inline-flex items-center justify-center h-9 w-9 rounded-xl bg-pal-lilac/40 dark:bg-pal-deep text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/65 dark:hover:bg-pal-royal/60 disabled:opacity-50 transition-colors shrink-0"
-            >
-              <RefreshCw className={`w-4 h-4 ${loadingFeeds ? 'animate-spin' : ''}`} />
-            </button>
+            )}
           </div>
-
-          {previewArticles.length > 0 ? (
-            <div className="space-y-2">
-              {previewArticles.map((art) => (
-                <button
-                  key={art.articleKey}
-                  type="button"
-                  onClick={() => onOpenArticle(art)}
-                  className="w-full rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/65 dark:border-pal-amethyst/25 px-3.5 py-2.5 text-left hover:border-pal-amethyst/70 transition-colors"
-                >
-                  <p className="text-[11px] font-semibold text-pal-royal dark:text-pal-lilac truncate">
-                    {art.sourceName}
-                    {formatArticleTimeIt(art.publishedAt) && (
-                      <>
-                        <span aria-hidden="true" className="mx-1.5">
-                          ·
-                        </span>
-                        <span className="font-mono tabular-nums">
-                          {formatArticleTimeIt(art.publishedAt)}
-                        </span>
-                      </>
-                    )}
-                  </p>
-                  <p className="mt-0.5 text-xs font-semibold leading-snug text-pal-deep dark:text-pal-mist line-clamp-2">
-                    {art.title}
-                  </p>
-                  {art.excerpt && (
-                    <p className="mt-0.5 text-[11px] text-pal-muted dark:text-pal-lilac line-clamp-1">
-                      {art.excerpt}
-                    </p>
-                  )}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-2xl bg-white/80 dark:bg-pal-dark-card/80 border border-pal-lilac/65 dark:border-pal-amethyst/25 px-4 py-6 text-center">
-              <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-                Aggiungi almeno un sito nella sezione Siti per popolare subito il widget con i tuoi articoli.
-              </p>
-            </div>
-          )}
         </div>
 
         {/* One-tap Android Pin + Instructions */}

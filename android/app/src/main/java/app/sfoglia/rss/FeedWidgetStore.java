@@ -2,13 +2,26 @@ package app.sfoglia.rss;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.RectF;
 import android.os.Build;
 import android.text.Html;
 import android.util.Xml;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.StringReader;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
@@ -16,6 +29,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.xmlpull.v1.XmlPullParser;
@@ -25,13 +40,25 @@ public final class FeedWidgetStore {
     private static final String KEY_ARTICLES_JSON = "articles_json";
     private static final String KEY_FEEDS_JSON = "feeds_json";
     private static final String KEY_UPDATED_AT_MS = "updated_at_ms";
+    private static final String THUMB_CACHE_DIR = "widget_thumbs";
     private static final int MAX_WIDGET_ARTICLES = 25;
     private static final int MAX_WIDGET_FEEDS = 20;
+    private static final int MAX_PREFETCH_THUMBS = 12;
+    private static final int MAX_CACHED_THUMBS = 30;
+    private static final int MAX_THUMB_FETCH_BYTES = 1536 * 1024;
+    private static final long THUMB_TTL_MS = 24L * 60L * 60L * 1000L;
+
+    private static final Pattern IMG_SRC_PATTERN = Pattern.compile(
+        "<img[^>]+(?:src|data-src|data-lazy-src)\\s*=\\s*[\"'](https?://[^\"'\\s>]+)[\"']",
+        Pattern.CASE_INSENSITIVE
+    );
 
     public static final class WidgetArticle {
         public final String title;
         public final String link;
         public final String sourceName;
+        public final String category;
+        public final String imageUrl;
         public final String publishedAt;
         public final String excerpt;
         public final long publishedMs;
@@ -40,6 +67,8 @@ public final class FeedWidgetStore {
             String title,
             String link,
             String sourceName,
+            String category,
+            String imageUrl,
             String publishedAt,
             String excerpt,
             long publishedMs
@@ -47,6 +76,8 @@ public final class FeedWidgetStore {
             this.title = title;
             this.link = link;
             this.sourceName = sourceName;
+            this.category = category;
+            this.imageUrl = imageUrl;
             this.publishedAt = publishedAt;
             this.excerpt = excerpt;
             this.publishedMs = publishedMs;
@@ -56,10 +87,12 @@ public final class FeedWidgetStore {
     public static final class WidgetFeedSource {
         public final String name;
         public final String url;
+        public final String category;
 
-        public WidgetFeedSource(String name, String url) {
+        public WidgetFeedSource(String name, String url, String category) {
             this.name = name;
             this.url = url;
+            this.category = category;
         }
     }
 
@@ -94,10 +127,17 @@ public final class FeedWidgetStore {
                     String link = obj.optString("link", "").trim();
                     if (title.isEmpty() || !isSafeHttpUrl(link)) continue;
 
+                    String imageUrl = obj.optString("imageUrl", "").trim();
+                    if (!isSafeHttpUrl(imageUrl)) {
+                        imageUrl = "";
+                    }
+
                     JSONObject item = new JSONObject();
                     item.put("title", title);
                     item.put("link", link);
                     item.put("sourceName", cleanText(obj.optString("sourceName", "FeedMiao"), 80));
+                    item.put("category", cleanText(obj.optString("category", ""), 40));
+                    item.put("imageUrl", imageUrl);
                     item.put("publishedAt", cleanText(obj.optString("publishedAt", ""), 40));
                     item.put("excerpt", cleanText(obj.optString("excerpt", ""), 180));
                     cleanArticles.put(item);
@@ -116,6 +156,7 @@ public final class FeedWidgetStore {
                     JSONObject f = new JSONObject();
                     f.put("name", cleanText(obj.optString("name", ""), 80));
                     f.put("url", url);
+                    f.put("category", cleanText(obj.optString("category", ""), 40));
                     cleanFeeds.put(f);
                 }
             }
@@ -145,10 +186,26 @@ public final class FeedWidgetStore {
                 String link = obj.optString("link", "").trim();
                 if (title.isEmpty() || !isSafeHttpUrl(link)) continue;
                 String sourceName = obj.optString("sourceName", "FeedMiao").trim();
+                String category = obj.optString("category", "").trim();
+                String imageUrl = obj.optString("imageUrl", "").trim();
+                if (!isSafeHttpUrl(imageUrl)) {
+                    imageUrl = "";
+                }
                 String publishedAt = obj.optString("publishedAt", "").trim();
                 String excerpt = obj.optString("excerpt", "").trim();
                 long publishedMs = parseDateToMillis(publishedAt);
-                list.add(new WidgetArticle(title, link, sourceName, publishedAt, excerpt, publishedMs));
+                list.add(
+                    new WidgetArticle(
+                        title,
+                        link,
+                        sourceName,
+                        category,
+                        imageUrl,
+                        publishedAt,
+                        excerpt,
+                        publishedMs
+                    )
+                );
             }
         } catch (Exception ignored) {
             // Ignore corrupted prefs
@@ -169,7 +226,13 @@ public final class FeedWidgetStore {
                 if (obj == null) continue;
                 String url = obj.optString("url", "").trim();
                 if (!isSafeHttpUrl(url)) continue;
-                feeds.add(new WidgetFeedSource(obj.optString("name", "").trim(), url));
+                feeds.add(
+                    new WidgetFeedSource(
+                        obj.optString("name", "").trim(),
+                        url,
+                        obj.optString("category", "").trim()
+                    )
+                );
             }
         } catch (Exception ignored) {
             // Ignore
@@ -201,7 +264,7 @@ public final class FeedWidgetStore {
                 String xml = res.optString("text", "");
                 if (xml.isEmpty()) continue;
 
-                List<WidgetArticle> parsed = parseFeedXmlForWidget(xml, feed.name);
+                List<WidgetArticle> parsed = parseFeedXmlForWidget(xml, feed.name, feed.category);
                 for (WidgetArticle art : parsed) {
                     String dedupeKey = art.link.toLowerCase(Locale.ROOT);
                     if (seenLinks.add(dedupeKey)) {
@@ -228,6 +291,8 @@ public final class FeedWidgetStore {
                 obj.put("title", art.title);
                 obj.put("link", art.link);
                 obj.put("sourceName", art.sourceName);
+                obj.put("category", art.category);
+                obj.put("imageUrl", art.imageUrl);
                 obj.put("publishedAt", art.publishedAt);
                 obj.put("excerpt", art.excerpt);
                 arr.put(obj);
@@ -240,9 +305,219 @@ public final class FeedWidgetStore {
         } catch (Exception ignored) {
             // Ignore save error
         }
+
+        prefetchThumbnails(context);
     }
 
-    private static List<WidgetArticle> parseFeedXmlForWidget(String xmlText, String fallbackSourceName) {
+    public static boolean prefetchThumbnails(Context context) {
+        List<WidgetArticle> articles = loadArticles(context);
+        if (articles.isEmpty()) {
+            return false;
+        }
+        File dir = getThumbCacheDir(context);
+        if (dir == null) {
+            return false;
+        }
+        boolean anyDownloaded = false;
+        int limit = Math.min(articles.size(), MAX_PREFETCH_THUMBS);
+        long now = System.currentTimeMillis();
+
+        for (int i = 0; i < limit; i++) {
+            String url = articles.get(i).imageUrl;
+            if (!isSafeHttpUrl(url)) continue;
+            File cached = getThumbFileForUrl(dir, url);
+            if (cached != null && cached.exists() && cached.length() > 0 && (now - cached.lastModified()) < THUMB_TTL_MS) {
+                continue;
+            }
+            if (downloadAndCacheThumbnail(url, cached)) {
+                anyDownloaded = true;
+            }
+        }
+
+        pruneThumbCache(dir);
+        return anyDownloaded;
+    }
+
+    public static Bitmap loadRoundedThumbnailBitmap(
+        Context context,
+        String imageUrl,
+        int targetW,
+        int targetH,
+        float radiusPx
+    ) {
+        if (!isSafeHttpUrl(imageUrl) || targetW <= 0 || targetH <= 0) {
+            return null;
+        }
+        try {
+            File dir = getThumbCacheDir(context);
+            File cached = getThumbFileForUrl(dir, imageUrl);
+            if (cached == null || !cached.exists() || cached.length() <= 0) {
+                return null;
+            }
+
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(cached.getAbsolutePath(), bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return null;
+            }
+
+            BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+            decodeOpts.inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, targetW, targetH);
+            decodeOpts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            Bitmap decoded = BitmapFactory.decodeFile(cached.getAbsolutePath(), decodeOpts);
+            if (decoded == null) {
+                return null;
+            }
+
+            Bitmap rounded = centerCropAndRound(decoded, targetW, targetH, radiusPx);
+            if (rounded != decoded) {
+                decoded.recycle();
+            }
+            return rounded;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static File getThumbCacheDir(Context context) {
+        try {
+            File dir = new File(context.getCacheDir(), THUMB_CACHE_DIR);
+            if (!dir.exists()) {
+                dir.mkdirs();
+            }
+            return dir.isDirectory() ? dir : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static File getThumbFileForUrl(File dir, String url) {
+        if (dir == null || url == null || url.isEmpty()) return null;
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(url.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(28);
+            for (int i = 0; i < 12; i++) {
+                sb.append(String.format(Locale.US, "%02x", digest[i] & 0xFF));
+            }
+            sb.append(".jpg");
+            return new File(dir, sb.toString());
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static boolean downloadAndCacheThumbnail(String imageUrl, File outFile) {
+        if (outFile == null) return false;
+        try {
+            byte[] raw = MainActivity.performSafeFetchBytes(imageUrl, MAX_THUMB_FETCH_BYTES);
+            if (raw == null || raw.length < 128) {
+                return false;
+            }
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(raw, 0, raw.length, bounds);
+            if (bounds.outWidth < 48 || bounds.outHeight < 48) {
+                return false;
+            }
+
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, 480, 320);
+            Bitmap bmp = BitmapFactory.decodeByteArray(raw, 0, raw.length, opts);
+            if (bmp == null) {
+                return false;
+            }
+
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                bmp.compress(Bitmap.CompressFormat.JPEG, 82, fos);
+                fos.flush();
+            } finally {
+                bmp.recycle();
+            }
+            return outFile.exists() && outFile.length() > 0;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void pruneThumbCache(File dir) {
+        try {
+            File[] files = dir.listFiles();
+            if (files == null || files.length <= MAX_CACHED_THUMBS) return;
+            Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            for (int i = MAX_CACHED_THUMBS; i < files.length; i++) {
+                files[i].delete();
+            }
+        } catch (Exception ignored) {
+            // Ignore cleanup failure
+        }
+    }
+
+    private static int calculateInSampleSize(int width, int height, int reqWidth, int reqHeight) {
+        int inSampleSize = 1;
+        if (height > reqHeight || width > reqWidth) {
+            int halfHeight = height / 2;
+            int halfWidth = width / 2;
+            while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
+                inSampleSize *= 2;
+            }
+        }
+        return Math.max(1, inSampleSize);
+    }
+
+    private static Bitmap centerCropAndRound(Bitmap src, int targetW, int targetH, float radiusPx) {
+        Bitmap output = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(output);
+
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        RectF rectF = new RectF(0f, 0f, targetW, targetH);
+        canvas.drawRoundRect(rectF, radiusPx, radiusPx, paint);
+
+        paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+
+        float srcW = src.getWidth();
+        float srcH = src.getHeight();
+        float scale = Math.max(targetW / srcW, targetH / srcH);
+        float scaledW = srcW * scale;
+        float scaledH = srcH * scale;
+        float dx = (targetW - scaledW) / 2f;
+        float dy = (targetH - scaledH) / 2f;
+
+        Matrix matrix = new Matrix();
+        matrix.setScale(scale, scale);
+        matrix.postTranslate(dx, dy);
+        canvas.drawBitmap(src, matrix, paint);
+
+        return output;
+    }
+
+    private static String extractImageFromHtml(String html) {
+        if (html == null || html.isEmpty()) return "";
+        Matcher m = IMG_SRC_PATTERN.matcher(html);
+        while (m.find()) {
+            String candidate = m.group(1);
+            if (candidate == null) continue;
+            String lower = candidate.toLowerCase(Locale.ROOT);
+            if (
+                lower.contains("pixel")
+                    || lower.contains("gravatar.com/avatar")
+                    || lower.contains("feeds.feedburner.com/~r/")
+            ) {
+                continue;
+            }
+            if (isSafeHttpUrl(candidate)) {
+                return candidate.trim();
+            }
+        }
+        return "";
+    }
+
+    private static List<WidgetArticle> parseFeedXmlForWidget(
+        String xmlText,
+        String fallbackSourceName,
+        String fallbackCategory
+    ) {
         List<WidgetArticle> items = new ArrayList<>();
         try {
             XmlPullParser parser = Xml.newPullParser();
@@ -251,8 +526,11 @@ public final class FeedWidgetStore {
 
             boolean inEntry = false;
             String feedTitle = fallbackSourceName != null ? fallbackSourceName.trim() : "";
+            String defaultCat = fallbackCategory != null ? cleanText(fallbackCategory, 40) : "";
             String title = "";
             String link = "";
+            String category = "";
+            String imageUrl = "";
             String pubDate = "";
             String description = "";
             String currentTag = "";
@@ -266,6 +544,8 @@ public final class FeedWidgetStore {
                         inEntry = true;
                         title = "";
                         link = "";
+                        category = "";
+                        imageUrl = "";
                         pubDate = "";
                         description = "";
                     } else if (inEntry && tag.equals("link")) {
@@ -273,6 +553,29 @@ public final class FeedWidgetStore {
                         String rel = parser.getAttributeValue(null, "rel");
                         if (href != null && isSafeHttpUrl(href) && (rel == null || rel.equalsIgnoreCase("alternate") || link.isEmpty())) {
                             link = href.trim();
+                        }
+                    } else if (inEntry && imageUrl.isEmpty()) {
+                        if (tag.equals("media:content") || tag.equals("media:thumbnail")) {
+                            String url = parser.getAttributeValue(null, "url");
+                            String type = parser.getAttributeValue(null, "type");
+                            String medium = parser.getAttributeValue(null, "medium");
+                            boolean looksImage =
+                                tag.equals("media:thumbnail")
+                                    || type == null
+                                    || type.toLowerCase(Locale.ROOT).startsWith("image/")
+                                    || "image".equalsIgnoreCase(medium);
+                            if (looksImage && isSafeHttpUrl(url)) {
+                                imageUrl = url.trim();
+                            }
+                        } else if (tag.equals("enclosure")) {
+                            String url = parser.getAttributeValue(null, "url");
+                            String type = parser.getAttributeValue(null, "type");
+                            boolean looksImage =
+                                (type != null && type.toLowerCase(Locale.ROOT).startsWith("image/"))
+                                    || (url != null && url.toLowerCase(Locale.ROOT).matches(".*\\.(jpe?g|png|webp|gif)(\\?.*)?$"));
+                            if (looksImage && isSafeHttpUrl(url)) {
+                                imageUrl = url.trim();
+                            }
                         }
                     }
                 } else if (eventType == XmlPullParser.TEXT) {
@@ -290,6 +593,8 @@ public final class FeedWidgetStore {
                                 if (isSafeHttpUrl(cand)) {
                                     link = cand;
                                 }
+                            } else if (currentTag.equals("category") && category.isEmpty()) {
+                                category = cleanText(text, 40);
                             } else if (
                                 (currentTag.equals("pubdate")
                                     || currentTag.equals("published")
@@ -299,13 +604,20 @@ public final class FeedWidgetStore {
                             ) {
                                 pubDate = text.trim();
                             } else if (
-                                (currentTag.equals("description")
+                                currentTag.equals("description")
                                     || currentTag.equals("summary")
                                     || currentTag.equals("content")
-                                    || currentTag.equals("content:encoded"))
-                                    && description.isEmpty()
+                                    || currentTag.equals("content:encoded")
                             ) {
-                                description = stripHtml(text, 180);
+                                if (imageUrl.isEmpty()) {
+                                    String htmlImg = extractImageFromHtml(text);
+                                    if (!htmlImg.isEmpty()) {
+                                        imageUrl = htmlImg;
+                                    }
+                                }
+                                if (description.isEmpty()) {
+                                    description = stripHtml(text, 180);
+                                }
                             }
                         }
                     }
@@ -315,14 +627,19 @@ public final class FeedWidgetStore {
                         if (!title.isEmpty() && isSafeHttpUrl(link)) {
                             long ms = parseDateToMillis(pubDate);
                             String iso = ms > 0 ? formatIsoUtc(ms) : "";
-                            items.add(new WidgetArticle(
-                                title,
-                                link,
-                                feedTitle.isEmpty() ? "FeedMiao" : feedTitle,
-                                iso,
-                                description,
-                                ms
-                            ));
+                            String resolvedCat = !defaultCat.isEmpty() ? defaultCat : category;
+                            items.add(
+                                new WidgetArticle(
+                                    title,
+                                    link,
+                                    feedTitle.isEmpty() ? "FeedMiao" : feedTitle,
+                                    resolvedCat,
+                                    imageUrl,
+                                    iso,
+                                    description,
+                                    ms
+                                )
+                            );
                         }
                         inEntry = false;
                     }

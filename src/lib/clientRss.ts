@@ -1,5 +1,7 @@
 import {
   isSafeHttpUrl,
+  parseFeedDateToIso,
+  sortArticlesByDateDesc,
   type Article,
   type DiscoveredFeed,
   type FeedFetchStatus,
@@ -22,6 +24,7 @@ interface SfogliaNativeGlobal {
     fetchUrl?: (reqId: string, url: string, acceptHeader: string) => void;
     syncWidgetData?: (articlesJson: string, feedsJson: string) => void;
     requestPinWidget?: () => boolean;
+    shareBackupFile?: (filename: string, jsonContent: string) => boolean;
   };
   __sfogliaNativeCallback?: (reqId: string, payloadJson: string) => void;
 }
@@ -197,6 +200,23 @@ function getDirectChildText(parent: Element, names: string[]): string {
       const txt = (child.textContent || '').trim();
       if (txt) return txt;
     }
+  }
+  return '';
+}
+
+function extractFeedItemDateIso(item: Element): string {
+  const priorityGroups = [
+    ['pubdate'],
+    ['published'],
+    ['dc:date'],
+    ['updated'],
+    ['date'],
+  ];
+  for (const group of priorityGroups) {
+    const raw = getDirectChildText(item, group);
+    if (!raw) continue;
+    const iso = parseFeedDateToIso(raw);
+    if (iso) return iso;
   }
   return '';
 }
@@ -393,8 +413,8 @@ function parseFeedXml(
     .slice(0, 120);
 
   const rawItems = isAtom
-    ? getElementsByLocalName(doc, 'entry').slice(0, 14)
-    : getElementsByLocalName(doc, 'item').slice(0, 14);
+    ? getElementsByLocalName(doc, 'entry').slice(0, 30)
+    : getElementsByLocalName(doc, 'item').slice(0, 30);
 
   const articles: Article[] = [];
 
@@ -409,20 +429,7 @@ function parseFeedXml(
 
     if (!title || !link || !isSafeHttpUrl(link)) continue;
 
-    const rawDate = getDirectChildText(item, [
-      'pubDate',
-      'published',
-      'updated',
-      'dc:date',
-      'date',
-    ]);
-    let publishedAt = '';
-    if (rawDate) {
-      const dt = new Date(rawDate);
-      if (!Number.isNaN(dt.getTime())) {
-        publishedAt = dt.toISOString();
-      }
-    }
+    const publishedAt = extractFeedItemDateIso(item);
 
     const rawHtml =
       getDirectChildText(item, ['content:encoded', 'encoded']) ||
@@ -461,8 +468,10 @@ function parseFeedXml(
     });
   }
 
+  const sortedArticles = sortArticlesByDateDesc(articles).slice(0, 14);
+
   return {
-    articles,
+    articles: sortedArticles,
     siteTitle: resolvedTitle,
     siteUrl: resolvedSiteUrl,
     faviconUrl: resolvedFavicon,
@@ -557,14 +566,10 @@ async function fetchBatchFeedsNatively(
     return true;
   });
 
-  deduped.sort((a, b) => {
-    const ta = a.publishedAt ? Date.parse(a.publishedAt) : 0;
-    const tb = b.publishedAt ? Date.parse(b.publishedAt) : 0;
-    return tb - ta;
-  });
+  const sorted = sortArticlesByDateDesc(deduped);
 
   return {
-    articles: deduped.slice(0, 80),
+    articles: sorted.slice(0, 80),
     feedStatuses,
     fetchedAt: new Date().toISOString(),
   };
@@ -675,7 +680,12 @@ export async function fetchBatchFeeds(
     if (!res.ok) {
       throw new Error(data.error || 'Impossibile aggiornare i feed RSS.');
     }
-    return data;
+    return {
+      ...data,
+      articles: Array.isArray(data.articles)
+        ? sortArticlesByDateDesc(data.articles)
+        : [],
+    };
   } catch (err) {
     if (signal?.aborted) throw err;
     if (err instanceof Error && err.message === 'NON_JSON_RESPONSE') {
@@ -726,13 +736,15 @@ export function syncNativeWidget(articles: Article[], feeds: FeedSource[]): void
     const bridge = win.SfogliaNative;
     if (!bridge || typeof bridge.syncWidgetData !== 'function') return;
 
-    const compactArticles = articles.slice(0, 25).map((a) => ({
-      title: a.title,
-      link: a.link,
-      sourceName: a.sourceName,
-      publishedAt: a.publishedAt,
-      excerpt: a.excerpt,
-    }));
+    const compactArticles = sortArticlesByDateDesc(articles)
+      .slice(0, 25)
+      .map((a) => ({
+        title: a.title,
+        link: a.link,
+        sourceName: a.sourceName,
+        publishedAt: a.publishedAt,
+        excerpt: a.excerpt,
+      }));
 
     const enabledFeedSources = feeds
       .filter((f) => f.enabled)
@@ -759,6 +771,18 @@ export function requestPinNativeWidget(): boolean {
   try {
     const win = window as unknown as SfogliaNativeGlobal;
     return Boolean(win.SfogliaNative?.requestPinWidget?.());
+  } catch {
+    return false;
+  }
+}
+
+export function shareNativeBackupFile(filename: string, jsonContent: string): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const win = window as unknown as SfogliaNativeGlobal;
+    const bridge = win.SfogliaNative;
+    if (!bridge || typeof bridge.shareBackupFile !== 'function') return false;
+    return Boolean(bridge.shareBackupFile(filename, jsonContent));
   } catch {
     return false;
   }

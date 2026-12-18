@@ -1,15 +1,19 @@
 package app.sfoglia.rss;
 
 import android.appwidget.AppWidgetManager;
+import android.content.ClipData;
 import android.content.ComponentName;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -17,6 +21,8 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -424,6 +430,52 @@ public class MainActivity extends BridgeActivity {
                 }
                 ComponentName provider = new ComponentName(getApplicationContext(), FeedWidgetProvider.class);
                 return manager.requestPinAppWidget(provider, null, null);
+            } catch (Exception ex) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean shareBackupFile(String filename, String jsonContent) {
+            if (jsonContent == null || jsonContent.isEmpty() || jsonContent.length() > 2 * 1024 * 1024) {
+                return false;
+            }
+            String safeName = (filename != null && filename.matches("^[a-zA-Z0-9._-]{1,64}$"))
+                ? filename
+                : "feedmiao-backup.json";
+            try {
+                File cacheDir = getCacheDir();
+                File outFile = new File(cacheDir, safeName);
+                String canonicalDir = cacheDir.getCanonicalPath() + File.separator;
+                if (!outFile.getCanonicalPath().startsWith(canonicalDir)) {
+                    return false;
+                }
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(jsonContent.getBytes(StandardCharsets.UTF_8));
+                    fos.flush();
+                }
+
+                Uri contentUri = FileProvider.getUriForFile(
+                    getApplicationContext(),
+                    getPackageName() + ".fileprovider",
+                    outFile
+                );
+
+                Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                shareIntent.setType("application/json");
+                shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+                shareIntent.putExtra(Intent.EXTRA_SUBJECT, "Backup FeedMiao");
+                shareIntent.setClipData(ClipData.newRawUri("Backup FeedMiao", contentUri));
+                shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+                Intent chooser = Intent.createChooser(shareIntent, "Esporta backup FeedMiao");
+                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        startActivity(chooser);
+                    }
+                });
+                return true;
             } catch (Exception ex) {
                 return false;
             }

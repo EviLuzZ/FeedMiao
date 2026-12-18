@@ -57,42 +57,55 @@ export interface ComputedReadingStats {
   recentSessions: ReadingSession[];
 }
 
+export function sanitizeReadingSessions(parsed: unknown): ReadingSession[] {
+  if (!Array.isArray(parsed)) return [];
+  const clean: ReadingSession[] = [];
+  for (const item of parsed.slice(0, MAX_SESSIONS)) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Partial<ReadingSession>;
+    if (
+      typeof rec.articleKey !== 'string' ||
+      typeof rec.title !== 'string' ||
+      typeof rec.sourceName !== 'string' ||
+      typeof rec.durationSec !== 'number' ||
+      !Number.isFinite(rec.durationSec) ||
+      rec.durationSec <= 0
+    ) {
+      continue;
+    }
+    clean.push({
+      id:
+        typeof rec.id === 'string' && rec.id.trim()
+          ? rec.id.trim().slice(0, 80)
+          : `rs_${Math.random().toString(36).slice(2, 10)}`,
+      articleKey: rec.articleKey.slice(0, 200),
+      title: rec.title.slice(0, 240),
+      feedId: typeof rec.feedId === 'string' ? rec.feedId.slice(0, 120) : '',
+      sourceName: rec.sourceName.slice(0, 120),
+      category:
+        typeof rec.category === 'string' && rec.category
+          ? rec.category.slice(0, 40)
+          : 'Generale',
+      durationSec: Math.min(
+        MAX_SESSION_DURATION_SEC,
+        Math.max(1, Math.round(rec.durationSec))
+      ),
+      startedAt:
+        typeof rec.startedAt === 'string' &&
+        !Number.isNaN(new Date(rec.startedAt).getTime())
+          ? rec.startedAt
+          : new Date().toISOString(),
+      via: rec.via === 'external' ? 'external' : 'drawer',
+    });
+  }
+  return clean;
+}
+
 function readStoredSessions(): ReadingSession[] {
   try {
     const raw = localStorage.getItem(LS_STATS_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const clean: ReadingSession[] = [];
-    for (const item of parsed.slice(0, MAX_SESSIONS)) {
-      if (!item || typeof item !== 'object') continue;
-      const rec = item as Partial<ReadingSession>;
-      if (
-        typeof rec.articleKey !== 'string' ||
-        typeof rec.title !== 'string' ||
-        typeof rec.sourceName !== 'string' ||
-        typeof rec.durationSec !== 'number' ||
-        !Number.isFinite(rec.durationSec) ||
-        rec.durationSec <= 0
-      ) {
-        continue;
-      }
-      clean.push({
-        id: typeof rec.id === 'string' ? rec.id : `rs_${Math.random().toString(36).slice(2, 10)}`,
-        articleKey: rec.articleKey.slice(0, 200),
-        title: rec.title.slice(0, 240),
-        feedId: typeof rec.feedId === 'string' ? rec.feedId.slice(0, 120) : '',
-        sourceName: rec.sourceName.slice(0, 120),
-        category: typeof rec.category === 'string' && rec.category ? rec.category.slice(0, 40) : 'Generale',
-        durationSec: Math.min(MAX_SESSION_DURATION_SEC, Math.max(1, Math.round(rec.durationSec))),
-        startedAt:
-          typeof rec.startedAt === 'string' && !Number.isNaN(new Date(rec.startedAt).getTime())
-            ? rec.startedAt
-            : new Date().toISOString(),
-        via: rec.via === 'external' ? 'external' : 'drawer',
-      });
-    }
-    return clean;
+    return sanitizeReadingSessions(JSON.parse(raw));
   } catch {
     return [];
   }
@@ -342,6 +355,36 @@ export function useReadingStats() {
     }
   }, []);
 
+  const restoreStats = useCallback(
+    (rawSessions: unknown, nextTrackingEnabled?: boolean): number => {
+      if (typeof nextTrackingEnabled === 'boolean') {
+        setTrackingEnabled(nextTrackingEnabled);
+      }
+      const validIncoming = sanitizeReadingSessions(rawSessions);
+      if (validIncoming.length === 0) return 0;
+
+      const existingIds = new Set(sessions.map((s) => s.id));
+      const newOnes = validIncoming.filter((s) => !existingIds.has(s.id));
+      if (newOnes.length === 0) return 0;
+
+      setSessions((prev) => {
+        const prevIds = new Set(prev.map((s) => s.id));
+        const merged = [
+          ...validIncoming.filter((s) => !prevIds.has(s.id)),
+          ...prev,
+        ];
+        merged.sort(
+          (a, b) =>
+            new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
+        );
+        return merged.slice(0, MAX_SESSIONS);
+      });
+
+      return newOnes.length;
+    },
+    [sessions, setTrackingEnabled]
+  );
+
   const allTimeStats = useMemo(() => computeReadingStats(sessions, 'all'), [sessions]);
 
   return {
@@ -351,6 +394,7 @@ export function useReadingStats() {
     recordSession,
     recordExternalOpen,
     clearStats,
+    restoreStats,
     allTimeStats,
   };
 }

@@ -28,6 +28,9 @@ type CustomRssItem = {
     | Array<{ $?: { url?: string } }>;
   'content:encoded'?: string;
   'dc:creator'?: string;
+  'dc:date'?: string;
+  published?: string;
+  updated?: string;
   author?: string;
   creator?: string;
   summary?: string;
@@ -44,6 +47,9 @@ const rssParser = new Parser<Record<string, unknown>, CustomRssItem>({
       ['media:thumbnail', 'media:thumbnail'],
       ['content:encoded', 'content:encoded'],
       ['dc:creator', 'dc:creator'],
+      ['dc:date', 'dc:date'],
+      ['published', 'published'],
+      ['updated', 'updated'],
     ],
   },
 });
@@ -366,6 +372,124 @@ function makeArticleKey(link: string, title: string): string {
   return `art_${hash}`;
 }
 
+const SERVER_TZ_OFFSET_MAP: Record<string, string> = {
+  UT: '+0000',
+  UTC: '+0000',
+  GMT: '+0000',
+  WET: '+0000',
+  WEST: '+0100',
+  BST: '+0100',
+  CET: '+0100',
+  CEST: '+0200',
+  EET: '+0200',
+  EEST: '+0300',
+  EST: '-0500',
+  EDT: '-0400',
+  CST: '-0600',
+  CDT: '-0500',
+  MST: '-0700',
+  MDT: '-0600',
+  PST: '-0800',
+  PDT: '-0700',
+};
+
+const SERVER_IT_MONTH_TO_EN: Record<string, string> = {
+  gennaio: 'Jan',
+  gen: 'Jan',
+  febbraio: 'Feb',
+  feb: 'Feb',
+  marzo: 'Mar',
+  mar: 'Mar',
+  aprile: 'Apr',
+  apr: 'Apr',
+  maggio: 'May',
+  mag: 'May',
+  giugno: 'Jun',
+  giu: 'Jun',
+  luglio: 'Jul',
+  lug: 'Jul',
+  agosto: 'Aug',
+  ago: 'Aug',
+  settembre: 'Sep',
+  set: 'Sep',
+  ottobre: 'Oct',
+  ott: 'Oct',
+  novembre: 'Nov',
+  nov: 'Nov',
+  dicembre: 'Dec',
+  dic: 'Dec',
+};
+
+function parseFeedDateToIso(raw?: string | null): string {
+  if (!raw || typeof raw !== 'string') return '';
+  let candidate = raw.replace(/\s+/g, ' ').trim();
+  if (!candidate) return '';
+
+  const tryParse = (str: string): string => {
+    const ms = Date.parse(str);
+    if (!Number.isFinite(ms)) return '';
+    const year = new Date(ms).getUTCFullYear();
+    if (year < 1990 || year > 2100) return '';
+    return new Date(ms).toISOString();
+  };
+
+  const direct = tryParse(candidate);
+  if (direct) return direct;
+
+  candidate = candidate.replace(
+    /\b(UTC|GMT|UT|WET|WEST|BST|CET|CEST|EET|EEST|EST|EDT|CST|CDT|MST|MDT|PST|PDT)\b$/i,
+    (m) => SERVER_TZ_OFFSET_MAP[m.toUpperCase()] || m
+  );
+  candidate = candidate.replace(
+    /^(?:lun(?:ed[iì])?|mar(?:ted[iì])?|mer(?:coled[iì])?|gio(?:ved[iì])?|ven(?:erd[iì])?|sab(?:ato)?|dom(?:enica)?)\.?,?\s+/i,
+    ''
+  );
+  candidate = candidate.replace(
+    /\b(gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)\b/gi,
+    (m) => SERVER_IT_MONTH_TO_EN[m.toLowerCase()] || m
+  );
+
+  const normalized = tryParse(candidate);
+  if (normalized) return normalized;
+
+  const sqlMatch = candidate.match(
+    /^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?)(?:\s*([+-]\d{2}:?\d{2}|Z))?$/i
+  );
+  if (sqlMatch) {
+    const tz = sqlMatch[3]
+      ? sqlMatch[3].replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')
+      : '';
+    const parsedSql = tryParse(`${sqlMatch[1]}T${sqlMatch[2]}${tz}`);
+    if (parsedSql) return parsedSql;
+  }
+
+  const euMatch = candidate.match(
+    /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/
+  );
+  if (euMatch) {
+    const day = Number(euMatch[1]);
+    const month = Number(euMatch[2]);
+    const year = Number(euMatch[3]);
+    const hour = euMatch[4] ? Number(euMatch[4]) : 0;
+    const min = euMatch[5] ? Number(euMatch[5]) : 0;
+    const sec = euMatch[6] ? Number(euMatch[6]) : 0;
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      const dt = new Date(year, month - 1, day, hour, min, sec);
+      if (!Number.isNaN(dt.getTime())) {
+        return dt.toISOString();
+      }
+    }
+  }
+
+  return '';
+}
+
+function getArticleTimestamp(publishedAt?: string | null): number {
+  if (!publishedAt) return 0;
+  const ms = Date.parse(publishedAt);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
 function extractImageFromItem(
   item: Parser.Item & CustomRssItem,
   baseUrl: string,
@@ -560,7 +684,7 @@ async function fetchAndParseFeed(
         .trim()
         .slice(0, 120);
 
-      const items = (parsed.items || []).slice(0, 14);
+      const items = (parsed.items || []).slice(0, 30);
       const articles: ParsedArticle[] = [];
 
       for (const rawItem of items) {
@@ -569,12 +693,18 @@ async function fetchAndParseFeed(
         const link = sanitizeHttpUrl(item.link || item.guid, resolvedSiteUrl);
         if (!title || !link) continue;
 
-        const rawDate = item.isoDate || item.pubDate || '';
         let publishedAt = '';
-        if (rawDate) {
-          const dt = new Date(rawDate);
-          if (!Number.isNaN(dt.getTime())) {
-            publishedAt = dt.toISOString();
+        for (const cand of [
+          item.pubDate,
+          item.published,
+          item['dc:date'],
+          item.isoDate,
+          item.updated,
+        ]) {
+          const iso = parseFeedDateToIso(cand);
+          if (iso) {
+            publishedAt = iso;
+            break;
           }
         }
 
@@ -605,9 +735,16 @@ async function fetchAndParseFeed(
         });
       }
 
+      articles.sort((a, b) => {
+        const tA = getArticleTimestamp(a.publishedAt);
+        const tB = getArticleTimestamp(b.publishedAt);
+        if (tB !== tA) return tB - tA;
+        return a.articleKey.localeCompare(b.articleKey);
+      });
+
       const entry: FeedCacheEntry = {
         fetchedAt: Date.now(),
-        articles,
+        articles: articles.slice(0, 14),
         siteTitle: resolvedTitle,
         siteUrl: resolvedSiteUrl,
         faviconUrl: resolvedFavicon,
@@ -864,9 +1001,10 @@ async function startServer() {
     }
 
     merged.sort((a, b) => {
-      const tA = a.publishedAt ? new Date(a.publishedAt).getTime() : 0;
-      const tB = b.publishedAt ? new Date(b.publishedAt).getTime() : 0;
-      return tB - tA;
+      const tA = getArticleTimestamp(a.publishedAt);
+      const tB = getArticleTimestamp(b.publishedAt);
+      if (tB !== tA) return tB - tA;
+      return a.articleKey.localeCompare(b.articleKey);
     });
 
     res.json({

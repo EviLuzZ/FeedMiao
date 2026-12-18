@@ -267,6 +267,161 @@ const SHORT_DATE_FORMATTER = new Intl.DateTimeFormat('it-IT', {
   month: 'short',
 });
 
+const TIME_ONLY_FORMATTER = new Intl.DateTimeFormat('it-IT', {
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+const SHORT_DATE_TIME_FORMATTER = new Intl.DateTimeFormat('it-IT', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+const TZ_OFFSET_MAP: Record<string, string> = {
+  UT: '+0000',
+  UTC: '+0000',
+  GMT: '+0000',
+  WET: '+0000',
+  WEST: '+0100',
+  BST: '+0100',
+  CET: '+0100',
+  CEST: '+0200',
+  EET: '+0200',
+  EEST: '+0300',
+  EST: '-0500',
+  EDT: '-0400',
+  CST: '-0600',
+  CDT: '-0500',
+  MST: '-0700',
+  MDT: '-0600',
+  PST: '-0800',
+  PDT: '-0700',
+};
+
+const IT_MONTH_TO_EN: Record<string, string> = {
+  gennaio: 'Jan',
+  gen: 'Jan',
+  febbraio: 'Feb',
+  feb: 'Feb',
+  marzo: 'Mar',
+  mar: 'Mar',
+  aprile: 'Apr',
+  apr: 'Apr',
+  maggio: 'May',
+  mag: 'May',
+  giugno: 'Jun',
+  giu: 'Jun',
+  luglio: 'Jul',
+  lug: 'Jul',
+  agosto: 'Aug',
+  ago: 'Aug',
+  settembre: 'Sep',
+  set: 'Sep',
+  ottobre: 'Oct',
+  ott: 'Oct',
+  novembre: 'Nov',
+  nov: 'Nov',
+  dicembre: 'Dec',
+  dic: 'Dec',
+};
+
+export function parseFeedDateToIso(raw?: string | null): string {
+  if (!raw || typeof raw !== 'string') return '';
+  let candidate = raw.replace(/\s+/g, ' ').trim();
+  if (!candidate) return '';
+
+  const tryParse = (str: string): string => {
+    const ms = Date.parse(str);
+    if (!Number.isFinite(ms)) return '';
+    const year = new Date(ms).getUTCFullYear();
+    if (year < 1990 || year > 2100) return '';
+    return new Date(ms).toISOString();
+  };
+
+  const direct = tryParse(candidate);
+  if (direct) return direct;
+
+  // Replace European/US timezone abbreviations (e.g. CET, CEST) unsupported by V8 Date.parse
+  candidate = candidate.replace(
+    /\b(UTC|GMT|UT|WET|WEST|BST|CET|CEST|EET|EEST|EST|EDT|CST|CDT|MST|MDT|PST|PDT)\b$/i,
+    (m) => TZ_OFFSET_MAP[m.toUpperCase()] || m
+  );
+
+  // Strip Italian weekday prefix (e.g. "Ven, 18 Dic 2026 ...")
+  candidate = candidate.replace(
+    /^(?:lun(?:ed[iì])?|mar(?:ted[iì])?|mer(?:coled[iì])?|gio(?:ved[iì])?|ven(?:erd[iì])?|sab(?:ato)?|dom(?:enica)?)\.?,?\s+/i,
+    ''
+  );
+
+  // Translate Italian month names to English
+  candidate = candidate.replace(
+    /\b(gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)\b/gi,
+    (m) => IT_MONTH_TO_EN[m.toLowerCase()] || m
+  );
+
+  const normalizedDirect = tryParse(candidate);
+  if (normalizedDirect) return normalizedDirect;
+
+  // SQL-style: YYYY-MM-DD HH:mm(:ss)? (optional timezone)
+  const sqlMatch = candidate.match(
+    /^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?)(?:\s*([+-]\d{2}:?\d{2}|Z))?$/i
+  );
+  if (sqlMatch) {
+    const tz = sqlMatch[3]
+      ? sqlMatch[3].replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')
+      : '';
+    const isoCandidate = `${sqlMatch[1]}T${sqlMatch[2]}${tz}`;
+    const parsedSql = tryParse(isoCandidate);
+    if (parsedSql) return parsedSql;
+  }
+
+  // European DD/MM/YYYY HH:mm(:ss)? or DD-MM-YYYY HH:mm(:ss)?
+  const euMatch = candidate.match(
+    /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/
+  );
+  if (euMatch) {
+    const day = Number(euMatch[1]);
+    const month = Number(euMatch[2]);
+    const year = Number(euMatch[3]);
+    const hour = euMatch[4] ? Number(euMatch[4]) : 0;
+    const min = euMatch[5] ? Number(euMatch[5]) : 0;
+    const sec = euMatch[6] ? Number(euMatch[6]) : 0;
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      const dt = new Date(year, month - 1, day, hour, min, sec);
+      if (!Number.isNaN(dt.getTime())) {
+        return dt.toISOString();
+      }
+    }
+  }
+
+  return '';
+}
+
+export function getArticleTimestamp(publishedAt?: string | null): number {
+  if (!publishedAt || typeof publishedAt !== 'string') return 0;
+  const direct = Date.parse(publishedAt);
+  if (Number.isFinite(direct)) return direct;
+  const iso = parseFeedDateToIso(publishedAt);
+  if (!iso) return 0;
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function sortArticlesByDateDesc<
+  T extends { publishedAt?: string | null; articleKey?: string; title?: string }
+>(items: readonly T[]): T[] {
+  return [...items].sort((a, b) => {
+    const ta = getArticleTimestamp(a.publishedAt);
+    const tb = getArticleTimestamp(b.publishedAt);
+    if (tb !== ta) return tb - ta;
+    const keyA = a.articleKey || a.title || '';
+    const keyB = b.articleKey || b.title || '';
+    return keyA.localeCompare(keyB);
+  });
+}
+
 export function formatRelativeTimeIt(isoDate: string): string {
   if (!isoDate) return 'Di recente';
   const dt = new Date(isoDate);
@@ -280,6 +435,33 @@ export function formatRelativeTimeIt(isoDate: string): string {
   const diffDays = Math.floor(diffHours / 24);
   if (diffDays < 7) return `${diffDays} ${diffDays === 1 ? 'giorno' : 'giorni'} fa`;
   return SHORT_DATE_FORMATTER.format(dt);
+}
+
+export function formatArticleTimeIt(isoDate: string): string {
+  const ts = getArticleTimestamp(isoDate);
+  if (!ts) return '';
+  const dt = new Date(ts);
+  const now = new Date();
+
+  const sameDay =
+    dt.getFullYear() === now.getFullYear() &&
+    dt.getMonth() === now.getMonth() &&
+    dt.getDate() === now.getDate();
+  if (sameDay) {
+    return TIME_ONLY_FORMATTER.format(dt);
+  }
+
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const isYesterday =
+    dt.getFullYear() === yesterday.getFullYear() &&
+    dt.getMonth() === yesterday.getMonth() &&
+    dt.getDate() === yesterday.getDate();
+  if (isYesterday) {
+    return `Ieri, ${TIME_ONLY_FORMATTER.format(dt)}`;
+  }
+
+  return SHORT_DATE_TIME_FORMATTER.format(dt);
 }
 
 export interface PastelSwatch {

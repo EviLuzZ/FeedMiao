@@ -9,12 +9,16 @@ import {
   SYNC_FILENAME,
 } from '../lib/driveSync';
 import {
+  AndroidOAuthUnsupportedError,
   clearAccessToken,
   googleSignIn,
   initAuth,
   logout,
 } from '../lib/firebase';
+import { APP_NAME, APP_VERSION } from '../lib/appInfo';
+import { shareNativeBackupFile } from '../lib/clientRss';
 import { logAppError } from '../lib/errorLogger';
+import type { ReadingSession } from './useReadingStats';
 import {
   CATEGORIES,
   isSafeHttpUrl,
@@ -99,7 +103,7 @@ function readLocalFeeds(): FeedSource[] {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     const clean: FeedSource[] = [];
-    for (const item of parsed.slice(0, 50)) {
+    for (const item of parsed.slice(0, 100)) {
       if (!item || typeof item !== 'object') continue;
       const rec = item as Partial<FeedSource>;
       if (typeof rec.url !== 'string' || !isSafeHttpUrl(rec.url)) continue;
@@ -434,13 +438,24 @@ export function useFeedLibrary() {
       setToken(result.accessToken);
       setNeedsAuth(false);
     } catch (err) {
+      if (err instanceof AndroidOAuthUnsupportedError) {
+        setAuthNotice(err.message);
+        return;
+      }
       const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('popup-closed-by-user')) {
+      if (
+        msg.includes('popup-closed-by-user') ||
+        msg.includes('cancelled-popup-request')
+      ) {
         setAuthNotice('Accesso annullato. Puoi riprovare quando vuoi.');
       } else {
         setAuthNotice(
           'Accesso non riuscito o bloccato dal browser. Consenti i pop-up e riprova.'
         );
+        logAppError({
+          source: 'drive',
+          message: msg || 'Accesso Google non riuscito.',
+        });
       }
     } finally {
       setIsLoggingIn(false);
@@ -666,6 +681,372 @@ export function useFeedLibrary() {
     setConfirmError(null);
   }, [confirmBusy]);
 
+  const exportBackup = useCallback(
+    (extra?: {
+      readingSessions?: ReadingSession[];
+      trackingEnabled?: boolean;
+    }): {
+      ok: boolean;
+      method: 'native' | 'download';
+      message: string;
+    } => {
+      const now = new Date();
+      const dateStamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const payload = {
+        version: 2,
+        app: APP_NAME,
+        appVersion: APP_VERSION,
+        exportedAt: now.toISOString(),
+        feeds,
+        customCategories,
+        theme,
+        colorPalette,
+        textSize,
+        fontPreset,
+        readingSessions: extra?.readingSessions ?? [],
+        trackingEnabled:
+          typeof extra?.trackingEnabled === 'boolean'
+            ? extra.trackingEnabled
+            : true,
+      };
+      const json = JSON.stringify(payload, null, 2);
+      const filename = `feedmiao-backup-${dateStamp}.json`;
+
+      if (shareNativeBackupFile(filename, json)) {
+        return {
+          ok: true,
+          method: 'native',
+          message: `Backup pronto (${filename}): scegli dove salvarlo dal menu del dispositivo.`,
+        };
+      }
+
+      try {
+        const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return {
+          ok: true,
+          method: 'download',
+          message: `Salvataggi esportati in ${filename}.`,
+        };
+      } catch {
+        return {
+          ok: false,
+          method: 'download',
+          message: 'Impossibile creare il file di backup su questo dispositivo.',
+        };
+      }
+    },
+    [feeds, customCategories, theme, colorPalette, textSize, fontPreset]
+  );
+
+  const importBackupFromText = useCallback(
+    (
+      rawText: string,
+      onRestoreStats?: (sessions: unknown, trackingEnabled?: boolean) => number
+    ): { ok: boolean; addedCount: number; message: string } => {
+      if (rawText.length > 2_000_000) {
+        return {
+          ok: false,
+          addedCount: 0,
+          message: 'Il file selezionato supera la dimensione massima consentita (2 MB).',
+        };
+      }
+
+      const trimmed = rawText.trim();
+      if (!trimmed) {
+        return {
+          ok: false,
+          addedCount: 0,
+          message: 'Il file selezionato è vuoto.',
+        };
+      }
+
+      const parsedFeeds: FeedSource[] = [];
+      const importedCategories: string[] = [];
+      let importedTheme: ThemeMode | null = null;
+      let importedPalette: ColorPalette | null = null;
+      let importedTextSize: TextSize | null = null;
+      let importedFont: FontPreset | null = null;
+      let importedRawSessions: unknown = undefined;
+      let importedTrackingEnabled: boolean | undefined = undefined;
+
+      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(trimmed) as unknown;
+          let rawList: unknown[] | null = null;
+
+          if (Array.isArray(parsed)) {
+            rawList = parsed;
+          } else if (parsed && typeof parsed === 'object') {
+            const obj = parsed as Record<string, unknown>;
+            if (Array.isArray(obj.feeds)) {
+              rawList = obj.feeds;
+            }
+            if (Array.isArray(obj.customCategories)) {
+              for (const c of obj.customCategories.slice(0, 30)) {
+                if (typeof c === 'string') {
+                  const clean = c.trim().slice(0, 40);
+                  if (clean) importedCategories.push(clean);
+                }
+              }
+            }
+            if (
+              typeof obj.theme === 'string' &&
+              VALID_THEMES.includes(obj.theme as ThemeMode)
+            ) {
+              importedTheme = obj.theme as ThemeMode;
+            }
+            if (
+              typeof obj.colorPalette === 'string' &&
+              VALID_PALETTES.includes(obj.colorPalette as ColorPalette)
+            ) {
+              importedPalette = obj.colorPalette as ColorPalette;
+            }
+            if (
+              typeof obj.textSize === 'string' &&
+              VALID_TEXT_SIZES.includes(obj.textSize as TextSize)
+            ) {
+              importedTextSize = obj.textSize as TextSize;
+            }
+            if (
+              typeof obj.fontPreset === 'string' &&
+              VALID_FONT_PRESETS.includes(obj.fontPreset as FontPreset)
+            ) {
+              importedFont = obj.fontPreset as FontPreset;
+            }
+            if (Array.isArray(obj.readingSessions)) {
+              importedRawSessions = obj.readingSessions;
+            }
+            if (typeof obj.trackingEnabled === 'boolean') {
+              importedTrackingEnabled = obj.trackingEnabled;
+            }
+          }
+
+          if (rawList) {
+            for (const item of rawList.slice(0, 100)) {
+              if (!item || typeof item !== 'object') continue;
+              const rec = item as Partial<FeedSource>;
+              if (typeof rec.url !== 'string' || !isSafeHttpUrl(rec.url)) continue;
+              parsedFeeds.push(
+                normalizeFeed({
+                  id: typeof rec.id === 'string' ? rec.id : undefined,
+                  name: typeof rec.name === 'string' ? rec.name : 'Sito RSS',
+                  url: rec.url,
+                  siteUrl:
+                    typeof rec.siteUrl === 'string' && isSafeHttpUrl(rec.siteUrl)
+                      ? rec.siteUrl
+                      : rec.url,
+                  category:
+                    typeof rec.category === 'string' ? rec.category : 'Notizie',
+                  faviconUrl:
+                    typeof rec.faviconUrl === 'string' &&
+                    isSafeHttpUrl(rec.faviconUrl)
+                      ? rec.faviconUrl
+                      : '',
+                  enabled: rec.enabled !== false,
+                })
+              );
+            }
+          }
+        } catch {
+          return {
+            ok: false,
+            addedCount: 0,
+            message: 'Il file JSON non è valido o è danneggiato.',
+          };
+        }
+      } else if (/<opml\b/i.test(trimmed) || /<outline\b/i.test(trimmed)) {
+        try {
+          const doc = new DOMParser().parseFromString(trimmed, 'text/xml');
+          if (doc.querySelector('parsererror')) {
+            return {
+              ok: false,
+              addedCount: 0,
+              message: 'Il file OPML/XML non è valido.',
+            };
+          }
+          const outlines = Array.from(doc.getElementsByTagName('outline'));
+          for (const el of outlines) {
+            if (parsedFeeds.length >= 100) break;
+            const xmlUrl = (
+              el.getAttribute('xmlUrl') ||
+              el.getAttribute('xmlurl') ||
+              ''
+            ).trim();
+            if (!xmlUrl || !isSafeHttpUrl(xmlUrl)) continue;
+
+            const htmlUrlRaw = (
+              el.getAttribute('htmlUrl') ||
+              el.getAttribute('htmlurl') ||
+              ''
+            ).trim();
+            const siteUrl = isSafeHttpUrl(htmlUrlRaw) ? htmlUrlRaw : xmlUrl;
+
+            let fallbackName = 'Sito RSS';
+            try {
+              fallbackName = new URL(siteUrl).hostname.replace(/^www\./, '');
+            } catch {
+              // Keep default
+            }
+            const name =
+              (
+                el.getAttribute('title') ||
+                el.getAttribute('text') ||
+                fallbackName
+              ).trim() || fallbackName;
+
+            let category = 'Notizie';
+            const parent = el.parentElement;
+            if (
+              parent &&
+              parent.tagName.toLowerCase() === 'outline' &&
+              !parent.getAttribute('xmlUrl') &&
+              !parent.getAttribute('xmlurl')
+            ) {
+              const parentLabel = (
+                parent.getAttribute('title') ||
+                parent.getAttribute('text') ||
+                ''
+              ).trim();
+              if (parentLabel) category = parentLabel;
+            }
+
+            parsedFeeds.push(
+              normalizeFeed({
+                name,
+                url: xmlUrl,
+                siteUrl,
+                category,
+                faviconUrl: '',
+                enabled: true,
+              })
+            );
+          }
+        } catch {
+          return {
+            ok: false,
+            addedCount: 0,
+            message: 'Impossibile leggere il file OPML selezionato.',
+          };
+        }
+      } else {
+        return {
+          ok: false,
+          addedCount: 0,
+          message:
+            'Formato non riconosciuto. Seleziona un backup FeedMiao (.json) oppure un file OPML (.opml/.xml).',
+        };
+      }
+
+      const prefsUpdated = Boolean(
+        importedTheme ||
+          importedPalette ||
+          importedTextSize ||
+          importedFont ||
+          typeof importedTrackingEnabled === 'boolean'
+      );
+      const restoredSessionsCount =
+        importedRawSessions !== undefined ||
+        typeof importedTrackingEnabled === 'boolean'
+          ? (onRestoreStats?.(importedRawSessions, importedTrackingEnabled) ?? 0)
+          : 0;
+
+      if (
+        parsedFeeds.length === 0 &&
+        importedCategories.length === 0 &&
+        restoredSessionsCount === 0 &&
+        !prefsUpdated
+      ) {
+        return {
+          ok: false,
+          addedCount: 0,
+          message: 'Nessun salvataggio valido trovato nel file selezionato.',
+        };
+      }
+
+      const existingUrls = new Set(feeds.map((f) => f.url.toLowerCase()));
+      const uniqueToAdd: FeedSource[] = [];
+      for (const candidate of parsedFeeds) {
+        const key = candidate.url.toLowerCase();
+        if (existingUrls.has(key)) continue;
+        if (feeds.length + uniqueToAdd.length >= 100) break;
+        existingUrls.add(key);
+        uniqueToAdd.push(candidate);
+      }
+
+      if (uniqueToAdd.length > 0) {
+        setFeeds((prev) => [...uniqueToAdd, ...prev].slice(0, 100));
+        if (token) {
+          setHasUnsyncedLocalChanges(true);
+        }
+      }
+
+      let addedCategoriesCount = 0;
+      if (importedCategories.length > 0) {
+        const existingCatSet = new Set(
+          customCategories.map((c) => c.toLowerCase())
+        );
+        const toAddCats = importedCategories.filter((cat) => {
+          const lower = cat.toLowerCase();
+          if (existingCatSet.has(lower)) return false;
+          existingCatSet.add(lower);
+          return true;
+        });
+        addedCategoriesCount = toAddCats.length;
+        if (toAddCats.length > 0) {
+          setCustomCategories((prev) => [...prev, ...toAddCats].slice(0, 30));
+        }
+      }
+
+      if (importedTheme) setThemeState(importedTheme);
+      if (importedPalette) setColorPaletteState(importedPalette);
+      if (importedTextSize) setTextSizeState(importedTextSize);
+      if (importedFont) setFontPresetState(importedFont);
+
+      const parts: string[] = [];
+      if (uniqueToAdd.length > 0) {
+        parts.push(
+          `${uniqueToAdd.length} ${uniqueToAdd.length === 1 ? 'nuovo sito' : 'nuovi siti'}`
+        );
+      }
+      if (addedCategoriesCount > 0) {
+        parts.push(
+          `${addedCategoriesCount} ${addedCategoriesCount === 1 ? 'categoria' : 'categorie'}`
+        );
+      }
+      if (restoredSessionsCount > 0) {
+        parts.push(
+          `${restoredSessionsCount} ${restoredSessionsCount === 1 ? 'lettura salvata' : 'letture salvate'}`
+        );
+      }
+      if (prefsUpdated) {
+        parts.push('preferenze app');
+      }
+
+      if (parts.length > 0) {
+        return {
+          ok: true,
+          addedCount: uniqueToAdd.length,
+          message: `Ripristino completato: ${parts.join(', ')}.`,
+        };
+      }
+
+      return {
+        ok: true,
+        addedCount: 0,
+        message: 'Tutti i salvataggi del backup erano già presenti su questo dispositivo.',
+      };
+    },
+    [feeds, customCategories, token]
+  );
+
   return {
     isCheckingAuth,
     needsAuth,
@@ -706,5 +1087,7 @@ export function useFeedLibrary() {
     requestDeleteAllFromDrive,
     executePendingConfirmation,
     cancelPendingConfirmation,
+    exportBackup,
+    importBackupFromText,
   };
 }

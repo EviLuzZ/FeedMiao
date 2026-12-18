@@ -153,6 +153,7 @@ public final class FeedWidgetStore {
         } catch (Exception ignored) {
             // Ignore corrupted prefs
         }
+        Collections.sort(list, (a, b) -> Long.compare(b.publishedMs, a.publishedMs));
         return list;
     }
 
@@ -257,7 +258,7 @@ public final class FeedWidgetStore {
             String currentTag = "";
 
             int eventType = parser.getEventType();
-            while (eventType != XmlPullParser.END_DOCUMENT && items.size() < 8) {
+            while (eventType != XmlPullParser.END_DOCUMENT && items.size() < 25) {
                 if (eventType == XmlPullParser.START_TAG) {
                     String tag = parser.getName() != null ? parser.getName().toLowerCase(Locale.ROOT) : "";
                     currentTag = tag;
@@ -332,6 +333,10 @@ public final class FeedWidgetStore {
         } catch (Exception ignored) {
             // Return whatever valid items were parsed so far
         }
+        Collections.sort(items, (a, b) -> Long.compare(b.publishedMs, a.publishedMs));
+        if (items.size() > 8) {
+            return new ArrayList<>(items.subList(0, 8));
+        }
         return items;
     }
 
@@ -359,14 +364,28 @@ public final class FeedWidgetStore {
 
     private static long parseDateToMillis(String raw) {
         if (raw == null || raw.trim().isEmpty()) return 0L;
-        String trimmed = raw.trim();
+        String trimmed = raw.replaceAll("\\s+", " ").trim();
+        trimmed = trimmed
+            .replaceAll("(?i)\\bCEST$", "+0200")
+            .replaceAll("(?i)\\bCET$", "+0100")
+            .replaceAll("(?i)\\bEEST$", "+0300")
+            .replaceAll("(?i)\\bEET$", "+0200")
+            .replaceAll("(?i)\\bWEST$", "+0100")
+            .replaceAll("(?i)\\bWET$", "+0000")
+            .replaceAll("(?i)\\bBST$", "+0100")
+            .replaceAll("(?i)\\b(UTC|GMT|UT)$", "+0000");
         String[] patterns = new String[] {
             "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
             "yyyy-MM-dd'T'HH:mm:ss'Z'",
             "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ssZ",
+            "yyyy-MM-dd HH:mm:ss Z",
+            "yyyy-MM-dd HH:mm:ss",
             "EEE, dd MMM yyyy HH:mm:ss Z",
+            "EEE, dd MMM yyyy HH:mm Z",
             "EEE, dd MMM yyyy HH:mm:ss zzz",
-            "dd MMM yyyy HH:mm:ss Z"
+            "dd MMM yyyy HH:mm:ss Z",
+            "dd MMM yyyy HH:mm Z"
         };
         for (String pattern : patterns) {
             try {
@@ -393,17 +412,19 @@ public final class FeedWidgetStore {
 
     public static String formatRelativeTimeIt(long timestampMs) {
         if (timestampMs <= 0L) return "";
-        long diffSec = Math.max(0L, (System.currentTimeMillis() - timestampMs) / 1000L);
-        if (diffSec < 60L) return "ora";
-        long mins = diffSec / 60L;
-        if (mins < 60L) return mins + " min fa";
-        long hours = mins / 60L;
-        if (hours < 24L) return hours == 1L ? "1 ora fa" : hours + " ore fa";
-        long days = hours / 24L;
-        if (days == 1L) return "ieri";
-        if (days < 7L) return days + " giorni fa";
-        SimpleDateFormat fmt = new SimpleDateFormat("d MMM", Locale.ITALIAN);
-        return fmt.format(new Date(timestampMs));
+        Date dt = new Date(timestampMs);
+        Date now = new Date();
+        SimpleDateFormat dayKeyFmt = new SimpleDateFormat("yyyyMMdd", Locale.US);
+        SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.ITALIAN);
+        if (dayKeyFmt.format(dt).equals(dayKeyFmt.format(now))) {
+            return timeFmt.format(dt);
+        }
+        Date yesterday = new Date(now.getTime() - 24L * 60L * 60L * 1000L);
+        if (dayKeyFmt.format(dt).equals(dayKeyFmt.format(yesterday))) {
+            return "Ieri, " + timeFmt.format(dt);
+        }
+        SimpleDateFormat fmt = new SimpleDateFormat("d MMM, HH:mm", Locale.ITALIAN);
+        return fmt.format(dt);
     }
 
     public static String formatHeaderSubtitle(long updatedAtMs, int articleCount) {

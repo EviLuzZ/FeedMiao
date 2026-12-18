@@ -56,10 +56,33 @@ export const initAuth = (
   });
 };
 
+export class AndroidOAuthUnsupportedError extends Error {
+  constructor() {
+    super(
+      'L’accesso diretto con Google non è supportato dentro l’APK Android. Usa «Salva su Drive / Condividi» o «Importa da Drive / File» qui sotto.'
+    );
+    this.name = 'AndroidOAuthUnsupportedError';
+  }
+}
+
+export function isAndroidAppWrapper(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as unknown as { SfogliaNative?: { fetchUrl?: unknown } };
+  if (typeof win.SfogliaNative?.fetchUrl === 'function') return true;
+  if (window.location.protocol === 'capacitor:') return true;
+  return (
+    window.location.hostname === 'localhost' &&
+    /Android/i.test(navigator.userAgent || '')
+  );
+}
+
 export const googleSignIn = async (): Promise<{
   user: User;
   accessToken: string;
 }> => {
+  if (isAndroidAppWrapper()) {
+    throw new AndroidOAuthUnsupportedError();
+  }
   try {
     isSigningIn = true;
     const result = await signInWithPopup(auth, provider);

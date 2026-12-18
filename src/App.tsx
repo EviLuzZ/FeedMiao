@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Cloud,
   Compass,
-  LogOut,
   Moon,
   Plus,
   RefreshCw,
@@ -16,7 +14,6 @@ import { AddSiteModal } from './components/AddSiteModal';
 import { SourceFavicon } from './components/ArticleImage';
 import { ConfirmDriveModal } from './components/ConfirmDriveModal';
 import { DiscoverCard } from './components/DiscoverCard';
-import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { ReaderDrawer } from './components/ReaderDrawer';
 import { SettingsView } from './components/SettingsView';
 import { SitesView } from './components/SitesView';
@@ -30,6 +27,7 @@ import {
   formatRelativeTimeIt,
   getSwatchByIndex,
   getSwatchForCategory,
+  sortArticlesByDateDesc,
   type ActiveView,
   type Article,
   type FeedFetchStatus,
@@ -114,7 +112,11 @@ export default function App() {
         );
         if (requestSeq !== fetchSeqRef.current) return;
 
-        setArticles(Array.isArray(data.articles) ? data.articles : []);
+        setArticles(
+          Array.isArray(data.articles)
+            ? sortArticlesByDateDesc(data.articles)
+            : []
+        );
         const statusMap: Record<string, FeedFetchStatus> = {};
         if (Array.isArray(data.feedStatuses)) {
           for (const st of data.feedStatuses as FeedFetchStatus[]) {
@@ -211,7 +213,7 @@ export default function App() {
 
   const filteredArticles = useMemo(() => {
     const queryLower = searchQuery.trim().toLowerCase();
-    return articles.filter((art) => {
+    const matched = articles.filter((art) => {
       if (selectedCategory !== 'Tutti' && art.category !== selectedCategory) {
         return false;
       }
@@ -224,6 +226,7 @@ export default function App() {
       }
       return true;
     });
+    return sortArticlesByDateDesc(matched);
   }, [articles, selectedCategory, selectedSourceId, searchQuery]);
 
   const todayFormatted = useMemo(() => {
@@ -238,73 +241,6 @@ export default function App() {
   const selectedSourceObj = selectedSourceId
     ? library.feeds.find((f) => f.id === selectedSourceId) || null
     : null;
-
-  // Compact Google Sync button at the bottom of Settings
-  const googleSyncControl = library.needsAuth ? (
-    <div className="flex flex-col items-center gap-2.5">
-      {library.authNotice && (
-        <div
-          role="alert"
-          className="w-full rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/18 border border-pal-royal/35 dark:border-pal-lilac/35 px-3 py-2 text-xs text-center text-pal-deep dark:text-pal-mist"
-        >
-          {library.authNotice}
-        </div>
-      )}
-      <GoogleSignInButton
-        onClick={library.signIn}
-        disabled={library.isLoggingIn || library.isCheckingAuth}
-        label="Sincronizza con Google"
-      />
-    </div>
-  ) : (
-    <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 px-4 py-3.5 space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <Cloud className="w-4 h-4 text-pal-royal dark:text-pal-lilac shrink-0" />
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-pal-deep dark:text-pal-mist truncate">
-              {library.user?.email || library.user?.displayName || 'Account Google'}
-            </p>
-            <p className="text-[11px] text-pal-muted dark:text-pal-lilac truncate">
-              {library.lastSyncedAt
-                ? `Sincronizzato ${formatRelativeTimeIt(library.lastSyncedAt)}`
-                : 'Google Drive collegato'}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={library.reloadFromDrive}
-            disabled={library.driveLoading}
-            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 transition-colors"
-          >
-            Ricarica
-          </button>
-          <button
-            type="button"
-            onClick={library.signOut}
-            title="Disconnetti account Google"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-medium text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/60 transition-colors"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Esci</span>
-          </button>
-        </div>
-      </div>
-
-      {library.hasUnsyncedLocalChanges && (
-        <button
-          type="button"
-          onClick={library.requestSyncLocalToDrive}
-          className="w-full py-2 px-3 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
-        >
-          Salva modifiche su Google Drive
-        </button>
-      )}
-    </div>
-  );
 
   // Proposed sites block: 2 cards at the bottom with "Mostra altri" toggle (personalized by reading habits)
   const proposedSitesBlock = recommendedProposals.length > 0 && (
@@ -489,89 +425,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* User's Saved Sites at the Top */}
-              <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4 sm:p-5">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-                    I tuoi siti
-                  </h2>
-                  {library.feeds.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveView('sites')}
-                      className="text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline"
-                    >
-                      Gestisci
-                    </button>
-                  )}
-                </div>
-
-                {library.feeds.length === 0 ? (
-                  <p className="mt-2 text-xs text-pal-muted dark:text-pal-lilac">
-                    Qui appariranno i siti che aggiungi con il tasto «+» in basso o dalla sezione Siti.
-                  </p>
-                ) : (
-                  <div className="mt-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-                    {library.feeds.map((feed) => {
-                      const isSelected = selectedSourceId === feed.id;
-                      const count = feedStatuses[feed.id]?.count;
-                      return (
-                        <div
-                          key={feed.id}
-                          className={`inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1.5 rounded-xl border shrink-0 transition-colors ${
-                            isSelected
-                              ? 'bg-pal-royal border-pal-royal text-pal-mist dark:bg-pal-amethyst dark:border-pal-amethyst dark:text-pal-dark-bg'
-                              : 'bg-pal-mist dark:bg-pal-dark-bg/65 border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedSourceId(isSelected ? null : feed.id);
-                              setSelectedCategory('Tutti');
-                            }}
-                            className={`inline-flex items-center gap-2 text-xs font-semibold whitespace-nowrap ${
-                              !feed.enabled && !isSelected ? 'opacity-55 line-through' : ''
-                            }`}
-                          >
-                            <SourceFavicon
-                              src={feed.faviconUrl}
-                              name={feed.name}
-                            />
-                            <span className="max-w-[140px] truncate">{feed.name}</span>
-                            {feed.enabled && typeof count === 'number' && (
-                              <span
-                                className={`font-mono tabular-nums text-[11px] ${
-                                  isSelected
-                                    ? 'text-pal-mist/85 dark:text-pal-dark-bg/80'
-                                    : 'text-pal-muted dark:text-pal-lilac'
-                                }`}
-                              >
-                                {count}
-                              </span>
-                            )}
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => library.requestRemoveFeed(feed)}
-                            aria-label={`Rimuovi ${feed.name}`}
-                            title="Rimuovi sito"
-                            className={`inline-flex items-center justify-center h-6 w-6 rounded-lg transition-colors ${
-                              isSelected
-                                ? 'text-pal-mist/80 hover:bg-white/15 dark:text-pal-dark-bg/80 dark:hover:bg-black/10'
-                                : 'text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/45 dark:hover:bg-pal-royal/60'
-                            }`}
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
               {/* Category Filter Row */}
               {availableCategories.length > 0 && (
                 <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
@@ -654,7 +507,23 @@ export default function App() {
                     </div>
                   ))}
                 </div>
-              ) : library.feeds.length === 0 ? null : filteredArticles.length === 0 ? (
+              ) : library.feeds.length === 0 ? (
+                <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 p-10 text-center">
+                  <h2 className="font-editorial text-xl font-semibold text-pal-deep dark:text-pal-mist">
+                    Nessun sito aggiunto
+                  </h2>
+                  <p className="mt-2 text-sm text-pal-muted dark:text-pal-lilac">
+                    Cerca e aggiungi i tuoi siti preferiti dalla sezione Siti per iniziare a leggere le notizie.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveView('sites')}
+                    className="mt-4 px-4 py-2 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-sm font-medium text-pal-mist dark:text-pal-dark-bg transition-colors"
+                  >
+                    Vai a Siti
+                  </button>
+                </div>
+              ) : filteredArticles.length === 0 ? (
                 <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 p-10 text-center">
                   <h2 className="font-editorial text-xl font-semibold text-pal-deep dark:text-pal-mist">
                     Nessun articolo trovato
@@ -709,14 +578,12 @@ export default function App() {
             feedStatuses={feedStatuses}
             allCategories={library.allCategories}
             customCategories={library.customCategories}
-            needsAuth={library.needsAuth}
-            driveFileId={library.driveFileId}
+            onAddFeed={library.requestAddFeed}
             onAddCustomCategory={library.addCustomCategory}
             onRemoveCustomCategory={library.removeCustomCategory}
             onUpdateCategory={library.requestUpdateCategory}
             onToggleFeed={library.requestToggleFeed}
             onRemoveFeed={library.requestRemoveFeed}
-            onDeleteAllFromDrive={library.requestDeleteAllFromDrive}
             proposedSitesBlock={proposedSitesBlock}
           />
         )}
@@ -741,7 +608,16 @@ export default function App() {
             fontPreset={library.fontPreset}
             onSetFontPreset={library.setFontPreset}
             onOpenFeedView={handleOpenFeedView}
-            googleSyncControl={googleSyncControl}
+            customCategoriesCount={library.customCategories.length}
+            onExportBackup={() =>
+              library.exportBackup({
+                readingSessions: readingStats.sessions,
+                trackingEnabled: readingStats.trackingEnabled,
+              })
+            }
+            onImportBackupText={(rawText) =>
+              library.importBackupFromText(rawText, readingStats.restoreStats)
+            }
           />
         )}
       </main>

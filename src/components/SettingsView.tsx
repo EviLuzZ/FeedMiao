@@ -1,10 +1,12 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
   Bug,
   Check,
   ChevronRight,
+  Download,
+  HardDriveDownload,
   LayoutGrid,
   Moon,
   Plus,
@@ -13,6 +15,7 @@ import {
   Sun,
   Trash2,
   Type,
+  Upload,
 } from 'lucide-react';
 import {
   computeReadingStats,
@@ -24,8 +27,10 @@ import {
   COLOR_PALETTE_OPTIONS,
   FONT_PRESET_OPTIONS,
   TEXT_SIZE_OPTIONS,
+  formatArticleTimeIt,
   formatDurationIt,
   formatRelativeTimeIt,
+  sortArticlesByDateDesc,
   type Article,
   type ColorPalette,
   type FeedSource,
@@ -66,7 +71,9 @@ interface SettingsViewProps {
   fontPreset: FontPreset;
   onSetFontPreset: (font: FontPreset) => void;
   onOpenFeedView: () => void;
-  googleSyncControl: ReactNode;
+  customCategoriesCount: number;
+  onExportBackup: () => { ok: boolean; message: string };
+  onImportBackupText: (rawText: string) => { ok: boolean; message: string };
 }
 
 const RANGE_OPTIONS: Array<{ id: StatsRange; label: string }> = [
@@ -104,14 +111,21 @@ export function SettingsView({
   fontPreset,
   onSetFontPreset,
   onOpenFeedView,
-  googleSyncControl,
+  customCategoriesCount,
+  onExportBackup,
+  onImportBackupText,
 }: SettingsViewProps) {
   const [subView, setSubView] = useState<
-    'main' | 'stats' | 'appearance' | 'typography' | 'widget' | 'bugReport'
+    'main' | 'stats' | 'appearance' | 'typography' | 'widget' | 'backup' | 'bugReport'
   >('main');
   const [range, setRange] = useState<StatsRange>('30d');
   const [confirmReset, setConfirmReset] = useState(false);
   const [pinNotice, setPinNotice] = useState<string | null>(null);
+  const [backupNotice, setBackupNotice] = useState<{
+    tone: 'ok' | 'error';
+    text: string;
+  } | null>(null);
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
   const [recordedErrorCount, setRecordedErrorCount] = useState<number>(
     () => readErrorLogs().length
   );
@@ -884,7 +898,7 @@ export function SettingsView({
 
   if (subView === 'widget') {
     const canPin = canPinNativeWidget();
-    const previewArticles = articles.slice(0, 4);
+    const previewArticles = sortArticlesByDateDesc(articles).slice(0, 4);
 
     const handlePinWidget = () => {
       syncNativeWidget(articles, feeds);
@@ -967,12 +981,14 @@ export function SettingsView({
                 >
                   <p className="text-[11px] font-semibold text-pal-royal dark:text-pal-lilac truncate">
                     {art.sourceName}
-                    {art.publishedAt && (
+                    {formatArticleTimeIt(art.publishedAt) && (
                       <>
                         <span aria-hidden="true" className="mx-1.5">
                           ·
                         </span>
-                        <span>{formatRelativeTimeIt(art.publishedAt)}</span>
+                        <span className="font-mono tabular-nums">
+                          {formatArticleTimeIt(art.publishedAt)}
+                        </span>
                       </>
                     )}
                   </p>
@@ -1030,6 +1046,144 @@ export function SettingsView({
     );
   }
 
+  if (subView === 'backup') {
+    const handleExport = () => {
+      const res = onExportBackup();
+      setBackupNotice({ tone: res.ok ? 'ok' : 'error', text: res.message });
+    };
+
+    const handleFileSelected = async (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const res = onImportBackupText(text);
+        setBackupNotice({ tone: res.ok ? 'ok' : 'error', text: res.message });
+      } catch {
+        setBackupNotice({
+          tone: 'error',
+          text: 'Impossibile leggere il file selezionato.',
+        });
+      }
+    };
+
+    return (
+      <section className="max-w-2xl mx-auto space-y-6">
+        <div className="space-y-4">
+          <button
+            type="button"
+            onClick={() => {
+              setBackupNotice(null);
+              setSubView('main');
+            }}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Torna alle impostazioni</span>
+          </button>
+
+          <div>
+            <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
+              Backup e ripristino
+            </h1>
+            <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
+              Esporta o importa in un solo file tutti i salvataggi dell’app: siti, categorie, aspetto, font e statistiche di lettura.
+            </p>
+          </div>
+        </div>
+
+        {/* Saved Data Summary */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4">
+            <p className="text-[11px] text-pal-muted dark:text-pal-lilac">Siti salvati</p>
+            <p className="mt-1 font-mono tabular-nums text-xl font-semibold text-pal-deep dark:text-pal-mist">
+              {feeds.length}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4">
+            <p className="text-[11px] text-pal-muted dark:text-pal-lilac">Categorie create</p>
+            <p className="mt-1 font-mono tabular-nums text-xl font-semibold text-pal-deep dark:text-pal-mist">
+              {customCategoriesCount}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4">
+            <p className="text-[11px] text-pal-muted dark:text-pal-lilac">Letture salvate</p>
+            <p className="mt-1 font-mono tabular-nums text-xl font-semibold text-pal-deep dark:text-pal-mist">
+              {sessions.length}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4">
+            <p className="text-[11px] text-pal-muted dark:text-pal-lilac">Preferenze</p>
+            <p className="mt-1 text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
+              {currentPaletteOption.name}
+            </p>
+          </div>
+        </div>
+
+        {/* Export & Import Controls */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-4">
+          <input
+            ref={backupFileInputRef}
+            type="file"
+            accept=".json,.opml,.xml,application/json,text/xml,application/xml"
+            onChange={handleFileSelected}
+            className="hidden"
+            aria-label="Seleziona file di backup FeedMiao o OPML"
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={handleExport}
+              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-2.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold transition-colors"
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>Esporta salvataggi</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => backupFileInputRef.current?.click()}
+              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-2.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/85 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/55 text-sm font-semibold transition-colors"
+            >
+              <Upload className="w-4 h-4 shrink-0" />
+              <span>Importa salvataggi</span>
+            </button>
+          </div>
+
+          {backupNotice && (
+            <div
+              role="status"
+              className={`rounded-xl px-3.5 py-2.5 text-xs leading-relaxed border ${
+                backupNotice.tone === 'ok'
+                  ? 'bg-pal-mist dark:bg-pal-dark-bg/75 border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist'
+                  : 'bg-pal-royal/12 dark:bg-pal-amethyst/18 border-pal-royal/35 dark:border-pal-lilac/35 text-pal-deep dark:text-pal-mist'
+              }`}
+            >
+              {backupNotice.text}
+            </div>
+          )}
+
+          <div className="pt-1 space-y-1.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+            <p>
+              <strong className="font-semibold text-pal-deep dark:text-pal-mist">
+                Esporta:
+              </strong>{' '}
+              crea un file <span className="font-mono">.json</span> con tutti i siti, le categorie personalizzate, il tema, la palette, il font, la grandezza del testo e le statistiche di lettura.
+            </p>
+            <p>
+              <strong className="font-semibold text-pal-deep dark:text-pal-mist">
+                Importa:
+              </strong>{' '}
+              ripristina un backup completo di {APP_NAME} (<span className="font-mono">.json</span>) oppure un elenco di feed RSS standard (<span className="font-mono">.opml</span> / <span className="font-mono">.xml</span>) senza perdere i siti già salvati.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   if (subView === 'bugReport') {
     return (
       <BugReportView
@@ -1052,7 +1206,7 @@ export function SettingsView({
           Impostazioni
         </h1>
         <p className="mt-1 text-sm text-pal-muted dark:text-pal-lilac">
-          Preferenze dell’app, statistiche e sincronizzazione.
+          Preferenze dell’app, aspetto, widget e statistiche.
         </p>
       </div>
 
@@ -1167,6 +1321,31 @@ export function SettingsView({
           <ChevronRight className="w-5 h-5 text-pal-amethyst dark:text-pal-lilac shrink-0" />
         </button>
 
+        {/* Backup & Restore Entry Button */}
+        <button
+          type="button"
+          onClick={() => {
+            setBackupNotice(null);
+            setSubView('backup');
+          }}
+          className="w-full rounded-2xl bg-white hover:bg-pal-lilac/18 dark:bg-pal-dark-card dark:hover:bg-pal-deep border border-pal-lilac/85 dark:border-pal-amethyst/30 p-5 flex items-center justify-between gap-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="h-11 w-11 rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
+              <HardDriveDownload className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+                Backup e ripristino
+              </p>
+              <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac truncate">
+                Esporta o importa siti, categorie, aspetto e statistiche
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-pal-amethyst dark:text-pal-lilac shrink-0" />
+        </button>
+
         {/* Bug Report & Error Log Entry Button */}
         <button
           type="button"
@@ -1273,9 +1452,6 @@ export function SettingsView({
           </div>
         )}
       </div>
-
-      {/* Bottom standalone Google Sync button / compact connected bar */}
-      <div className="pt-2">{googleSyncControl}</div>
 
       {/* App Icon, Name & Version Footer */}
       <footer className="pt-4 pb-2 flex flex-col items-center justify-center gap-2 text-center">

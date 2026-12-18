@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { ExternalLink } from 'lucide-react';
 import {
+  formatArticleTimeIt,
   formatRelativeTimeIt,
   getSwatchByIndex,
   isSafeHttpUrl,
@@ -25,6 +26,7 @@ export const DiscoverCard = memo(function DiscoverCard({
   onFilterSource,
   onExternalRead,
 }: DiscoverCardProps) {
+  const articleTime = formatArticleTimeIt(article.publishedAt);
   const relTime = formatRelativeTimeIt(article.publishedAt);
   const safeHref = isSafeHttpUrl(article.link) ? article.link : '';
   const swatch = getSwatchByIndex(paletteIndex);
@@ -45,8 +47,17 @@ export const DiscoverCard = memo(function DiscoverCard({
       </button>
       <span aria-hidden="true">·</span>
       <span className="shrink-0">{article.category}</span>
-      <span aria-hidden="true">·</span>
-      <span className="shrink-0 font-mono tabular-nums text-[11px]">{relTime}</span>
+      {articleTime && (
+        <>
+          <span aria-hidden="true">·</span>
+          <span
+            title={relTime}
+            className="shrink-0 font-mono tabular-nums text-[11px]"
+          >
+            {articleTime}
+          </span>
+        </>
+      )}
     </div>
   );
 

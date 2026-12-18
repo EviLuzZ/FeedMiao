@@ -1,7 +1,10 @@
 package app.sfoglia.rss;
 
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
@@ -268,7 +271,7 @@ public class MainActivity extends BridgeActivity {
         return out.toByteArray();
     }
 
-    private static JSONObject performSafeFetch(String initialUrl, String acceptHeader) {
+    static JSONObject performSafeFetch(String initialUrl, String acceptHeader) {
         JSONObject result = new JSONObject();
         try {
             URL currentUrl = validateExternalUrl(initialUrl);
@@ -401,6 +404,29 @@ public class MainActivity extends BridgeActivity {
                 JSONObject res = performSafeFetch(url, acceptHeader);
                 deliverFetchResult(reqId, res);
             });
+        }
+
+        @JavascriptInterface
+        public void syncWidgetData(String articlesJson, String feedsJson) {
+            FeedWidgetStore.saveFromWeb(getApplicationContext(), articlesJson, feedsJson);
+            FeedWidgetProvider.updateAllWidgets(getApplicationContext());
+        }
+
+        @JavascriptInterface
+        public boolean requestPinWidget() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                return false;
+            }
+            try {
+                AppWidgetManager manager = AppWidgetManager.getInstance(getApplicationContext());
+                if (manager == null || !manager.isRequestPinAppWidgetSupported()) {
+                    return false;
+                }
+                ComponentName provider = new ComponentName(getApplicationContext(), FeedWidgetProvider.class);
+                return manager.requestPinAppWidget(provider, null, null);
+            } catch (Exception ex) {
+                return false;
+            }
         }
     }
 }

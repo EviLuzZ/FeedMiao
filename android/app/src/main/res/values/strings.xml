@@ -1,7 +1,11 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Sfoglia</string>
-    <string name="title_activity_main">Sfoglia</string>
+    <string name="app_name">FeedMiao</string>
+    <string name="title_activity_main">FeedMiao</string>
     <string name="package_name">app.sfoglia.rss</string>
     <string name="custom_url_scheme">app.sfoglia.rss</string>
+    <string name="widget_description">Mostra gli ultimi articoli dei tuoi feed RSS di FeedMiao</string>
+    <string name="widget_subtitle_default">I tuoi ultimi articoli</string>
+    <string name="widget_refresh_desc">Aggiorna feed</string>
+    <string name="widget_empty_text">Apri FeedMiao e aggiungi i tuoi siti per vedere gli ultimi articoli qui.</string>
 </resources>

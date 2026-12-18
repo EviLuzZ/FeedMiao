@@ -20,6 +20,8 @@ interface SfogliaNativeGlobal {
   SfogliaNative?: {
     syncSystemBars?: (hex: string, dark: boolean) => void;
     fetchUrl?: (reqId: string, url: string, acceptHeader: string) => void;
+    syncWidgetData?: (articlesJson: string, feedsJson: string) => void;
+    requestPinWidget?: () => boolean;
   };
   __sfogliaNativeCallback?: (reqId: string, payloadJson: string) => void;
 }
@@ -713,5 +715,50 @@ export async function discoverFeed(rawUrl: string): Promise<DiscoveredFeed> {
       );
     }
     throw err;
+  }
+}
+
+export function syncNativeWidget(articles: Article[], feeds: FeedSource[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const win = window as unknown as SfogliaNativeGlobal;
+    const syncFn = win.SfogliaNative?.syncWidgetData;
+    if (typeof syncFn !== 'function') return;
+
+    const compactArticles = articles.slice(0, 25).map((a) => ({
+      title: a.title,
+      link: a.link,
+      sourceName: a.sourceName,
+      publishedAt: a.publishedAt,
+      excerpt: a.excerpt,
+    }));
+
+    const enabledFeedSources = feeds
+      .filter((f) => f.enabled)
+      .slice(0, 20)
+      .map((f) => ({
+        name: f.name,
+        url: f.url,
+      }));
+
+    syncFn(JSON.stringify(compactArticles), JSON.stringify(enabledFeedSources));
+  } catch {
+    // Ignore when running outside the Android wrapper
+  }
+}
+
+export function canPinNativeWidget(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as unknown as SfogliaNativeGlobal;
+  return typeof win.SfogliaNative?.requestPinWidget === 'function';
+}
+
+export function requestPinNativeWidget(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const win = window as unknown as SfogliaNativeGlobal;
+    return Boolean(win.SfogliaNative?.requestPinWidget?.());
+  } catch {
+    return false;
   }
 }

@@ -43,7 +43,7 @@ export class ErrorBoundary extends React.Component<
               onClick={() => window.location.reload()}
               className="mt-6 inline-flex items-center justify-center rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac px-5 py-2.5 text-sm font-semibold text-white dark:text-pal-dark-bg transition-colors"
             >
-              Ricarica Sfoglia
+              Ricarica FeedMiao
             </button>
           </div>
         </div>

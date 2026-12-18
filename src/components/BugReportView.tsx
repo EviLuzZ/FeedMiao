@@ -258,7 +258,7 @@ export function BugReportView({ onBack, context }: BugReportViewProps) {
                 type="button"
                 onClick={() =>
                   downloadTextFile(
-                    `sfoglia-bug-${lastSavedReport.createdAt.slice(0, 10)}.txt`,
+                    `feedmiao-bug-${lastSavedReport.createdAt.slice(0, 10)}.txt`,
                     lastSavedReport.diagnosticText
                   )
                 }

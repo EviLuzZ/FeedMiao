@@ -22,7 +22,7 @@ import { SettingsView } from './components/SettingsView';
 import { SitesView } from './components/SitesView';
 import { useFeedLibrary } from './hooks/useFeedLibrary';
 import { useReadingStats } from './hooks/useReadingStats';
-import { fetchBatchFeeds } from './lib/clientRss';
+import { fetchBatchFeeds, syncNativeWidget } from './lib/clientRss';
 import { logAppError } from './lib/errorLogger';
 import { getRecommendedSites } from './lib/recommendations';
 import {
@@ -163,6 +163,11 @@ export default function App() {
       fetchAbortRef.current?.abort();
     };
   }, []);
+
+  // Keep Android home screen widget updated with the latest articles and active feeds
+  useEffect(() => {
+    syncNativeWidget(articles, library.feeds);
+  }, [articles, library.feeds]);
 
   const availableCategories = useMemo(() => {
     const set = new Set<string>();
@@ -713,6 +718,10 @@ export default function App() {
             onToggleTracking={readingStats.setTrackingEnabled}
             onClearStats={readingStats.clearStats}
             feeds={library.feeds}
+            articles={articles}
+            loadingFeeds={loadingFeeds}
+            onRefreshFeeds={() => fetchAllFeeds(true)}
+            onOpenArticle={setReaderArticle}
             theme={library.theme}
             onSetTheme={library.setTheme}
             colorPalette={library.colorPalette}

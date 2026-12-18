@@ -1,3 +1,5 @@
+import { APP_NAME, APP_VERSION } from './appInfo';
+
 export type ErrorSource = 'runtime' | 'promise' | 'ui' | 'rss' | 'drive' | 'network';
 
 export interface AppErrorLog {
@@ -216,7 +218,7 @@ export function saveBugReport(input: {
   const createdAt = new Date().toISOString();
 
   const lines: string[] = [
-    '=== Segnalazione bug · Sfoglia ===',
+    `=== Segnalazione bug · ${APP_NAME} v${APP_VERSION} ===`,
     `Data: ${new Date(createdAt).toLocaleString('it-IT')}`,
     `Categoria: ${input.category}`,
     `Tema: ${input.context.theme} · Palette: ${input.context.palette} · Font: ${input.context.font} (${input.context.textSize})`,
@@ -274,7 +276,7 @@ export function deleteBugReport(id: string): void {
 }
 
 export function formatErrorLogsAsText(logs: AppErrorLog[]): string {
-  if (logs.length === 0) return 'Nessun errore registrato su Sfoglia.';
+  if (logs.length === 0) return `Nessun errore registrato su ${APP_NAME}.`;
   return logs
     .map((log) => {
       const time = new Date(log.timestamp).toLocaleString('it-IT');

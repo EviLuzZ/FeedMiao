@@ -43,7 +43,7 @@ public final class FeedWidgetStore {
     private static final String THUMB_CACHE_DIR = "widget_thumbs";
     private static final int MAX_WIDGET_ARTICLES = 25;
     private static final int MAX_WIDGET_FEEDS = 20;
-    private static final int MAX_PREFETCH_THUMBS = 12;
+    private static final int MAX_PREFETCH_THUMBS = 15;
     private static final int MAX_CACHED_THUMBS = 30;
     private static final int MAX_THUMB_FETCH_BYTES = 1536 * 1024;
     private static final long THUMB_TTL_MS = 24L * 60L * 60L * 1000L;

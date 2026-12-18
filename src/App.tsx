@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { AddSiteModal } from './components/AddSiteModal';
 import { SourceFavicon } from './components/ArticleImage';
-import { ConfirmDriveModal } from './components/ConfirmDriveModal';
 import { DiscoverCard } from './components/DiscoverCard';
 import { ReaderDrawer } from './components/ReaderDrawer';
 import { SettingsView } from './components/SettingsView';
@@ -167,10 +166,9 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (library.driveLoading) return;
     fetchAllFeeds(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [library.driveLoading, enabledFeedsSignature]);
+  }, [enabledFeedsSignature]);
 
   useEffect(() => {
     return () => {
@@ -178,10 +176,12 @@ export default function App() {
     };
   }, []);
 
-  // Keep Android home screen widget updated with the latest articles and active feeds
+  // Keep Android home screen widget updated without wiping cached items during cold-start loading
   useEffect(() => {
-    syncNativeWidget(articles, library.feeds);
-  }, [articles, library.feeds]);
+    if (articles.length > 0 || enabledFeeds.length === 0) {
+      syncNativeWidget(articles, library.feeds);
+    }
+  }, [articles, enabledFeeds.length, library.feeds]);
 
   const availableCategories = useMemo(() => {
     const set = new Set<string>();
@@ -222,9 +222,34 @@ export default function App() {
     [readingStats.recordSession]
   );
 
+  const handleRefreshFeeds = useCallback(() => {
+    void fetchAllFeeds(true);
+  }, [fetchAllFeeds]);
+
+  const handleCloseAddModal = useCallback(() => setAddModalOpen(false), []);
+  const handleCloseReader = useCallback(() => setReaderArticle(null), []);
+
+  const handleExportBackup = useCallback(
+    () =>
+      library.exportBackup({
+        readingSessions: readingStats.sessions,
+        trackingEnabled: readingStats.trackingEnabled,
+      }),
+    [library.exportBackup, readingStats.sessions, readingStats.trackingEnabled]
+  );
+
+  const handleImportBackupText = useCallback(
+    (rawText: string) =>
+      library.importBackupFromText(rawText, readingStats.restoreStats),
+    [library.importBackupFromText, readingStats.restoreStats]
+  );
+
   const filteredArticles = useMemo(() => {
     const queryLower = searchQuery.trim().toLowerCase();
-    const matched = articles.filter((art) => {
+    if (selectedCategory === 'Tutti' && !selectedSourceId && !queryLower) {
+      return articles;
+    }
+    return articles.filter((art) => {
       if (selectedCategory !== 'Tutti' && art.category !== selectedCategory) {
         return false;
       }
@@ -237,7 +262,6 @@ export default function App() {
       }
       return true;
     });
-    return sortArticlesByDateDesc(matched);
   }, [articles, selectedCategory, selectedSourceId, searchQuery]);
 
   const todayFormatted = useMemo(() => {
@@ -421,24 +445,6 @@ export default function App() {
       </div>
 
       <main className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-5 sm:pt-7">
-        {library.driveError && (
-          <div
-            role="alert"
-            className="mb-6 rounded-2xl bg-pal-royal/10 dark:bg-pal-amethyst/18 border border-pal-royal/35 dark:border-pal-lilac/35 p-4 flex items-center justify-between gap-4"
-          >
-            <p className="text-sm text-pal-deep dark:text-pal-mist">
-              {library.driveError}
-            </p>
-            <button
-              type="button"
-              onClick={library.reloadFromDrive}
-              className="px-3.5 py-1.5 rounded-lg bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold whitespace-nowrap shrink-0"
-            >
-              Riprova
-            </button>
-          </div>
-        )}
-
         {activeView === 'feed' && (
           <div className="max-w-3xl mx-auto">
             {/* Main Discover RSS Feed Stream */}
@@ -593,27 +599,19 @@ export default function App() {
               )}
 
               {/* Loading Skeletons or Article Stream */}
-              {library.driveLoading || (loadingFeeds && articles.length === 0) ? (
+              {loadingFeeds && articles.length === 0 ? (
                 <div className="space-y-4">
-                  <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/70 dark:border-pal-amethyst/25 overflow-hidden animate-pulse">
-                    <div className="aspect-[16/9] bg-pal-lilac/35 dark:bg-pal-deep" />
-                    <div className="p-6 space-y-3">
-                      <div className="h-3 w-36 rounded bg-pal-lilac/55 dark:bg-pal-amethyst/25" />
-                      <div className="h-6 w-4/5 rounded bg-pal-lilac/55 dark:bg-pal-amethyst/25" />
-                      <div className="h-4 w-full rounded bg-pal-lilac/35 dark:bg-pal-amethyst/15" />
-                    </div>
-                  </div>
                   {[0, 1, 2].map((n) => (
                     <div
                       key={n}
-                      className={`rounded-2xl border p-5 flex items-center justify-between gap-4 animate-pulse ${getSwatchByIndex(n).cardClass}`}
+                      className={`rounded-2xl border overflow-hidden animate-pulse ${getSwatchByIndex(n).cardClass}`}
                     >
-                      <div className="flex-1 space-y-2.5">
-                        <div className="h-3 w-32 rounded bg-pal-amethyst/20 dark:bg-pal-lilac/15" />
-                        <div className="h-5 w-11/12 rounded bg-pal-amethyst/20 dark:bg-pal-lilac/15" />
-                        <div className="h-4 w-3/4 rounded bg-pal-amethyst/12 dark:bg-pal-lilac/10" />
+                      <div className="aspect-[16/9] bg-pal-lilac/35 dark:bg-pal-deep" />
+                      <div className="p-5 space-y-2.5">
+                        <div className="h-3 w-36 rounded bg-pal-lilac/55 dark:bg-pal-amethyst/25" />
+                        <div className="h-5 w-11/12 rounded bg-pal-lilac/55 dark:bg-pal-amethyst/25" />
+                        <div className="h-5 w-2/3 rounded bg-pal-lilac/40 dark:bg-pal-amethyst/20" />
                       </div>
-                      <div className="h-24 w-28 rounded-xl bg-pal-lilac/40 dark:bg-pal-amethyst/20 shrink-0" />
                     </div>
                   ))}
                 </div>
@@ -654,22 +652,13 @@ export default function App() {
                   </button>
                 </div>
               ) : (
-                /* Discover Stream: 1 Lead Card + Compact Preview Cards */
+                /* Google Discover Stream: Image on top, Title underneath, no excerpt */
                 <div className="space-y-4">
-                  <DiscoverCard
-                    article={filteredArticles[0]}
-                    variant="lead"
-                    paletteIndex={3}
-                    onOpen={setReaderArticle}
-                    onExternalRead={readingStats.recordExternalOpen}
-                    onFilterSource={handleFilterSource}
-                  />
-
-                  {filteredArticles.slice(1).map((article, idx) => (
+                  {filteredArticles.map((article, idx) => (
                     <DiscoverCard
                       key={article.articleKey}
                       article={article}
-                      variant="compact"
+                      variant={idx === 0 ? 'lead' : 'compact'}
                       paletteIndex={idx}
                       onOpen={setReaderArticle}
                       onExternalRead={readingStats.recordExternalOpen}
@@ -707,7 +696,7 @@ export default function App() {
             feeds={library.feeds}
             articles={articles}
             loadingFeeds={loadingFeeds}
-            onRefreshFeeds={() => fetchAllFeeds(true)}
+            onRefreshFeeds={handleRefreshFeeds}
             onOpenArticle={setReaderArticle}
             theme={library.theme}
             onSetTheme={library.setTheme}
@@ -719,15 +708,8 @@ export default function App() {
             onSetFontPreset={library.setFontPreset}
             onOpenFeedView={handleOpenFeedView}
             customCategoriesCount={library.customCategories.length}
-            onExportBackup={() =>
-              library.exportBackup({
-                readingSessions: readingStats.sessions,
-                trackingEnabled: readingStats.trackingEnabled,
-              })
-            }
-            onImportBackupText={(rawText) =>
-              library.importBackupFromText(rawText, readingStats.restoreStats)
-            }
+            onExportBackup={handleExportBackup}
+            onImportBackupText={handleImportBackupText}
           />
         )}
       </main>
@@ -794,24 +776,15 @@ export default function App() {
         open={addModalOpen}
         existingFeeds={library.feeds}
         categories={library.allCategories}
-        isDriveConnected={!library.needsAuth}
-        onClose={() => setAddModalOpen(false)}
+        onClose={handleCloseAddModal}
         onRequestAddFeed={library.requestAddFeed}
       />
 
       <ReaderDrawer
         article={readerArticle}
-        onClose={() => setReaderArticle(null)}
+        onClose={handleCloseReader}
         onReadingComplete={handleReadingComplete}
         onExternalRead={readingStats.recordExternalOpen}
-      />
-
-      <ConfirmDriveModal
-        pending={library.pendingConfirmation}
-        busy={library.confirmBusy}
-        error={library.confirmError}
-        onCancel={library.cancelPendingConfirmation}
-        onConfirm={library.executePendingConfirmation}
       />
     </div>
   );

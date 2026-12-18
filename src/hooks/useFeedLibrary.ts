@@ -1,23 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { User } from 'firebase/auth';
-import type { PendingDriveConfirmation } from '../components/ConfirmDriveModal';
-import {
-  deleteSyncFileFromDrive,
-  DriveUnauthorizedError,
-  loadFeedsFromDrive,
-  saveFeedsToDrive,
-  SYNC_FILENAME,
-} from '../lib/driveSync';
-import {
-  AndroidOAuthUnsupportedError,
-  clearAccessToken,
-  googleSignIn,
-  initAuth,
-  logout,
-} from '../lib/firebase';
 import { APP_NAME, APP_VERSION } from '../lib/appInfo';
+import { getSavedGitHubRepo, normalizeGitHubRepo, saveGitHubRepo } from '../lib/appUpdater';
 import { shareNativeBackupFile } from '../lib/clientRss';
-import { logAppError } from '../lib/errorLogger';
 import type { ReadingSession } from './useReadingStats';
 import {
   CATEGORIES,
@@ -42,6 +26,14 @@ const VALID_THEMES: readonly ThemeMode[] = ['light', 'dark', 'auto'];
 const VALID_PALETTES: readonly ColorPalette[] = ['violet', 'sage', 'ocean', 'terracotta', 'graphite'];
 const VALID_TEXT_SIZES: readonly TextSize[] = ['sm', 'md', 'lg', 'xl'];
 const VALID_FONT_PRESETS: readonly FontPreset[] = ['outfit', 'jakarta', 'manrope', 'lora'];
+
+const PALETTE_BAR_COLORS: Record<ColorPalette, { light: string; dark: string }> = {
+  violet: { light: '#F5F0FB', dark: '#190D2B' },
+  sage: { light: '#F1F7F4', dark: '#0C1B15' },
+  ocean: { light: '#F0F5FA', dark: '#0B1626' },
+  terracotta: { light: '#FAF3EF', dark: '#1D0E0B' },
+  graphite: { light: '#F4F4F5', dark: '#111114' },
+};
 
 function getSystemDarkPreference(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -159,13 +151,6 @@ function writeLocalFeeds(feeds: FeedSource[]) {
 }
 
 export function useFeedLibrary() {
-  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
-  const [needsAuth, setNeedsAuth] = useState(true);
-  const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
-  const [authNotice, setAuthNotice] = useState<string | null>(null);
-
   const [feeds, setFeeds] = useState<FeedSource[]>(() => readLocalFeeds());
   const [customCategories, setCustomCategories] = useState<string[]>(() =>
     readCustomCategories()
@@ -173,16 +158,6 @@ export function useFeedLibrary() {
   const [dismissedSiteIds, setDismissedSiteIds] = useState<string[]>(() =>
     readDismissedSiteIds()
   );
-  const [driveFileId, setDriveFileId] = useState<string | null>(null);
-  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
-  const [driveLoading, setDriveLoading] = useState(false);
-  const [driveError, setDriveError] = useState<string | null>(null);
-  const [hasUnsyncedLocalChanges, setHasUnsyncedLocalChanges] = useState(false);
-
-  const [pendingConfirmation, setPendingConfirmation] =
-    useState<PendingDriveConfirmation | null>(null);
-  const [confirmBusy, setConfirmBusy] = useState(false);
-  const [confirmError, setConfirmError] = useState<string | null>(null);
 
   const [theme, setThemeState] = useState<ThemeMode>(() => {
     try {
@@ -248,11 +223,7 @@ export function useFeedLibrary() {
   // Apply Tailwind v4 .dark class based on explicit or automatic system theme
   useEffect(() => {
     const root = document.documentElement;
-    if (resolvedTheme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+    root.classList.toggle('dark', resolvedTheme === 'dark');
     try {
       localStorage.setItem(LS_THEME_KEY, theme);
     } catch {
@@ -272,15 +243,8 @@ export function useFeedLibrary() {
 
   // Sync browser theme-color and Android native system bar colors/icons
   useEffect(() => {
-    const paletteBarColors: Record<ColorPalette, { light: string; dark: string }> = {
-      violet: { light: '#F5F0FB', dark: '#190D2B' },
-      sage: { light: '#F1F7F4', dark: '#0C1B15' },
-      ocean: { light: '#F0F5FA', dark: '#0B1626' },
-      terracotta: { light: '#FAF3EF', dark: '#1D0E0B' },
-      graphite: { light: '#F4F4F5', dark: '#111114' },
-    };
     const isDark = resolvedTheme === 'dark';
-    const colors = paletteBarColors[colorPalette] || paletteBarColors.violet;
+    const colors = PALETTE_BAR_COLORS[colorPalette] || PALETTE_BAR_COLORS.violet;
     const barHex = isDark ? colors.dark : colors.light;
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
@@ -387,347 +351,44 @@ export function useFeedLibrary() {
     setDismissedSiteIds([]);
   }, []);
 
-  const handleUnauthorized = useCallback(() => {
-    clearAccessToken();
-    setToken(null);
-    setNeedsAuth(true);
-    setPendingConfirmation(null);
-    setHasUnsyncedLocalChanges(false);
-    setAuthNotice(
-      'La sessione di Google Drive è scaduta. Accedi nuovamente con Google per sincronizzare.'
-    );
-  }, []);
-
-  const reloadFromDrive = useCallback(
-    async (activeToken: string) => {
-      setDriveLoading(true);
-      setDriveError(null);
-      try {
-        const loaded = await loadFeedsFromDrive(activeToken);
-        setDriveFileId(loaded.fileId);
-        setLastSyncedAt(loaded.modifiedTime);
-
-        const localFeeds = readLocalFeeds();
-        const driveUrls = new Set(loaded.feeds.map((f) => f.url.toLowerCase()));
-        const localOnly = localFeeds.filter(
-          (f) => !driveUrls.has(f.url.toLowerCase())
-        );
-
-        if (loaded.feeds.length > 0 && localOnly.length === 0) {
-          setFeeds(loaded.feeds);
-          setHasUnsyncedLocalChanges(false);
-        } else if (loaded.feeds.length > 0 && localOnly.length > 0) {
-          setFeeds([...localOnly, ...loaded.feeds]);
-          setHasUnsyncedLocalChanges(true);
-        } else if (loaded.feeds.length === 0 && localOnly.length > 0) {
-          setFeeds(localOnly);
-          setHasUnsyncedLocalChanges(true);
-        } else {
-          setFeeds([]);
-          setHasUnsyncedLocalChanges(false);
-        }
-
-        if (loaded.theme) {
-          setThemeState(loaded.theme);
-        }
-      } catch (err) {
-        if (err instanceof DriveUnauthorizedError) {
-          handleUnauthorized();
-          return;
-        }
-        const msg =
-          err instanceof Error
-            ? err.message
-            : 'Impossibile leggere i tuoi siti da Google Drive.';
-        setDriveError(msg);
-        logAppError({
-          source: 'drive',
-          message: msg,
-        });
-      } finally {
-        setDriveLoading(false);
-      }
-    },
-    [handleUnauthorized]
-  );
-
-  // Auth state observer
-  useEffect(() => {
-    const unsubscribe = initAuth(
-      (signedInUser, accessToken) => {
-        setUser(signedInUser);
-        setToken(accessToken);
-        setNeedsAuth(false);
-        setIsCheckingAuth(false);
-      },
-      () => {
-        setUser(null);
-        setToken(null);
-        setNeedsAuth(true);
-        setIsCheckingAuth(false);
-      }
-    );
-    return unsubscribe;
-  }, []);
-
-  // Load saved sites from Google Drive immediately after sign-in
-  useEffect(() => {
-    if (!needsAuth && token) {
-      reloadFromDrive(token);
-    }
-  }, [needsAuth, token, reloadFromDrive]);
-
-  const signIn = useCallback(async () => {
-    setIsLoggingIn(true);
-    setAuthNotice(null);
-    try {
-      const result = await googleSignIn();
-      setUser(result.user);
-      setToken(result.accessToken);
-      setNeedsAuth(false);
-    } catch (err) {
-      if (err instanceof AndroidOAuthUnsupportedError) {
-        setAuthNotice(err.message);
-        return;
-      }
-      const msg = err instanceof Error ? err.message : '';
-      if (
-        msg.includes('popup-closed-by-user') ||
-        msg.includes('cancelled-popup-request')
-      ) {
-        setAuthNotice('Accesso annullato. Puoi riprovare quando vuoi.');
-      } else {
-        setAuthNotice(
-          'Accesso non riuscito o bloccato dal browser. Consenti i pop-up e riprova.'
-        );
-        logAppError({
-          source: 'drive',
-          message: msg || 'Accesso Google non riuscito.',
-        });
-      }
-    } finally {
-      setIsLoggingIn(false);
-    }
-  }, []);
-
-  const signOut = useCallback(async () => {
-    await logout();
-    setUser(null);
-    setToken(null);
-    setNeedsAuth(true);
-    setDriveFileId(null);
-    setLastSyncedAt(null);
-    setDriveError(null);
-    setHasUnsyncedLocalChanges(false);
-    setPendingConfirmation(null);
-  }, []);
-
-  // Commit a confirmed feed list change to Google Drive
-  const commitFeedsToDrive = useCallback(
-    async (nextFeeds: FeedSource[], nextTheme: ThemeMode = theme) => {
-      if (!token) {
-        handleUnauthorized();
-        return;
-      }
-      const saved = await saveFeedsToDrive(token, driveFileId, nextFeeds, nextTheme);
-      setDriveFileId(saved.fileId);
-      setLastSyncedAt(saved.modifiedTime);
-      setFeeds(nextFeeds);
-      setThemeState(nextTheme);
-      setHasUnsyncedLocalChanges(false);
-    },
-    [token, driveFileId, theme, handleUnauthorized]
-  );
-
-  // Sync local feeds to Google Drive with explicit user confirmation
-  const requestSyncLocalToDrive = useCallback(() => {
-    if (!token) return;
-    setConfirmError(null);
-    setPendingConfirmation({
-      title: 'Sincronizza i tuoi siti su Google Drive',
-      description: driveFileId
-        ? `Vuoi aggiornare il file "${SYNC_FILENAME}" su Google Drive con tutti i ${feeds.length} siti presenti su questo dispositivo?`
-        : `Vuoi creare il file "${SYNC_FILENAME}" nel tuo spazio privato su Google Drive con questi ${feeds.length} siti?`,
-      items: feeds.map((f) => `${f.name} (${f.category})`),
-      confirmLabel: 'Salva su Drive',
-      destructive: false,
-      onConfirm: async () => {
-        await commitFeedsToDrive(feeds);
-      },
-    });
-  }, [token, driveFileId, feeds, commitFeedsToDrive]);
-
-  // Add feed: immediate in local mode, explicit confirmation when synced to Google Drive
   const requestAddFeed = useCallback(
     (
       input: Omit<FeedSource, 'id' | 'enabled'> & { id?: string },
       onSuccess?: () => void
     ) => {
       const nextItem = normalizeFeed(input);
-      if (feeds.some((f) => f.url.toLowerCase() === nextItem.url.toLowerCase())) {
-        onSuccess?.();
-        return;
-      }
-      const nextFeeds = [nextItem, ...feeds];
-
-      if (!token) {
-        setFeeds(nextFeeds);
-        onSuccess?.();
-        return;
-      }
-
-      setConfirmError(null);
-      setPendingConfirmation({
-        title: 'Salva nuovo sito su Google Drive',
-        description: driveFileId
-          ? `Vuoi aggiornare il file "${SYNC_FILENAME}" nel tuo Google Drive aggiungendo questo sito?`
-          : `Vuoi creare il file "${SYNC_FILENAME}" nel tuo spazio privato su Google Drive con questo sito?`,
-        items: [`${nextItem.name} (${nextItem.category}) — ${nextItem.url}`],
-        confirmLabel: 'Conferma e salva',
-        destructive: false,
-        onConfirm: async () => {
-          await commitFeedsToDrive(nextFeeds);
-          onSuccess?.();
-        },
+      setFeeds((prev) => {
+        if (prev.some((f) => f.url.toLowerCase() === nextItem.url.toLowerCase())) {
+          return prev;
+        }
+        return [nextItem, ...prev].slice(0, 100);
       });
+      onSuccess?.();
     },
-    [feeds, token, driveFileId, commitFeedsToDrive]
+    []
   );
 
-  const requestRemoveFeed = useCallback(
-    (feed: FeedSource) => {
-      const nextFeeds = feeds.filter((f) => f.id !== feed.id);
+  const requestRemoveFeed = useCallback((feed: FeedSource) => {
+    setFeeds((prev) => prev.filter((f) => f.id !== feed.id));
+  }, []);
 
-      if (!token) {
-        setFeeds(nextFeeds);
-        return;
-      }
-
-      setConfirmError(null);
-      setPendingConfirmation({
-        title: 'Rimuovi sito da Google Drive',
-        description: `Vuoi rimuovere "${feed.name}" dal file "${SYNC_FILENAME}" su Google Drive? La modifica sarà sincronizzata su tutti i tuoi dispositivi.`,
-        items: [`${feed.name} — ${feed.url}`],
-        confirmLabel: 'Rimuovi sito',
-        destructive: true,
-        onConfirm: async () => {
-          await commitFeedsToDrive(nextFeeds);
-        },
-      });
-    },
-    [feeds, token, commitFeedsToDrive]
-  );
-
-  const requestToggleFeed = useCallback(
-    (feed: FeedSource) => {
-      const nextEnabled = !feed.enabled;
-      const nextFeeds = feeds.map((f) =>
-        f.id === feed.id ? { ...f, enabled: nextEnabled } : f
-      );
-
-      if (!token) {
-        setFeeds(nextFeeds);
-        return;
-      }
-
-      setConfirmError(null);
-      setPendingConfirmation({
-        title: nextEnabled ? 'Riattiva fonte su Drive' : 'Metti in pausa fonte su Drive',
-        description: `Vuoi aggiornare "${SYNC_FILENAME}" su Google Drive per ${
-          nextEnabled ? 'riattivare' : 'mettere in pausa'
-        } "${feed.name}"?`,
-        confirmLabel: 'Conferma modifica',
-        destructive: false,
-        onConfirm: async () => {
-          await commitFeedsToDrive(nextFeeds);
-        },
-      });
-    },
-    [feeds, token, commitFeedsToDrive]
-  );
+  const requestToggleFeed = useCallback((feed: FeedSource) => {
+    setFeeds((prev) =>
+      prev.map((f) => (f.id === feed.id ? { ...f, enabled: !f.enabled } : f))
+    );
+  }, []);
 
   const requestUpdateCategory = useCallback(
     (feed: FeedSource, nextCategory: string) => {
       if (feed.category === nextCategory) return;
-      const nextFeeds = feeds.map((f) =>
-        f.id === feed.id ? { ...f, category: nextCategory } : f
+      setFeeds((prev) =>
+        prev.map((f) =>
+          f.id === feed.id ? { ...f, category: nextCategory } : f
+        )
       );
-
-      if (!token) {
-        setFeeds(nextFeeds);
-        return;
-      }
-
-      setConfirmError(null);
-      setPendingConfirmation({
-        title: 'Aggiorna categoria su Drive',
-        description: `Vuoi spostare "${feed.name}" nella categoria "${nextCategory}" nel file "${SYNC_FILENAME}" su Google Drive?`,
-        confirmLabel: 'Conferma modifica',
-        destructive: false,
-        onConfirm: async () => {
-          await commitFeedsToDrive(nextFeeds);
-        },
-      });
     },
-    [feeds, token, commitFeedsToDrive]
+    []
   );
-
-  const requestDeleteAllFromDrive = useCallback(() => {
-    if (!driveFileId || !token) return;
-    setConfirmError(null);
-    setPendingConfirmation({
-      title: 'Elimina elenco salvato da Google Drive',
-      description: `Sei sicuro di voler eliminare definitivamente il file "${SYNC_FILENAME}" (${feeds.length} ${
-        feeds.length === 1 ? 'sito' : 'siti'
-      }) dal tuo Google Drive? L’azione non può essere annullata.`,
-      items: feeds.map((f) => f.name),
-      confirmLabel: 'Elimina da Drive',
-      destructive: true,
-      onConfirm: async () => {
-        if (!token) {
-          handleUnauthorized();
-          return;
-        }
-        await deleteSyncFileFromDrive(token, driveFileId);
-        setDriveFileId(null);
-        setLastSyncedAt(null);
-        setFeeds([]);
-        setHasUnsyncedLocalChanges(false);
-      },
-    });
-  }, [driveFileId, feeds, token, handleUnauthorized]);
-
-  const executePendingConfirmation = useCallback(async () => {
-    if (!pendingConfirmation) return;
-    setConfirmBusy(true);
-    setConfirmError(null);
-    try {
-      await pendingConfirmation.onConfirm();
-      setPendingConfirmation(null);
-    } catch (err) {
-      if (err instanceof DriveUnauthorizedError) {
-        handleUnauthorized();
-        return;
-      }
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Errore durante l’aggiornamento su Google Drive.';
-      setConfirmError(msg);
-      logAppError({
-        source: 'drive',
-        message: msg,
-      });
-    } finally {
-      setConfirmBusy(false);
-    }
-  }, [pendingConfirmation, handleUnauthorized]);
-
-  const cancelPendingConfirmation = useCallback(() => {
-    if (confirmBusy) return;
-    setPendingConfirmation(null);
-    setConfirmError(null);
-  }, [confirmBusy]);
 
   const exportBackup = useCallback(
     (extra?: {
@@ -740,6 +401,7 @@ export function useFeedLibrary() {
     } => {
       const now = new Date();
       const dateStamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const savedGitHubRepo = getSavedGitHubRepo();
       const payload = {
         version: 2,
         app: APP_NAME,
@@ -752,6 +414,7 @@ export function useFeedLibrary() {
         colorPalette,
         textSize,
         fontPreset,
+        githubRepo: savedGitHubRepo || undefined,
         readingSessions: extra?.readingSessions ?? [],
         trackingEnabled:
           typeof extra?.trackingEnabled === 'boolean'
@@ -824,6 +487,7 @@ export function useFeedLibrary() {
       let importedPalette: ColorPalette | null = null;
       let importedTextSize: TextSize | null = null;
       let importedFont: FontPreset | null = null;
+      let importedGitHubRepo: string | null = null;
       let importedRawSessions: unknown = undefined;
       let importedTrackingEnabled: boolean | undefined = undefined;
 
@@ -878,6 +542,12 @@ export function useFeedLibrary() {
               VALID_FONT_PRESETS.includes(obj.fontPreset as FontPreset)
             ) {
               importedFont = obj.fontPreset as FontPreset;
+            }
+            if (typeof obj.githubRepo === 'string') {
+              const normalizedRepo = normalizeGitHubRepo(obj.githubRepo);
+              if (normalizedRepo) {
+                importedGitHubRepo = normalizedRepo;
+              }
             }
             if (Array.isArray(obj.readingSessions)) {
               importedRawSessions = obj.readingSessions;
@@ -1008,6 +678,7 @@ export function useFeedLibrary() {
           importedPalette ||
           importedTextSize ||
           importedFont ||
+          importedGitHubRepo ||
           typeof importedTrackingEnabled === 'boolean'
       );
       const restoredSessionsCount =
@@ -1041,9 +712,6 @@ export function useFeedLibrary() {
 
       if (uniqueToAdd.length > 0) {
         setFeeds((prev) => [...uniqueToAdd, ...prev].slice(0, 100));
-        if (token) {
-          setHasUnsyncedLocalChanges(true);
-        }
       }
 
       let addedCategoriesCount = 0;
@@ -1075,6 +743,7 @@ export function useFeedLibrary() {
       if (importedPalette) setColorPaletteState(importedPalette);
       if (importedTextSize) setTextSizeState(importedTextSize);
       if (importedFont) setFontPresetState(importedFont);
+      if (importedGitHubRepo) saveGitHubRepo(importedGitHubRepo);
 
       const parts: string[] = [];
       if (uniqueToAdd.length > 0) {
@@ -1110,16 +779,10 @@ export function useFeedLibrary() {
         message: 'Tutti i salvataggi del backup erano già presenti su questo dispositivo.',
       };
     },
-    [feeds, customCategories, token]
+    [feeds, customCategories]
   );
 
   return {
-    isCheckingAuth,
-    needsAuth,
-    user,
-    token,
-    isLoggingIn,
-    authNotice,
     feeds,
     customCategories,
     allCategories,
@@ -1129,11 +792,6 @@ export function useFeedLibrary() {
     dismissSuggestedSite,
     undismissSuggestedSite,
     resetDismissedSites,
-    driveFileId,
-    lastSyncedAt,
-    driveLoading,
-    driveError,
-    hasUnsyncedLocalChanges,
     theme,
     resolvedTheme,
     setTheme: setThemeState,
@@ -1143,20 +801,10 @@ export function useFeedLibrary() {
     setTextSize: setTextSizeState,
     fontPreset,
     setFontPreset: setFontPresetState,
-    pendingConfirmation,
-    confirmBusy,
-    confirmError,
-    signIn,
-    signOut,
-    reloadFromDrive: () => (token ? reloadFromDrive(token) : Promise.resolve()),
-    requestSyncLocalToDrive,
     requestAddFeed,
     requestRemoveFeed,
     requestToggleFeed,
     requestUpdateCategory,
-    requestDeleteAllFromDrive,
-    executePendingConfirmation,
-    cancelPendingConfirmation,
     exportBackup,
     importBackupFromText,
   };

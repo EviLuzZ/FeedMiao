@@ -60,10 +60,9 @@ public class FeedWidgetService extends RemoteViewsService {
                 return null;
             }
             FeedWidgetStore.WidgetArticle art = articles.get(position);
-            boolean isLead = position == 0;
             RemoteViews views = new RemoteViews(
                 context.getPackageName(),
-                isLead ? R.layout.widget_feed_item_lead : R.layout.widget_feed_item
+                R.layout.widget_feed_item
             );
 
             int cardBg = CARD_BACKGROUNDS[position % CARD_BACKGROUNDS.length];
@@ -91,41 +90,18 @@ public class FeedWidgetService extends RemoteViewsService {
 
             views.setTextViewText(R.id.widget_item_title, art.title);
 
-            if (art.excerpt != null && !art.excerpt.isEmpty()) {
-                views.setTextViewText(R.id.widget_item_excerpt, art.excerpt);
-                views.setViewVisibility(R.id.widget_item_excerpt, View.VISIBLE);
+            Bitmap heroBmp = FeedWidgetStore.loadRoundedThumbnailBitmap(
+                context,
+                art.imageUrl,
+                340,
+                180,
+                18f
+            );
+            if (heroBmp != null) {
+                views.setImageViewBitmap(R.id.widget_item_image, heroBmp);
+                views.setViewVisibility(R.id.widget_item_image, View.VISIBLE);
             } else {
-                views.setViewVisibility(R.id.widget_item_excerpt, View.GONE);
-            }
-
-            if (isLead) {
-                Bitmap leadBmp = FeedWidgetStore.loadRoundedThumbnailBitmap(
-                    context,
-                    art.imageUrl,
-                    360,
-                    190,
-                    18f
-                );
-                if (leadBmp != null) {
-                    views.setImageViewBitmap(R.id.widget_lead_image, leadBmp);
-                    views.setViewVisibility(R.id.widget_lead_image, View.VISIBLE);
-                } else {
-                    views.setViewVisibility(R.id.widget_lead_image, View.GONE);
-                }
-            } else {
-                Bitmap thumbBmp = FeedWidgetStore.loadRoundedThumbnailBitmap(
-                    context,
-                    art.imageUrl,
-                    128,
-                    128,
-                    16f
-                );
-                if (thumbBmp != null) {
-                    views.setImageViewBitmap(R.id.widget_item_thumb, thumbBmp);
-                    views.setViewVisibility(R.id.widget_item_thumb, View.VISIBLE);
-                } else {
-                    views.setViewVisibility(R.id.widget_item_thumb, View.GONE);
-                }
+                views.setViewVisibility(R.id.widget_item_image, View.GONE);
             }
 
             Intent fillInIntent = new Intent();
@@ -142,7 +118,7 @@ public class FeedWidgetService extends RemoteViewsService {
 
         @Override
         public int getViewTypeCount() {
-            return 2;
+            return 1;
         }
 
         @Override

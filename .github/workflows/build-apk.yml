@@ -13,6 +13,8 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -46,6 +48,7 @@ jobs:
       - name: Build web assets
         env:
           VITE_API_BASE_URL: ${{ github.event.inputs.app_url || vars.VITE_API_BASE_URL || '' }}
+          VITE_GITHUB_REPO: ${{ github.repository }}
         run: npm run build
 
       - name: Install Capacitor 7 Android tooling
@@ -89,8 +92,27 @@ jobs:
           mkdir -p apk-out
           SOURCE_APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -n 1)
           cp "$SOURCE_APK" "apk-out/${APK_NAME}.apk"
+          echo "app_version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "release_tag=v${APP_VERSION}" >> "$GITHUB_OUTPUT"
           echo "artifact_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
           echo "apk_path=apk-out/${APK_NAME}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release with APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.apk_meta.outputs.release_tag }}
+          APP_VERSION: ${{ steps.apk_meta.outputs.app_version }}
+          APK_PATH: ${{ steps.apk_meta.outputs.apk_path }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" --clobber
+            gh release edit "$TAG" --latest
+          else
+            gh release create "$TAG" "$APK_PATH" \
+              --title "FeedMiao v${APP_VERSION}" \
+              --notes "Aggiornamento FeedMiao v${APP_VERSION}. Puoi scaricare e installare l'aggiornamento direttamente dalle Impostazioni dell'app." \
+              --latest
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v6

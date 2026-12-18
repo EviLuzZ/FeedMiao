@@ -45,6 +45,7 @@ export function ArticleImage({
       src={activeSrc}
       alt={alt}
       loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       className={className}
       onError={() => {
@@ -90,6 +91,8 @@ export function SourceFavicon({ src, name, size = 'sm' }: SourceFaviconProps) {
       src={src}
       alt=""
       aria-hidden="true"
+      loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={`${dims} shrink-0 rounded-sm object-contain bg-white dark:bg-pal-deep`}

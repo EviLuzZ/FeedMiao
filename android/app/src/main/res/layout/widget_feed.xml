@@ -92,7 +92,7 @@
                     android:maxLines="1"
                     android:text="@string/app_name"
                     android:textColor="@color/widget_title"
-                    android:textSize="16sp"
+                    android:textSize="18sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -103,7 +103,7 @@
                     android:maxLines="1"
                     android:text="@string/widget_subtitle_default"
                     android:textColor="@color/widget_muted"
-                    android:textSize="11sp" />
+                    android:textSize="13sp" />
             </LinearLayout>
 
             <ImageButton
@@ -141,7 +141,7 @@
                 android:text="@string/widget_empty_text"
                 android:textAlignment="center"
                 android:textColor="@color/widget_muted"
-                android:textSize="13sp"
+                android:textSize="15sp"
                 android:visibility="gone" />
         </FrameLayout>
     </LinearLayout>

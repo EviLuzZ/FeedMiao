@@ -1,0 +1,585 @@
+import { type FormEvent, useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  GitBranch,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
+import { APP_ICON_URL, APP_NAME } from '../lib/appInfo';
+import {
+  buildGitHubReleasesPageUrl,
+  canInstallNativeUpdate,
+  checkGitHubUpdate,
+  downloadAndInstallNativeApk,
+  formatBytesIt,
+  getCachedUpdateCheck,
+  getEffectiveInstalledVersion,
+  getSavedGitHubRepo,
+  hasDefaultBuildGitHubRepo,
+  installCachedNativeApk,
+  normalizeGitHubRepo,
+  openNativeInstallPermissionSettings,
+  saveGitHubRepo,
+  type UpdateCheckResult,
+  type UpdateDownloadProgress,
+} from '../lib/appUpdater';
+import { formatRelativeTimeIt } from '../types/feed';
+
+interface AppUpdateViewProps {
+  onBack: () => void;
+  onUpdateStatusChange?: (result: UpdateCheckResult | null) => void;
+}
+
+export function AppUpdateView({
+  onBack,
+  onUpdateStatusChange,
+}: AppUpdateViewProps) {
+  const currentVersion = getEffectiveInstalledVersion();
+  const isNativeAndroid = canInstallNativeUpdate();
+  const isAutoConfigured = hasDefaultBuildGitHubRepo();
+
+  const [savedRepo, setSavedRepo] = useState<string>(() => getSavedGitHubRepo());
+  const [repoInput, setRepoInput] = useState<string>(() => getSavedGitHubRepo());
+  const [repoMessage, setRepoMessage] = useState<{
+    tone: 'ok' | 'error';
+    text: string;
+  } | null>(null);
+
+  const [checkResult, setCheckResult] = useState<UpdateCheckResult | null>(() =>
+    getCachedUpdateCheck(getSavedGitHubRepo() || undefined)
+  );
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
+
+  const [downloading, setDownloading] = useState(false);
+  const [downloadProgress, setDownloadProgress] =
+    useState<UpdateDownloadProgress | null>(null);
+  const [pendingCachedApk, setPendingCachedApk] = useState<string | null>(null);
+  const [installNotice, setInstallNotice] = useState<{
+    tone: 'ok' | 'info' | 'error';
+    text: string;
+  } | null>(null);
+
+  const runCheck = async (targetRepo: string) => {
+    if (!targetRepo) {
+      setCheckError(
+        'Inserisci prima il tuo repository GitHub qui sotto (es. utente/FeedMiao).'
+      );
+      return;
+    }
+    setChecking(true);
+    setCheckError(null);
+    setInstallNotice(null);
+    try {
+      const res = await checkGitHubUpdate(targetRepo);
+      setCheckResult(res);
+      onUpdateStatusChange?.(res);
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Impossibile contattare GitHub in questo momento.';
+      setCheckError(msg);
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  useEffect(() => {
+    if (savedRepo && !checkResult) {
+      void runCheck(savedRepo);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleSaveRepo = (event: FormEvent) => {
+    event.preventDefault();
+    setRepoMessage(null);
+    setCheckError(null);
+
+    const trimmed = repoInput.trim();
+    if (!trimmed) {
+      saveGitHubRepo('');
+      setSavedRepo('');
+      setCheckResult(null);
+      onUpdateStatusChange?.(null);
+      setRepoMessage({
+        tone: 'ok',
+        text: 'Collegamento GitHub rimosso.',
+      });
+      return;
+    }
+
+    const normalized = normalizeGitHubRepo(trimmed);
+    if (!normalized) {
+      setRepoMessage({
+        tone: 'error',
+        text: 'Formato non valido. Scrivi utente/repository oppure incolla il link GitHub del progetto.',
+      });
+      return;
+    }
+
+    saveGitHubRepo(normalized);
+    setSavedRepo(normalized);
+    setRepoInput(normalized);
+    setRepoMessage({
+      tone: 'ok',
+      text: `Collegato a ${normalized}. Controllo gli aggiornamenti…`,
+    });
+    void runCheck(normalized);
+  };
+
+  const handleStartNativeInstall = async (apkUrl: string, apkName: string | null) => {
+    setDownloading(true);
+    setDownloadProgress({ percent: 0, downloadedBytes: 0, totalBytes: 0 });
+    setInstallNotice(null);
+    setPendingCachedApk(null);
+
+    const res = await downloadAndInstallNativeApk(apkUrl, apkName, (prog) => {
+      setDownloadProgress(prog);
+    });
+
+    setDownloading(false);
+
+    if (!res.ok) {
+      setInstallNotice({
+        tone: 'error',
+        text:
+          res.error ||
+          'Impossibile completare il download dell’aggiornamento.',
+      });
+      return;
+    }
+
+    if (res.needsPermission && res.fileName) {
+      setPendingCachedApk(res.fileName);
+      setInstallNotice({
+        tone: 'info',
+        text: 'Aggiornamento scaricato! Attiva «Consenti da questa origine» per FeedMiao nelle impostazioni Android aperte, poi torna qui e tocca «Installa aggiornamento scaricato».',
+      });
+      return;
+    }
+
+    setInstallNotice({
+      tone: 'ok',
+      text: 'Pacchetto pronto: conferma l’installazione nella finestra di sistema Android.',
+    });
+  };
+
+  const handleInstallCached = () => {
+    if (!pendingCachedApk) return;
+    const res = installCachedNativeApk(pendingCachedApk);
+    if (!res.ok) {
+      setInstallNotice({
+        tone: 'error',
+        text: res.error || 'Impossibile avviare l’installazione.',
+      });
+      return;
+    }
+    if (res.needsPermission) {
+      setInstallNotice({
+        tone: 'info',
+        text: 'Abilita prima il permesso «Consenti da questa origine» per FeedMiao nelle impostazioni Android.',
+      });
+      return;
+    }
+    setPendingCachedApk(null);
+    setInstallNotice({
+      tone: 'ok',
+      text: 'Installazione avviata: conferma nella finestra di Android.',
+    });
+  };
+
+  const releasesPageUrl = savedRepo ? buildGitHubReleasesPageUrl(savedRepo) : null;
+  const release = checkResult?.release;
+  const hasUpdate = checkResult?.status === 'update-available' && Boolean(release);
+  const isUpToDate = checkResult?.status === 'up-to-date';
+  const noReleasesYet = checkResult?.status === 'no-releases';
+
+  return (
+    <section className="max-w-2xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="space-y-4">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Torna alle impostazioni</span>
+        </button>
+
+        <div>
+          <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
+            Aggiornamenti app
+          </h1>
+          <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
+            Controlla e installa le nuove versioni di {APP_NAME} direttamente dal tuo repository GitHub.
+          </p>
+        </div>
+      </div>
+
+      {/* Current Version & Update Status Card */}
+      <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src={APP_ICON_URL}
+              alt={APP_NAME}
+              width={44}
+              height={44}
+              className="h-11 w-11 rounded-xl shadow-xs shrink-0"
+            />
+            <div className="min-w-0">
+              <p className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist truncate">
+                {APP_NAME}
+              </p>
+              <p className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac">
+                Versione installata: v{currentVersion}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void runCheck(savedRepo)}
+            disabled={checking || downloading || !savedRepo}
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
+            <span>{checking ? 'Controllo…' : 'Controlla'}</span>
+          </button>
+        </div>
+
+        {/* Update Available Banner */}
+        {hasUpdate && release && (
+          <div className="rounded-xl bg-pal-royal/10 dark:bg-pal-amethyst/18 border border-pal-royal/35 dark:border-pal-lilac/35 p-4 space-y-3">
+            <div className="flex items-start gap-2.5">
+              <Sparkles className="w-4 h-4 text-pal-royal dark:text-pal-lilac shrink-0 mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <p className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
+                  Nuova versione disponibile: v{release.version}
+                </p>
+                <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac">
+                  {release.apkName ? release.apkName : release.title}
+                  {release.apkSizeBytes ? ` · ${formatBytesIt(release.apkSizeBytes)}` : ''}
+                  {release.publishedAt
+                    ? ` · ${formatRelativeTimeIt(release.publishedAt)}`
+                    : ''}
+                </p>
+              </div>
+            </div>
+
+            {release.notes && (
+              <p className="text-xs leading-relaxed text-pal-deep/90 dark:text-pal-mist/90 whitespace-pre-line">
+                {release.notes}
+              </p>
+            )}
+
+            {/* Live Native Download Progress */}
+            {downloading && downloadProgress && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-pal-deep dark:text-pal-mist">
+                  <span>Scaricamento da GitHub…</span>
+                  <span>
+                    {downloadProgress.totalBytes > 0
+                      ? `${downloadProgress.percent}% · ${formatBytesIt(
+                          downloadProgress.downloadedBytes
+                        )} / ${formatBytesIt(downloadProgress.totalBytes)}`
+                      : formatBytesIt(downloadProgress.downloadedBytes) || 'Avvio…'}
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-pal-lilac/40 dark:bg-pal-dark-bg overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-pal-royal dark:bg-pal-lilac transition-all duration-150"
+                    style={{
+                      width: `${Math.max(8, downloadProgress.percent)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Action Buttons */}
+            {release.apkUrl ? (
+              isNativeAndroid ? (
+                <div className="flex flex-col sm:flex-row gap-2">
+                  {pendingCachedApk ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleInstallCached}
+                        className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold transition-colors"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>Installa aggiornamento scaricato</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openNativeInstallPermissionSettings()}
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist"
+                      >
+                        <ShieldCheck className="w-4 h-4" />
+                        <span>Permessi Android</span>
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={downloading}
+                      onClick={() =>
+                        void handleStartNativeInstall(
+                          release.apkUrl!,
+                          release.apkName
+                        )
+                      }
+                      className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold disabled:opacity-60 transition-colors"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>
+                        {downloading
+                          ? 'Scaricamento in corso…'
+                          : `Scarica e installa v${release.version}`}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <a
+                  href={release.apkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold transition-colors"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Scarica APK v{release.version} da GitHub</span>
+                </a>
+              )
+            ) : (
+              <a
+                href={release.releaseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
+              >
+                <ExternalLink className="w-4 h-4" />
+                <span>Apri la release v{release.version} su GitHub</span>
+              </a>
+            )}
+          </div>
+        )}
+
+        {/* Up To Date Banner */}
+        {isUpToDate && (
+          <div className="rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 p-3.5 space-y-2.5">
+            <div className="flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-pal-royal dark:text-pal-lilac shrink-0 mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-pal-deep dark:text-pal-mist">
+                  {APP_NAME} è aggiornata all’ultima versione (v{currentVersion}).
+                </p>
+                {checkResult?.checkedAt && (
+                  <p className="mt-0.5 text-[11px] text-pal-muted dark:text-pal-lilac">
+                    Ultimo controllo: {formatRelativeTimeIt(checkResult.checkedAt)}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {release?.apkUrl && (
+              <div className="pt-1 flex flex-wrap items-center gap-3">
+                {isNativeAndroid ? (
+                  <button
+                    type="button"
+                    disabled={downloading}
+                    onClick={() =>
+                      void handleStartNativeInstall(
+                        release.apkUrl!,
+                        release.apkName
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>
+                      {downloading
+                        ? 'Scaricamento in corso…'
+                        : `Scarica di nuovo APK v${release.version}`}
+                    </span>
+                  </button>
+                ) : (
+                  <a
+                    href={release.apkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Scarica APK v{release.version}</span>
+                  </a>
+                )}
+              </div>
+            )}
+
+            {/* Progress bar when re-downloading current version */}
+            {downloading && downloadProgress && (
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-pal-deep dark:text-pal-mist">
+                  <span>Scaricamento da GitHub…</span>
+                  <span>
+                    {downloadProgress.totalBytes > 0
+                      ? `${downloadProgress.percent}%`
+                      : formatBytesIt(downloadProgress.downloadedBytes) || 'Avvio…'}
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-pal-lilac/40 dark:bg-pal-dark-card overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-pal-royal dark:bg-pal-lilac transition-all duration-150"
+                    style={{
+                      width: `${Math.max(8, downloadProgress.percent)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* No Releases Published Yet */}
+        {noReleasesYet && (
+          <div className="rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 p-3.5 flex items-start gap-2.5">
+            <GitBranch className="w-4 h-4 text-pal-royal dark:text-pal-lilac shrink-0 mt-0.5" />
+            <p className="text-xs leading-relaxed text-pal-deep dark:text-pal-mist">
+              Repository collegato, ma non risultano ancora release pubblicate su GitHub. Alla prossima sincronizzazione su GitHub l’APK verrà pubblicato automaticamente qui.
+            </p>
+          </div>
+        )}
+
+        {/* Install Status / Permission Feedback */}
+        {installNotice && (
+          <div
+            role="status"
+            className={`rounded-xl px-3.5 py-3 text-xs leading-relaxed border space-y-2.5 ${
+              installNotice.tone === 'error'
+                ? 'bg-pal-royal/12 dark:bg-pal-amethyst/18 border-pal-royal/35 dark:border-pal-lilac/35 text-pal-deep dark:text-pal-mist'
+                : 'bg-pal-mist dark:bg-pal-dark-bg/75 border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist'
+            }`}
+          >
+            <p>{installNotice.text}</p>
+            {pendingCachedApk && isNativeAndroid && !hasUpdate && (
+              <div className="flex flex-col sm:flex-row gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={handleInstallCached}
+                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[40px] px-3.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Installa aggiornamento scaricato</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openNativeInstallPermissionSettings()}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Permessi Android</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Check Error Banner */}
+        {checkError && (
+          <div
+            role="alert"
+            className="rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/18 border border-pal-royal/35 dark:border-pal-lilac/35 p-3.5 flex items-start gap-2.5"
+          >
+            <AlertCircle className="w-4 h-4 text-pal-royal dark:text-pal-lilac shrink-0 mt-0.5" />
+            <p className="text-xs leading-relaxed text-pal-deep dark:text-pal-mist">
+              {checkError}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* GitHub Repository Configuration Card */}
+      <form
+        onSubmit={handleSaveRepo}
+        className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-4"
+      >
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+              Repository GitHub
+            </h2>
+            {isAutoConfigured && (
+              <span className="text-[11px] font-medium text-pal-royal dark:text-pal-lilac">
+                Collegato in automatico
+              </span>
+            )}
+          </div>
+          <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+            Inserisci il repository pubblico (es. <span className="font-mono">tuoutente/FeedMiao</span>) oppure incolla il link GitHub del progetto.
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            type="text"
+            value={repoInput}
+            onChange={(e) => setRepoInput(e.target.value)}
+            placeholder="utente/FeedMiao"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            aria-label="Repository GitHub nel formato utente/repository"
+            className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/85 dark:border-pal-amethyst/30 text-sm font-mono text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-2 focus:outline-pal-royal dark:focus:outline-pal-lilac"
+          />
+          <button
+            type="submit"
+            disabled={checking || downloading}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold disabled:opacity-50 transition-colors shrink-0"
+          >
+            <span>Salva e controlla</span>
+          </button>
+        </div>
+
+        {repoMessage && (
+          <p
+            role="status"
+            className="text-xs text-pal-deep dark:text-pal-mist"
+          >
+            {repoMessage.text}
+          </p>
+        )}
+
+        {releasesPageUrl && (
+          <div className="pt-1 flex items-center justify-between gap-2 border-t border-pal-lilac/50 dark:border-pal-amethyst/20">
+            <span className="text-[11px] font-mono text-pal-muted dark:text-pal-lilac truncate">
+              {savedRepo}
+            </span>
+            <a
+              href={releasesPageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline shrink-0"
+            >
+              <span>Release su GitHub</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        )}
+
+        <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+          Ogni volta che sincronizzi {APP_NAME} su GitHub con una nuova versione, GitHub Actions compila l’APK e pubblica automaticamente la release scaricabile da questa schermata.
+        </p>
+      </form>
+    </section>
+  );
+}

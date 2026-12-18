@@ -15,7 +15,6 @@ interface AddSiteModalProps {
   open: boolean;
   existingFeeds: FeedSource[];
   categories?: string[];
-  isDriveConnected?: boolean;
   onClose: () => void;
   onRequestAddFeed: (
     feed: Omit<FeedSource, 'id' | 'enabled'> & { id?: string },
@@ -27,7 +26,6 @@ export function AddSiteModal({
   open,
   existingFeeds,
   categories,
-  isDriveConnected = false,
   onClose,
   onRequestAddFeed,
 }: AddSiteModalProps) {
@@ -159,9 +157,7 @@ export function AddSiteModal({
               Aggiungi un sito
             </h2>
             <p className="mt-0.5 text-sm text-pal-muted dark:text-pal-lilac">
-              {isDriveConnected
-                ? 'Inserisci l’indirizzo di un sito web o un link RSS: verrà salvato nel tuo account Google.'
-                : 'Inserisci l’indirizzo di un sito web o un link RSS: lo trovi subito nel tuo feed.'}
+              Inserisci l’indirizzo di un sito web o un link RSS: lo trovi subito nel tuo feed.
             </p>
           </div>
           <button

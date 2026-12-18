@@ -1,5 +1,6 @@
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDownToLine,
   ArrowLeft,
   BarChart3,
   Bug,
@@ -49,6 +50,15 @@ import {
   readErrorLogs,
   subscribeErrorStore,
 } from '../lib/errorLogger';
+import {
+  checkGitHubUpdate,
+  getCachedUpdateCheck,
+  getEffectiveInstalledVersion,
+  getSavedGitHubRepo,
+  shouldAutoCheckUpdates,
+  type UpdateCheckResult,
+} from '../lib/appUpdater';
+import { AppUpdateView } from './AppUpdateView';
 import { ArticleImage, SourceFavicon } from './ArticleImage';
 import { BugReportView } from './BugReportView';
 
@@ -117,7 +127,7 @@ export function SettingsView({
   onImportBackupText,
 }: SettingsViewProps) {
   const [subView, setSubView] = useState<
-    'main' | 'stats' | 'appearance' | 'typography' | 'widget' | 'backup' | 'bugReport'
+    'main' | 'stats' | 'appearance' | 'typography' | 'widget' | 'backup' | 'updates' | 'bugReport'
   >('main');
   const [range, setRange] = useState<StatsRange>('30d');
   const [confirmReset, setConfirmReset] = useState(false);
@@ -130,11 +140,28 @@ export function SettingsView({
   const [recordedErrorCount, setRecordedErrorCount] = useState<number>(
     () => readErrorLogs().length
   );
+  const [updateCheck, setUpdateCheck] = useState<UpdateCheckResult | null>(() => {
+    const repo = getSavedGitHubRepo();
+    return repo ? getCachedUpdateCheck(repo) : null;
+  });
+  const installedVersion = getEffectiveInstalledVersion();
 
   useEffect(() => {
     return subscribeErrorStore(() => {
       setRecordedErrorCount(readErrorLogs().length);
     });
+  }, []);
+
+  useEffect(() => {
+    const repo = getSavedGitHubRepo();
+    if (!repo || !shouldAutoCheckUpdates(repo)) return;
+    const controller = new AbortController();
+    void checkGitHubUpdate(repo, controller.signal)
+      .then((res) => setUpdateCheck(res))
+      .catch(() => {
+        // Silent background check: ignore transient offline errors
+      });
+    return () => controller.abort();
   }, []);
 
   const currentSizeIndex = Math.max(
@@ -975,109 +1002,51 @@ export function SettingsView({
             </div>
 
             {previewArticles.length > 0 ? (
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {previewArticles.map((art, idx) => {
                   const swatch = getSwatchByIndex(idx);
                   const artTime = formatArticleTimeIt(art.publishedAt);
-
-                  if (idx === 0) {
-                    return (
-                      <button
-                        key={art.articleKey}
-                        type="button"
-                        onClick={() => onOpenArticle(art)}
-                        className={`group w-full overflow-hidden rounded-2xl border text-left transition-colors ${swatch.cardClass}`}
-                      >
-                        <div className="relative aspect-[16/9] w-full overflow-hidden bg-pal-mist dark:bg-pal-deep">
-                          <ArticleImage
-                            src={art.imageUrl}
-                            alt={art.title}
-                            category={art.category}
-                            sourceName={art.sourceName}
-                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                          />
-                        </div>
-                        <div className="p-3.5">
-                          <div className="flex items-center gap-1.5 text-[11px] text-pal-muted dark:text-pal-lilac min-w-0">
-                            <SourceFavicon src={art.faviconUrl} name={art.sourceName} />
-                            <span className="font-semibold text-pal-deep dark:text-pal-mist truncate">
-                              {art.sourceName}
-                            </span>
-                            {art.category && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="shrink-0">{art.category}</span>
-                              </>
-                            )}
-                            {artTime && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="shrink-0 font-mono tabular-nums text-[10.5px]">
-                                  {artTime}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                          <p className="mt-1.5 font-editorial text-base font-semibold leading-snug text-pal-deep dark:text-pal-mist group-hover:text-pal-royal dark:group-hover:text-pal-lilac line-clamp-2">
-                            {art.title}
-                          </p>
-                          {art.excerpt && (
-                            <p className="mt-1 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac/90 line-clamp-2">
-                              {art.excerpt}
-                            </p>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  }
 
                   return (
                     <button
                       key={art.articleKey}
                       type="button"
                       onClick={() => onOpenArticle(art)}
-                      className={`group w-full rounded-2xl border p-3 text-left transition-colors ${swatch.cardClass}`}
+                      className={`group w-full overflow-hidden rounded-2xl border text-left transition-colors ${swatch.cardClass}`}
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 text-[11px] text-pal-muted dark:text-pal-lilac min-w-0">
-                            <SourceFavicon src={art.faviconUrl} name={art.sourceName} />
-                            <span className="font-semibold text-pal-deep dark:text-pal-mist truncate">
-                              {art.sourceName}
-                            </span>
-                            {art.category && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="shrink-0 truncate max-w-[80px]">{art.category}</span>
-                              </>
-                            )}
-                            {artTime && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="shrink-0 font-mono tabular-nums text-[10.5px]">
-                                  {artTime}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                          <p className="mt-1 font-editorial text-[13.5px] font-semibold leading-snug text-pal-deep dark:text-pal-mist group-hover:text-pal-royal dark:group-hover:text-pal-lilac line-clamp-2">
-                            {art.title}
-                          </p>
-                          {art.excerpt && (
-                            <p className="mt-1 text-[11.5px] leading-relaxed text-pal-muted dark:text-pal-lilac/90 line-clamp-2">
-                              {art.excerpt}
-                            </p>
+                      <div className="relative aspect-[16/9] w-full overflow-hidden bg-pal-mist dark:bg-pal-deep">
+                        <ArticleImage
+                          src={art.imageUrl}
+                          alt={art.title}
+                          category={art.category}
+                          sourceName={art.sourceName}
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                        />
+                      </div>
+                      <div className="p-3.5 sm:p-4">
+                        <div className="flex items-center gap-1.5 text-[13px] text-pal-muted dark:text-pal-lilac min-w-0">
+                          <SourceFavicon src={art.faviconUrl} name={art.sourceName} />
+                          <span className="font-semibold text-pal-deep dark:text-pal-mist truncate">
+                            {art.sourceName}
+                          </span>
+                          {art.category && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="shrink-0">{art.category}</span>
+                            </>
+                          )}
+                          {artTime && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="shrink-0 font-mono tabular-nums text-[12.5px]">
+                                {artTime}
+                              </span>
+                            </>
                           )}
                         </div>
-                        <div className="relative h-[72px] w-[72px] sm:w-[88px] shrink-0 overflow-hidden rounded-xl bg-pal-mist dark:bg-pal-deep">
-                          <ArticleImage
-                            src={art.imageUrl}
-                            alt={art.title}
-                            category={art.category}
-                            sourceName={art.sourceName}
-                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
-                          />
-                        </div>
+                        <p className="mt-1.5 font-editorial text-[19px] font-semibold leading-snug text-pal-deep dark:text-pal-mist group-hover:text-pal-royal dark:group-hover:text-pal-lilac line-clamp-3">
+                          {art.title}
+                        </p>
                       </div>
                     </button>
                   );
@@ -1265,6 +1234,15 @@ export function SettingsView({
     );
   }
 
+  if (subView === 'updates') {
+    return (
+      <AppUpdateView
+        onBack={() => setSubView('main')}
+        onUpdateStatusChange={(res) => setUpdateCheck(res)}
+      />
+    );
+  }
+
   if (subView === 'bugReport') {
     return (
       <BugReportView
@@ -1421,6 +1399,38 @@ export function SettingsView({
               </p>
               <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac truncate">
                 Esporta o importa siti, categorie, aspetto e statistiche
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-pal-amethyst dark:text-pal-lilac shrink-0" />
+        </button>
+
+        {/* App Updates via GitHub Entry Button */}
+        <button
+          type="button"
+          onClick={() => setSubView('updates')}
+          className="w-full rounded-2xl bg-white hover:bg-pal-lilac/18 dark:bg-pal-dark-card dark:hover:bg-pal-deep border border-pal-lilac/85 dark:border-pal-amethyst/30 p-5 flex items-center justify-between gap-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="h-11 w-11 rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
+              <ArrowDownToLine className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+                Aggiornamenti app
+              </p>
+              <p
+                className={`mt-0.5 text-xs truncate ${
+                  updateCheck?.status === 'update-available'
+                    ? 'font-semibold text-pal-royal dark:text-pal-lilac'
+                    : 'text-pal-muted dark:text-pal-lilac'
+                }`}
+              >
+                {updateCheck?.status === 'update-available' && updateCheck.release
+                  ? `Nuova versione v${updateCheck.release.version} disponibile su GitHub`
+                  : getSavedGitHubRepo()
+                    ? `Versione ${installedVersion} · Collegata a GitHub`
+                    : `Versione ${installedVersion} · Collega GitHub per aggiornare`}
               </p>
             </div>
           </div>

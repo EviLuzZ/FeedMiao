@@ -78,6 +78,28 @@ export const DISCOVERY_CATALOG: CatalogPublication[] = [
     depth: 'quick',
     tags: ['fact', 'social', 'italia', 'politica', 'giovani', 'cronaca'],
   },
+  {
+    id: 'cat_ilfatto',
+    name: 'Il Fatto Quotidiano',
+    url: 'https://www.ilfattoquotidiano.it/feed/',
+    siteUrl: 'https://www.ilfattoquotidiano.it',
+    category: 'Notizie',
+    faviconUrl: 'https://www.google.com/s2/favicons?domain=www.ilfattoquotidiano.it&sz=64',
+    description: 'Inchieste, politica italiana, giustizia e cronaca quotidiana.',
+    depth: 'deep',
+    tags: ['politica', 'giustizia', 'inchieste', 'italia', 'cronaca', 'governo'],
+  },
+  {
+    id: 'cat_linkiesta',
+    name: 'Linkiesta',
+    url: 'https://www.linkiesta.it/feed/',
+    siteUrl: 'https://www.linkiesta.it',
+    category: 'Notizie',
+    faviconUrl: 'https://www.google.com/s2/favicons?domain=www.linkiesta.it&sz=64',
+    description: 'Analisi politiche, scenari europei, economia e approfondimenti editoriali.',
+    depth: 'deep',
+    tags: ['europa', 'politica', 'esteri', 'opinioni', 'economia', 'italia'],
+  },
 
   // Tecnologia
   {
@@ -146,6 +168,39 @@ export const DISCOVERY_CATALOG: CatalogPublication[] = [
     depth: 'quick',
     tags: ['sicurezza', 'windows', 'chrome', 'cloud', 'privacy', 'software', 'ai'],
   },
+  {
+    id: 'cat_tomshw',
+    name: 'Tom’s Hardware Italia',
+    url: 'https://www.tomshw.it/feed/',
+    siteUrl: 'https://www.tomshw.it',
+    category: 'Tecnologia',
+    faviconUrl: 'https://www.google.com/s2/favicons?domain=www.tomshw.it&sz=64',
+    description: 'Hardware PC, schede video, gaming, smartphone e guide all’acquisto.',
+    depth: 'deep',
+    tags: ['hardware', 'pc', 'gpu', 'cpu', 'gaming', 'smartphone', 'tech', 'recensioni'],
+  },
+  {
+    id: 'cat_smartworld',
+    name: 'SmartWorld',
+    url: 'https://www.smartworld.it/feed',
+    siteUrl: 'https://www.smartworld.it',
+    category: 'Tecnologia',
+    faviconUrl: 'https://www.google.com/s2/favicons?domain=www.smartworld.it&sz=64',
+    description: 'Android, iOS, app, domotica e novità dal mondo mobile.',
+    depth: 'quick',
+    tags: ['android', 'smartphone', 'app', 'smart', 'domotica', 'apple', 'offerte'],
+  },
+  {
+    id: 'cat_hwupgrade',
+    name: 'Hardware Upgrade',
+    url: 'https://www.hwupgrade.it/rss_news.xml',
+    siteUrl: 'https://www.hwupgrade.it',
+    category: 'Tecnologia',
+    faviconUrl: 'https://www.google.com/s2/favicons?domain=www.hwupgrade.it&sz=64',
+    description: 'Notizie tecniche su processori, informatica, AI, energia e mobilità.',
+    depth: 'deep',
+    tags: ['cpu', 'hardware', 'informatica', 'ai', 'linux', 'windows', 'auto'],
+  },
 
   // Scienza
   {
@@ -191,6 +246,17 @@ export const DISCOVERY_CATALOG: CatalogPublication[] = [
     description: 'Astronomia, astrofisica e missioni spaziali a cura dell’INAF.',
     depth: 'deep',
     tags: ['spazio', 'astronomia', 'telescopio', 'marte', 'stelle', 'galassie', 'nasa', 'esa'],
+  },
+  {
+    id: 'cat_scienzainrete',
+    name: 'Scienza in Rete',
+    url: 'https://www.scienzainrete.it/rss.xml',
+    siteUrl: 'https://www.scienzainrete.it',
+    category: 'Scienza',
+    faviconUrl: 'https://www.google.com/s2/favicons?domain=www.scienzainrete.it&sz=64',
+    description: 'Ricerca scientifica, medicina, ambiente e politiche della scienza in Italia.',
+    depth: 'deep',
+    tags: ['ricerca', 'medicina', 'salute', 'clima', 'ambiente', 'universita', 'scienza'],
   },
 
   // Design
@@ -238,6 +304,17 @@ export const DISCOVERY_CATALOG: CatalogPublication[] = [
     depth: 'quick',
     tags: ['branding', 'fotografia', 'grafica', 'illustrazione', 'creativo', 'visual'],
   },
+  {
+    id: 'cat_designboom',
+    name: 'designboom',
+    url: 'https://www.designboom.com/feed/',
+    siteUrl: 'https://www.designboom.com',
+    category: 'Design',
+    faviconUrl: 'https://www.google.com/s2/favicons?domain=www.designboom.com&sz=64',
+    description: 'Architettura, product design, arte digitale e tecnologie creative.',
+    depth: 'quick',
+    tags: ['design', 'architettura', 'arte', 'prodotto', 'innovazione', 'interni'],
+  },
 
   // Cultura
   {
@@ -284,6 +361,17 @@ export const DISCOVERY_CATALOG: CatalogPublication[] = [
     depth: 'quick',
     tags: ['libri', 'romanzo', 'scrittori', 'lettura', 'editoria', 'poesia'],
   },
+  {
+    id: 'cat_rollingstone_it',
+    name: 'Rolling Stone Italia',
+    url: 'https://www.rollingstone.it/feed/',
+    siteUrl: 'https://www.rollingstone.it',
+    category: 'Cultura',
+    faviconUrl: 'https://www.google.com/s2/favicons?domain=www.rollingstone.it&sz=64',
+    description: 'Musica, cinema, serie TV, interviste e cultura contemporanea.',
+    depth: 'quick',
+    tags: ['musica', 'cinema', 'serie', 'cultura', 'concerti', 'interviste'],
+  },
 
   // Economia
   {
@@ -318,6 +406,17 @@ export const DISCOVERY_CATALOG: CatalogPublication[] = [
     description: 'Scenari economici internazionali, geopolitica e finanza globale.',
     depth: 'deep',
     tags: ['mercati', 'geopolitica', 'europa', 'usa', 'finanza', 'economia', 'banche'],
+  },
+  {
+    id: 'cat_forbes_it',
+    name: 'Forbes Italia',
+    url: 'https://forbes.it/feed/',
+    siteUrl: 'https://forbes.it',
+    category: 'Economia',
+    faviconUrl: 'https://www.google.com/s2/favicons?domain=forbes.it&sz=64',
+    description: 'Imprenditoria, leader, finanza personale, aziende e lifestyle business.',
+    depth: 'quick',
+    tags: ['imprese', 'economia', 'finanza', 'startup', 'lavoro', 'aziende'],
   },
 
   // Sport
@@ -354,6 +453,17 @@ export const DISCOVERY_CATALOG: CatalogPublication[] = [
     depth: 'quick',
     tags: ['ciclismo', 'tennis', 'atletica', 'olimpiadi', 'sci', 'nuoto', 'sport'],
   },
+  {
+    id: 'cat_formulapassion',
+    name: 'FormulaPassion',
+    url: 'https://www.formulapassion.it/feed',
+    siteUrl: 'https://www.formulapassion.it',
+    category: 'Sport',
+    faviconUrl: 'https://www.google.com/s2/favicons?domain=www.formulapassion.it&sz=64',
+    description: 'Formula 1, MotoGP, motorsport, tecnica e notizie dal paddock.',
+    depth: 'quick',
+    tags: ['formula', 'motogp', 'ferrari', 'motori', 'sport', 'auto'],
+  },
 
   // Generale
   {
@@ -366,6 +476,17 @@ export const DISCOVERY_CATALOG: CatalogPublication[] = [
     description: 'Saggi trasversali su filosofia, psicologia, società e grandi idee.',
     depth: 'deep',
     tags: ['filosofia', 'psicologia', 'storia', 'idee', 'societa', 'mente', 'scienza'],
+  },
+  {
+    id: 'cat_dissapore',
+    name: 'Dissapore',
+    url: 'https://www.dissapore.com/feed/',
+    siteUrl: 'https://www.dissapore.com',
+    category: 'Generale',
+    faviconUrl: 'https://www.google.com/s2/favicons?domain=www.dissapore.com&sz=64',
+    description: 'Gastronomia, ricette, ristoranti, vino e cultura del cibo in Italia.',
+    depth: 'quick',
+    tags: ['cucina', 'cibo', 'ricette', 'ristoranti', 'vino', 'italia'],
   },
 ];
 
@@ -390,14 +511,17 @@ function extractTitleTokens(text: string): string[] {
 export function getRecommendedSites(
   sessions: ReadingSession[],
   existingFeeds: FeedSource[],
-  limit = 6
+  limit = 6,
+  dismissedIds: readonly string[] = []
 ): SiteRecommendation[] {
   const existingUrls = new Set(existingFeeds.map((f) => f.url.toLowerCase().trim()));
   const existingHosts = new Set(
     existingFeeds.flatMap((f) => [normalizeHost(f.url), normalizeHost(f.siteUrl)])
   );
+  const dismissedSet = new Set(dismissedIds);
 
   const candidates = DISCOVERY_CATALOG.filter((pub) => {
+    if (dismissedSet.has(pub.id)) return false;
     if (existingUrls.has(pub.url.toLowerCase())) return false;
     if (existingHosts.has(normalizeHost(pub.siteUrl))) return false;
     return true;

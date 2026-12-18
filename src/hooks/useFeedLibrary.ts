@@ -36,6 +36,7 @@ const LS_TEXT_SIZE_KEY = 'sfoglia_text_size_v1';
 const LS_FONT_PRESET_KEY = 'sfoglia_font_preset_v1';
 const LS_FEEDS_KEY = 'sfoglia_local_feeds_v1';
 const LS_CUSTOM_CATEGORIES_KEY = 'sfoglia_custom_categories_v1';
+const LS_DISMISSED_SITES_KEY = 'sfoglia_dismissed_sites_v1';
 
 const VALID_THEMES: readonly ThemeMode[] = ['light', 'dark', 'auto'];
 const VALID_PALETTES: readonly ColorPalette[] = ['violet', 'sage', 'ocean', 'terracotta', 'graphite'];
@@ -68,6 +69,30 @@ function readCustomCategories(): string[] {
 function writeCustomCategories(categories: string[]) {
   try {
     localStorage.setItem(LS_CUSTOM_CATEGORIES_KEY, JSON.stringify(categories));
+  } catch {
+    // Ignore storage error
+  }
+}
+
+function readDismissedSiteIds(): string[] {
+  try {
+    const raw = localStorage.getItem(LS_DISMISSED_SITES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is string => typeof item === 'string')
+      .map((s) => s.trim().slice(0, 64))
+      .filter(Boolean)
+      .slice(0, 120);
+  } catch {
+    return [];
+  }
+}
+
+function writeDismissedSiteIds(ids: string[]) {
+  try {
+    localStorage.setItem(LS_DISMISSED_SITES_KEY, JSON.stringify(ids));
   } catch {
     // Ignore storage error
   }
@@ -144,6 +169,9 @@ export function useFeedLibrary() {
   const [feeds, setFeeds] = useState<FeedSource[]>(() => readLocalFeeds());
   const [customCategories, setCustomCategories] = useState<string[]>(() =>
     readCustomCategories()
+  );
+  const [dismissedSiteIds, setDismissedSiteIds] = useState<string[]>(() =>
+    readDismissedSiteIds()
   );
   const [driveFileId, setDriveFileId] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -301,6 +329,10 @@ export function useFeedLibrary() {
     writeCustomCategories(customCategories);
   }, [customCategories]);
 
+  useEffect(() => {
+    writeDismissedSiteIds(dismissedSiteIds);
+  }, [dismissedSiteIds]);
+
   const allCategories = useMemo(() => {
     const seen = new Set<string>();
     const list: string[] = [];
@@ -337,6 +369,22 @@ export function useFeedLibrary() {
   const removeCustomCategory = useCallback((name: string) => {
     const lower = name.toLowerCase();
     setCustomCategories((prev) => prev.filter((c) => c.toLowerCase() !== lower));
+  }, []);
+
+  const dismissSuggestedSite = useCallback((siteId: string) => {
+    const clean = siteId.trim().slice(0, 64);
+    if (!clean) return;
+    setDismissedSiteIds((prev) =>
+      prev.includes(clean) ? prev : [...prev, clean].slice(-120)
+    );
+  }, []);
+
+  const undismissSuggestedSite = useCallback((siteId: string) => {
+    setDismissedSiteIds((prev) => prev.filter((id) => id !== siteId));
+  }, []);
+
+  const resetDismissedSites = useCallback(() => {
+    setDismissedSiteIds([]);
   }, []);
 
   const handleUnauthorized = useCallback(() => {
@@ -699,6 +747,7 @@ export function useFeedLibrary() {
         exportedAt: now.toISOString(),
         feeds,
         customCategories,
+        dismissedSiteIds,
         theme,
         colorPalette,
         textSize,
@@ -743,7 +792,7 @@ export function useFeedLibrary() {
         };
       }
     },
-    [feeds, customCategories, theme, colorPalette, textSize, fontPreset]
+    [feeds, customCategories, dismissedSiteIds, theme, colorPalette, textSize, fontPreset]
   );
 
   const importBackupFromText = useCallback(
@@ -770,6 +819,7 @@ export function useFeedLibrary() {
 
       const parsedFeeds: FeedSource[] = [];
       const importedCategories: string[] = [];
+      const importedDismissedIds: string[] = [];
       let importedTheme: ThemeMode | null = null;
       let importedPalette: ColorPalette | null = null;
       let importedTextSize: TextSize | null = null;
@@ -794,6 +844,14 @@ export function useFeedLibrary() {
                 if (typeof c === 'string') {
                   const clean = c.trim().slice(0, 40);
                   if (clean) importedCategories.push(clean);
+                }
+              }
+            }
+            if (Array.isArray(obj.dismissedSiteIds)) {
+              for (const id of obj.dismissedSiteIds.slice(0, 120)) {
+                if (typeof id === 'string') {
+                  const clean = id.trim().slice(0, 64);
+                  if (clean) importedDismissedIds.push(clean);
                 }
               }
             }
@@ -1005,6 +1063,14 @@ export function useFeedLibrary() {
         }
       }
 
+      if (importedDismissedIds.length > 0) {
+        setDismissedSiteIds((prev) => {
+          const merged = new Set(prev);
+          for (const id of importedDismissedIds) merged.add(id);
+          return Array.from(merged).slice(-120);
+        });
+      }
+
       if (importedTheme) setThemeState(importedTheme);
       if (importedPalette) setColorPaletteState(importedPalette);
       if (importedTextSize) setTextSizeState(importedTextSize);
@@ -1059,6 +1125,10 @@ export function useFeedLibrary() {
     allCategories,
     addCustomCategory,
     removeCustomCategory,
+    dismissedSiteIds,
+    dismissSuggestedSite,
+    undismissSuggestedSite,
+    resetDismissedSites,
     driveFileId,
     lastSyncedAt,
     driveLoading,

@@ -13,8 +13,10 @@ const MAX_RESPONSE_BYTES = 2 * 1024 * 1024; // 2 MB
 const MAX_REDIRECTS = 3;
 const CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes
 const OG_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const ARTICLE_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_FEED_CACHE_ENTRIES = 150;
 const MAX_OG_CACHE_ENTRIES = 300;
+const MAX_ARTICLE_CACHE_ENTRIES = 100;
 const MAX_BATCH_FEEDS = 30;
 const USER_AGENT =
   'SfogliaRSSReader/1.0 (+https://sfoglia.app; RSS/Atom Feed Fetcher)';
@@ -80,9 +82,30 @@ interface FeedCacheEntry {
   faviconUrl: string;
 }
 
+interface ServerArticleBlock {
+  type: 'heading' | 'paragraph' | 'quote' | 'list' | 'image';
+  text?: string;
+  items?: string[];
+  src?: string;
+  alt?: string;
+  caption?: string;
+}
+
+interface ServerFullArticle {
+  url: string;
+  title?: string;
+  author?: string;
+  leadImageUrl?: string;
+  blocks: ServerArticleBlock[];
+  wordCount: number;
+  readMinutes: number;
+  source: 'full' | 'rss';
+}
+
 const feedCache = new Map<string, FeedCacheEntry>();
 const inFlightFeeds = new Map<string, Promise<FeedCacheEntry>>();
 const ogImageCache = new Map<string, { url: string; fetchedAt: number }>();
+const articleCache = new Map<string, { data: ServerFullArticle; fetchedAt: number }>();
 
 function setBoundedCache<T extends { fetchedAt: number }>(
   cache: Map<string, T>,
@@ -595,7 +618,7 @@ function extractItemContentAndImage(
     if (clean) paragraphs.push(clean.slice(0, 900));
   }
 
-  const trimmedParagraphs = paragraphs.slice(0, 12);
+  const trimmedParagraphs = paragraphs.slice(0, 40);
   const fullText = trimmedParagraphs.join(' ');
   const excerptSource = trimmedParagraphs[0] || item.contentSnippet || '';
   const excerpt =
@@ -607,6 +630,384 @@ function extractItemContentAndImage(
   const readMinutes = Math.max(1, Math.min(25, Math.ceil(wordCount / 190)));
 
   return { excerpt, paragraphs: trimmedParagraphs, readMinutes, imageUrl };
+}
+
+const NEGATIVE_NODE_PATTERN =
+  /\b(cookie|consent|gdpr|newsletter|subscribe|related|correlat|recommended|most-read|share|social|comment|sidebar|banner|promo|sponsor|advert|ad-slot|ad-box|ad-container|ads-|paywall|breadcrumb|menu|nav|popup|modal|widget|outbrain|taboola|footer|author-bio|tag-list|tags)\b/i;
+
+const BOILERPLATE_HEADING_PATTERN =
+  /^(leggi anche|articoli correlati|potrebbe interessarti|commenti|condividi|iscriviti|newsletter|pubblicit[àa]|related|read more|comments|share|tags|argomenti)$/i;
+
+const BOILERPLATE_TEXT_PATTERN =
+  /^(leggi anche\s*:|riproduzione riservata|©|tutti i diritti riservati|condividi su|iscriviti alla newsletter|accetta i cookie)/i;
+
+function extractJsonLdArticleMeta(
+  $: cheerio.CheerioAPI
+): { articleBody: string; author: string; image: string; title: string } {
+  let articleBody = '';
+  let author = '';
+  let image = '';
+  let title = '';
+
+  const inspectNode = (node: unknown) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) inspectNode(item);
+      return;
+    }
+    const rec = node as Record<string, unknown>;
+    if (Array.isArray(rec['@graph'])) {
+      inspectNode(rec['@graph']);
+    }
+    const rawType = rec['@type'];
+    const types = Array.isArray(rawType)
+      ? rawType.map((t) => String(t).toLowerCase())
+      : typeof rawType === 'string'
+        ? [rawType.toLowerCase()]
+        : [];
+    const isArticleLike = types.some(
+      (t) => t.includes('article') || t.includes('blogposting') || t.includes('report')
+    );
+
+    if (isArticleLike || typeof rec.articleBody === 'string') {
+      if (typeof rec.articleBody === 'string' && rec.articleBody.trim().length > articleBody.length) {
+        articleBody = rec.articleBody.trim();
+      }
+      if (!title && typeof rec.headline === 'string') {
+        title = rec.headline.replace(/\s+/g, ' ').trim().slice(0, 300);
+      }
+      if (!author && rec.author) {
+        const a = Array.isArray(rec.author) ? rec.author[0] : rec.author;
+        if (typeof a === 'string') {
+          author = a.trim().slice(0, 80);
+        } else if (a && typeof a === 'object' && typeof (a as Record<string, unknown>).name === 'string') {
+          author = String((a as Record<string, unknown>).name).trim().slice(0, 80);
+        }
+      }
+      if (!image && rec.image) {
+        const img = Array.isArray(rec.image) ? rec.image[0] : rec.image;
+        if (typeof img === 'string') {
+          image = img;
+        } else if (img && typeof img === 'object' && typeof (img as Record<string, unknown>).url === 'string') {
+          image = String((img as Record<string, unknown>).url);
+        }
+      }
+    }
+  };
+
+  $('script[type="application/ld+json"]').each((_, el) => {
+    const raw = $(el).contents().text().trim();
+    if (!raw || raw.length > 200_000) return;
+    try {
+      inspectNode(JSON.parse(raw));
+    } catch {
+      // Ignore malformed JSON-LD
+    }
+  });
+
+  return { articleBody, author, image, title };
+}
+
+function isUsefulArticleImage(url: string): boolean {
+  if (!url) return false;
+  const lower = url.toLowerCase();
+  if (
+    lower.includes('pixel') ||
+    lower.includes('tracker') ||
+    lower.includes('spacer') ||
+    lower.includes('1x1') ||
+    lower.includes('gravatar.com/avatar') ||
+    lower.includes('feeds.feedburner.com/~r/') ||
+    lower.endsWith('.svg') ||
+    lower.includes('.svg?')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function extractFullArticleFromHtml(html: string, finalUrl: string): ServerFullArticle {
+  const $ = cheerio.load(html);
+
+  const jsonLd = extractJsonLdArticleMeta($);
+  const metaTitle =
+    $('meta[property="og:title"]').attr('content') ||
+    $('h1').first().text() ||
+    jsonLd.title ||
+    '';
+  const metaAuthor =
+    $('meta[name="author"]').attr('content') ||
+    $('meta[property="article:author"]').attr('content') ||
+    jsonLd.author ||
+    '';
+  const rawLeadImg =
+    $('meta[property="og:image"]').attr('content') ||
+    $('meta[name="twitter:image"]').attr('content') ||
+    jsonLd.image ||
+    '';
+  const leadImageUrl = sanitizeHttpUrl(rawLeadImg, finalUrl);
+
+  // Strip non-content elements
+  $(
+    'script, style, noscript, iframe, svg, canvas, form, button, input, select, textarea, nav, header, footer, aside, dialog, template, [role="navigation"], [role="banner"], [role="contentinfo"], [role="complementary"], [aria-hidden="true"]'
+  ).remove();
+
+  // Strip obvious ad / cookie / related-articles / share blocks without deleting main/article/body
+  $('div, section, ul, ol').each((_, el) => {
+    const tagName = (el.tagName || '').toLowerCase();
+    if (tagName === 'body' || tagName === 'main' || tagName === 'article') return;
+    const node = $(el);
+    if (node.find('article').length > 0) return;
+    const ident = `${node.attr('class') || ''} ${node.attr('id') || ''}`;
+    if (ident.trim() && NEGATIVE_NODE_PATTERN.test(ident)) {
+      const pTextLen = node
+        .find('p')
+        .toArray()
+        .reduce((acc, p) => acc + $(p).text().trim().length, 0);
+      // Only remove if it doesn't accidentally wrap the whole article body
+      if (pTextLen < 1200) {
+        node.remove();
+      }
+    }
+  });
+
+  // Find the highest-scoring article body container
+  const preferredSelectors = [
+    '[itemprop="articleBody"]',
+    'article',
+    '.entry-content',
+    '.post-content',
+    '.article-body',
+    '.article-content',
+    '.story-body',
+    '.content-body',
+    'main',
+  ];
+
+  const candidateSet = new Set<cheerio.Cheerio<any>[0]>();
+  for (const sel of preferredSelectors) {
+    $(sel).each((_, el) => {
+      candidateSet.add(el);
+    });
+  }
+  $('div, section').each((_, el) => {
+    const directP = $(el).children('p');
+    if (directP.length >= 2) {
+      candidateSet.add(el);
+    }
+  });
+
+  const scoreElement = (el: any): number => {
+    const node = $(el);
+    let pTextLen = 0;
+    let pCount = 0;
+    let linkTextLen = 0;
+
+    node.find('p').each((_, p) => {
+      const txt = $(p).text().replace(/\s+/g, ' ').trim();
+      if (txt.length >= 30) {
+        pTextLen += txt.length;
+        pCount += 1;
+      }
+    });
+    if (pTextLen < 120) return 0;
+
+    node.find('a').each((_, a) => {
+      linkTextLen += $(a).text().replace(/\s+/g, ' ').trim().length;
+    });
+
+    const totalTextLen = Math.max(1, node.text().replace(/\s+/g, ' ').trim().length);
+    const linkDensity = Math.min(0.95, linkTextLen / totalTextLen);
+    let score = pTextLen * (1 - linkDensity * 0.85) + pCount * 40;
+
+    const tag = (el.tagName || '').toLowerCase();
+    if (tag === 'article') score *= 1.15;
+    if (node.attr('itemprop') === 'articleBody') score *= 1.25;
+    return score;
+  };
+
+  let bestEl: any = null;
+  let bestScore = 0;
+  for (const el of candidateSet) {
+    const sc = scoreElement(el);
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestEl = el;
+    }
+  }
+
+  const root = bestEl ? $(bestEl) : $('body');
+  const blocks: ServerArticleBlock[] = [];
+  const seenTexts = new Set<string>();
+  const seenImages = new Set<string>();
+  if (leadImageUrl) seenImages.add(leadImageUrl);
+
+  const normalizedTitle = metaTitle.replace(/\s+/g, ' ').trim().toLowerCase();
+
+  const walk = (container: cheerio.Cheerio<any>) => {
+    container.children().each((_, child) => {
+      if (blocks.length >= 160) return;
+      const tag = (child.tagName || '').toLowerCase();
+      if (!tag) return;
+      const el = $(child);
+
+      if (tag === 'h2' || tag === 'h3' || tag === 'h4') {
+        const text = el.text().replace(/\s+/g, ' ').trim();
+        if (
+          text.length >= 4 &&
+          text.length <= 240 &&
+          !BOILERPLATE_HEADING_PATTERN.test(text) &&
+          text.toLowerCase() !== normalizedTitle &&
+          !seenTexts.has(text)
+        ) {
+          seenTexts.add(text);
+          blocks.push({ type: 'heading', text });
+        }
+        return;
+      }
+
+      if (tag === 'blockquote') {
+        const text = el.text().replace(/\s+/g, ' ').trim();
+        if (text.length >= 20 && !seenTexts.has(text)) {
+          seenTexts.add(text);
+          blocks.push({ type: 'quote', text: text.slice(0, 1200) });
+        }
+        return;
+      }
+
+      if (tag === 'ul' || tag === 'ol') {
+        const items: string[] = [];
+        el.children('li').each((__, li) => {
+          const liNode = $(li);
+          const text = liNode.text().replace(/\s+/g, ' ').trim();
+          const linkText = liNode
+            .find('a')
+            .toArray()
+            .reduce((acc, a) => acc + $(a).text().trim().length, 0);
+          if (text.length >= 18 && linkText / Math.max(1, text.length) < 0.75) {
+            items.push(text.slice(0, 600));
+          }
+        });
+        if (items.length >= 2 && items.length <= 20) {
+          blocks.push({ type: 'list', items });
+        }
+        return;
+      }
+
+      if (tag === 'figure' || tag === 'picture' || tag === 'img') {
+        const imgEl = tag === 'img' ? el : el.find('img').first();
+        if (imgEl.length > 0) {
+          const rawSrc =
+            imgEl.attr('src') ||
+            imgEl.attr('data-src') ||
+            imgEl.attr('data-lazy-src') ||
+            imgEl.attr('data-original') ||
+            '';
+          const widthAttr = Number(imgEl.attr('width') || 0);
+          const heightAttr = Number(imgEl.attr('height') || 0);
+          if ((widthAttr > 0 && widthAttr < 120) || (heightAttr > 0 && heightAttr < 80)) {
+            return;
+          }
+          const safeSrc = sanitizeHttpUrl(rawSrc, finalUrl);
+          if (safeSrc && isUsefulArticleImage(safeSrc) && !seenImages.has(safeSrc)) {
+            seenImages.add(safeSrc);
+            const alt = (imgEl.attr('alt') || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+            const caption =
+              tag === 'figure'
+                ? el.find('figcaption').first().text().replace(/\s+/g, ' ').trim().slice(0, 260)
+                : '';
+            blocks.push({
+              type: 'image',
+              src: safeSrc,
+              alt,
+              caption: caption || undefined,
+            });
+          }
+        }
+        return;
+      }
+
+      if (tag === 'p') {
+        // Check if paragraph wraps a standalone image
+        const nestedImg = el.find('img').first();
+        const text = el.text().replace(/\s+/g, ' ').trim();
+        if (nestedImg.length > 0 && text.length < 25) {
+          const rawSrc =
+            nestedImg.attr('src') ||
+            nestedImg.attr('data-src') ||
+            nestedImg.attr('data-lazy-src') ||
+            '';
+          const safeSrc = sanitizeHttpUrl(rawSrc, finalUrl);
+          if (safeSrc && isUsefulArticleImage(safeSrc) && !seenImages.has(safeSrc)) {
+            seenImages.add(safeSrc);
+            blocks.push({
+              type: 'image',
+              src: safeSrc,
+              alt: (nestedImg.attr('alt') || '').replace(/\s+/g, ' ').trim().slice(0, 200),
+            });
+          }
+          return;
+        }
+
+        if (text.length < 25 || BOILERPLATE_TEXT_PATTERN.test(text)) return;
+        const linkLen = el
+          .find('a')
+          .toArray()
+          .reduce((acc, a) => acc + $(a).text().trim().length, 0);
+        if (text.length < 130 && linkLen / text.length > 0.85) return;
+
+        if (!seenTexts.has(text)) {
+          seenTexts.add(text);
+          blocks.push({ type: 'paragraph', text: text.slice(0, 2000) });
+        }
+        return;
+      }
+
+      // Recurse into generic structural wrappers
+      if (['div', 'section', 'article', 'main', 'span'].includes(tag)) {
+        walk(el);
+      }
+    });
+  };
+
+  walk(root);
+
+  const extractedCharCount = blocks.reduce((acc, b) => {
+    if (b.type === 'list' && b.items) return acc + b.items.join(' ').length;
+    return acc + (b.text ? b.text.length : 0);
+  }, 0);
+
+  // Fallback to JSON-LD articleBody if DOM extraction yielded very little prose
+  if (jsonLd.articleBody && jsonLd.articleBody.length > Math.max(240, extractedCharCount * 1.4)) {
+    const ldParagraphs = jsonLd.articleBody
+      .split(/\n{2,}|\r\n\r\n/)
+      .map((chunk) => chunk.replace(/\s+/g, ' ').trim())
+      .filter((chunk) => chunk.length >= 25);
+
+    if (ldParagraphs.length > 0) {
+      blocks.length = 0;
+      for (const p of ldParagraphs.slice(0, 120)) {
+        blocks.push({ type: 'paragraph', text: p.slice(0, 2000) });
+      }
+    }
+  }
+
+  const fullProse = blocks
+    .map((b) => (b.type === 'list' ? (b.items || []).join(' ') : b.text || ''))
+    .join(' ');
+  const wordCount = fullProse.split(/\s+/).filter(Boolean).length;
+  const readMinutes = Math.max(1, Math.min(45, Math.ceil(wordCount / 190)));
+
+  return {
+    url: finalUrl,
+    title: metaTitle ? metaTitle.replace(/\s+/g, ' ').trim().slice(0, 300) : undefined,
+    author: metaAuthor ? metaAuthor.replace(/\s+/g, ' ').trim().slice(0, 80) : undefined,
+    leadImageUrl: leadImageUrl || undefined,
+    blocks,
+    wordCount,
+    readMinutes,
+    source: blocks.some((b) => b.type === 'paragraph') ? 'full' : 'rss',
+  };
 }
 
 function looksLikeFeedXml(text: string, contentType: string): boolean {
@@ -1046,6 +1447,43 @@ async function startServer() {
       res.json({ imageUrl: safeImg });
     } catch {
       res.json({ imageUrl: '' });
+    }
+  });
+
+  // Safe full-article content extractor for reading complete articles inside the app
+  app.post('/api/rss/article', async (req, res) => {
+    const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+    if (!rawUrl || rawUrl.length > 1000) {
+      res.status(400).json({ error: 'Indirizzo articolo non valido.' });
+      return;
+    }
+
+    const cached = articleCache.get(rawUrl);
+    if (cached && Date.now() - cached.fetchedAt < ARTICLE_CACHE_TTL_MS) {
+      res.json(cached.data);
+      return;
+    }
+
+    try {
+      const { text, finalUrl } = await safeFetchText(
+        rawUrl,
+        'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5'
+      );
+      const extracted = extractFullArticleFromHtml(text, finalUrl);
+      setBoundedCache(
+        articleCache,
+        rawUrl,
+        { data: extracted, fetchedAt: Date.now() },
+        MAX_ARTICLE_CACHE_ENTRIES,
+        ARTICLE_CACHE_TTL_MS
+      );
+      res.json(extracted);
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Impossibile caricare il testo completo di questo articolo.';
+      res.status(502).json({ error: message });
     }
   });
 

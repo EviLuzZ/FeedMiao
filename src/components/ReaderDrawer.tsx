@@ -1,9 +1,12 @@
-import { useEffect, useRef } from 'react';
-import { ExternalLink, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, ExternalLink, Loader2, RefreshCw, X } from 'lucide-react';
+import { fetchFullArticle } from '../lib/clientRss';
 import {
   formatRelativeTimeIt,
   isSafeHttpUrl,
   type Article,
+  type ArticleBlock,
+  type FullArticleContent,
 } from '../types/feed';
 import { ArticleImage, SourceFavicon } from './ArticleImage';
 
@@ -22,6 +25,37 @@ const FULL_DATE_FORMATTER = new Intl.DateTimeFormat('it-IT', {
   minute: '2-digit',
 });
 
+function InlineArticleImage({
+  src,
+  alt,
+  caption,
+}: {
+  src: string;
+  alt: string;
+  caption?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (failed || !isSafeHttpUrl(src)) return null;
+
+  return (
+    <figure className="my-5 space-y-2">
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className="w-full rounded-xl object-cover max-h-[420px] bg-pal-lilac/25 dark:bg-pal-deep"
+      />
+      {caption && (
+        <figcaption className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+          {caption}
+        </figcaption>
+      )}
+    </figure>
+  );
+}
+
 export function ReaderDrawer({
   article,
   onClose,
@@ -30,6 +64,12 @@ export function ReaderDrawer({
 }: ReaderDrawerProps) {
   const onCompleteRef = useRef(onReadingComplete);
   onCompleteRef.current = onReadingComplete;
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const [fullContent, setFullContent] = useState<FullArticleContent | null>(null);
+  const [loadingFull, setLoadingFull] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrySeq, setRetrySeq] = useState(0);
 
   useEffect(() => {
     if (!article) return;
@@ -39,6 +79,54 @@ export function ReaderDrawer({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [article, onClose]);
+
+  // Reset scroll to top when opening a new article
+  useEffect(() => {
+    if (article && scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+  }, [article?.articleKey]);
+
+  // Fetch the complete article text automatically so the user can read inside the app
+  useEffect(() => {
+    if (!article || !isSafeHttpUrl(article.link)) {
+      setFullContent(null);
+      setLoadingFull(false);
+      setLoadError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    let cancelled = false;
+
+    setFullContent(null);
+    setLoadingFull(true);
+    setLoadError(null);
+
+    fetchFullArticle(article.link, controller.signal)
+      .then((content) => {
+        if (cancelled) return;
+        setFullContent(content);
+      })
+      .catch((err) => {
+        if (cancelled || controller.signal.aborted) return;
+        setLoadError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Impossibile caricare il testo completo da questo sito.'
+        );
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingFull(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [article?.articleKey, article?.link, retrySeq]);
 
   // Measure active foreground reading duration while drawer is open
   useEffect(() => {
@@ -75,6 +163,47 @@ export function ReaderDrawer({
     };
   }, [article]);
 
+  const { renderedBlocks, showingFullArticle, displayReadMinutes } = useMemo(() => {
+    if (!article) {
+      return {
+        renderedBlocks: [] as ArticleBlock[],
+        showingFullArticle: false,
+        displayReadMinutes: 1,
+      };
+    }
+
+    const rssBlocks: ArticleBlock[] =
+      article.paragraphs.length > 0
+        ? article.paragraphs.map((text) => ({ type: 'paragraph', text }))
+        : article.excerpt
+          ? [{ type: 'paragraph', text: article.excerpt }]
+          : [];
+
+    const rssWordCount = rssBlocks.reduce(
+      (acc, b) => acc + (b.type === 'paragraph' ? b.text.split(/\s+/).filter(Boolean).length : 0),
+      0
+    );
+
+    if (
+      fullContent &&
+      fullContent.blocks.length > 0 &&
+      (fullContent.wordCount >= Math.max(35, Math.floor(rssWordCount * 0.85)) ||
+        rssWordCount < 40)
+    ) {
+      return {
+        renderedBlocks: fullContent.blocks,
+        showingFullArticle: fullContent.source === 'full',
+        displayReadMinutes: fullContent.readMinutes || article.readMinutes,
+      };
+    }
+
+    return {
+      renderedBlocks: rssBlocks,
+      showingFullArticle: rssWordCount >= 180,
+      displayReadMinutes: article.readMinutes,
+    };
+  }, [article, fullContent]);
+
   if (!article) return null;
 
   const safeHref = isSafeHttpUrl(article.link) ? article.link : '';
@@ -85,6 +214,9 @@ export function ReaderDrawer({
       ? FULL_DATE_FORMATTER.format(parsedDate)
       : relTime;
 
+  const displayAuthor = article.author || fullContent?.author || '';
+  const displayHeroImage = article.imageUrl || fullContent?.leadImageUrl || '';
+
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-pal-dark-bg/60 backdrop-blur-xs"
@@ -94,15 +226,19 @@ export function ReaderDrawer({
       aria-labelledby="reader-article-title"
     >
       <div
-        className="w-full max-w-xl h-full overflow-y-auto bg-pal-mist dark:bg-pal-dark-card border-l border-pal-lilac/70 dark:border-pal-amethyst/25 shadow-2xl flex flex-col safe-pb"
+        ref={scrollContainerRef}
+        className="w-full max-w-2xl h-full overflow-y-auto bg-pal-mist dark:bg-pal-dark-card border-l border-pal-lilac/70 dark:border-pal-amethyst/25 shadow-2xl flex flex-col safe-pb"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="bg-pal-mist dark:bg-pal-dark-card safe-pt shrink-0" aria-hidden="true">
+        <div
+          className="bg-pal-mist dark:bg-pal-dark-card safe-pt shrink-0"
+          aria-hidden="true"
+        >
           <div className="h-1.5 w-full pastel-ribbon" />
         </div>
 
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-4 px-6 py-4 bg-pal-mist/95 dark:bg-pal-dark-card/95 backdrop-blur-md border-b border-pal-lilac/60 dark:border-pal-amethyst/20">
-          <div className="flex items-center gap-2 text-sm font-semibold text-pal-deep dark:text-pal-mist min-w-0">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-4 px-5 sm:px-6 py-3.5 bg-pal-mist/95 dark:bg-pal-dark-card/95 backdrop-blur-md border-b border-pal-lilac/60 dark:border-pal-amethyst/20">
+          <div className="flex items-center gap-2.5 text-sm font-semibold text-pal-deep dark:text-pal-mist min-w-0">
             <SourceFavicon
               src={article.faviconUrl}
               name={article.sourceName}
@@ -111,39 +247,66 @@ export function ReaderDrawer({
             <span className="truncate">{article.sourceName}</span>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Chiudi anteprima"
-            className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {safeHref && (
+              <a
+                href={safeHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => onExternalRead?.(article)}
+                aria-label="Apri sul sito originale"
+                title="Apri sul sito originale"
+                className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20 transition-colors"
+              >
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Chiudi articolo"
+              className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
-        <article className="px-6 sm:px-8 py-7 flex-1">
+        <article className="px-5 sm:px-8 py-6 sm:py-8 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-xs text-pal-muted dark:text-pal-lilac">
             <span>{article.category}</span>
-            <span aria-hidden="true">·</span>
-            <span>{fullDate}</span>
-            {article.author && (
+            {fullDate && (
               <>
                 <span aria-hidden="true">·</span>
-                <span>{article.author}</span>
+                <span>{fullDate}</span>
+              </>
+            )}
+            {displayReadMinutes > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">
+                  {displayReadMinutes} min di lettura
+                </span>
+              </>
+            )}
+            {displayAuthor && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{displayAuthor}</span>
               </>
             )}
           </div>
 
           <h1
             id="reader-article-title"
-            className="mt-3 font-editorial text-2xl sm:text-[1.75rem] font-semibold leading-tight text-pal-deep dark:text-pal-mist"
+            className="mt-3 font-editorial text-2xl sm:text-[1.85rem] font-semibold leading-tight text-pal-deep dark:text-pal-mist"
           >
             {article.title}
           </h1>
 
           <div className="mt-5 aspect-[16/9] w-full overflow-hidden rounded-2xl bg-pal-lilac/30 dark:bg-pal-deep">
             <ArticleImage
-              src={article.imageUrl}
+              src={displayHeroImage}
               alt={article.title}
               category={article.category}
               sourceName={article.sourceName}
@@ -151,22 +314,99 @@ export function ReaderDrawer({
             />
           </div>
 
-          <div className="mt-6 max-w-prose space-y-4 text-[15px] leading-relaxed text-pal-body dark:text-pal-dark-body">
-            {article.paragraphs.length > 0 ? (
-              article.paragraphs.slice(0, 6).map((para, idx) => (
-                <p key={`${article.articleKey}_p_${idx}`}>{para}</p>
-              ))
-            ) : (
+          {loadingFull && (
+            <div
+              role="status"
+              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white/80 dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 px-3.5 py-2 text-xs font-medium text-pal-muted dark:text-pal-lilac"
+            >
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-pal-royal dark:text-pal-lilac" />
+              <span>Caricamento articolo completo…</span>
+            </div>
+          )}
+
+          <div className="mt-6 max-w-prose space-y-4 text-[15.5px] leading-[1.75] text-pal-body dark:text-pal-dark-body">
+            {renderedBlocks.length > 0 ? (
+              renderedBlocks.map((block, idx) => {
+                const key = `${article.articleKey}_b_${idx}`;
+                if (block.type === 'heading') {
+                  return (
+                    <h2
+                      key={key}
+                      className="pt-3 font-editorial text-lg sm:text-xl font-semibold leading-snug text-pal-deep dark:text-pal-mist"
+                    >
+                      {block.text}
+                    </h2>
+                  );
+                }
+                if (block.type === 'quote') {
+                  return (
+                    <blockquote
+                      key={key}
+                      className="my-4 border-l-3 border-pal-royal dark:border-pal-amethyst pl-4 py-0.5 italic text-pal-deep/90 dark:text-pal-mist/90"
+                    >
+                      {block.text}
+                    </blockquote>
+                  );
+                }
+                if (block.type === 'list') {
+                  return (
+                    <ul
+                      key={key}
+                      className="list-disc pl-5 space-y-2 marker:text-pal-royal dark:marker:text-pal-lilac"
+                    >
+                      {block.items.map((item, liIdx) => (
+                        <li key={`${key}_li_${liIdx}`}>{item}</li>
+                      ))}
+                    </ul>
+                  );
+                }
+                if (block.type === 'image') {
+                  return (
+                    <InlineArticleImage
+                      key={key}
+                      src={block.src}
+                      alt={block.alt || article.title}
+                      caption={block.caption}
+                    />
+                  );
+                }
+                return <p key={key}>{block.text}</p>;
+              })
+            ) : !loadingFull ? (
               <p>
                 {article.excerpt ||
-                  'Questo feed RSS mostra solo il titolo. Apri il sito originale per leggere l’articolo completo.'}
+                  'Non è stato possibile estrarre il testo da questo sito.'}
               </p>
-            )}
+            ) : null}
           </div>
 
-          <div className="mt-8 pt-5 border-t border-pal-lilac/60 dark:border-pal-amethyst/20 flex items-center justify-between gap-4">
-            <span className="text-xs text-pal-muted dark:text-pal-lilac">
-              Anteprima RSS · {article.sourceName}
+          {!loadingFull && !showingFullArticle && (
+            <div className="mt-6 rounded-2xl bg-white/85 dark:bg-pal-dark-bg/70 border border-pal-lilac/75 dark:border-pal-amethyst/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+                {loadError
+                  ? 'Questo sito non permette di caricare il testo completo in app (es. articolo riservato agli abbonati o protetto).'
+                  : 'Questo sito mostra nel feed solo una parte dell’articolo.'}
+              </p>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setRetrySeq((n) => n + 1)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-pal-mist dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 transition-colors whitespace-nowrap"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Riprova</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="mt-8 pt-5 border-t border-pal-lilac/60 dark:border-pal-amethyst/20 flex flex-wrap items-center justify-between gap-4">
+            <span className="inline-flex items-center gap-1.5 text-xs text-pal-muted dark:text-pal-lilac">
+              <BookOpen className="w-3.5 h-3.5 text-pal-royal dark:text-pal-lilac" />
+              <span>
+                {showingFullArticle ? 'Lettura in app' : 'Anteprima RSS'} ·{' '}
+                {article.sourceName}
+              </span>
             </span>
             {safeHref && (
               <a
@@ -174,10 +414,10 @@ export function ReaderDrawer({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => onExternalRead?.(article)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold whitespace-nowrap transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-xs font-semibold text-pal-royal dark:text-pal-lilac whitespace-nowrap transition-colors"
               >
-                <span>Leggi sul sito</span>
-                <ExternalLink className="w-4 h-4" />
+                <span>Apri fonte originale</span>
+                <ExternalLink className="w-3.5 h-3.5" />
               </a>
             )}
           </div>

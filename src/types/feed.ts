@@ -26,6 +26,24 @@ export interface Article {
   readMinutes: number;
 }
 
+export type ArticleBlock =
+  | { type: 'heading'; text: string }
+  | { type: 'paragraph'; text: string }
+  | { type: 'quote'; text: string }
+  | { type: 'list'; items: string[] }
+  | { type: 'image'; src: string; alt: string; caption?: string };
+
+export interface FullArticleContent {
+  url: string;
+  title?: string;
+  author?: string;
+  leadImageUrl?: string;
+  blocks: ArticleBlock[];
+  wordCount: number;
+  readMinutes: number;
+  source: 'full' | 'rss';
+}
+
 export interface FeedFetchStatus {
   feedId: string;
   ok: boolean;

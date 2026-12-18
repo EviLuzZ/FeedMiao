@@ -3,9 +3,11 @@ import {
   parseFeedDateToIso,
   sortArticlesByDateDesc,
   type Article,
+  type ArticleBlock,
   type DiscoveredFeed,
   type FeedFetchStatus,
   type FeedSource,
+  type FullArticleContent,
 } from '../types/feed';
 import { API_BASE_URL, apiUrl } from './api';
 
@@ -48,7 +50,13 @@ const localFeedCache = new Map<
   { fetchedAt: number; articles: Article[]; siteTitle: string; siteUrl: string; faviconUrl: string }
 >();
 
+const localArticleCache = new Map<
+  string,
+  { fetchedAt: number; data: FullArticleContent }
+>();
+
 const LOCAL_CACHE_TTL_MS = 3 * 60 * 1000;
+const LOCAL_ARTICLE_TTL_MS = 15 * 60 * 1000;
 const NATIVE_FETCH_TIMEOUT_MS = 12000;
 
 let nativeReqCounter = 0;
@@ -335,7 +343,7 @@ function extractImageAndContent(
     }
   }
 
-  const trimmedParagraphs = paragraphs.slice(0, 12);
+  const trimmedParagraphs = paragraphs.slice(0, 40);
   const fullText = trimmedParagraphs.join(' ');
   const excerptSource = trimmedParagraphs[0] || '';
   const excerpt =
@@ -724,6 +732,488 @@ export async function discoverFeed(rawUrl: string): Promise<DiscoveredFeed> {
       throw new Error(
         'Impossibile analizzare automaticamente il sito. Puoi comunque aggiungerlo manualmente qui sotto.'
       );
+    }
+    throw err;
+  }
+}
+
+const CLIENT_NEGATIVE_NODE_RE =
+  /\b(cookie|consent|gdpr|newsletter|subscribe|related|correlat|recommended|most-read|share|social|comment|sidebar|banner|promo|sponsor|advert|ad-slot|ad-box|ad-container|ads-|paywall|breadcrumb|menu|nav|popup|modal|widget|outbrain|taboola|footer|author-bio|tag-list|tags)\b/i;
+
+const CLIENT_BOILERPLATE_HEADING_RE =
+  /^(leggi anche|articoli correlati|potrebbe interessarti|commenti|condividi|iscriviti|newsletter|pubblicit[àa]|related|read more|comments|share|tags|argomenti)$/i;
+
+const CLIENT_BOILERPLATE_TEXT_RE =
+  /^(leggi anche\s*:|riproduzione riservata|©|tutti i diritti riservati|condividi su|iscriviti alla newsletter|accetta i cookie)/i;
+
+function isUsefulClientImage(url: string): boolean {
+  if (!url) return false;
+  const lower = url.toLowerCase();
+  return !(
+    lower.includes('pixel') ||
+    lower.includes('tracker') ||
+    lower.includes('spacer') ||
+    lower.includes('1x1') ||
+    lower.includes('gravatar.com/avatar') ||
+    lower.includes('feeds.feedburner.com/~r/') ||
+    lower.endsWith('.svg') ||
+    lower.includes('.svg?')
+  );
+}
+
+function extractFullArticleFromDom(html: string, finalUrl: string): FullArticleContent {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+
+  // 1. Inspect JSON-LD before stripping scripts
+  let ldBody = '';
+  let ldAuthor = '';
+  let ldImage = '';
+  let ldTitle = '';
+
+  const inspectLdNode = (node: unknown) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) inspectLdNode(item);
+      return;
+    }
+    const rec = node as Record<string, unknown>;
+    if (Array.isArray(rec['@graph'])) inspectLdNode(rec['@graph']);
+
+    const rawType = rec['@type'];
+    const types = Array.isArray(rawType)
+      ? rawType.map((t) => String(t).toLowerCase())
+      : typeof rawType === 'string'
+        ? [rawType.toLowerCase()]
+        : [];
+    const isArticleLike = types.some(
+      (t) => t.includes('article') || t.includes('blogposting') || t.includes('report')
+    );
+
+    if (isArticleLike || typeof rec.articleBody === 'string') {
+      if (typeof rec.articleBody === 'string' && rec.articleBody.trim().length > ldBody.length) {
+        ldBody = rec.articleBody.trim();
+      }
+      if (!ldTitle && typeof rec.headline === 'string') {
+        ldTitle = rec.headline.replace(/\s+/g, ' ').trim().slice(0, 300);
+      }
+      if (!ldAuthor && rec.author) {
+        const a = Array.isArray(rec.author) ? rec.author[0] : rec.author;
+        if (typeof a === 'string') ldAuthor = a.trim().slice(0, 80);
+        else if (a && typeof a === 'object' && typeof (a as Record<string, unknown>).name === 'string') {
+          ldAuthor = String((a as Record<string, unknown>).name).trim().slice(0, 80);
+        }
+      }
+      if (!ldImage && rec.image) {
+        const img = Array.isArray(rec.image) ? rec.image[0] : rec.image;
+        if (typeof img === 'string') ldImage = img;
+        else if (img && typeof img === 'object' && typeof (img as Record<string, unknown>).url === 'string') {
+          ldImage = String((img as Record<string, unknown>).url);
+        }
+      }
+    }
+  };
+
+  doc.querySelectorAll('script[type="application/ld+json"]').forEach((scriptEl) => {
+    const raw = (scriptEl.textContent || '').trim();
+    if (!raw || raw.length > 200_000) return;
+    try {
+      inspectLdNode(JSON.parse(raw));
+    } catch {
+      // Ignore malformed JSON-LD
+    }
+  });
+
+  const metaTitle =
+    doc.querySelector('meta[property="og:title"]')?.getAttribute('content') ||
+    doc.querySelector('h1')?.textContent ||
+    ldTitle ||
+    '';
+  const metaAuthor =
+    doc.querySelector('meta[name="author"]')?.getAttribute('content') ||
+    doc.querySelector('meta[property="article:author"]')?.getAttribute('content') ||
+    ldAuthor ||
+    '';
+  const rawLeadImg =
+    doc.querySelector('meta[property="og:image"]')?.getAttribute('content') ||
+    doc.querySelector('meta[name="twitter:image"]')?.getAttribute('content') ||
+    ldImage ||
+    '';
+  const leadImageUrl = sanitizeHttpUrl(rawLeadImg, finalUrl);
+
+  // 2. Strip non-content tags
+  doc
+    .querySelectorAll(
+      'script, style, noscript, iframe, svg, canvas, form, button, input, select, textarea, nav, header, footer, aside, dialog, template, [role="navigation"], [role="banner"], [role="contentinfo"], [role="complementary"], [aria-hidden="true"]'
+    )
+    .forEach((el) => el.remove());
+
+  Array.from(doc.querySelectorAll('div, section, ul, ol')).forEach((el) => {
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'body' || tag === 'main' || tag === 'article') return;
+    if (el.querySelector('article')) return;
+    const ident = `${el.getAttribute('class') || ''} ${el.getAttribute('id') || ''}`;
+    if (ident.trim() && CLIENT_NEGATIVE_NODE_RE.test(ident)) {
+      let pLen = 0;
+      el.querySelectorAll('p').forEach((p) => {
+        pLen += (p.textContent || '').trim().length;
+      });
+      if (pLen < 1200) {
+        el.remove();
+      }
+    }
+  });
+
+  // 3. Score candidate containers
+  const candidates = new Set<Element>();
+  [
+    '[itemprop="articleBody"]',
+    'article',
+    '.entry-content',
+    '.post-content',
+    '.article-body',
+    '.article-content',
+    '.story-body',
+    '.content-body',
+    'main',
+  ].forEach((sel) => {
+    doc.querySelectorAll(sel).forEach((el) => candidates.add(el));
+  });
+
+  doc.querySelectorAll('div, section').forEach((el) => {
+    let directPs = 0;
+    for (let i = 0; i < el.children.length; i++) {
+      if (el.children[i].tagName.toLowerCase() === 'p') directPs++;
+    }
+    if (directPs >= 2) candidates.add(el);
+  });
+
+  const scoreContainer = (el: Element): number => {
+    let pTextLen = 0;
+    let pCount = 0;
+    el.querySelectorAll('p').forEach((p) => {
+      const txt = (p.textContent || '').replace(/\s+/g, ' ').trim();
+      if (txt.length >= 30) {
+        pTextLen += txt.length;
+        pCount++;
+      }
+    });
+    if (pTextLen < 120) return 0;
+
+    let linkLen = 0;
+    el.querySelectorAll('a').forEach((a) => {
+      linkLen += (a.textContent || '').replace(/\s+/g, ' ').trim().length;
+    });
+    const totalLen = Math.max(1, (el.textContent || '').replace(/\s+/g, ' ').trim().length);
+    const linkDensity = Math.min(0.95, linkLen / totalLen);
+    let score = pTextLen * (1 - linkDensity * 0.85) + pCount * 40;
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'article') score *= 1.15;
+    if (el.getAttribute('itemprop') === 'articleBody') score *= 1.25;
+    return score;
+  };
+
+  let bestEl: Element | null = null;
+  let bestScore = 0;
+  candidates.forEach((el) => {
+    const sc = scoreContainer(el);
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestEl = el;
+    }
+  });
+
+  const root: Element | null = bestEl || doc.body;
+  const blocks: ArticleBlock[] = [];
+  const seenTexts = new Set<string>();
+  const seenImages = new Set<string>();
+  if (leadImageUrl) seenImages.add(leadImageUrl);
+  const normalizedTitle = metaTitle.replace(/\s+/g, ' ').trim().toLowerCase();
+
+  const walk = (container: Element) => {
+    for (let i = 0; i < container.children.length; i++) {
+      if (blocks.length >= 160) return;
+      const el = container.children[i];
+      const tag = el.tagName.toLowerCase();
+
+      if (tag === 'h2' || tag === 'h3' || tag === 'h4') {
+        const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (
+          text.length >= 4 &&
+          text.length <= 240 &&
+          !CLIENT_BOILERPLATE_HEADING_RE.test(text) &&
+          text.toLowerCase() !== normalizedTitle &&
+          !seenTexts.has(text)
+        ) {
+          seenTexts.add(text);
+          blocks.push({ type: 'heading', text });
+        }
+        continue;
+      }
+
+      if (tag === 'blockquote') {
+        const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (text.length >= 20 && !seenTexts.has(text)) {
+          seenTexts.add(text);
+          blocks.push({ type: 'quote', text: text.slice(0, 1200) });
+        }
+        continue;
+      }
+
+      if (tag === 'ul' || tag === 'ol') {
+        const items: string[] = [];
+        for (let j = 0; j < el.children.length; j++) {
+          const li = el.children[j];
+          if (li.tagName.toLowerCase() !== 'li') continue;
+          const text = (li.textContent || '').replace(/\s+/g, ' ').trim();
+          let linkLen = 0;
+          li.querySelectorAll('a').forEach((a) => {
+            linkLen += (a.textContent || '').trim().length;
+          });
+          if (text.length >= 18 && linkLen / Math.max(1, text.length) < 0.75) {
+            items.push(text.slice(0, 600));
+          }
+        }
+        if (items.length >= 2 && items.length <= 20) {
+          blocks.push({ type: 'list', items });
+        }
+        continue;
+      }
+
+      if (tag === 'figure' || tag === 'picture' || tag === 'img') {
+        const imgEl = tag === 'img' ? el : el.querySelector('img');
+        if (imgEl) {
+          const rawSrc =
+            imgEl.getAttribute('src') ||
+            imgEl.getAttribute('data-src') ||
+            imgEl.getAttribute('data-lazy-src') ||
+            imgEl.getAttribute('data-original') ||
+            '';
+          const widthAttr = Number(imgEl.getAttribute('width') || 0);
+          const heightAttr = Number(imgEl.getAttribute('height') || 0);
+          if ((widthAttr > 0 && widthAttr < 120) || (heightAttr > 0 && heightAttr < 80)) {
+            continue;
+          }
+          const safeSrc = sanitizeHttpUrl(rawSrc, finalUrl);
+          if (safeSrc && isUsefulClientImage(safeSrc) && !seenImages.has(safeSrc)) {
+            seenImages.add(safeSrc);
+            const alt = (imgEl.getAttribute('alt') || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+            const caption =
+              tag === 'figure'
+                ? (el.querySelector('figcaption')?.textContent || '')
+                    .replace(/\s+/g, ' ')
+                    .trim()
+                    .slice(0, 260)
+                : '';
+            blocks.push({
+              type: 'image',
+              src: safeSrc,
+              alt,
+              caption: caption || undefined,
+            });
+          }
+        }
+        continue;
+      }
+
+      if (tag === 'p') {
+        const nestedImg = el.querySelector('img');
+        const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (nestedImg && text.length < 25) {
+          const rawSrc =
+            nestedImg.getAttribute('src') ||
+            nestedImg.getAttribute('data-src') ||
+            nestedImg.getAttribute('data-lazy-src') ||
+            '';
+          const safeSrc = sanitizeHttpUrl(rawSrc, finalUrl);
+          if (safeSrc && isUsefulClientImage(safeSrc) && !seenImages.has(safeSrc)) {
+            seenImages.add(safeSrc);
+            blocks.push({
+              type: 'image',
+              src: safeSrc,
+              alt: (nestedImg.getAttribute('alt') || '').replace(/\s+/g, ' ').trim().slice(0, 200),
+            });
+          }
+          continue;
+        }
+
+        if (text.length < 25 || CLIENT_BOILERPLATE_TEXT_RE.test(text)) continue;
+        let linkLen = 0;
+        el.querySelectorAll('a').forEach((a) => {
+          linkLen += (a.textContent || '').trim().length;
+        });
+        if (text.length < 130 && linkLen / text.length > 0.85) continue;
+
+        if (!seenTexts.has(text)) {
+          seenTexts.add(text);
+          blocks.push({ type: 'paragraph', text: text.slice(0, 2000) });
+        }
+        continue;
+      }
+
+      if (['div', 'section', 'article', 'main', 'span'].includes(tag)) {
+        walk(el);
+      }
+    }
+  };
+
+  if (root) {
+    walk(root);
+  }
+
+  const extractedCharCount = blocks.reduce((acc, b) => {
+    if (b.type === 'list') return acc + b.items.join(' ').length;
+    if (b.type === 'image') return acc;
+    return acc + b.text.length;
+  }, 0);
+
+  if (ldBody && ldBody.length > Math.max(240, extractedCharCount * 1.4)) {
+    const ldParagraphs = ldBody
+      .split(/\n{2,}|\r\n\r\n/)
+      .map((chunk) => chunk.replace(/\s+/g, ' ').trim())
+      .filter((chunk) => chunk.length >= 25);
+    if (ldParagraphs.length > 0) {
+      blocks.length = 0;
+      for (const p of ldParagraphs.slice(0, 120)) {
+        blocks.push({ type: 'paragraph', text: p.slice(0, 2000) });
+      }
+    }
+  }
+
+  const fullProse = blocks
+    .map((b) => {
+      if (b.type === 'list') return b.items.join(' ');
+      if (b.type === 'image') return '';
+      return b.text;
+    })
+    .join(' ');
+  const wordCount = fullProse.split(/\s+/).filter(Boolean).length;
+  const readMinutes = Math.max(1, Math.min(45, Math.ceil(wordCount / 190)));
+
+  return {
+    url: finalUrl,
+    title: metaTitle ? metaTitle.replace(/\s+/g, ' ').trim().slice(0, 300) : undefined,
+    author: metaAuthor ? metaAuthor.replace(/\s+/g, ' ').trim().slice(0, 80) : undefined,
+    leadImageUrl: leadImageUrl || undefined,
+    blocks,
+    wordCount,
+    readMinutes,
+    source: blocks.some((b) => b.type === 'paragraph') ? 'full' : 'rss',
+  };
+}
+
+function sanitizeServerArticlePayload(
+  raw: Partial<FullArticleContent>,
+  fallbackUrl: string
+): FullArticleContent {
+  const cleanBlocks: ArticleBlock[] = [];
+  if (Array.isArray(raw.blocks)) {
+    for (const b of raw.blocks.slice(0, 160)) {
+      if (!b || typeof b !== 'object') continue;
+      if (b.type === 'heading' && typeof b.text === 'string' && b.text.trim()) {
+        cleanBlocks.push({ type: 'heading', text: b.text.trim().slice(0, 240) });
+      } else if (b.type === 'paragraph' && typeof b.text === 'string' && b.text.trim()) {
+        cleanBlocks.push({ type: 'paragraph', text: b.text.trim().slice(0, 2000) });
+      } else if (b.type === 'quote' && typeof b.text === 'string' && b.text.trim()) {
+        cleanBlocks.push({ type: 'quote', text: b.text.trim().slice(0, 1200) });
+      } else if (b.type === 'list' && Array.isArray(b.items)) {
+        const items = b.items
+          .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+          .map((item) => item.trim().slice(0, 600))
+          .slice(0, 20);
+        if (items.length > 0) {
+          cleanBlocks.push({ type: 'list', items });
+        }
+      } else if (b.type === 'image' && typeof b.src === 'string' && isSafeHttpUrl(b.src)) {
+        cleanBlocks.push({
+          type: 'image',
+          src: b.src,
+          alt: typeof b.alt === 'string' ? b.alt.slice(0, 200) : '',
+          caption: typeof b.caption === 'string' && b.caption.trim() ? b.caption.trim().slice(0, 260) : undefined,
+        });
+      }
+    }
+  }
+
+  const wordCount =
+    typeof raw.wordCount === 'number' && Number.isFinite(raw.wordCount) ? raw.wordCount : 0;
+  const readMinutes =
+    typeof raw.readMinutes === 'number' && Number.isFinite(raw.readMinutes)
+      ? Math.max(1, Math.min(45, Math.round(raw.readMinutes)))
+      : Math.max(1, Math.ceil(wordCount / 190));
+
+  return {
+    url: typeof raw.url === 'string' && isSafeHttpUrl(raw.url) ? raw.url : fallbackUrl,
+    title: typeof raw.title === 'string' ? raw.title.slice(0, 300) : undefined,
+    author: typeof raw.author === 'string' ? raw.author.slice(0, 80) : undefined,
+    leadImageUrl:
+      typeof raw.leadImageUrl === 'string' && isSafeHttpUrl(raw.leadImageUrl)
+        ? raw.leadImageUrl
+        : undefined,
+    blocks: cleanBlocks,
+    wordCount,
+    readMinutes,
+    source: cleanBlocks.some((b) => b.type === 'paragraph') ? 'full' : 'rss',
+  };
+}
+
+function cacheArticleContent(cacheKey: string, data: FullArticleContent) {
+  if (localArticleCache.has(cacheKey)) {
+    localArticleCache.delete(cacheKey);
+  }
+  localArticleCache.set(cacheKey, { fetchedAt: Date.now(), data });
+  while (localArticleCache.size > 60) {
+    const oldest = localArticleCache.keys().next().value;
+    if (oldest === undefined) break;
+    localArticleCache.delete(oldest);
+  }
+}
+
+export async function fetchFullArticle(
+  articleUrl: string,
+  signal?: AbortSignal
+): Promise<FullArticleContent> {
+  const cleanUrl = articleUrl.trim();
+  if (!isSafeHttpUrl(cleanUrl)) {
+    throw new Error('Indirizzo articolo non valido.');
+  }
+
+  const cached = localArticleCache.get(cleanUrl);
+  if (cached && Date.now() - cached.fetchedAt < LOCAL_ARTICLE_TTL_MS) {
+    return cached.data;
+  }
+
+  const fetchNatively = async (): Promise<FullArticleContent> => {
+    const { text, finalUrl } = await nativeFetchText(
+      cleanUrl,
+      'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5'
+    );
+    const extracted = extractFullArticleFromDom(text, finalUrl);
+    cacheArticleContent(cleanUrl, extracted);
+    return extracted;
+  };
+
+  if (hasNativeAndroidFetcher() && !API_BASE_URL) {
+    return fetchNatively();
+  }
+
+  try {
+    const res = await fetch(apiUrl('/api/rss/article'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal,
+      body: JSON.stringify({ url: cleanUrl }),
+    });
+    const data = await parseJsonOrThrow<Partial<FullArticleContent> & { error?: string }>(res);
+    if (!res.ok) {
+      throw new Error(data.error || 'Impossibile caricare il testo completo dell’articolo.');
+    }
+    const clean = sanitizeServerArticlePayload(data, cleanUrl);
+    cacheArticleContent(cleanUrl, clean);
+    return clean;
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    if (err instanceof Error && err.message === 'NON_JSON_RESPONSE' && hasNativeAndroidFetcher()) {
+      return fetchNatively();
     }
     throw err;
   }

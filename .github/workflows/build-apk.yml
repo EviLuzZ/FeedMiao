@@ -75,9 +75,26 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
+      - name: Rename APK with app name and version
+        id: apk_meta
+        run: |
+          APP_VERSION=$(node --input-type=module -e "
+            import fs from 'node:fs';
+            const gradle = fs.readFileSync('android/app/build.gradle', 'utf8');
+            const m = gradle.match(/versionName\s+[\"']([^\"']+)[\"']/);
+            const raw = m ? m[1].trim() : '1.0.0';
+            console.log(raw.replace(/[^0-9A-Za-z._-]/g, '') || '1.0.0');
+          ")
+          APK_NAME="FeedMiao-v${APP_VERSION}"
+          mkdir -p apk-out
+          SOURCE_APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -n 1)
+          cp "$SOURCE_APK" "apk-out/${APK_NAME}.apk"
+          echo "artifact_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_path=apk-out/${APK_NAME}.apk" >> "$GITHUB_OUTPUT"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v6
         with:
-          name: feedmiao-android-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: ${{ steps.apk_meta.outputs.artifact_name }}
+          path: ${{ steps.apk_meta.outputs.apk_path }}
           retention-days: 30

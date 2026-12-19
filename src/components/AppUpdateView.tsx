@@ -247,7 +247,10 @@ export function AppUpdateView({
 
           <button
             type="button"
-            onClick={() => void runCheck(savedRepo)}
+            onClick={() => {
+              setRepoMessage(null);
+              void runCheck(savedRepo);
+            }}
             disabled={checking || downloading || !savedRepo}
             className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors shrink-0"
           >

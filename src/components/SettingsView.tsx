@@ -1,8 +1,9 @@
-import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type ChangeEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownToLine,
   ArrowLeft,
   BarChart3,
+  Bell,
   Bug,
   Check,
   ChevronRight,
@@ -11,7 +12,6 @@ import {
   LayoutGrid,
   Moon,
   Plus,
-  RefreshCw,
   Smartphone,
   Sun,
   Trash2,
@@ -28,11 +28,8 @@ import {
   COLOR_PALETTE_OPTIONS,
   FONT_PRESET_OPTIONS,
   TEXT_SIZE_OPTIONS,
-  formatArticleTimeIt,
   formatDurationIt,
   formatRelativeTimeIt,
-  getSwatchByIndex,
-  sortArticlesByDateDesc,
   type Article,
   type ColorPalette,
   type FeedSource,
@@ -40,27 +37,43 @@ import {
   type TextSize,
   type ThemeMode,
 } from '../types/feed';
-import { APP_ICON_URL, APP_NAME, APP_VERSION } from '../lib/appInfo';
+import { APP_ICON_URL, APP_NAME } from '../lib/appInfo';
+import { getArchiveStorageBytes } from '../lib/articleArchive';
 import {
   canPinNativeWidget,
   requestPinNativeWidget,
   syncNativeWidget,
+  syncNativeWidgetTextSize,
 } from '../lib/clientRss';
+import {
+  WIDGET_TEXT_SIZE_OPTIONS,
+  getWidgetTextSizeOption,
+  readWidgetTextSize,
+  writeWidgetTextSize,
+  type WidgetTextSize,
+} from '../lib/widgetSettings';
 import {
   readErrorLogs,
   subscribeErrorStore,
 } from '../lib/errorLogger';
 import {
   checkGitHubUpdate,
+  formatBytesIt,
   getCachedUpdateCheck,
   getEffectiveInstalledVersion,
   getSavedGitHubRepo,
   shouldAutoCheckUpdates,
   type UpdateCheckResult,
 } from '../lib/appUpdater';
+import {
+  AUTO_REFRESH_OPTIONS,
+  type NotificationSettings,
+  type TagNotificationItem,
+} from '../lib/notifications';
 import { AppUpdateView } from './AppUpdateView';
-import { ArticleImage, SourceFavicon } from './ArticleImage';
+import { SourceFavicon } from './ArticleImage';
 import { BugReportView } from './BugReportView';
+import { NotificationsView } from './NotificationsView';
 
 interface SettingsViewProps {
   sessions: ReadingSession[];
@@ -72,7 +85,6 @@ interface SettingsViewProps {
   articles: Article[];
   loadingFeeds: boolean;
   onRefreshFeeds: () => void;
-  onOpenArticle: (article: Article) => void;
   theme: ThemeMode;
   onSetTheme: (theme: ThemeMode) => void;
   colorPalette: ColorPalette;
@@ -83,8 +95,17 @@ interface SettingsViewProps {
   onSetFontPreset: (font: FontPreset) => void;
   onOpenFeedView: () => void;
   customCategoriesCount: number;
+  notificationSettings: NotificationSettings;
+  onUpdateNotificationSettings: (next: NotificationSettings) => void;
+  notificationHistory: TagNotificationItem[];
+  onMarkAllNotificationsRead: () => void;
+  onClearNotificationHistory: () => void;
+  onOpenNotificationItem: (item: TagNotificationItem) => void;
+  availableCategories: string[];
+  lastUpdated: string | null;
   onExportBackup: () => { ok: boolean; message: string };
   onImportBackupText: (rawText: string) => { ok: boolean; message: string };
+  onClearArchive: () => void;
 }
 
 const RANGE_OPTIONS: Array<{ id: StatsRange; label: string }> = [
@@ -102,6 +123,94 @@ const CHART_SHADES = [
   'var(--pal-muted)',
 ];
 
+function SettingsRow({
+  icon,
+  title,
+  subtitle,
+  highlightSubtitle = false,
+  showBadge = false,
+  onClick,
+}: {
+  icon: ReactNode;
+  title: string;
+  subtitle: ReactNode;
+  highlightSubtitle?: boolean;
+  showBadge?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full rounded-2xl bg-white hover:bg-pal-lilac/18 dark:bg-pal-dark-card dark:hover:bg-pal-deep border border-pal-lilac/85 dark:border-pal-amethyst/30 p-4 sm:p-5 flex items-center justify-between gap-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
+    >
+      <div className="flex items-center gap-3.5 min-w-0">
+        <div className="relative h-11 w-11 rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
+          {icon}
+          {showBadge && (
+            <span
+              aria-hidden="true"
+              className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-pal-royal dark:bg-pal-lilac ring-2 ring-white dark:ring-pal-dark-card"
+            />
+          )}
+        </div>
+        <div className="min-w-0">
+          <p className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+            {title}
+          </p>
+          <p
+            className={`mt-0.5 text-xs truncate ${
+              highlightSubtitle
+                ? 'font-semibold text-pal-royal dark:text-pal-lilac'
+                : 'text-pal-muted dark:text-pal-lilac'
+            }`}
+          >
+            {subtitle}
+          </p>
+        </div>
+      </div>
+      <ChevronRight className="w-5 h-5 text-pal-amethyst dark:text-pal-lilac shrink-0" />
+    </button>
+  );
+}
+
+function SubViewHeader({
+  title,
+  subtitle,
+  onBack,
+  rightSlot,
+}: {
+  title: string;
+  subtitle: string;
+  onBack: () => void;
+  rightSlot?: ReactNode;
+}) {
+  return (
+    <div className="space-y-4">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
+      >
+        <ArrowLeft className="w-4 h-4" />
+        <span>Torna alle impostazioni</span>
+      </button>
+
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
+            {title}
+          </h1>
+          <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
+            {subtitle}
+          </p>
+        </div>
+        {rightSlot}
+      </div>
+    </div>
+  );
+}
+
 export function SettingsView({
   sessions,
   allTimeSummary: externalAllTimeSummary,
@@ -112,7 +221,6 @@ export function SettingsView({
   articles,
   loadingFeeds,
   onRefreshFeeds,
-  onOpenArticle,
   theme,
   onSetTheme,
   colorPalette,
@@ -123,15 +231,37 @@ export function SettingsView({
   onSetFontPreset,
   onOpenFeedView,
   customCategoriesCount,
+  notificationSettings,
+  onUpdateNotificationSettings,
+  notificationHistory,
+  onMarkAllNotificationsRead,
+  onClearNotificationHistory,
+  onOpenNotificationItem,
+  availableCategories,
+  lastUpdated,
   onExportBackup,
   onImportBackupText,
+  onClearArchive,
 }: SettingsViewProps) {
   const [subView, setSubView] = useState<
-    'main' | 'stats' | 'appearance' | 'typography' | 'widget' | 'backup' | 'updates' | 'bugReport'
+    | 'main'
+    | 'stats'
+    | 'appearance'
+    | 'typography'
+    | 'widget'
+    | 'notifications'
+    | 'backup'
+    | 'updates'
+    | 'bugReport'
   >('main');
   const [range, setRange] = useState<StatsRange>('30d');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmClearArchive, setConfirmClearArchive] = useState(false);
+  const [archiveNotice, setArchiveNotice] = useState<string | null>(null);
   const [pinNotice, setPinNotice] = useState<string | null>(null);
+  const [widgetTextSize, setWidgetTextSize] = useState<WidgetTextSize>(() =>
+    readWidgetTextSize()
+  );
   const [backupNotice, setBackupNotice] = useState<{
     tone: 'ok' | 'error';
     text: string;
@@ -145,6 +275,11 @@ export function SettingsView({
     return repo ? getCachedUpdateCheck(repo) : null;
   });
   const installedVersion = getEffectiveInstalledVersion();
+  const savedGitHubRepo = getSavedGitHubRepo();
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [subView]);
 
   useEffect(() => {
     return subscribeErrorStore(() => {
@@ -153,16 +288,15 @@ export function SettingsView({
   }, []);
 
   useEffect(() => {
-    const repo = getSavedGitHubRepo();
-    if (!repo || !shouldAutoCheckUpdates(repo)) return;
+    if (!savedGitHubRepo || !shouldAutoCheckUpdates(savedGitHubRepo)) return;
     const controller = new AbortController();
-    void checkGitHubUpdate(repo, controller.signal)
+    void checkGitHubUpdate(savedGitHubRepo, controller.signal)
       .then((res) => setUpdateCheck(res))
       .catch(() => {
         // Silent background check: ignore transient offline errors
       });
     return () => controller.abort();
-  }, []);
+  }, [savedGitHubRepo]);
 
   const currentSizeIndex = Math.max(
     0,
@@ -248,29 +382,13 @@ export function SettingsView({
   if (subView === 'stats') {
     return (
       <section className="max-w-3xl mx-auto space-y-6">
-        {/* Back button + Header + Range Selector */}
-        <div className="space-y-4">
-          <button
-            type="button"
-            onClick={() => setSubView('main')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Torna alle impostazioni</span>
-          </button>
-
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-            <div>
-              <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
-                Statistiche di lettura
-              </h1>
-              <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
-                Cosa leggi e quanto tempo dedichi ai tuoi siti
-              </p>
-            </div>
-
+        <SubViewHeader
+          title="Statistiche di lettura"
+          subtitle="Cosa leggi e quanto tempo dedichi ai tuoi siti"
+          onBack={() => setSubView('main')}
+          rightSlot={
             <div
-              role="group"
+              role="radiogroup"
               aria-label="Intervallo statistiche"
               className="inline-flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 self-start sm:self-auto"
             >
@@ -280,6 +398,8 @@ export function SettingsView({
                   <button
                     key={opt.id}
                     type="button"
+                    role="radio"
+                    aria-checked={active}
                     onClick={() => setRange(opt.id)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                       active
@@ -292,8 +412,8 @@ export function SettingsView({
                 );
               })}
             </div>
-          </div>
-        </div>
+          }
+        />
 
         {/* 4-Column KPI Summary Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
@@ -644,25 +764,11 @@ export function SettingsView({
 
     return (
       <section className="max-w-2xl mx-auto space-y-6">
-        <div className="space-y-4">
-          <button
-            type="button"
-            onClick={() => setSubView('main')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Torna alle impostazioni</span>
-          </button>
-
-          <div>
-            <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
-              Aspetto
-            </h1>
-            <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
-              Scegli la modalità chiara o scura e personalizza la palette colori dell’app.
-            </p>
-          </div>
-        </div>
+        <SubViewHeader
+          title="Aspetto"
+          subtitle="Scegli la modalità chiara o scura e personalizza la palette colori dell’app."
+          onBack={() => setSubView('main')}
+        />
 
         {/* Enclosed Theme Mode Card (Chiaro / Scuro / Automatico) */}
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3.5">
@@ -779,25 +885,11 @@ export function SettingsView({
   if (subView === 'typography') {
     return (
       <section className="max-w-2xl mx-auto space-y-6">
-        <div className="space-y-4">
-          <button
-            type="button"
-            onClick={() => setSubView('main')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Torna alle impostazioni</span>
-          </button>
-
-          <div>
-            <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
-              Scrittura e font
-            </h1>
-            <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
-              Regola la grandezza del testo e scegli uno stile minimal per la lettura.
-            </p>
-          </div>
-        </div>
+        <SubViewHeader
+          title="Scrittura e font"
+          subtitle="Regola la grandezza del testo e scegli uno stile minimal per la lettura."
+          onBack={() => setSubView('main')}
+        />
 
         {/* Live Reading Preview */}
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-2">
@@ -926,10 +1018,29 @@ export function SettingsView({
 
   if (subView === 'widget') {
     const canPin = canPinNativeWidget();
-    const previewArticles = sortArticlesByDateDesc(articles).slice(0, 4);
+    const currentWidgetSizeIndex = Math.max(
+      0,
+      WIDGET_TEXT_SIZE_OPTIONS.findIndex((opt) => opt.id === widgetTextSize)
+    );
+    const currentWidgetSizeOption = getWidgetTextSizeOption(widgetTextSize);
+
+    const handleSetWidgetSize = (nextSize: WidgetTextSize) => {
+      setWidgetTextSize(nextSize);
+      writeWidgetTextSize(nextSize);
+      syncNativeWidgetTextSize(nextSize);
+    };
+
+    const stepWidgetSize = (delta: -1 | 1) => {
+      const nextIdx = Math.min(
+        WIDGET_TEXT_SIZE_OPTIONS.length - 1,
+        Math.max(0, currentWidgetSizeIndex + delta)
+      );
+      handleSetWidgetSize(WIDGET_TEXT_SIZE_OPTIONS[nextIdx].id);
+    };
 
     const handlePinWidget = () => {
       syncNativeWidget(articles, feeds);
+      syncNativeWidgetTextSize(widgetTextSize);
       const ok = requestPinNativeWidget();
       setPinNotice(
         ok
@@ -940,126 +1051,95 @@ export function SettingsView({
 
     return (
       <section className="max-w-2xl mx-auto space-y-6">
-        <div className="space-y-4">
-          <button
-            type="button"
-            onClick={() => {
-              setPinNotice(null);
-              setSubView('main');
-            }}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Torna alle impostazioni</span>
-          </button>
+        <SubViewHeader
+          title="Widget feed"
+          subtitle="Regola la grandezza della scrittura nel widget e aggiungilo alla schermata Home."
+          onBack={() => {
+            setPinNotice(null);
+            setSubView('main');
+          }}
+        />
 
-          <div>
-            <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
-              Widget feed
-            </h1>
-            <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
-              Tieni le ultime notizie dei tuoi siti sempre visibili sulla schermata Home del dispositivo.
+        {/* Widget Font Size Controls */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+                Dimensione scrittura
+              </h2>
+              <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac">
+                Ingrandisci o rimpicciolisci il testo mostrato sulle schede del widget.
+              </p>
+            </div>
+            <span className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac shrink-0">
+              {currentWidgetSizeOption.titleSp} pt
+            </span>
+          </div>
+
+          <div className="rounded-xl bg-pal-mist/85 dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 px-4 py-3.5">
+            <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac">
+              Esempio titolo
+            </p>
+            <p
+              className={`mt-1 font-editorial font-semibold leading-snug text-pal-deep dark:text-pal-mist ${currentWidgetSizeOption.previewClass}`}
+            >
+              Così appariranno i titoli nel widget.
             </p>
           </div>
-        </div>
 
-        {/* Interactive Live Preview of the Home Screen Widget (Discover Feed style) */}
-        <div className="overflow-hidden rounded-3xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac dark:border-pal-amethyst/35 shadow-sm">
-          <div className="pastel-ribbon h-1.5 w-full" aria-hidden="true" />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => stepWidgetSize(-1)}
+              disabled={currentWidgetSizeIndex === 0}
+              aria-label="Rimpicciolisci scrittura del widget"
+              title="Rimpicciolisci scrittura"
+              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-40 transition-colors shrink-0"
+            >
+              A−
+            </button>
 
-          <div className="p-4 space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <img
-                  src={APP_ICON_URL}
-                  alt={APP_NAME}
-                  width={32}
-                  height={32}
-                  className="h-8 w-8 rounded-full shadow-xs shrink-0"
-                />
-                <div className="min-w-0">
-                  <p className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
-                    {APP_NAME}
-                  </p>
-                  <p className="text-[11px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac truncate">
-                    {articles.length > 0
-                      ? `${articles.length} ${articles.length === 1 ? 'articolo' : 'articoli'} pronti`
-                      : 'I tuoi ultimi articoli'}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={onRefreshFeeds}
-                disabled={loadingFeeds || feeds.filter((f) => f.enabled).length === 0}
-                aria-label="Aggiorna anteprima widget"
-                title="Aggiorna feed"
-                className="inline-flex items-center justify-center h-9 w-9 rounded-xl bg-pal-lilac/40 dark:bg-pal-deep text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/65 dark:hover:bg-pal-royal/60 disabled:opacity-50 transition-colors shrink-0"
-              >
-                <RefreshCw className={`w-4 h-4 ${loadingFeeds ? 'animate-spin' : ''}`} />
-              </button>
+            <div
+              role="radiogroup"
+              aria-label="Dimensione della scrittura del widget"
+              className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 flex-1 min-w-0"
+            >
+              {WIDGET_TEXT_SIZE_OPTIONS.map((opt) => {
+                const active = widgetTextSize === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => handleSetWidgetSize(opt.id)}
+                    className={`min-h-[44px] px-1.5 rounded-xl border text-xs font-semibold transition-colors truncate ${
+                      active
+                        ? 'bg-pal-royal border-pal-royal text-pal-mist dark:bg-pal-amethyst dark:border-pal-amethyst dark:text-pal-dark-bg'
+                        : 'bg-pal-mist dark:bg-pal-dark-bg/60 border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
 
-            {previewArticles.length > 0 ? (
-              <div className="space-y-3">
-                {previewArticles.map((art, idx) => {
-                  const swatch = getSwatchByIndex(idx);
-                  const artTime = formatArticleTimeIt(art.publishedAt);
-
-                  return (
-                    <button
-                      key={art.articleKey}
-                      type="button"
-                      onClick={() => onOpenArticle(art)}
-                      className={`group w-full overflow-hidden rounded-2xl border text-left transition-colors ${swatch.cardClass}`}
-                    >
-                      <div className="relative aspect-[16/9] w-full overflow-hidden bg-pal-mist dark:bg-pal-deep">
-                        <ArticleImage
-                          src={art.imageUrl}
-                          alt={art.title}
-                          category={art.category}
-                          sourceName={art.sourceName}
-                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                        />
-                      </div>
-                      <div className="p-3.5 sm:p-4">
-                        <div className="flex items-center gap-1.5 text-[13px] text-pal-muted dark:text-pal-lilac min-w-0">
-                          <SourceFavicon src={art.faviconUrl} name={art.sourceName} />
-                          <span className="font-semibold text-pal-deep dark:text-pal-mist truncate">
-                            {art.sourceName}
-                          </span>
-                          {art.category && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="shrink-0">{art.category}</span>
-                            </>
-                          )}
-                          {artTime && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="shrink-0 font-mono tabular-nums text-[12.5px]">
-                                {artTime}
-                              </span>
-                            </>
-                          )}
-                        </div>
-                        <p className="mt-1.5 font-editorial text-[19px] font-semibold leading-snug text-pal-deep dark:text-pal-mist group-hover:text-pal-royal dark:group-hover:text-pal-lilac line-clamp-3">
-                          {art.title}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="rounded-2xl bg-white/80 dark:bg-pal-dark-card/80 border border-pal-lilac/65 dark:border-pal-amethyst/25 px-4 py-6 text-center">
-                <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-                  Aggiungi almeno un sito nella sezione Siti per popolare subito il widget con i tuoi articoli.
-                </p>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => stepWidgetSize(1)}
+              disabled={currentWidgetSizeIndex === WIDGET_TEXT_SIZE_OPTIONS.length - 1}
+              aria-label="Ingrandisci scrittura del widget"
+              title="Ingrandisci scrittura"
+              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-40 transition-colors shrink-0"
+            >
+              A+
+            </button>
           </div>
+
+          <p className="text-[11px] leading-relaxed text-pal-muted dark:text-pal-lilac">
+            La modifica viene applicata subito al widget sulla schermata Home.
+          </p>
         </div>
 
         {/* One-tap Android Pin + Instructions */}
@@ -1118,30 +1198,20 @@ export function SettingsView({
       }
     };
 
+    const archiveBytes = getArchiveStorageBytes();
+
     return (
       <section className="max-w-2xl mx-auto space-y-6">
-        <div className="space-y-4">
-          <button
-            type="button"
-            onClick={() => {
-              setBackupNotice(null);
-              setSubView('main');
-            }}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Torna alle impostazioni</span>
-          </button>
-
-          <div>
-            <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
-              Backup e ripristino
-            </h1>
-            <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
-              Esporta o importa in un solo file tutti i salvataggi dell’app: siti, categorie, aspetto, font e statistiche di lettura.
-            </p>
-          </div>
-        </div>
+        <SubViewHeader
+          title="Backup e ripristino"
+          subtitle="Esporta o importa in un solo file siti, categorie, aspetto, font, notifiche e statistiche di lettura."
+          onBack={() => {
+            setBackupNotice(null);
+            setArchiveNotice(null);
+            setConfirmClearArchive(false);
+            setSubView('main');
+          }}
+        />
 
         {/* Saved Data Summary */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1164,9 +1234,9 @@ export function SettingsView({
             </p>
           </div>
           <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4">
-            <p className="text-[11px] text-pal-muted dark:text-pal-lilac">Preferenze</p>
-            <p className="mt-1 text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
-              {currentPaletteOption.name}
+            <p className="text-[11px] text-pal-muted dark:text-pal-lilac">Tag notifiche</p>
+            <p className="mt-1 font-mono tabular-nums text-xl font-semibold text-pal-deep dark:text-pal-mist">
+              {notificationSettings.tags.length}
             </p>
           </div>
         </div>
@@ -1220,7 +1290,7 @@ export function SettingsView({
               <strong className="font-semibold text-pal-deep dark:text-pal-mist">
                 Esporta:
               </strong>{' '}
-              crea un file <span className="font-mono">.json</span> con tutti i siti, le categorie personalizzate, il tema, la palette, il font, la grandezza del testo e le statistiche di lettura.
+              crea un file <span className="font-mono">.json</span> con siti, categorie personalizzate, tema, palette, font, tag notifiche, aggiornamento automatico, repository GitHub e statistiche di lettura.
             </p>
             <p>
               <strong className="font-semibold text-pal-deep dark:text-pal-mist">
@@ -1230,7 +1300,106 @@ export function SettingsView({
             </p>
           </div>
         </div>
+
+        {/* Local Article Archive Management */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+                Archivio articoli offline
+              </h2>
+              <p className="mt-0.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+                <span className="font-mono tabular-nums">{articles.length}</span>{' '}
+                {articles.length === 1 ? 'articolo salvato' : 'articoli salvati'} in locale
+                {archiveBytes > 0 ? ` · circa ${formatBytesIt(archiveBytes)}` : ''}.
+                Usato per lo scorrimento infinito e la lettura rapida.
+              </p>
+            </div>
+          </div>
+
+          {archiveNotice && (
+            <div
+              role="status"
+              className="rounded-xl px-3.5 py-2.5 text-xs leading-relaxed bg-pal-mist dark:bg-pal-dark-bg/75 border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist flex items-center justify-between gap-3"
+            >
+              <span>{archiveNotice}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setArchiveNotice(null);
+                  onRefreshFeeds();
+                }}
+                disabled={loadingFeeds || feeds.filter((f) => f.enabled).length === 0}
+                className="font-semibold text-pal-royal dark:text-pal-lilac hover:underline whitespace-nowrap shrink-0 disabled:opacity-50"
+              >
+                Ricarica ora
+              </button>
+            </div>
+          )}
+
+          {articles.length > 0 && (
+            <div className="pt-1">
+              {confirmClearArchive ? (
+                <div className="space-y-2.5">
+                  <p className="text-xs text-pal-deep dark:text-pal-mist">
+                    Vuoi svuotare la cache degli articoli salvati? I tuoi siti, tag e statistiche resteranno intatti.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClearArchive();
+                        setConfirmClearArchive(false);
+                        setArchiveNotice('Archivio svuotato.');
+                      }}
+                      className="flex-1 py-2 px-3 rounded-xl bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
+                    >
+                      Conferma pulizia
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearArchive(false)}
+                      className="py-2 px-3 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-medium text-pal-muted dark:text-pal-lilac"
+                    >
+                      Annulla
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArchiveNotice(null);
+                    setConfirmClearArchive(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Svuota archivio articoli</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </section>
+    );
+  }
+
+  if (subView === 'notifications') {
+    return (
+      <NotificationsView
+        onBack={() => setSubView('main')}
+        settings={notificationSettings}
+        onUpdateSettings={onUpdateNotificationSettings}
+        history={notificationHistory}
+        onMarkAllRead={onMarkAllNotificationsRead}
+        onClearHistory={onClearNotificationHistory}
+        onOpenNotification={onOpenNotificationItem}
+        availableCategories={availableCategories}
+        lastUpdated={lastUpdated}
+        loadingFeeds={loadingFeeds}
+        onRefreshNow={onRefreshFeeds}
+      />
     );
   }
 
@@ -1258,6 +1427,14 @@ export function SettingsView({
     );
   }
 
+  const unreadNotifCount = notificationHistory.filter((n) => !n.read).length;
+  const refreshMeta =
+    AUTO_REFRESH_OPTIONS.find(
+      (o) => o.id === notificationSettings.autoRefreshMinutes
+    )?.shortLabel ?? 'Auto 5 min';
+  const hasUpdateAvailable =
+    updateCheck?.status === 'update-available' && Boolean(updateCheck.release);
+
   return (
     <section className="max-w-2xl mx-auto space-y-6">
       <div>
@@ -1265,286 +1442,226 @@ export function SettingsView({
           Impostazioni
         </h1>
         <p className="mt-1 text-sm text-pal-muted dark:text-pal-lilac">
-          Preferenze dell’app, aspetto, widget e statistiche.
+          Personalizza lettura, notifiche, backup e aggiornamenti.
         </p>
       </div>
 
-      {/* Clickable Settings Sections */}
-      <div className="space-y-3">
-        {/* Reading Statistics Entry Button */}
-        <button
-          type="button"
-          onClick={() => setSubView('stats')}
-          className="w-full rounded-2xl bg-white hover:bg-pal-lilac/18 dark:bg-pal-dark-card dark:hover:bg-pal-deep border border-pal-lilac/85 dark:border-pal-amethyst/30 p-5 flex items-center justify-between gap-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
-        >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="h-11 w-11 rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
-              <BarChart3 className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <p className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-                Statistiche di lettura
-              </p>
-              <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac truncate">
-                {allTimeSummary.totalSessions > 0 ? (
-                  <>
-                    <span className="font-mono tabular-nums">
-                      {formatDurationIt(allTimeSummary.totalSeconds)}
-                    </span>
-                    <span aria-hidden="true" className="mx-1.5">
-                      ·
-                    </span>
-                    <span className="font-mono tabular-nums">
-                      {allTimeSummary.uniqueArticles}{' '}
-                      {allTimeSummary.uniqueArticles === 1 ? 'articolo' : 'articoli'}
-                    </span>
-                  </>
-                ) : (
-                  'Grafici, argomenti preferiti e tempo di lettura'
-                )}
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="w-5 h-5 text-pal-amethyst dark:text-pal-lilac shrink-0" />
-        </button>
+      {/* Group 1: Lettura e aspetto */}
+      <div className="space-y-2.5">
+        <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-pal-muted dark:text-pal-lilac">
+          Lettura e aspetto
+        </h2>
 
-        {/* Appearance Entry Button */}
-        <button
-          type="button"
+        <SettingsRow
+          icon={
+            theme === 'dark' ? (
+              <Moon className="w-5 h-5" />
+            ) : theme === 'auto' ? (
+              <Smartphone className="w-5 h-5" />
+            ) : (
+              <Sun className="w-5 h-5" />
+            )
+          }
+          title="Aspetto"
+          subtitle={`${themeLabel} · ${currentPaletteOption.name}`}
           onClick={() => setSubView('appearance')}
-          className="w-full rounded-2xl bg-white hover:bg-pal-lilac/18 dark:bg-pal-dark-card dark:hover:bg-pal-deep border border-pal-lilac/85 dark:border-pal-amethyst/30 p-5 flex items-center justify-between gap-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
-        >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="h-11 w-11 rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
-              {theme === 'dark' ? (
-                <Moon className="w-5 h-5" />
-              ) : theme === 'auto' ? (
-                <Smartphone className="w-5 h-5" />
-              ) : (
-                <Sun className="w-5 h-5" />
-              )}
-            </div>
-            <div className="min-w-0">
-              <p className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-                Aspetto
-              </p>
-              <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac truncate">
-                {themeLabel} · {currentPaletteOption.name}
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="w-5 h-5 text-pal-amethyst dark:text-pal-lilac shrink-0" />
-        </button>
+        />
 
-        {/* Typography Entry Button */}
-        <button
-          type="button"
+        <SettingsRow
+          icon={<Type className="w-5 h-5" />}
+          title="Scrittura e font"
+          subtitle={`${currentFontOption.name} · ${currentSizeOption.label}`}
           onClick={() => setSubView('typography')}
-          className="w-full rounded-2xl bg-white hover:bg-pal-lilac/18 dark:bg-pal-dark-card dark:hover:bg-pal-deep border border-pal-lilac/85 dark:border-pal-amethyst/30 p-5 flex items-center justify-between gap-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
-        >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="h-11 w-11 rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
-              <Type className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <p className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-                Scrittura e font
-              </p>
-              <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac truncate">
-                {currentFontOption.name} · {currentSizeOption.label}
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="w-5 h-5 text-pal-amethyst dark:text-pal-lilac shrink-0" />
-        </button>
+        />
 
-        {/* Home Screen Feed Widget Entry Button */}
-        <button
-          type="button"
+        <SettingsRow
+          icon={<Bell className="w-5 h-5" />}
+          title="Notifiche e aggiornamento"
+          showBadge={unreadNotifCount > 0}
+          highlightSubtitle={unreadNotifCount > 0}
+          subtitle={
+            unreadNotifCount > 0
+              ? `${unreadNotifCount} ${unreadNotifCount === 1 ? 'nuovo avviso' : 'nuovi avvisi'} · ${refreshMeta}`
+              : !notificationSettings.enabled && notificationSettings.tags.length > 0
+                ? `${refreshMeta} · Avvisi in pausa`
+                : notificationSettings.tags.length > 0
+                  ? `${refreshMeta} · ${notificationSettings.tags.length} ${notificationSettings.tags.length === 1 ? 'tag seguito' : 'tag seguiti'}`
+                  : `${refreshMeta} · Scegli tag da seguire`
+          }
+          onClick={() => setSubView('notifications')}
+        />
+
+        <SettingsRow
+          icon={<LayoutGrid className="w-5 h-5" />}
+          title="Widget feed"
+          subtitle={`Scrittura: ${getWidgetTextSizeOption(widgetTextSize).label} · Aggiunta alla Home`}
           onClick={() => setSubView('widget')}
-          className="w-full rounded-2xl bg-white hover:bg-pal-lilac/18 dark:bg-pal-dark-card dark:hover:bg-pal-deep border border-pal-lilac/85 dark:border-pal-amethyst/30 p-5 flex items-center justify-between gap-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
-        >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="h-11 w-11 rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
-              <LayoutGrid className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <p className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-                Widget feed
-              </p>
-              <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac truncate">
-                Anteprima e aggiunta rapida alla schermata Home
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="w-5 h-5 text-pal-amethyst dark:text-pal-lilac shrink-0" />
-        </button>
+        />
+      </div>
 
-        {/* Backup & Restore Entry Button */}
-        <button
-          type="button"
+      {/* Group 2: Dati e attività */}
+      <div className="space-y-2.5">
+        <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-pal-muted dark:text-pal-lilac">
+          Dati e attività
+        </h2>
+
+        <SettingsRow
+          icon={<BarChart3 className="w-5 h-5" />}
+          title="Statistiche di lettura"
+          subtitle={
+            allTimeSummary.totalSessions > 0 ? (
+              <>
+                <span className="font-mono tabular-nums">
+                  {formatDurationIt(allTimeSummary.totalSeconds)}
+                </span>
+                <span aria-hidden="true" className="mx-1.5">
+                  ·
+                </span>
+                <span className="font-mono tabular-nums">
+                  {allTimeSummary.uniqueArticles}{' '}
+                  {allTimeSummary.uniqueArticles === 1 ? 'articolo' : 'articoli'}
+                </span>
+              </>
+            ) : (
+              'Grafici, argomenti preferiti e tempo di lettura'
+            )
+          }
+          onClick={() => setSubView('stats')}
+        />
+
+        <SettingsRow
+          icon={<HardDriveDownload className="w-5 h-5" />}
+          title="Backup e ripristino"
+          subtitle={
+            articles.length > 0
+              ? `Esporta dati · ${articles.length} ${articles.length === 1 ? 'articolo in archivio' : 'articoli in archivio'}`
+              : 'Esporta o importa siti, preferenze, tag e statistiche'
+          }
           onClick={() => {
             setBackupNotice(null);
+            setArchiveNotice(null);
+            setConfirmClearArchive(false);
             setSubView('backup');
           }}
-          className="w-full rounded-2xl bg-white hover:bg-pal-lilac/18 dark:bg-pal-dark-card dark:hover:bg-pal-deep border border-pal-lilac/85 dark:border-pal-amethyst/30 p-5 flex items-center justify-between gap-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
-        >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="h-11 w-11 rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
-              <HardDriveDownload className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <p className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-                Backup e ripristino
-              </p>
-              <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac truncate">
-                Esporta o importa siti, categorie, aspetto e statistiche
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="w-5 h-5 text-pal-amethyst dark:text-pal-lilac shrink-0" />
-        </button>
+        />
 
-        {/* App Updates via GitHub Entry Button */}
-        <button
-          type="button"
-          onClick={() => setSubView('updates')}
-          className="w-full rounded-2xl bg-white hover:bg-pal-lilac/18 dark:bg-pal-dark-card dark:hover:bg-pal-deep border border-pal-lilac/85 dark:border-pal-amethyst/30 p-5 flex items-center justify-between gap-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
-        >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="h-11 w-11 rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
-              <ArrowDownToLine className="w-5 h-5" />
-            </div>
+        {/* Reading Tracking Privacy Toggle & Reset */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4 sm:p-5 space-y-4">
+          <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <p className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-                Aggiornamenti app
-              </p>
-              <p
-                className={`mt-0.5 text-xs truncate ${
-                  updateCheck?.status === 'update-available'
-                    ? 'font-semibold text-pal-royal dark:text-pal-lilac'
-                    : 'text-pal-muted dark:text-pal-lilac'
-                }`}
-              >
-                {updateCheck?.status === 'update-available' && updateCheck.release
-                  ? `Nuova versione v${updateCheck.release.version} disponibile su GitHub`
-                  : getSavedGitHubRepo()
-                    ? `Versione ${installedVersion} · Collegata a GitHub`
-                    : `Versione ${installedVersion} · Collega GitHub per aggiornare`}
+              <h3 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+                Registra statistiche di lettura
+              </h3>
+              <p className="mt-0.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+                Salva tempi e argomenti letti solo in locale su questo dispositivo.
               </p>
             </div>
-          </div>
-          <ChevronRight className="w-5 h-5 text-pal-amethyst dark:text-pal-lilac shrink-0" />
-        </button>
-
-        {/* Bug Report & Error Log Entry Button */}
-        <button
-          type="button"
-          onClick={() => setSubView('bugReport')}
-          className="w-full rounded-2xl bg-white hover:bg-pal-lilac/18 dark:bg-pal-dark-card dark:hover:bg-pal-deep border border-pal-lilac/85 dark:border-pal-amethyst/30 p-5 flex items-center justify-between gap-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
-        >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="h-11 w-11 rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
-              <Bug className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <p className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-                Segnala un bug
-              </p>
-              <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac truncate">
-                {recordedErrorCount > 0 ? (
-                  <>
-                    <span className="font-mono tabular-nums">
-                      {recordedErrorCount}
-                    </span>{' '}
-                    {recordedErrorCount === 1
-                      ? 'errore registrato'
-                      : 'errori registrati'}{' '}
-                    · Invia segnalazione
-                  </>
-                ) : (
-                  'Segnala un problema e consulta il registro errori'
-                )}
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="w-5 h-5 text-pal-amethyst dark:text-pal-lilac shrink-0" />
-        </button>
-      </div>
-
-      {/* Reading Tracking Privacy Toggle & Reset */}
-      <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-4">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-              Registra statistiche di lettura
-            </h2>
-            <p className="mt-0.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-              Salva tempi e argomenti letti solo in locale su questo dispositivo.
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={trackingEnabled}
-            aria-label="Attiva registrazione statistiche di lettura"
-            onClick={() => onToggleTracking(!trackingEnabled)}
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
-              trackingEnabled
-                ? 'bg-pal-royal dark:bg-pal-amethyst'
-                : 'bg-pal-lilac/70 dark:bg-pal-deep'
-            }`}
-          >
-            <span
-              className={`inline-block h-4 w-4 rounded-full bg-white dark:bg-pal-dark-bg transition-transform ${
-                trackingEnabled ? 'translate-x-6' : 'translate-x-1'
+            <button
+              type="button"
+              role="switch"
+              aria-checked={trackingEnabled}
+              aria-label="Attiva registrazione statistiche di lettura"
+              onClick={() => onToggleTracking(!trackingEnabled)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
+                trackingEnabled
+                  ? 'bg-pal-royal dark:bg-pal-amethyst'
+                  : 'bg-pal-lilac/70 dark:bg-pal-deep'
               }`}
-            />
-          </button>
-        </div>
-
-        {sessions.length > 0 && (
-          <div className="pt-3 border-t border-pal-lilac/50 dark:border-pal-amethyst/20">
-            {confirmReset ? (
-              <div className="space-y-2.5">
-                <p className="text-xs text-pal-deep dark:text-pal-mist">
-                  Vuoi eliminare tutta la cronologia e i tempi di lettura salvati?
-                </p>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClearStats();
-                      setConfirmReset(false);
-                    }}
-                    className="flex-1 py-2 px-3 rounded-xl bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
-                  >
-                    Conferma azzeramento
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmReset(false)}
-                    className="py-2 px-3 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-medium text-pal-muted dark:text-pal-lilac"
-                  >
-                    Annulla
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmReset(true)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Azzera statistiche</span>
-              </button>
-            )}
+            >
+              <span
+                className={`inline-block h-4 w-4 rounded-full bg-white dark:bg-pal-dark-bg transition-transform ${
+                  trackingEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
           </div>
-        )}
+
+          {sessions.length > 0 && (
+            <div className="pt-3 border-t border-pal-lilac/50 dark:border-pal-amethyst/20">
+              {confirmReset ? (
+                <div className="space-y-2.5">
+                  <p className="text-xs text-pal-deep dark:text-pal-mist">
+                    Vuoi eliminare tutta la cronologia e i tempi di lettura salvati?
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClearStats();
+                        setConfirmReset(false);
+                      }}
+                      className="flex-1 py-2 px-3 rounded-xl bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
+                    >
+                      Conferma azzeramento
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmReset(false)}
+                      className="py-2 px-3 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-medium text-pal-muted dark:text-pal-lilac"
+                    >
+                      Annulla
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Azzera statistiche</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* App Icon, Name & Version Footer */}
+      {/* Group 3: Sistema */}
+      <div className="space-y-2.5">
+        <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-pal-muted dark:text-pal-lilac">
+          Sistema
+        </h2>
+
+        <SettingsRow
+          icon={<ArrowDownToLine className="w-5 h-5" />}
+          title="Aggiornamenti app"
+          showBadge={hasUpdateAvailable}
+          highlightSubtitle={hasUpdateAvailable}
+          subtitle={
+            hasUpdateAvailable && updateCheck?.release
+              ? `Nuova versione v${updateCheck.release.version} disponibile su GitHub`
+              : savedGitHubRepo
+                ? `Versione ${installedVersion} · Collegata a GitHub`
+                : `Versione ${installedVersion} · Collega GitHub per aggiornare`
+          }
+          onClick={() => setSubView('updates')}
+        />
+
+        <SettingsRow
+          icon={<Bug className="w-5 h-5" />}
+          title="Segnala un bug"
+          subtitle={
+            recordedErrorCount > 0 ? (
+              <>
+                <span className="font-mono tabular-nums">
+                  {recordedErrorCount}
+                </span>{' '}
+                {recordedErrorCount === 1
+                  ? 'errore registrato'
+                  : 'errori registrati'}{' '}
+                · Invia segnalazione
+              </>
+            ) : (
+              'Segnala un problema e consulta il registro errori'
+            )
+          }
+          onClick={() => setSubView('bugReport')}
+        />
+      </div>
+
+      {/* App Icon, Name & Effective Installed Version Footer */}
       <footer className="pt-4 pb-2 flex flex-col items-center justify-center gap-2 text-center">
         <img
           src={APP_ICON_URL}
@@ -1558,7 +1675,7 @@ export function SettingsView({
             {APP_NAME}
           </p>
           <p className="font-mono tabular-nums text-xs text-pal-muted dark:text-pal-lilac">
-            Versione {APP_VERSION}
+            Versione {installedVersion}
           </p>
         </div>
       </footer>

@@ -1,10 +1,15 @@
 package app.sfoglia.rss;
 
+import android.Manifest;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
@@ -15,6 +20,10 @@ import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -54,6 +63,8 @@ public class MainActivity extends BridgeActivity {
     private static final int MAX_UPDATE_REDIRECTS = 5;
     private static final String USER_AGENT =
         "SfogliaRSSReader/1.0 (+https://sfoglia.app; RSS/Atom Feed Fetcher)";
+    private static final String NOTIFICATION_CHANNEL_ID = "feedmiao_tag_alerts";
+    private static final int REQUEST_POST_NOTIFICATIONS_CODE = 2041;
     private static final Pattern REQ_ID_PATTERN = Pattern.compile("^[a-zA-Z0-9_-]{1,64}$");
     private static final Pattern SAFE_APK_NAME_PATTERN = Pattern.compile("^[a-zA-Z0-9._-]{1,80}\\.apk$");
     private static final Pattern CHARSET_PATTERN = Pattern.compile("charset\\s*=\\s*\"?([A-Za-z0-9._-]+)\"?", Pattern.CASE_INSENSITIVE);
@@ -67,6 +78,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
 
         fetchExecutor = Executors.newFixedThreadPool(4);
+        ensureNotificationChannel();
 
         boolean isNightMode = isSystemNightMode(getResources().getConfiguration());
         applySystemBarsStyle(isNightMode ? "#190D2B" : "#F5F0FB", isNightMode);
@@ -76,6 +88,39 @@ public class MainActivity extends BridgeActivity {
             WebView webView = getBridge().getWebView();
             webView.addJavascriptInterface(new SfogliaNativeBridge(), "SfogliaNative");
         }
+    }
+
+    private void ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return;
+        }
+        try {
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager == null) return;
+            NotificationChannel existing = manager.getNotificationChannel(NOTIFICATION_CHANNEL_ID);
+            if (existing != null) return;
+            NotificationChannel channel = new NotificationChannel(
+                NOTIFICATION_CHANNEL_ID,
+                "Notifiche per argomenti",
+                NotificationManager.IMPORTANCE_DEFAULT
+            );
+            channel.setDescription("Avvisi quando esce un nuovo articolo che corrisponde ai tuoi tag su FeedMiao.");
+            manager.createNotificationChannel(channel);
+        } catch (Exception ignored) {
+            // Ignore notification channel setup errors
+        }
+    }
+
+    private boolean hasNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED
+            ) {
+                return false;
+            }
+        }
+        return NotificationManagerCompat.from(this).areNotificationsEnabled();
     }
 
     @Override
@@ -818,6 +863,13 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void setWidgetTextSize(String sizeId) {
+            android.content.Context appCtx = getApplicationContext();
+            FeedWidgetStore.saveTextSize(appCtx, sizeId);
+            FeedWidgetProvider.updateAllWidgets(appCtx);
+        }
+
+        @JavascriptInterface
         public boolean requestPinWidget() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
                 return false;
@@ -967,6 +1019,91 @@ public class MainActivity extends BridgeActivity {
                 }
             }
             return res.toString();
+        }
+
+        @JavascriptInterface
+        public boolean canShowNotifications() {
+            return hasNotificationPermission();
+        }
+
+        @JavascriptInterface
+        public boolean requestNotificationPermission() {
+            if (hasNotificationPermission()) {
+                return true;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        ActivityCompat.requestPermissions(
+                            MainActivity.this,
+                            new String[] { Manifest.permission.POST_NOTIFICATIONS },
+                            REQUEST_POST_NOTIFICATIONS_CODE
+                        );
+                    }
+                });
+                return false;
+            }
+            try {
+                Intent settingsIntent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        startActivity(settingsIntent);
+                    }
+                });
+            } catch (Exception ignored) {
+                // Ignore
+            }
+            return false;
+        }
+
+        @JavascriptInterface
+        public boolean showTagNotification(int notifId, String title, String body, String tagLabel) {
+            if (!hasNotificationPermission()) {
+                return false;
+            }
+            String safeTitle = (title != null && !title.trim().isEmpty())
+                ? title.trim().substring(0, Math.min(title.trim().length(), 140))
+                : "FeedMiao";
+            String safeBody = (body != null && !body.trim().isEmpty())
+                ? body.trim().substring(0, Math.min(body.trim().length(), 280))
+                : "Nuovo articolo per i tuoi tag.";
+
+            try {
+                ensureNotificationChannel();
+                Intent openIntent = new Intent(getApplicationContext(), MainActivity.class);
+                openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+                PendingIntent contentPending = PendingIntent.getActivity(
+                    getApplicationContext(),
+                    Math.abs(notifId) + 3000,
+                    openIntent,
+                    pendingFlags
+                );
+
+                NotificationCompat.Builder builder = new NotificationCompat.Builder(
+                    getApplicationContext(),
+                    NOTIFICATION_CHANNEL_ID
+                )
+                    .setSmallIcon(R.drawable.ic_stat_notification)
+                    .setContentTitle(safeTitle)
+                    .setContentText(safeBody)
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(safeBody))
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setAutoCancel(true)
+                    .setContentIntent(contentPending);
+
+                if (tagLabel != null && !tagLabel.trim().isEmpty()) {
+                    builder.setSubText(tagLabel.trim().substring(0, Math.min(tagLabel.trim().length(), 32)));
+                }
+
+                NotificationManagerCompat.from(getApplicationContext())
+                    .notify(Math.abs(notifId), builder.build());
+                return true;
+            } catch (Exception ex) {
+                return false;
+            }
         }
     }
 }

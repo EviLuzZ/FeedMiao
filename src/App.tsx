@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bell,
   Compass,
+  Loader2,
   Moon,
   Plus,
   RefreshCw,
@@ -20,25 +22,50 @@ import { SitesView } from './components/SitesView';
 import { useFeedLibrary } from './hooks/useFeedLibrary';
 import { useReadingStats } from './hooks/useReadingStats';
 import { APP_ICON_URL, APP_NAME } from './lib/appInfo';
-import { fetchBatchFeeds, syncNativeWidget } from './lib/clientRss';
+import {
+  clearArchivedArticles,
+  loadArchivedArticles,
+  mergeArticlesWithArchive,
+  saveArchivedArticles,
+} from './lib/articleArchive';
+import {
+  fetchBatchFeeds,
+  syncNativeWidget,
+  syncNativeWidgetTextSize,
+} from './lib/clientRss';
+import { readWidgetTextSize } from './lib/widgetSettings';
 import { logAppError } from './lib/errorLogger';
+import {
+  AUTO_REFRESH_OPTIONS,
+  dispatchSystemTagNotification,
+  matchArticleAgainstTags,
+  readNotificationHistory,
+  readNotificationSettings,
+  readNotifiedArticleKeys,
+  writeNotificationHistory,
+  writeNotificationSettings,
+  writeNotifiedArticleKeys,
+  type NotificationSettings,
+  type TagNotificationItem,
+} from './lib/notifications';
 import { getRecommendedSites } from './lib/recommendations';
 import {
   formatRelativeTimeIt,
   getSwatchByIndex,
   getSwatchForCategory,
-  sortArticlesByDateDesc,
   type ActiveView,
   type Article,
   type FeedFetchStatus,
 } from './types/feed';
+
+const INFINITE_PAGE_SIZE = 12;
 
 export default function App() {
   const library = useFeedLibrary();
   const readingStats = useReadingStats();
   const [activeView, setActiveView] = useState<ActiveView>('feed');
 
-  const [articles, setArticles] = useState<Article[]>([]);
+  const [articles, setArticles] = useState<Article[]>(() => loadArchivedArticles());
   const [feedStatuses, setFeedStatuses] = useState<Record<string, FeedFetchStatus>>({});
   const [loadingFeeds, setLoadingFeeds] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -47,6 +74,18 @@ export default function App() {
   const [selectedCategory, setSelectedCategory] = useState<string>('Tutti');
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [visibleCount, setVisibleCount] = useState<number>(INFINITE_PAGE_SIZE);
+
+  const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(
+    () => readNotificationSettings()
+  );
+  const [notificationHistory, setNotificationHistory] = useState<TagNotificationItem[]>(
+    () => readNotificationHistory()
+  );
+  const [activeToast, setActiveToast] = useState<{
+    item: TagNotificationItem;
+    extraCount: number;
+  } | null>(null);
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [readerArticle, setReaderArticle] = useState<Article | null>(null);
@@ -55,6 +94,16 @@ export default function App() {
     id: string;
     name: string;
   } | null>(null);
+
+  const articlesRef = useRef<Article[]>(articles);
+  articlesRef.current = articles;
+  const notifSettingsRef = useRef<NotificationSettings>(notificationSettings);
+  notifSettingsRef.current = notificationSettings;
+  const notifiedKeysRef = useRef<string[]>(readNotifiedArticleKeys());
+  const hasSeededKeysRef = useRef<boolean>(notifiedKeysRef.current.length > 0);
+  const lastUpdatedMsRef = useRef<number>(0);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const recommendedProposals = useMemo(
     () =>
@@ -88,14 +137,90 @@ export default function App() {
   const fetchAbortRef = useRef<AbortController | null>(null);
   const fetchSeqRef = useRef(0);
 
+  const processTagNotifications = useCallback((candidates: Article[]) => {
+    const settings = notifSettingsRef.current;
+    if (candidates.length === 0) return;
+
+    // Seed baseline keys silently on first run so existing old articles don't spam alerts
+    if (!hasSeededKeysRef.current) {
+      hasSeededKeysRef.current = true;
+      const seeded = Array.from(
+        new Set([
+          ...notifiedKeysRef.current,
+          ...articlesRef.current.map((a) => a.articleKey),
+          ...candidates.map((a) => a.articleKey),
+        ])
+      ).slice(-350);
+      notifiedKeysRef.current = seeded;
+      writeNotifiedArticleKeys(seeded);
+      return;
+    }
+
+    const seenSet = new Set(notifiedKeysRef.current);
+    const created: TagNotificationItem[] = [];
+    const nowIso = new Date().toISOString();
+
+    for (const art of candidates) {
+      if (seenSet.has(art.articleKey)) continue;
+      seenSet.add(art.articleKey);
+      notifiedKeysRef.current.push(art.articleKey);
+
+      if (!settings.enabled || settings.tags.length === 0) continue;
+      const matchedTags = matchArticleAgainstTags(art, settings.tags);
+      if (matchedTags.length === 0) continue;
+
+      created.push({
+        id: `notif_${art.articleKey}_${Date.now().toString(36)}`,
+        articleKey: art.articleKey,
+        matchedTags,
+        title: art.title,
+        sourceName: art.sourceName,
+        category: art.category,
+        link: art.link,
+        publishedAt: art.publishedAt,
+        receivedAt: nowIso,
+        read: false,
+      });
+    }
+
+    if (notifiedKeysRef.current.length > 350) {
+      notifiedKeysRef.current = notifiedKeysRef.current.slice(-350);
+    }
+    writeNotifiedArticleKeys(notifiedKeysRef.current);
+
+    if (created.length === 0) return;
+
+    setNotificationHistory((prev) => {
+      const next = [...created, ...prev].slice(0, 40);
+      writeNotificationHistory(next);
+      return next;
+    });
+
+    // Fire up to 3 system notifications per refresh cycle to avoid flooding
+    created.slice(0, 3).forEach((item) => {
+      dispatchSystemTagNotification(item);
+    });
+
+    // Show non-blocking in-app toast banner
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setActiveToast({
+      item: created[0],
+      extraCount: Math.max(0, created.length - 1),
+    });
+    toastTimerRef.current = setTimeout(() => {
+      setActiveToast(null);
+    }, 7000);
+  }, []);
+
   const fetchAllFeeds = useCallback(
-    async (forceRefresh = false) => {
+    async (forceRefresh = false, silent = false) => {
       fetchAbortRef.current?.abort();
       const requestSeq = ++fetchSeqRef.current;
 
       if (enabledFeeds.length === 0) {
         fetchAbortRef.current = null;
         setArticles([]);
+        saveArchivedArticles([]);
         setFeedStatuses({});
         setLoadingFeeds(false);
         setFetchError(null);
@@ -106,7 +231,9 @@ export default function App() {
       fetchAbortRef.current = controller;
 
       setLoadingFeeds(true);
-      setFetchError(null);
+      if (!silent) {
+        setFetchError(null);
+      }
       try {
         const data = await fetchBatchFeeds(
           enabledFeeds.map((f) => ({
@@ -122,11 +249,21 @@ export default function App() {
         );
         if (requestSeq !== fetchSeqRef.current) return;
 
-        setArticles(
-          Array.isArray(data.articles)
-            ? sortArticlesByDateDesc(data.articles)
-            : []
+        const incoming = Array.isArray(data.articles) ? data.articles : [];
+        const enabledIds = new Set(enabledFeeds.map((f) => f.id));
+        const { merged, newlyAdded } = mergeArticlesWithArchive(
+          articlesRef.current,
+          incoming,
+          enabledIds
         );
+
+        setArticles(merged);
+        saveArchivedArticles(merged);
+
+        if (newlyAdded.length > 0 || !hasSeededKeysRef.current) {
+          processTagNotifications(hasSeededKeysRef.current ? newlyAdded : merged);
+        }
+
         const statusMap: Record<string, FeedFetchStatus> = {};
         if (Array.isArray(data.feedStatuses)) {
           for (const st of data.feedStatuses as FeedFetchStatus[]) {
@@ -142,7 +279,10 @@ export default function App() {
           }
         }
         setFeedStatuses(statusMap);
-        setLastUpdated(data.fetchedAt || new Date().toISOString());
+        const nowIso = data.fetchedAt || new Date().toISOString();
+        setLastUpdated(nowIso);
+        lastUpdatedMsRef.current = Date.now();
+        setFetchError(null);
       } catch (err) {
         if (controller.signal.aborted || requestSeq !== fetchSeqRef.current) {
           return;
@@ -151,7 +291,9 @@ export default function App() {
           err instanceof Error
             ? err.message
             : 'Errore di rete durante il caricamento dei feed RSS.';
-        setFetchError(msg);
+        if (!silent || articlesRef.current.length === 0) {
+          setFetchError(msg);
+        }
         logAppError({
           source: 'network',
           message: msg,
@@ -162,7 +304,7 @@ export default function App() {
         }
       }
     },
-    [enabledFeeds]
+    [enabledFeeds, processTagNotifications]
   );
 
   useEffect(() => {
@@ -170,9 +312,37 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabledFeedsSignature]);
 
+  // Automatic silent refresh every 5 or 10 minutes + resume check when returning to app
+  useEffect(() => {
+    const minutes = notificationSettings.autoRefreshMinutes;
+    if (!minutes || enabledFeeds.length === 0) return;
+
+    const intervalMs = minutes * 60 * 1000;
+    const timer = window.setInterval(() => {
+      void fetchAllFeeds(true, true);
+    }, intervalMs);
+
+    const handleVisibility = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        lastUpdatedMsRef.current > 0 &&
+        Date.now() - lastUpdatedMsRef.current >= intervalMs
+      ) {
+        void fetchAllFeeds(true, true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [notificationSettings.autoRefreshMinutes, enabledFeeds.length, fetchAllFeeds]);
+
   useEffect(() => {
     return () => {
       fetchAbortRef.current?.abort();
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
 
@@ -180,6 +350,7 @@ export default function App() {
   useEffect(() => {
     if (articles.length > 0 || enabledFeeds.length === 0) {
       syncNativeWidget(articles, library.feeds);
+      syncNativeWidgetTextSize(readWidgetTextSize());
     }
   }, [articles, enabledFeeds.length, library.feeds]);
 
@@ -239,9 +410,85 @@ export default function App() {
   );
 
   const handleImportBackupText = useCallback(
-    (rawText: string) =>
-      library.importBackupFromText(rawText, readingStats.restoreStats),
+    (rawText: string) => {
+      const res = library.importBackupFromText(rawText, readingStats.restoreStats);
+      if (res.ok) {
+        setNotificationSettings(readNotificationSettings());
+      }
+      return res;
+    },
     [library.importBackupFromText, readingStats.restoreStats]
+  );
+
+  const handleUpdateNotificationSettings = useCallback((next: NotificationSettings) => {
+    setNotificationSettings(next);
+    writeNotificationSettings(next);
+    // When adding tags for the first time, mark currently visible articles as seen so only future ones notify
+    if (next.tags.length > 0 && !hasSeededKeysRef.current) {
+      hasSeededKeysRef.current = true;
+      const seeded = articlesRef.current.map((a) => a.articleKey).slice(-350);
+      notifiedKeysRef.current = seeded;
+      writeNotifiedArticleKeys(seeded);
+    }
+  }, []);
+
+  const handleMarkAllNotificationsRead = useCallback(() => {
+    setNotificationHistory((prev) => {
+      const next = prev.map((n) => (n.read ? n : { ...n, read: true }));
+      writeNotificationHistory(next);
+      return next;
+    });
+  }, []);
+
+  const handleClearNotificationHistory = useCallback(() => {
+    setNotificationHistory([]);
+    writeNotificationHistory([]);
+  }, []);
+
+  const handleClearArchive = useCallback(() => {
+    clearArchivedArticles();
+    setArticles([]);
+    setVisibleCount(INFINITE_PAGE_SIZE);
+    setLastUpdated(null);
+    lastUpdatedMsRef.current = 0;
+  }, []);
+
+  const handleOpenNotificationItem = useCallback((item: TagNotificationItem) => {
+    setNotificationHistory((prev) => {
+      const next = prev.map((n) => (n.id === item.id ? { ...n, read: true } : n));
+      writeNotificationHistory(next);
+      return next;
+    });
+    setActiveToast(null);
+
+    const existing = articlesRef.current.find((a) => a.articleKey === item.articleKey);
+    if (existing) {
+      setReaderArticle(existing);
+      return;
+    }
+
+    setReaderArticle({
+      id: item.articleKey,
+      articleKey: item.articleKey,
+      feedId: '',
+      title: item.title,
+      link: item.link,
+      sourceName: item.sourceName,
+      sourceUrl: item.link,
+      faviconUrl: '',
+      category: item.category,
+      author: '',
+      publishedAt: item.publishedAt,
+      excerpt: '',
+      paragraphs: [],
+      imageUrl: '',
+      readMinutes: 2,
+    });
+  }, []);
+
+  const unreadNotificationsCount = useMemo(
+    () => notificationHistory.filter((n) => !n.read).length,
+    [notificationHistory]
   );
 
   const filteredArticles = useMemo(() => {
@@ -263,6 +510,37 @@ export default function App() {
       return true;
     });
   }, [articles, selectedCategory, selectedSourceId, searchQuery]);
+
+  // Reset pagination chunk only when user changes filters or search query (never on auto-refresh)
+  useEffect(() => {
+    setVisibleCount(INFINITE_PAGE_SIZE);
+  }, [selectedCategory, selectedSourceId, searchQuery]);
+
+  const visibleArticles = useMemo(
+    () => filteredArticles.slice(0, visibleCount),
+    [filteredArticles, visibleCount]
+  );
+  const hasMoreArticles = visibleCount < filteredArticles.length;
+
+  // Infinite scroll IntersectionObserver
+  useEffect(() => {
+    if (activeView !== 'feed' || !hasMoreArticles) return;
+    const node = sentinelRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleCount((prev) =>
+            Math.min(prev + INFINITE_PAGE_SIZE, filteredArticles.length)
+          );
+        }
+      },
+      { rootMargin: '420px 0px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [activeView, hasMoreArticles, filteredArticles.length, visibleCount]);
 
   const todayFormatted = useMemo(() => {
     const raw = new Intl.DateTimeFormat('it-IT', {
@@ -445,6 +723,41 @@ export default function App() {
       </div>
 
       <main className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-5 sm:pt-7">
+        {/* Non-blocking In-App Tag Notification Banner */}
+        {activeToast && (
+          <div
+            role="status"
+            className="mb-4 rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-royal/40 dark:border-pal-lilac/40 shadow-md p-3.5 flex items-start gap-3"
+          >
+            <div className="h-9 w-9 rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/25 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
+              <Bell className="w-4 h-4" />
+            </div>
+            <button
+              type="button"
+              onClick={() => handleOpenNotificationItem(activeToast.item)}
+              className="min-w-0 flex-1 text-left"
+            >
+              <p className="text-[11px] font-semibold text-pal-royal dark:text-pal-lilac truncate">
+                {activeToast.item.matchedTags.map((t) => `#${t}`).join(' · ')}
+                {activeToast.extraCount > 0
+                  ? ` · +${activeToast.extraCount} altri`
+                  : ''}
+              </p>
+              <p className="mt-0.5 text-sm font-semibold text-pal-deep dark:text-pal-mist line-clamp-2 leading-snug">
+                {activeToast.item.title}
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveToast(null)}
+              aria-label="Chiudi notifica"
+              className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {activeView === 'feed' && (
           <div className="max-w-3xl mx-auto">
             {/* Main Discover RSS Feed Stream */}
@@ -469,6 +782,20 @@ export default function App() {
                         {enabledFeeds.length}{' '}
                         {enabledFeeds.length === 1 ? 'sito attivo' : 'siti attivi'}
                       </span>
+                      {notificationSettings.autoRefreshMinutes > 0 && (
+                        <>
+                          <span aria-hidden="true" className="mx-2">
+                            ·
+                          </span>
+                          <span>
+                            {
+                              AUTO_REFRESH_OPTIONS.find(
+                                (o) => o.id === notificationSettings.autoRefreshMinutes
+                              )?.shortLabel
+                            }
+                          </span>
+                        </>
+                      )}
                       {lastUpdated && (
                         <>
                           <span aria-hidden="true" className="mx-2">
@@ -652,9 +979,9 @@ export default function App() {
                   </button>
                 </div>
               ) : (
-                /* Google Discover Stream: Image on top, Title underneath, no excerpt */
+                /* Google Discover Infinite Stream: Image on top, Title underneath, no excerpt */
                 <div className="space-y-4">
-                  {filteredArticles.map((article, idx) => (
+                  {visibleArticles.map((article, idx) => (
                     <DiscoverCard
                       key={article.articleKey}
                       article={article}
@@ -665,6 +992,36 @@ export default function App() {
                       onFilterSource={handleFilterSource}
                     />
                   ))}
+
+                  {hasMoreArticles ? (
+                    <div
+                      ref={sentinelRef}
+                      className="pt-2 pb-4 flex flex-col items-center justify-center gap-2"
+                    >
+                      <div className="inline-flex items-center gap-2 text-xs font-medium text-pal-muted dark:text-pal-lilac">
+                        <Loader2 className="w-4 h-4 animate-spin text-pal-royal dark:text-pal-lilac" />
+                        <span>
+                          Carico altri articoli ({visibleArticles.length} di{' '}
+                          {filteredArticles.length})…
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVisibleCount((prev) =>
+                            Math.min(prev + INFINITE_PAGE_SIZE, filteredArticles.length)
+                          )
+                        }
+                        className="px-4 py-2 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/25 dark:hover:bg-pal-deep transition-colors"
+                      >
+                        Carica altri articoli
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="pt-2 pb-4 text-center text-xs text-pal-muted dark:text-pal-lilac">
+                      Hai visto tutti gli articoli salvati ({filteredArticles.length}).
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -697,7 +1054,6 @@ export default function App() {
             articles={articles}
             loadingFeeds={loadingFeeds}
             onRefreshFeeds={handleRefreshFeeds}
-            onOpenArticle={setReaderArticle}
             theme={library.theme}
             onSetTheme={library.setTheme}
             colorPalette={library.colorPalette}
@@ -708,8 +1064,17 @@ export default function App() {
             onSetFontPreset={library.setFontPreset}
             onOpenFeedView={handleOpenFeedView}
             customCategoriesCount={library.customCategories.length}
+            notificationSettings={notificationSettings}
+            onUpdateNotificationSettings={handleUpdateNotificationSettings}
+            notificationHistory={notificationHistory}
+            onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+            onClearNotificationHistory={handleClearNotificationHistory}
+            onOpenNotificationItem={handleOpenNotificationItem}
+            availableCategories={availableCategories}
+            lastUpdated={lastUpdated}
             onExportBackup={handleExportBackup}
             onImportBackupText={handleImportBackupText}
+            onClearArchive={handleClearArchive}
           />
         )}
       </main>
@@ -749,13 +1114,21 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveView('settings')}
-            className={`flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               activeView === 'settings'
                 ? 'text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
                 : 'text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
             }`}
           >
-            <SlidersHorizontal className="w-5 h-5" />
+            <div className="relative">
+              <SlidersHorizontal className="w-5 h-5" />
+              {unreadNotificationsCount > 0 && (
+                <span
+                  aria-label={`${unreadNotificationsCount} nuove notifiche`}
+                  className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-pal-royal dark:bg-pal-lilac ring-2 ring-pal-mist dark:ring-pal-dark-bg"
+                />
+              )}
+            </div>
             <span>Impostazioni</span>
           </button>
 

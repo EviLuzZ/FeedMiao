@@ -1,0 +1,354 @@
+import type { Article } from '../types/feed';
+
+export type AutoRefreshMinutes = 5 | 10 | 0;
+
+export interface NotificationSettings {
+  enabled: boolean;
+  autoRefreshMinutes: AutoRefreshMinutes;
+  tags: string[];
+}
+
+export interface TagNotificationItem {
+  id: string;
+  articleKey: string;
+  matchedTags: string[];
+  title: string;
+  sourceName: string;
+  category: string;
+  link: string;
+  publishedAt: string;
+  receivedAt: string;
+  read: boolean;
+}
+
+interface SfogliaNotificationBridgeGlobal {
+  SfogliaNative?: {
+    canShowNotifications?: () => boolean;
+    requestNotificationPermission?: () => boolean;
+    showTagNotification?: (
+      notifId: number,
+      title: string,
+      body: string,
+      tagLabel: string
+    ) => boolean;
+  };
+}
+
+const LS_NOTIF_SETTINGS_KEY = 'feedmiao_notif_settings_v1';
+const LS_NOTIFIED_KEYS_KEY = 'feedmiao_notified_keys_v1';
+const LS_NOTIF_HISTORY_KEY = 'feedmiao_notif_history_v1';
+
+const MAX_TAGS = 30;
+const MAX_NOTIFIED_KEYS = 350;
+const MAX_HISTORY_ITEMS = 40;
+const VALID_INTERVALS: readonly AutoRefreshMinutes[] = [5, 10, 0];
+
+export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
+  enabled: true,
+  autoRefreshMinutes: 5,
+  tags: [],
+};
+
+export const AUTO_REFRESH_OPTIONS: Array<{
+  id: AutoRefreshMinutes;
+  label: string;
+  shortLabel: string;
+}> = [
+  { id: 5, label: 'Ogni 5 minuti', shortLabel: 'Auto 5 min' },
+  { id: 10, label: 'Ogni 10 minuti', shortLabel: 'Auto 10 min' },
+  { id: 0, label: 'Solo manuale', shortLabel: 'Manuale' },
+];
+
+export const SUGGESTED_NOTIFICATION_TAGS = [
+  'AI',
+  'Apple',
+  'Android',
+  'Google',
+  'Formula 1',
+  'Calcio',
+  'Cinema',
+  'Spazio',
+  'Economia',
+  'Clima',
+  'Videogiochi',
+  'Europa',
+] as const;
+
+export function normalizeTagLabel(raw: string): string {
+  return raw
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/^#+/, '')
+    .slice(0, 36);
+}
+
+function normalizeForMatch(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function matchArticleAgainstTags(
+  article: Pick<Article, 'title' | 'excerpt' | 'category' | 'sourceName'>,
+  tags: readonly string[]
+): string[] {
+  if (!tags.length) return [];
+
+  const haystack = normalizeForMatch(
+    `${article.title} ${article.excerpt} ${article.category} ${article.sourceName}`
+  );
+  if (!haystack) return [];
+
+  const matched: string[] = [];
+  for (const tag of tags) {
+    const normTag = normalizeForMatch(tag);
+    if (!normTag) continue;
+
+    if (normTag.length <= 3) {
+      // Short tags like "AI", "F1", "UE" require word boundaries to avoid false positives (e.g. "ai" in "italia")
+      const re = new RegExp(`(?:^|[^a-z0-9])${escapeRegex(normTag)}(?:$|[^a-z0-9])`, 'i');
+      if (re.test(haystack)) {
+        matched.push(tag);
+      }
+    } else if (haystack.includes(normTag)) {
+      matched.push(tag);
+    }
+  }
+
+  return matched;
+}
+
+export function readNotificationSettings(): NotificationSettings {
+  if (typeof window === 'undefined') return DEFAULT_NOTIFICATION_SETTINGS;
+  try {
+    const raw = window.localStorage.getItem(LS_NOTIF_SETTINGS_KEY);
+    if (!raw) return DEFAULT_NOTIFICATION_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<NotificationSettings>;
+    const interval = VALID_INTERVALS.includes(parsed.autoRefreshMinutes as AutoRefreshMinutes)
+      ? (parsed.autoRefreshMinutes as AutoRefreshMinutes)
+      : 5;
+    const tags = Array.isArray(parsed.tags)
+      ? Array.from(
+          new Set(
+            parsed.tags
+              .filter((t): t is string => typeof t === 'string')
+              .map(normalizeTagLabel)
+              .filter(Boolean)
+          )
+        ).slice(0, MAX_TAGS)
+      : [];
+    return {
+      enabled: parsed.enabled !== false,
+      autoRefreshMinutes: interval,
+      tags,
+    };
+  } catch {
+    return DEFAULT_NOTIFICATION_SETTINGS;
+  }
+}
+
+export function writeNotificationSettings(settings: NotificationSettings): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      LS_NOTIF_SETTINGS_KEY,
+      JSON.stringify({
+        enabled: Boolean(settings.enabled),
+        autoRefreshMinutes: VALID_INTERVALS.includes(settings.autoRefreshMinutes)
+          ? settings.autoRefreshMinutes
+          : 5,
+        tags: settings.tags.slice(0, MAX_TAGS),
+      })
+    );
+  } catch {
+    // Ignore storage error
+  }
+}
+
+export function readNotifiedArticleKeys(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LS_NOTIFIED_KEYS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((k): k is string => typeof k === 'string' && Boolean(k.trim()))
+      .slice(-MAX_NOTIFIED_KEYS);
+  } catch {
+    return [];
+  }
+}
+
+export function writeNotifiedArticleKeys(keys: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      LS_NOTIFIED_KEYS_KEY,
+      JSON.stringify(keys.slice(-MAX_NOTIFIED_KEYS))
+    );
+  } catch {
+    // Ignore storage error
+  }
+}
+
+export function readNotificationHistory(): TagNotificationItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LS_NOTIF_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const clean: TagNotificationItem[] = [];
+    for (const item of parsed.slice(0, MAX_HISTORY_ITEMS)) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Partial<TagNotificationItem>;
+      if (typeof rec.id !== 'string' || typeof rec.title !== 'string') continue;
+      clean.push({
+        id: rec.id,
+        articleKey: typeof rec.articleKey === 'string' ? rec.articleKey : rec.id,
+        matchedTags: Array.isArray(rec.matchedTags)
+          ? rec.matchedTags.filter((t): t is string => typeof t === 'string').slice(0, 6)
+          : [],
+        title: rec.title.slice(0, 300),
+        sourceName: typeof rec.sourceName === 'string' ? rec.sourceName.slice(0, 120) : 'FeedMiao',
+        category: typeof rec.category === 'string' ? rec.category.slice(0, 40) : 'Generale',
+        link: typeof rec.link === 'string' ? rec.link : '',
+        publishedAt: typeof rec.publishedAt === 'string' ? rec.publishedAt : '',
+        receivedAt: typeof rec.receivedAt === 'string' ? rec.receivedAt : new Date().toISOString(),
+        read: Boolean(rec.read),
+      });
+    }
+    return clean;
+  } catch {
+    return [];
+  }
+}
+
+export function writeNotificationHistory(items: TagNotificationItem[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      LS_NOTIF_HISTORY_KEY,
+      JSON.stringify(items.slice(0, MAX_HISTORY_ITEMS))
+    );
+  } catch {
+    // Ignore storage error
+  }
+}
+
+export function sanitizeNotificationSettingsInput(raw: unknown): NotificationSettings | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = raw as Partial<NotificationSettings>;
+  const interval = VALID_INTERVALS.includes(rec.autoRefreshMinutes as AutoRefreshMinutes)
+    ? (rec.autoRefreshMinutes as AutoRefreshMinutes)
+    : 5;
+  const tags = Array.isArray(rec.tags)
+    ? Array.from(
+        new Set(
+          rec.tags
+            .filter((t): t is string => typeof t === 'string')
+            .map(normalizeTagLabel)
+            .filter(Boolean)
+        )
+      ).slice(0, MAX_TAGS)
+    : [];
+  return {
+    enabled: typeof rec.enabled === 'boolean' ? rec.enabled : true,
+    autoRefreshMinutes: interval,
+    tags,
+  };
+}
+
+// --- Native Android + Web Notification Delivery ---
+
+export function hasNativeNotifications(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as unknown as SfogliaNotificationBridgeGlobal;
+  return typeof win.SfogliaNative?.showTagNotification === 'function';
+}
+
+export function getNotificationPermissionState(): 'granted' | 'denied' | 'default' | 'unsupported' {
+  if (typeof window === 'undefined') return 'unsupported';
+  const win = window as unknown as SfogliaNotificationBridgeGlobal;
+  if (typeof win.SfogliaNative?.canShowNotifications === 'function') {
+    try {
+      return win.SfogliaNative.canShowNotifications() ? 'granted' : 'default';
+    } catch {
+      return 'default';
+    }
+  }
+  if (typeof Notification === 'undefined') return 'unsupported';
+  return Notification.permission;
+}
+
+export async function requestNotificationPermission(): Promise<'granted' | 'denied' | 'default' | 'unsupported'> {
+  if (typeof window === 'undefined') return 'unsupported';
+  const win = window as unknown as SfogliaNotificationBridgeGlobal;
+  if (typeof win.SfogliaNative?.requestNotificationPermission === 'function') {
+    try {
+      const granted = Boolean(win.SfogliaNative.requestNotificationPermission());
+      return granted ? 'granted' : getNotificationPermissionState();
+    } catch {
+      return 'default';
+    }
+  }
+  if (typeof Notification === 'undefined') return 'unsupported';
+  try {
+    return await Notification.requestPermission();
+  } catch {
+    return Notification.permission;
+  }
+}
+
+let notifIdSeq = 1000;
+
+export function dispatchSystemTagNotification(item: TagNotificationItem): boolean {
+  if (typeof window === 'undefined') return false;
+  const tagLabel = item.matchedTags.slice(0, 2).join(', ') || 'Nuovo articolo';
+  const notifTitle = `#${tagLabel} · ${item.sourceName}`;
+  const notifBody = item.title;
+
+  const win = window as unknown as SfogliaNotificationBridgeGlobal;
+  if (typeof win.SfogliaNative?.showTagNotification === 'function') {
+    try {
+      notifIdSeq = (notifIdSeq + 1) % 100000;
+      return Boolean(
+        win.SfogliaNative.showTagNotification(
+          notifIdSeq,
+          notifTitle,
+          notifBody,
+          tagLabel
+        )
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try {
+      const n = new Notification(notifTitle, {
+        body: notifBody,
+        icon: '/app-icon.png',
+        tag: item.articleKey,
+      });
+      n.onclick = () => {
+        window.focus();
+        n.close();
+      };
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}

@@ -72,14 +72,49 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Build Debug APK
+      - name: Configure release signing keystore
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            KEYSTORE_FILE="${RUNNER_TEMP}/feedmiao-release.jks"
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE"
+            test -s "$KEYSTORE_FILE"
+            echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+            echo "has_signing=true" >> "$GITHUB_OUTPUT"
+            echo "build_mode=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_signing=false" >> "$GITHUB_OUTPUT"
+            echo "build_mode=debug" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Firma provvisoria::Aggiungi i 4 Secrets di firma (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) su GitHub per generare APK e AAB firmati in modo definitivo per il Play Store."
+          fi
+
+      - name: Build signed Release APK & AAB
+        if: steps.signing.outputs.has_signing == 'true'
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease bundleRelease --no-daemon
+
+      - name: Build Debug APK (fallback without signing secrets)
+        if: steps.signing.outputs.has_signing != 'true'
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Rename APK with app name and version
+      - name: Prepare APK and AAB with app name and version
         id: apk_meta
+        env:
+          BUILD_MODE: ${{ steps.signing.outputs.build_mode }}
         run: |
           APP_VERSION=$(node --input-type=module -e "
             import fs from 'node:fs';
@@ -88,35 +123,64 @@ jobs:
             const raw = m ? m[1].trim() : '1.0.0';
             console.log(raw.replace(/[^0-9A-Za-z._-]/g, '') || '1.0.0');
           ")
-          APK_NAME="FeedMiao-v${APP_VERSION}"
+          BASE_NAME="FeedMiao-v${APP_VERSION}"
           mkdir -p apk-out
-          SOURCE_APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -n 1)
-          cp "$SOURCE_APK" "apk-out/${APK_NAME}.apk"
+
+          if [ "$BUILD_MODE" = "release" ]; then
+            SOURCE_APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)
+            cp "$SOURCE_APK" "apk-out/${BASE_NAME}.apk"
+            if ls android/app/build/outputs/bundle/release/*.aab >/dev/null 2>&1; then
+              SOURCE_AAB=$(ls android/app/build/outputs/bundle/release/*.aab | head -n 1)
+              cp "$SOURCE_AAB" "apk-out/${BASE_NAME}.aab"
+              echo "aab_path=apk-out/${BASE_NAME}.aab" >> "$GITHUB_OUTPUT"
+            else
+              echo "aab_path=" >> "$GITHUB_OUTPUT"
+            fi
+            SIGN_LABEL="Release firmata"
+          else
+            SOURCE_APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -n 1)
+            cp "$SOURCE_APK" "apk-out/${BASE_NAME}.apk"
+            echo "aab_path=" >> "$GITHUB_OUTPUT"
+            SIGN_LABEL="Debug (chiave temporanea)"
+          fi
+
           echo "app_version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
           echo "release_tag=v${APP_VERSION}" >> "$GITHUB_OUTPUT"
-          echo "artifact_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
-          echo "apk_path=apk-out/${APK_NAME}.apk" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=${BASE_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_path=apk-out/${BASE_NAME}.apk" >> "$GITHUB_OUTPUT"
+          echo "sign_label=${SIGN_LABEL}" >> "$GITHUB_OUTPUT"
 
-      - name: Publish GitHub Release with APK
+      - name: Publish GitHub Release with APK (and AAB if signed)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.apk_meta.outputs.release_tag }}
           APP_VERSION: ${{ steps.apk_meta.outputs.app_version }}
           APK_PATH: ${{ steps.apk_meta.outputs.apk_path }}
+          AAB_PATH: ${{ steps.apk_meta.outputs.aab_path }}
+          SIGN_LABEL: ${{ steps.apk_meta.outputs.sign_label }}
         run: |
+          ASSETS=("$APK_PATH")
+          if [ -n "$AAB_PATH" ] && [ -f "$AAB_PATH" ]; then
+            ASSETS+=("$AAB_PATH")
+          fi
+
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK_PATH" --clobber
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
             gh release edit "$TAG" --latest
           else
-            gh release create "$TAG" "$APK_PATH" \
+            gh release create "$TAG" "${ASSETS[@]}" \
               --title "FeedMiao v${APP_VERSION}" \
-              --notes "Aggiornamento FeedMiao v${APP_VERSION}. Puoi scaricare e installare l'aggiornamento direttamente dalle Impostazioni dell'app." \
+              --notes "Aggiornamento FeedMiao v${APP_VERSION} (${SIGN_LABEL}). Puoi scaricare e installare l'APK direttamente dalle Impostazioni dell'app." \
               --latest
           fi
 
-      - name: Upload APK artifact
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v6
         with:
           name: ${{ steps.apk_meta.outputs.artifact_name }}
-          path: ${{ steps.apk_meta.outputs.apk_path }}
+          path: apk-out/*
           retention-days: 30
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/feedmiao-release.jks"

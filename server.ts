@@ -1085,7 +1085,7 @@ async function fetchAndParseFeed(
         .trim()
         .slice(0, 120);
 
-      const items = (parsed.items || []).slice(0, 30);
+      const items = (parsed.items || []).slice(0, 80);
       const articles: ParsedArticle[] = [];
 
       for (const rawItem of items) {
@@ -1145,7 +1145,7 @@ async function fetchAndParseFeed(
 
       const entry: FeedCacheEntry = {
         fetchedAt: Date.now(),
-        articles: articles.slice(0, 14),
+        articles: articles.slice(0, 60),
         siteTitle: resolvedTitle,
         siteUrl: resolvedSiteUrl,
         faviconUrl: resolvedFavicon,

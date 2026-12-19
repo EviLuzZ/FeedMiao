@@ -2,6 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { APP_NAME, APP_VERSION } from '../lib/appInfo';
 import { getSavedGitHubRepo, normalizeGitHubRepo, saveGitHubRepo } from '../lib/appUpdater';
 import { shareNativeBackupFile } from '../lib/clientRss';
+import {
+  readNotificationSettings,
+  sanitizeNotificationSettingsInput,
+  writeNotificationSettings,
+  type NotificationSettings,
+} from '../lib/notifications';
 import type { ReadingSession } from './useReadingStats';
 import {
   CATEGORIES,
@@ -402,6 +408,7 @@ export function useFeedLibrary() {
       const now = new Date();
       const dateStamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       const savedGitHubRepo = getSavedGitHubRepo();
+      const notificationSettings = readNotificationSettings();
       const payload = {
         version: 2,
         app: APP_NAME,
@@ -415,6 +422,7 @@ export function useFeedLibrary() {
         textSize,
         fontPreset,
         githubRepo: savedGitHubRepo || undefined,
+        notificationSettings,
         readingSessions: extra?.readingSessions ?? [],
         trackingEnabled:
           typeof extra?.trackingEnabled === 'boolean'
@@ -488,6 +496,7 @@ export function useFeedLibrary() {
       let importedTextSize: TextSize | null = null;
       let importedFont: FontPreset | null = null;
       let importedGitHubRepo: string | null = null;
+      let importedNotificationSettings: NotificationSettings | null = null;
       let importedRawSessions: unknown = undefined;
       let importedTrackingEnabled: boolean | undefined = undefined;
 
@@ -547,6 +556,12 @@ export function useFeedLibrary() {
               const normalizedRepo = normalizeGitHubRepo(obj.githubRepo);
               if (normalizedRepo) {
                 importedGitHubRepo = normalizedRepo;
+              }
+            }
+            if (obj.notificationSettings) {
+              const cleanNotif = sanitizeNotificationSettingsInput(obj.notificationSettings);
+              if (cleanNotif) {
+                importedNotificationSettings = cleanNotif;
               }
             }
             if (Array.isArray(obj.readingSessions)) {
@@ -679,6 +694,7 @@ export function useFeedLibrary() {
           importedTextSize ||
           importedFont ||
           importedGitHubRepo ||
+          importedNotificationSettings ||
           typeof importedTrackingEnabled === 'boolean'
       );
       const restoredSessionsCount =
@@ -690,6 +706,7 @@ export function useFeedLibrary() {
       if (
         parsedFeeds.length === 0 &&
         importedCategories.length === 0 &&
+        importedDismissedIds.length === 0 &&
         restoredSessionsCount === 0 &&
         !prefsUpdated
       ) {
@@ -731,12 +748,18 @@ export function useFeedLibrary() {
         }
       }
 
+      let addedDismissedCount = 0;
       if (importedDismissedIds.length > 0) {
-        setDismissedSiteIds((prev) => {
-          const merged = new Set(prev);
-          for (const id of importedDismissedIds) merged.add(id);
-          return Array.from(merged).slice(-120);
-        });
+        const existingDismissed = new Set(dismissedSiteIds);
+        for (const id of importedDismissedIds) {
+          if (!existingDismissed.has(id)) {
+            existingDismissed.add(id);
+            addedDismissedCount++;
+          }
+        }
+        if (addedDismissedCount > 0) {
+          setDismissedSiteIds(Array.from(existingDismissed).slice(-120));
+        }
       }
 
       if (importedTheme) setThemeState(importedTheme);
@@ -744,6 +767,7 @@ export function useFeedLibrary() {
       if (importedTextSize) setTextSizeState(importedTextSize);
       if (importedFont) setFontPresetState(importedFont);
       if (importedGitHubRepo) saveGitHubRepo(importedGitHubRepo);
+      if (importedNotificationSettings) writeNotificationSettings(importedNotificationSettings);
 
       const parts: string[] = [];
       if (uniqueToAdd.length > 0) {
@@ -759,6 +783,11 @@ export function useFeedLibrary() {
       if (restoredSessionsCount > 0) {
         parts.push(
           `${restoredSessionsCount} ${restoredSessionsCount === 1 ? 'lettura salvata' : 'letture salvate'}`
+        );
+      }
+      if (addedDismissedCount > 0) {
+        parts.push(
+          `${addedDismissedCount} ${addedDismissedCount === 1 ? 'sito nascosto' : 'siti nascosti'}`
         );
       }
       if (prefsUpdated) {
@@ -779,7 +808,7 @@ export function useFeedLibrary() {
         message: 'Tutti i salvataggi del backup erano già presenti su questo dispositivo.',
       };
     },
-    [feeds, customCategories]
+    [feeds, customCategories, dismissedSiteIds]
   );
 
   return {

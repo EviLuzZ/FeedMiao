@@ -3,6 +3,7 @@ package app.sfoglia.rss;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import android.widget.RemoteViewsService;
@@ -24,6 +25,7 @@ public class FeedWidgetService extends RemoteViewsService {
 
         private final Context context;
         private final List<FeedWidgetStore.WidgetArticle> articles = new ArrayList<>();
+        private String textSize = "md";
 
         FeedRemoteViewsFactory(Context context) {
             this.context = context;
@@ -42,6 +44,7 @@ public class FeedWidgetService extends RemoteViewsService {
         private void reload() {
             articles.clear();
             articles.addAll(FeedWidgetStore.loadArticles(context));
+            textSize = FeedWidgetStore.loadTextSize(context);
         }
 
         @Override
@@ -87,6 +90,26 @@ public class FeedWidgetService extends RemoteViewsService {
             } else {
                 views.setViewVisibility(R.id.widget_item_meta_rest, View.GONE);
             }
+
+            float titleSp = 17f;
+            float sourceSp = 13.5f;
+            float metaSp = 13f;
+            if ("sm".equals(textSize)) {
+                titleSp = 15f;
+                sourceSp = 12f;
+                metaSp = 11.5f;
+            } else if ("lg".equals(textSize)) {
+                titleSp = 19f;
+                sourceSp = 14.5f;
+                metaSp = 14f;
+            } else if ("xl".equals(textSize)) {
+                titleSp = 21f;
+                sourceSp = 15.5f;
+                metaSp = 15f;
+            }
+            views.setTextViewTextSize(R.id.widget_item_source, TypedValue.COMPLEX_UNIT_SP, sourceSp);
+            views.setTextViewTextSize(R.id.widget_item_meta_rest, TypedValue.COMPLEX_UNIT_SP, metaSp);
+            views.setTextViewTextSize(R.id.widget_item_title, TypedValue.COMPLEX_UNIT_SP, titleSp);
 
             views.setTextViewText(R.id.widget_item_title, art.title);
 

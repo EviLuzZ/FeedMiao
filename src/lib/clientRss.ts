@@ -25,6 +25,7 @@ interface SfogliaNativeGlobal {
     syncSystemBars?: (hex: string, dark: boolean) => void;
     fetchUrl?: (reqId: string, url: string, acceptHeader: string) => void;
     syncWidgetData?: (articlesJson: string, feedsJson: string) => void;
+    setWidgetTextSize?: (sizeId: string) => void;
     requestPinWidget?: () => boolean;
     shareBackupFile?: (filename: string, jsonContent: string) => boolean;
   };
@@ -421,8 +422,8 @@ function parseFeedXml(
     .slice(0, 120);
 
   const rawItems = isAtom
-    ? getElementsByLocalName(doc, 'entry').slice(0, 30)
-    : getElementsByLocalName(doc, 'item').slice(0, 30);
+    ? getElementsByLocalName(doc, 'entry').slice(0, 80)
+    : getElementsByLocalName(doc, 'item').slice(0, 80);
 
   const articles: Article[] = [];
 
@@ -476,7 +477,7 @@ function parseFeedXml(
     });
   }
 
-  const sortedArticles = sortArticlesByDateDesc(articles).slice(0, 14);
+  const sortedArticles = sortArticlesByDateDesc(articles).slice(0, 60);
 
   return {
     articles: sortedArticles,
@@ -577,7 +578,7 @@ async function fetchBatchFeedsNatively(
   const sorted = sortArticlesByDateDesc(deduped);
 
   return {
-    articles: sorted.slice(0, 80),
+    articles: sorted.slice(0, 400),
     feedStatuses,
     fetchedAt: new Date().toISOString(),
   };
@@ -1248,6 +1249,18 @@ export function syncNativeWidget(articles: Article[], feeds: FeedSource[]): void
       }));
 
     bridge.syncWidgetData(JSON.stringify(compactArticles), JSON.stringify(enabledFeedSources));
+  } catch {
+    // Ignore when running outside the Android wrapper
+  }
+}
+
+export function syncNativeWidgetTextSize(size: 'sm' | 'md' | 'lg' | 'xl'): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const win = window as unknown as SfogliaNativeGlobal;
+    const bridge = win.SfogliaNative;
+    if (!bridge || typeof bridge.setWidgetTextSize !== 'function') return;
+    bridge.setWidgetTextSize(size);
   } catch {
     // Ignore when running outside the Android wrapper
   }

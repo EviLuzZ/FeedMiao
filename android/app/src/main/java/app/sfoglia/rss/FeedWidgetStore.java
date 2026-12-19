@@ -40,6 +40,7 @@ public final class FeedWidgetStore {
     private static final String KEY_ARTICLES_JSON = "articles_json";
     private static final String KEY_FEEDS_JSON = "feeds_json";
     private static final String KEY_UPDATED_AT_MS = "updated_at_ms";
+    private static final String KEY_TEXT_SIZE = "widget_text_size";
     private static final String THUMB_CACHE_DIR = "widget_thumbs";
     private static final int MAX_WIDGET_ARTICLES = 25;
     private static final int MAX_WIDGET_FEEDS = 20;
@@ -170,6 +171,24 @@ public final class FeedWidgetStore {
         } catch (Exception ignored) {
             // Keep existing widget data on malformed payload
         }
+    }
+
+    public static void saveTextSize(Context context, String sizeId) {
+        String normalized = normalizeTextSize(sizeId);
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().putString(KEY_TEXT_SIZE, normalized).apply();
+    }
+
+    public static String loadTextSize(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        return normalizeTextSize(prefs.getString(KEY_TEXT_SIZE, "md"));
+    }
+
+    private static String normalizeTextSize(String raw) {
+        if ("sm".equals(raw) || "md".equals(raw) || "lg".equals(raw) || "xl".equals(raw)) {
+            return raw;
+        }
+        return "md";
     }
 
     public static List<WidgetArticle> loadArticles(Context context) {

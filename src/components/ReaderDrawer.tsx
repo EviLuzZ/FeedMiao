@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Check, ExternalLink, Loader2, RefreshCw, Share2, X } from 'lucide-react';
+import { Bookmark, BookOpen, Check, ExternalLink, Loader2, RefreshCw, Share2, X } from 'lucide-react';
 import { fetchFullArticle, shareArticle } from '../lib/clientRss';
 import {
   formatRelativeTimeIt,
@@ -16,6 +16,8 @@ interface ReaderDrawerProps {
   onReadingComplete?: (article: Article, durationSec: number) => void;
   onExternalRead?: (article: Article) => void;
   onImageResolved?: (articleKey: string, imageUrl: string) => void;
+  isSaved?: boolean;
+  onToggleSave?: (article: Article) => void;
 }
 
 const FULL_DATE_FORMATTER = new Intl.DateTimeFormat('it-IT', {
@@ -64,6 +66,8 @@ export function ReaderDrawer({
   onReadingComplete,
   onExternalRead,
   onImageResolved,
+  isSaved = false,
+  onToggleSave,
 }: ReaderDrawerProps) {
   const onCompleteRef = useRef(onReadingComplete);
   onCompleteRef.current = onReadingComplete;
@@ -279,6 +283,28 @@ export function ReaderDrawer({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {onToggleSave && (
+              <button
+                type="button"
+                onClick={() => onToggleSave(article)}
+                aria-pressed={isSaved}
+                aria-label={
+                  isSaved
+                    ? 'Rimuovi dagli articoli salvati'
+                    : 'Salva articolo'
+                }
+                title={isSaved ? 'Rimuovi dai salvati' : 'Salva articolo'}
+                className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl transition-colors ${
+                  isSaved
+                    ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
+                    : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
+                }`}
+              >
+                <Bookmark
+                  className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`}
+                />
+              </button>
+            )}
             {safeHref && (
               <>
                 <button
@@ -456,30 +482,51 @@ export function ReaderDrawer({
                 {article.sourceName}
               </span>
             </span>
-            {safeHref && (
+            {(onToggleSave || safeHref) && (
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleShare}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-xs font-semibold text-pal-royal dark:text-pal-lilac whitespace-nowrap transition-colors"
-                >
-                  {copied ? (
-                    <Check className="w-3.5 h-3.5" />
-                  ) : (
-                    <Share2 className="w-3.5 h-3.5" />
-                  )}
-                  <span>{copied ? 'Link copiato' : 'Condividi'}</span>
-                </button>
-                <a
-                  href={safeHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => onExternalRead?.(article)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-xs font-semibold text-pal-royal dark:text-pal-lilac whitespace-nowrap transition-colors"
-                >
-                  <span>Apri fonte originale</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
+                {onToggleSave && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleSave(article)}
+                    aria-pressed={isSaved}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold whitespace-nowrap transition-colors ${
+                      isSaved
+                        ? 'bg-pal-royal border-pal-royal text-pal-mist dark:bg-pal-amethyst dark:border-pal-amethyst dark:text-pal-dark-bg'
+                        : 'bg-white dark:bg-pal-dark-bg border-pal-lilac/80 dark:border-pal-amethyst/30 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-pal-royal dark:text-pal-lilac'
+                    }`}
+                  >
+                    <Bookmark
+                      className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`}
+                    />
+                    <span>{isSaved ? 'Salvato' : 'Salva'}</span>
+                  </button>
+                )}
+                {safeHref && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleShare}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-xs font-semibold text-pal-royal dark:text-pal-lilac whitespace-nowrap transition-colors"
+                    >
+                      {copied ? (
+                        <Check className="w-3.5 h-3.5" />
+                      ) : (
+                        <Share2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>{copied ? 'Link copiato' : 'Condividi'}</span>
+                    </button>
+                    <a
+                      href={safeHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => onExternalRead?.(article)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-xs font-semibold text-pal-royal dark:text-pal-lilac whitespace-nowrap transition-colors"
+                    >
+                      <span>Apri fonte originale</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </>
+                )}
               </div>
             )}
           </div>

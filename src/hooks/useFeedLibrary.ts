@@ -8,6 +8,10 @@ import {
   writeNotificationSettings,
   type NotificationSettings,
 } from '../lib/notifications';
+import {
+  loadSavedArticles,
+  mergeImportedSavedArticles,
+} from '../lib/savedArticles';
 import type { ReadingSession } from './useReadingStats';
 import {
   CATEGORIES,
@@ -423,6 +427,7 @@ export function useFeedLibrary() {
         fontPreset,
         githubRepo: savedGitHubRepo || undefined,
         notificationSettings,
+        savedArticles: loadSavedArticles(),
         readingSessions: extra?.readingSessions ?? [],
         trackingEnabled:
           typeof extra?.trackingEnabled === 'boolean'
@@ -497,6 +502,7 @@ export function useFeedLibrary() {
       let importedFont: FontPreset | null = null;
       let importedGitHubRepo: string | null = null;
       let importedNotificationSettings: NotificationSettings | null = null;
+      let importedSavedArticlesRaw: unknown = undefined;
       let importedRawSessions: unknown = undefined;
       let importedTrackingEnabled: boolean | undefined = undefined;
 
@@ -563,6 +569,9 @@ export function useFeedLibrary() {
               if (cleanNotif) {
                 importedNotificationSettings = cleanNotif;
               }
+            }
+            if (Array.isArray(obj.savedArticles)) {
+              importedSavedArticlesRaw = obj.savedArticles;
             }
             if (Array.isArray(obj.readingSessions)) {
               importedRawSessions = obj.readingSessions;
@@ -702,12 +711,17 @@ export function useFeedLibrary() {
         typeof importedTrackingEnabled === 'boolean'
           ? (onRestoreStats?.(importedRawSessions, importedTrackingEnabled) ?? 0)
           : 0;
+      const restoredSavedCount =
+        importedSavedArticlesRaw !== undefined
+          ? mergeImportedSavedArticles(importedSavedArticlesRaw)
+          : 0;
 
       if (
         parsedFeeds.length === 0 &&
         importedCategories.length === 0 &&
         importedDismissedIds.length === 0 &&
         restoredSessionsCount === 0 &&
+        restoredSavedCount === 0 &&
         !prefsUpdated
       ) {
         return {
@@ -778,6 +792,11 @@ export function useFeedLibrary() {
       if (addedCategoriesCount > 0) {
         parts.push(
           `${addedCategoriesCount} ${addedCategoriesCount === 1 ? 'categoria' : 'categorie'}`
+        );
+      }
+      if (restoredSavedCount > 0) {
+        parts.push(
+          `${restoredSavedCount} ${restoredSavedCount === 1 ? 'articolo salvato' : 'articoli salvati'}`
         );
       }
       if (restoredSessionsCount > 0) {

@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Check, ExternalLink, Share2 } from 'lucide-react';
+import { Bookmark, Check, ExternalLink, Share2 } from 'lucide-react';
 import { shareArticle } from '../lib/clientRss';
 import {
   formatArticleTimeIt,
@@ -14,6 +14,8 @@ interface DiscoverCardProps {
   article: Article;
   variant?: 'lead' | 'compact';
   paletteIndex: number;
+  saved?: boolean;
+  onToggleSave?: (article: Article) => void;
   onOpen: (article: Article) => void;
   onFilterSource?: (feedId: string) => void;
   onExternalRead?: (article: Article) => void;
@@ -23,6 +25,8 @@ export const DiscoverCard = memo(function DiscoverCard({
   article,
   variant = 'lead',
   paletteIndex,
+  saved = false,
+  onToggleSave,
   onOpen,
   onFilterSource,
   onExternalRead,
@@ -125,39 +129,68 @@ export const DiscoverCard = memo(function DiscoverCard({
             )}
           </div>
 
-          {safeHref && (
+          {(onToggleSave || safeHref) && (
             <div className="flex items-center gap-0.5 shrink-0">
-              <button
-                type="button"
-                onClick={handleShare}
-                aria-label={
-                  copied
-                    ? 'Link copiato negli appunti'
-                    : `Condividi "${article.title}"`
-                }
-                title={copied ? 'Link copiato' : 'Condividi articolo'}
-                className="inline-flex items-center justify-center min-h-[34px] min-w-[34px] rounded-xl text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/20 transition-colors shrink-0"
-              >
-                {copied ? (
-                  <Check className="w-4 h-4" />
-                ) : (
-                  <Share2 className="w-4 h-4" />
-                )}
-              </button>
-              <a
-                href={safeHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onExternalRead?.(article);
-                }}
-                aria-label={`Apri "${article.title}" sul sito originale`}
-                title="Apri sul sito originale"
-                className="inline-flex items-center justify-center min-h-[34px] min-w-[34px] rounded-xl text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/20 transition-colors shrink-0"
-              >
-                <ExternalLink className="w-4 h-4" />
-              </a>
+              {onToggleSave && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleSave(article);
+                  }}
+                  aria-pressed={saved}
+                  aria-label={
+                    saved
+                      ? `Rimuovi "${article.title}" dagli articoli salvati`
+                      : `Salva "${article.title}"`
+                  }
+                  title={saved ? 'Rimuovi dai salvati' : 'Salva articolo'}
+                  className={`inline-flex items-center justify-center min-h-[34px] min-w-[34px] rounded-xl transition-colors shrink-0 ${
+                    saved
+                      ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
+                      : 'text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/20'
+                  }`}
+                >
+                  <Bookmark
+                    className={`w-4 h-4 ${saved ? 'fill-current' : ''}`}
+                  />
+                </button>
+              )}
+              {safeHref && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleShare}
+                    aria-label={
+                      copied
+                        ? 'Link copiato negli appunti'
+                        : `Condividi "${article.title}"`
+                    }
+                    title={copied ? 'Link copiato' : 'Condividi articolo'}
+                    className="inline-flex items-center justify-center min-h-[34px] min-w-[34px] rounded-xl text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/20 transition-colors shrink-0"
+                  >
+                    {copied ? (
+                      <Check className="w-4 h-4" />
+                    ) : (
+                      <Share2 className="w-4 h-4" />
+                    )}
+                  </button>
+                  <a
+                    href={safeHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onExternalRead?.(article);
+                    }}
+                    aria-label={`Apri "${article.title}" sul sito originale`}
+                    title="Apri sul sito originale"
+                    className="inline-flex items-center justify-center min-h-[34px] min-w-[34px] rounded-xl text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/20 transition-colors shrink-0"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                </>
+              )}
             </div>
           )}
         </div>

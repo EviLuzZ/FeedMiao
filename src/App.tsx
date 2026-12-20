@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
+  Bookmark,
   Compass,
   Loader2,
   Moon,
@@ -29,6 +30,12 @@ import {
   mergeArticlesWithArchive,
   saveArchivedArticles,
 } from './lib/articleArchive';
+import {
+  loadSavedArticles,
+  saveSavedArticles,
+  toggleSavedArticleList,
+  type SavedArticle,
+} from './lib/savedArticles';
 import {
   fetchArticleOgImage,
   fetchBatchFeeds,
@@ -68,6 +75,10 @@ export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('feed');
 
   const [articles, setArticles] = useState<Article[]>(() => loadArchivedArticles());
+  const [savedArticles, setSavedArticles] = useState<SavedArticle[]>(() =>
+    loadSavedArticles()
+  );
+  const [showSavedOnly, setShowSavedOnly] = useState(false);
   const [feedStatuses, setFeedStatuses] = useState<Record<string, FeedFetchStatus>>({});
   const [loadingFeeds, setLoadingFeeds] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -383,12 +394,36 @@ export default function App() {
     }
   }, [availableCategories, selectedCategory]);
 
+  const savedKeySet = useMemo(
+    () => new Set(savedArticles.map((art) => art.articleKey)),
+    [savedArticles]
+  );
+
+  const handleToggleSaveArticle = useCallback((article: Article) => {
+    setSavedArticles((prev) => {
+      const { next } = toggleSavedArticleList(prev, article);
+      saveSavedArticles(next);
+      return next;
+    });
+  }, []);
+
   const handleFilterSource = useCallback((id: string) => {
+    setShowSavedOnly(false);
     setSelectedSourceId(id);
     setSelectedCategory('Tutti');
   }, []);
 
-  const handleOpenFeedView = useCallback(() => setActiveView('feed'), []);
+  const handleOpenFeedView = useCallback(() => {
+    setShowSavedOnly(false);
+    setActiveView('feed');
+  }, []);
+
+  const handleOpenSavedView = useCallback(() => {
+    setSelectedSourceId(null);
+    setSelectedCategory('Tutti');
+    setShowSavedOnly(true);
+    setActiveView('feed');
+  }, []);
 
   const handleReadingComplete = useCallback(
     (art: Article, sec: number) => readingStats.recordSession(art, sec, 'drawer'),
@@ -409,6 +444,21 @@ export default function App() {
         });
         if (changed) {
           saveArchivedArticles(next);
+          return next;
+        }
+        return prev;
+      });
+      setSavedArticles((prev) => {
+        let changed = false;
+        const next = prev.map((art) => {
+          if (art.articleKey === articleKey && art.imageUrl !== imageUrl) {
+            changed = true;
+            return { ...art, imageUrl };
+          }
+          return art;
+        });
+        if (changed) {
+          saveSavedArticles(next);
           return next;
         }
         return prev;
@@ -453,6 +503,7 @@ export default function App() {
       const res = library.importBackupFromText(rawText, readingStats.restoreStats);
       if (res.ok) {
         setNotificationSettings(readNotificationSettings());
+        setSavedArticles(loadSavedArticles());
       }
       return res;
     },
@@ -532,14 +583,15 @@ export default function App() {
 
   const filteredArticles = useMemo(() => {
     const queryLower = searchQuery.trim().toLowerCase();
-    if (selectedCategory === 'Tutti' && !selectedSourceId && !queryLower) {
-      return articles;
+    const baseList: Article[] = showSavedOnly ? savedArticles : articles;
+    if (!showSavedOnly && selectedCategory === 'Tutti' && !selectedSourceId && !queryLower) {
+      return baseList;
     }
-    return articles.filter((art) => {
-      if (selectedCategory !== 'Tutti' && art.category !== selectedCategory) {
+    return baseList.filter((art) => {
+      if (!showSavedOnly && selectedCategory !== 'Tutti' && art.category !== selectedCategory) {
         return false;
       }
-      if (selectedSourceId && art.feedId !== selectedSourceId) {
+      if (!showSavedOnly && selectedSourceId && art.feedId !== selectedSourceId) {
         return false;
       }
       if (queryLower) {
@@ -548,12 +600,12 @@ export default function App() {
       }
       return true;
     });
-  }, [articles, selectedCategory, selectedSourceId, searchQuery]);
+  }, [articles, savedArticles, showSavedOnly, selectedCategory, selectedSourceId, searchQuery]);
 
   // Reset pagination chunk only when user changes filters or search query (never on auto-refresh)
   useEffect(() => {
     setVisibleCount(INFINITE_PAGE_SIZE);
-  }, [selectedCategory, selectedSourceId, searchQuery]);
+  }, [showSavedOnly, selectedCategory, selectedSourceId, searchQuery]);
 
   const visibleArticles = useMemo(
     () => filteredArticles.slice(0, visibleCount),
@@ -826,7 +878,7 @@ export default function App() {
           {/* Brand mark */}
           <button
             type="button"
-            onClick={() => setActiveView('feed')}
+            onClick={handleOpenFeedView}
             className="flex items-center justify-center lg:justify-start gap-3 px-1 lg:px-2 py-1 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
             aria-label={APP_NAME}
           >
@@ -846,17 +898,43 @@ export default function App() {
           <div className="flex flex-col gap-1.5">
             <button
               type="button"
-              onClick={() => setActiveView('feed')}
-              aria-current={activeView === 'feed' ? 'page' : undefined}
+              onClick={handleOpenFeedView}
+              aria-current={activeView === 'feed' && !showSavedOnly ? 'page' : undefined}
               title="Feed"
               className={`flex items-center justify-center lg:justify-start gap-3 min-h-[48px] px-3 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
-                activeView === 'feed'
+                activeView === 'feed' && !showSavedOnly
                   ? 'text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
                   : 'text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
               }`}
             >
               <Compass className="w-5 h-5 shrink-0" />
               <span className="hidden lg:inline">Feed</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenSavedView}
+              aria-current={activeView === 'feed' && showSavedOnly ? 'page' : undefined}
+              title="Articoli salvati"
+              className={`flex items-center justify-center lg:justify-between gap-3 min-h-[48px] px-3 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
+                activeView === 'feed' && showSavedOnly
+                  ? 'text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
+                  : 'text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
+              }`}
+            >
+              <span className="flex items-center gap-3">
+                <Bookmark
+                  className={`w-5 h-5 shrink-0 ${
+                    activeView === 'feed' && showSavedOnly ? 'fill-current' : ''
+                  }`}
+                />
+                <span className="hidden lg:inline">Salvati</span>
+              </span>
+              {savedArticles.length > 0 && (
+                <span className="hidden lg:inline font-mono tabular-nums text-xs opacity-80">
+                  {savedArticles.length}
+                </span>
+              )}
             </button>
 
             <button
@@ -1060,7 +1138,11 @@ export default function App() {
                       )}
                     </p>
                     <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist truncate">
-                      {selectedSourceObj ? selectedSourceObj.name : APP_NAME}
+                      {showSavedOnly
+                        ? 'Articoli salvati'
+                        : selectedSourceObj
+                          ? selectedSourceObj.name
+                          : APP_NAME}
                     </h1>
                   </div>
                 </div>
@@ -1122,43 +1204,83 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Category Filter Row */}
-              {availableCategories.length > 0 && (
-                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-                  {['Tutti', ...availableCategories].map((cat) => {
-                    const active = selectedCategory === cat && !selectedSourceId;
-                    const swatch = getSwatchForCategory(cat);
-                    return (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => {
-                          setSelectedCategory(cat);
-                          setSelectedSourceId(null);
-                        }}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                          active
-                            ? swatch.activeTabClass
-                            : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    );
-                  })}
+              {/* Category Filter Row + Salvati shortcut */}
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSavedOnly(false);
+                    setSelectedCategory('Tutti');
+                    setSelectedSourceId(null);
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    !showSavedOnly && selectedCategory === 'Tutti' && !selectedSourceId
+                      ? getSwatchForCategory('Tutti').activeTabClass
+                      : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
+                  }`}
+                >
+                  Tutti
+                </button>
 
-                  {selectedSourceObj && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedSourceId(null)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold whitespace-nowrap shrink-0"
-                    >
-                      <span>{selectedSourceObj.name}</span>
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSavedOnly(true);
+                    setSelectedCategory('Tutti');
+                    setSelectedSourceId(null);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    showSavedOnly
+                      ? 'bg-pal-royal text-pal-mist border border-pal-royal dark:bg-pal-amethyst dark:text-pal-dark-bg dark:border-pal-amethyst'
+                      : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
+                  }`}
+                >
+                  <Bookmark
+                    className={`w-3.5 h-3.5 ${showSavedOnly ? 'fill-current' : ''}`}
+                  />
+                  <span>Salvati</span>
+                  {savedArticles.length > 0 && (
+                    <span className="font-mono tabular-nums opacity-85">
+                      {savedArticles.length}
+                    </span>
                   )}
-                </div>
-              )}
+                </button>
+
+                {availableCategories.map((cat) => {
+                  const active =
+                    !showSavedOnly && selectedCategory === cat && !selectedSourceId;
+                  const swatch = getSwatchForCategory(cat);
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setShowSavedOnly(false);
+                        setSelectedCategory(cat);
+                        setSelectedSourceId(null);
+                      }}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                        active
+                          ? swatch.activeTabClass
+                          : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+
+                {selectedSourceObj && !showSavedOnly && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSourceId(null)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold whitespace-nowrap shrink-0"
+                  >
+                    <span>{selectedSourceObj.name}</span>
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
 
               {/* Fetch Error */}
               {fetchError && (
@@ -1206,7 +1328,7 @@ export default function App() {
                     </div>
                   ))}
                 </div>
-              ) : library.feeds.length === 0 ? (
+              ) : !showSavedOnly && library.feeds.length === 0 ? (
                 <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 p-10 text-center">
                   <h2 className="font-editorial text-xl font-semibold text-pal-deep dark:text-pal-mist">
                     Nessun sito aggiunto
@@ -1225,21 +1347,38 @@ export default function App() {
               ) : filteredArticles.length === 0 ? (
                 <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 p-10 text-center">
                   <h2 className="font-editorial text-xl font-semibold text-pal-deep dark:text-pal-mist">
-                    Nessun articolo trovato
+                    {showSavedOnly
+                      ? searchQuery.trim()
+                        ? 'Nessun articolo salvato trovato'
+                        : 'Nessun articolo salvato'
+                      : 'Nessun articolo trovato'}
                   </h2>
                   <p className="mt-2 text-sm text-pal-muted dark:text-pal-lilac">
-                    Prova a cambiare filtro o a rimuovere la ricerca.
+                    {showSavedOnly
+                      ? searchQuery.trim()
+                        ? 'Prova a rimuovere la ricerca per rivedere tutti gli articoli salvati.'
+                        : 'Tocca l’icona del segnalibro su un articolo per ritrovarlo qui in qualsiasi momento.'
+                      : 'Prova a cambiare filtro o a rimuovere la ricerca.'}
                   </p>
                   <button
                     type="button"
                     onClick={() => {
-                      setSelectedCategory('Tutti');
-                      setSelectedSourceId(null);
-                      setSearchQuery('');
+                      if (showSavedOnly && searchQuery.trim()) {
+                        setSearchQuery('');
+                      } else {
+                        setShowSavedOnly(false);
+                        setSelectedCategory('Tutti');
+                        setSelectedSourceId(null);
+                        setSearchQuery('');
+                      }
                     }}
                     className="mt-4 px-4 py-2 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-sm font-medium text-pal-mist dark:text-pal-dark-bg transition-colors"
                   >
-                    Mostra tutto
+                    {showSavedOnly
+                      ? searchQuery.trim()
+                        ? 'Mostra tutti i salvati'
+                        : 'Torna al feed'
+                      : 'Mostra tutto'}
                   </button>
                 </div>
               ) : (
@@ -1251,6 +1390,8 @@ export default function App() {
                       article={article}
                       variant={idx === 0 ? 'lead' : 'compact'}
                       paletteIndex={idx}
+                      saved={savedKeySet.has(article.articleKey)}
+                      onToggleSave={handleToggleSaveArticle}
                       onOpen={setReaderArticle}
                       onExternalRead={readingStats.recordExternalOpen}
                       onFilterSource={handleFilterSource}
@@ -1352,7 +1493,7 @@ export default function App() {
         <div className="max-w-lg mx-auto grid grid-cols-[1fr_1fr_1fr_auto] h-16 px-3 items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setActiveView('feed')}
+            onClick={handleOpenFeedView}
             className={`flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               activeView === 'feed'
                 ? 'text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
@@ -1424,6 +1565,8 @@ export default function App() {
         onReadingComplete={handleReadingComplete}
         onExternalRead={readingStats.recordExternalOpen}
         onImageResolved={handleArticleImageResolved}
+        isSaved={Boolean(readerArticle && savedKeySet.has(readerArticle.articleKey))}
+        onToggleSave={handleToggleSaveArticle}
       />
     </div>
   );

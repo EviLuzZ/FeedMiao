@@ -63,9 +63,19 @@ export const DiscoverCard = memo(function DiscoverCard({
           onOpen(article);
         }
       }}
-      className={`group cursor-pointer overflow-hidden rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${swatch.cardClass}`}
+      className={`group cursor-pointer overflow-hidden rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
+        isLead
+          ? 'md:col-span-2 xl:col-span-3 md:grid md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] md:items-stretch'
+          : 'md:h-full md:flex md:flex-col'
+      } ${swatch.cardClass}`}
     >
-      <div className="relative aspect-[16/9] w-full overflow-hidden bg-pal-mist dark:bg-pal-deep">
+      <div
+        className={`relative w-full overflow-hidden bg-pal-mist dark:bg-pal-deep ${
+          isLead
+            ? 'aspect-[16/9] md:aspect-auto md:h-full md:min-h-[270px] lg:min-h-[320px]'
+            : 'aspect-[16/9] md:aspect-[16/10] shrink-0'
+        }`}
+      >
         <ArticleImage
           src={article.imageUrl}
           alt={article.title}
@@ -75,8 +85,18 @@ export const DiscoverCard = memo(function DiscoverCard({
         />
       </div>
 
-      <div className="p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-3">
+      <div
+        className={
+          isLead
+            ? 'p-4 sm:p-5 md:p-7 lg:p-8 md:flex md:flex-col md:justify-between'
+            : 'p-4 sm:p-5 md:flex-1 md:flex md:flex-col'
+        }
+      >
+        <div
+          className={`flex items-center justify-between gap-3 ${
+            isLead ? 'md:order-1' : ''
+          }`}
+        >
           <div className="flex items-center gap-2 text-xs text-pal-muted dark:text-pal-lilac min-w-0">
             <button
               type="button"
@@ -143,8 +163,10 @@ export const DiscoverCard = memo(function DiscoverCard({
         </div>
 
         <h2
-          className={`mt-2 font-editorial font-semibold leading-snug tracking-tight text-pal-deep dark:text-pal-mist group-hover:text-pal-royal dark:group-hover:text-pal-lilac transition-colors line-clamp-3 ${
-            isLead ? 'text-xl sm:text-2xl' : 'text-[18px] sm:text-xl'
+          className={`mt-2 font-editorial font-semibold leading-snug tracking-tight text-pal-deep dark:text-pal-mist group-hover:text-pal-royal dark:group-hover:text-pal-lilac transition-colors ${
+            isLead
+              ? 'text-xl sm:text-2xl md:mt-0 md:my-auto md:py-5 md:text-[1.75rem] lg:text-[2rem] md:leading-[1.2] line-clamp-3 md:line-clamp-4'
+              : 'text-[18px] sm:text-xl md:text-[1.08rem] lg:text-[1.15rem] line-clamp-3'
           }`}
         >
           {article.title}

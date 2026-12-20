@@ -715,7 +715,7 @@ export default function App() {
       )}
 
       {recommendedProposals.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
           {visibleProposals.map((rec, idx) => (
             <div
               key={rec.site.id}
@@ -817,7 +817,133 @@ export default function App() {
         <div className="h-1.5 w-full pastel-ribbon" />
       </div>
 
-      <main className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-5 sm:pt-7">
+      {/* Tablet Left Navigation Rail (md+) */}
+      <aside
+        aria-label="Navigazione tablet"
+        className="hidden md:flex md:flex-col fixed inset-y-0 left-0 z-30 w-[84px] lg:w-[228px] bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-r border-pal-lilac/65 dark:border-pal-amethyst/25 safe-pt safe-pb safe-pl"
+      >
+        <div className="flex flex-col h-full pt-7 pb-4 px-3 lg:px-4 gap-5">
+          {/* Brand mark */}
+          <button
+            type="button"
+            onClick={() => setActiveView('feed')}
+            className="flex items-center justify-center lg:justify-start gap-3 px-1 lg:px-2 py-1 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
+            aria-label={APP_NAME}
+          >
+            <img
+              src={APP_ICON_URL}
+              alt={APP_NAME}
+              width={40}
+              height={40}
+              className="h-10 w-10 rounded-xl shadow-xs shrink-0 select-none"
+            />
+            <span className="hidden lg:block font-editorial text-xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist truncate">
+              {APP_NAME}
+            </span>
+          </button>
+
+          {/* Primary destinations */}
+          <div className="flex flex-col gap-1.5">
+            <button
+              type="button"
+              onClick={() => setActiveView('feed')}
+              aria-current={activeView === 'feed' ? 'page' : undefined}
+              title="Feed"
+              className={`flex items-center justify-center lg:justify-start gap-3 min-h-[48px] px-3 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
+                activeView === 'feed'
+                  ? 'text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
+                  : 'text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
+              }`}
+            >
+              <Compass className="w-5 h-5 shrink-0" />
+              <span className="hidden lg:inline">Feed</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveView('sites')}
+              aria-current={activeView === 'sites' ? 'page' : undefined}
+              title="Siti"
+              className={`flex items-center justify-center lg:justify-start gap-3 min-h-[48px] px-3 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
+                activeView === 'sites'
+                  ? 'text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
+                  : 'text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
+              }`}
+            >
+              <Rss className="w-5 h-5 shrink-0" />
+              <span className="hidden lg:inline">Siti</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveView('settings')}
+              aria-current={activeView === 'settings' ? 'page' : undefined}
+              title="Impostazioni"
+              className={`relative flex items-center justify-center lg:justify-start gap-3 min-h-[48px] px-3 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
+                activeView === 'settings'
+                  ? 'text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
+                  : 'text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
+              }`}
+            >
+              <div className="relative shrink-0">
+                <SlidersHorizontal className="w-5 h-5" />
+                {unreadNotificationsCount > 0 && (
+                  <span
+                    aria-label={`${unreadNotificationsCount} nuove notifiche`}
+                    className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-pal-royal dark:bg-pal-lilac ring-2 ring-pal-mist dark:ring-pal-dark-bg"
+                  />
+                )}
+              </div>
+              <span className="hidden lg:inline">Impostazioni</span>
+            </button>
+          </div>
+
+          {/* Primary Add Site action */}
+          <button
+            type="button"
+            onClick={() => setAddModalOpen(true)}
+            aria-label="Aggiungi sito"
+            title="Aggiungi sito"
+            className="flex items-center justify-center gap-2 min-h-[46px] px-3 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold shadow-xs transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
+          >
+            <Plus className="w-5 h-5 shrink-0" />
+            <span className="hidden lg:inline">Aggiungi sito</span>
+          </button>
+
+          {/* Bottom utilities */}
+          <div className="mt-auto pt-3 border-t border-pal-lilac/55 dark:border-pal-amethyst/20 flex flex-col gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                library.setTheme(
+                  library.resolvedTheme === 'dark' ? 'light' : 'dark'
+                )
+              }
+              aria-label={
+                library.resolvedTheme === 'dark'
+                  ? 'Passa al tema chiaro'
+                  : 'Passa al tema scuro'
+              }
+              title={
+                library.resolvedTheme === 'dark' ? 'Tema chiaro' : 'Tema scuro'
+              }
+              className="flex items-center justify-center lg:justify-start gap-3 min-h-[44px] px-3 rounded-xl text-sm font-medium text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30 transition-colors whitespace-nowrap"
+            >
+              {library.resolvedTheme === 'dark' ? (
+                <Sun className="w-5 h-5 shrink-0" />
+              ) : (
+                <Moon className="w-5 h-5 shrink-0" />
+              )}
+              <span className="hidden lg:inline">
+                {library.resolvedTheme === 'dark' ? 'Tema chiaro' : 'Tema scuro'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <main className="md:pl-[84px] lg:pl-[228px]">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 md:px-7 lg:px-9 pt-5 sm:pt-7">
         {/* Non-blocking In-App Tag Notification Banner */}
         {activeToast && (
           <div
@@ -854,7 +980,7 @@ export default function App() {
         )}
 
         {activeView === 'feed' && (
-          <div className="max-w-3xl mx-auto">
+          <div className="max-w-3xl mx-auto md:max-w-none">
             {/* Pull-to-refresh indicator */}
             <div
               aria-live="polite"
@@ -898,7 +1024,7 @@ export default function App() {
                     alt={APP_NAME}
                     width={46}
                     height={46}
-                    className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"
+                    className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none md:hidden"
                   />
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac truncate">
@@ -940,7 +1066,7 @@ export default function App() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <div className="relative flex-1 sm:w-52">
+                  <div className="relative flex-1 sm:w-52 md:w-64">
                     <Search
                       className="w-4 h-4 text-pal-amethyst absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                       aria-hidden="true"
@@ -1055,14 +1181,24 @@ export default function App() {
 
               {/* Loading Skeletons or Article Stream */}
               {loadingFeeds && articles.length === 0 ? (
-                <div className="space-y-4">
-                  {[0, 1, 2].map((n) => (
+                <div className="space-y-4 md:space-y-0 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3">
+                  {[0, 1, 2, 3].map((n) => (
                     <div
                       key={n}
-                      className={`rounded-2xl border overflow-hidden animate-pulse ${getSwatchByIndex(n).cardClass}`}
+                      className={`rounded-2xl border overflow-hidden animate-pulse ${
+                        n === 0
+                          ? 'md:col-span-2 xl:col-span-3 md:grid md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]'
+                          : ''
+                      } ${getSwatchByIndex(n).cardClass}`}
                     >
-                      <div className="aspect-[16/9] bg-pal-lilac/35 dark:bg-pal-deep" />
-                      <div className="p-5 space-y-2.5">
+                      <div
+                        className={`bg-pal-lilac/35 dark:bg-pal-deep ${
+                          n === 0
+                            ? 'aspect-[16/9] md:aspect-auto md:min-h-[270px]'
+                            : 'aspect-[16/9] md:aspect-[16/10]'
+                        }`}
+                      />
+                      <div className={`space-y-2.5 ${n === 0 ? 'p-5 md:p-7' : 'p-5'}`}>
                         <div className="h-3 w-36 rounded bg-pal-lilac/55 dark:bg-pal-amethyst/25" />
                         <div className="h-5 w-11/12 rounded bg-pal-lilac/55 dark:bg-pal-amethyst/25" />
                         <div className="h-5 w-2/3 rounded bg-pal-lilac/40 dark:bg-pal-amethyst/20" />
@@ -1107,8 +1243,8 @@ export default function App() {
                   </button>
                 </div>
               ) : (
-                /* Google Discover Infinite Stream: Image on top, Title underneath, no excerpt */
-                <div className="space-y-4">
+                /* Google Discover Infinite Stream on mobile, Editorial Magazine Grid on tablet */
+                <div className="space-y-4 md:space-y-0 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3">
                   {visibleArticles.map((article, idx) => (
                     <DiscoverCard
                       key={article.articleKey}
@@ -1124,7 +1260,7 @@ export default function App() {
                   {hasMoreArticles ? (
                     <div
                       ref={sentinelRef}
-                      className="pt-2 pb-4 flex flex-col items-center justify-center gap-2"
+                      className="pt-2 pb-4 md:col-span-2 xl:col-span-3 flex flex-col items-center justify-center gap-2"
                     >
                       <div className="inline-flex items-center gap-2 text-xs font-medium text-pal-muted dark:text-pal-lilac">
                         <Loader2 className="w-4 h-4 animate-spin text-pal-royal dark:text-pal-lilac" />
@@ -1146,7 +1282,7 @@ export default function App() {
                       </button>
                     </div>
                   ) : (
-                    <p className="pt-2 pb-4 text-center text-xs text-pal-muted dark:text-pal-lilac">
+                    <p className="pt-2 pb-4 md:col-span-2 xl:col-span-3 text-center text-xs text-pal-muted dark:text-pal-lilac">
                       Hai visto tutti gli articoli salvati ({filteredArticles.length}).
                     </p>
                   )}
@@ -1205,12 +1341,13 @@ export default function App() {
             onClearArchive={handleClearArchive}
           />
         )}
+        </div>
       </main>
 
-      {/* Bottom Navigation Bar: Feed, Siti, Impostazioni + icon-only Add button */}
+      {/* Smartphone Bottom Navigation Bar (< md): Feed, Siti, Impostazioni + icon-only Add button */}
       <nav
         aria-label="Navigazione principale"
-        className="fixed bottom-0 inset-x-0 z-30 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-t border-pal-lilac/65 dark:border-pal-amethyst/25 safe-pb safe-px"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-t border-pal-lilac/65 dark:border-pal-amethyst/25 safe-pb safe-px"
       >
         <div className="max-w-lg mx-auto grid grid-cols-[1fr_1fr_1fr_auto] h-16 px-3 items-center gap-1.5">
           <button

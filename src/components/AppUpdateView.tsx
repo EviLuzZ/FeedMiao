@@ -233,7 +233,7 @@ export function AppUpdateView({
   const noReleasesYet = checkResult?.status === 'no-releases';
 
   return (
-    <section className="max-w-2xl mx-auto space-y-6">
+    <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
       {/* Header */}
       <div className="space-y-4">
         <button

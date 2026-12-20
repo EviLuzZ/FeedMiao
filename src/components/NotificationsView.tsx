@@ -145,7 +145,7 @@ export function NotificationsView({
   };
 
   return (
-    <section className="max-w-2xl mx-auto space-y-6">
+    <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
       <div className="space-y-4">
         <button
           type="button"

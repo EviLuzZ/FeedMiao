@@ -258,7 +258,7 @@ export function ReaderDrawer({
     >
       <div
         ref={scrollContainerRef}
-        className="w-full max-w-2xl h-full overflow-y-auto bg-pal-mist dark:bg-pal-dark-card border-l border-pal-lilac/70 dark:border-pal-amethyst/25 shadow-2xl flex flex-col safe-pb"
+        className="w-full max-w-2xl md:max-w-3xl lg:max-w-4xl h-full overflow-y-auto bg-pal-mist dark:bg-pal-dark-card border-l border-pal-lilac/70 dark:border-pal-amethyst/25 shadow-2xl flex flex-col safe-pb"
         onClick={(e) => e.stopPropagation()}
       >
         <div
@@ -320,7 +320,7 @@ export function ReaderDrawer({
           </div>
         </div>
 
-        <article className="px-5 sm:px-8 py-6 sm:py-8 flex-1">
+        <article className="px-5 sm:px-8 md:px-12 py-6 sm:py-8 md:py-10 flex-1 w-full md:max-w-[760px] md:mx-auto">
           <div className="flex flex-wrap items-center gap-2 text-xs text-pal-muted dark:text-pal-lilac">
             <span>{article.category}</span>
             {fullDate && (
@@ -347,7 +347,7 @@ export function ReaderDrawer({
 
           <h1
             id="reader-article-title"
-            className="mt-3 font-editorial text-2xl sm:text-[1.85rem] font-semibold leading-tight text-pal-deep dark:text-pal-mist"
+            className="mt-3 font-editorial text-2xl sm:text-[1.85rem] md:text-[2.1rem] font-semibold leading-tight text-pal-deep dark:text-pal-mist"
           >
             {article.title}
           </h1>

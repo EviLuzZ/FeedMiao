@@ -381,7 +381,7 @@ export function SettingsView({
 
   if (subView === 'stats') {
     return (
-      <section className="max-w-3xl mx-auto space-y-6">
+      <section className="max-w-3xl md:max-w-5xl mx-auto space-y-6">
         <SubViewHeader
           title="Statistiche di lettura"
           subtitle="Cosa leggi e quanto tempo dedichi ai tuoi siti"
@@ -838,7 +838,7 @@ export function SettingsView({
     ];
 
     return (
-      <section className="max-w-2xl mx-auto space-y-6">
+      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
         <SubViewHeader
           title="Aspetto"
           subtitle="Scegli la modalità chiara o scura e personalizza la palette colori dell’app."
@@ -959,7 +959,7 @@ export function SettingsView({
 
   if (subView === 'typography') {
     return (
-      <section className="max-w-2xl mx-auto space-y-6">
+      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
         <SubViewHeader
           title="Scrittura e font"
           subtitle="Regola la grandezza del testo e scegli uno stile minimal per la lettura."
@@ -1125,7 +1125,7 @@ export function SettingsView({
     };
 
     return (
-      <section className="max-w-2xl mx-auto space-y-6">
+      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
         <SubViewHeader
           title="Widget feed"
           subtitle="Regola la grandezza della scrittura nel widget e aggiungilo alla schermata Home."
@@ -1276,7 +1276,7 @@ export function SettingsView({
     const archiveBytes = getArchiveStorageBytes();
 
     return (
-      <section className="max-w-2xl mx-auto space-y-6">
+      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
         <SubViewHeader
           title="Backup e ripristino"
           subtitle="Esporta o importa in un solo file siti, categorie, aspetto, font, notifiche e statistiche di lettura."
@@ -1511,7 +1511,7 @@ export function SettingsView({
     updateCheck?.status === 'update-available' && Boolean(updateCheck.release);
 
   return (
-    <section className="max-w-2xl mx-auto space-y-6">
+    <section className="max-w-2xl md:max-w-5xl mx-auto space-y-6">
       <div>
         <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
           Impostazioni
@@ -1521,6 +1521,7 @@ export function SettingsView({
         </p>
       </div>
 
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
       {/* Group 1: Lettura e aspetto */}
       <div className="space-y-2.5">
         <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-pal-muted dark:text-pal-lilac">
@@ -1574,6 +1575,7 @@ export function SettingsView({
         />
       </div>
 
+      <div className="space-y-6">
       {/* Group 2: Dati e attività */}
       <div className="space-y-2.5">
         <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-pal-muted dark:text-pal-lilac">
@@ -1662,6 +1664,8 @@ export function SettingsView({
           }
           onClick={() => setSubView('bugReport')}
         />
+      </div>
+      </div>
       </div>
 
       {/* App Icon, Name & Effective Installed Version Footer */}

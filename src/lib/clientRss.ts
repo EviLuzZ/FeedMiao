@@ -28,6 +28,7 @@ interface SfogliaNativeGlobal {
     setWidgetTextSize?: (sizeId: string) => void;
     requestPinWidget?: () => boolean;
     shareBackupFile?: (filename: string, jsonContent: string) => boolean;
+    shareArticle?: (title: string, url: string) => boolean;
   };
   __sfogliaNativeCallback?: (reqId: string, payloadJson: string) => void;
 }
@@ -1290,5 +1291,69 @@ export function shareNativeBackupFile(filename: string, jsonContent: string): bo
     return Boolean(bridge.shareBackupFile(filename, jsonContent));
   } catch {
     return false;
+  }
+}
+
+export async function shareArticle(
+  title: string,
+  url: string
+): Promise<'shared' | 'copied' | 'cancelled' | 'error'> {
+  if (typeof window === 'undefined' || !isSafeHttpUrl(url)) return 'error';
+  const safeUrl = url.trim();
+  const safeTitle = title.trim();
+
+  // Prefer native Android ACTION_SEND chooser inside the APK wrapper
+  try {
+    const win = window as unknown as SfogliaNativeGlobal;
+    const bridge = win.SfogliaNative;
+    if (bridge && typeof bridge.shareArticle === 'function') {
+      if (bridge.shareArticle(safeTitle, safeUrl)) {
+        return 'shared';
+      }
+    }
+  } catch {
+    // Fall through to Web Share API / clipboard
+  }
+
+  // Web Share API (mobile browsers & supported desktops)
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      await navigator.share({
+        title: safeTitle || undefined,
+        text: safeTitle || undefined,
+        url: safeUrl,
+      });
+      return 'shared';
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return 'cancelled';
+      }
+      // Fall through to clipboard copy
+    }
+  }
+
+  // Clipboard fallback
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(safeUrl);
+      return 'copied';
+    }
+  } catch {
+    // Try legacy execCommand fallback
+  }
+
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = safeUrl;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok ? 'copied' : 'error';
+  } catch {
+    return 'error';
   }
 }

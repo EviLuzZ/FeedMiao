@@ -1048,6 +1048,38 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public boolean shareArticle(String title, String url) {
+            if (!FeedWidgetStore.isSafeHttpUrl(url)) {
+                return false;
+            }
+            String safeUrl = url.trim();
+            String safeTitle = title != null ? title.trim() : "";
+            if (safeTitle.length() > 240) {
+                safeTitle = safeTitle.substring(0, 239).trim() + "…";
+            }
+            String shareText = safeTitle.isEmpty() ? safeUrl : safeTitle + "\n" + safeUrl;
+            try {
+                Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                shareIntent.setType("text/plain");
+                if (!safeTitle.isEmpty()) {
+                    shareIntent.putExtra(Intent.EXTRA_SUBJECT, safeTitle);
+                }
+                shareIntent.putExtra(Intent.EXTRA_TEXT, shareText);
+
+                Intent chooser = Intent.createChooser(shareIntent, "Condividi articolo");
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        startActivity(chooser);
+                    }
+                });
+                return true;
+            } catch (Exception ex) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
         public String getInstalledAppVersion() {
             JSONObject info = new JSONObject();
             try {

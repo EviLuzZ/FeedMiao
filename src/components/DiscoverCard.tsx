@@ -1,5 +1,6 @@
-import { memo } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { memo, useEffect, useRef, useState } from 'react';
+import { Check, ExternalLink, Share2 } from 'lucide-react';
+import { shareArticle } from '../lib/clientRss';
 import {
   formatArticleTimeIt,
   formatRelativeTimeIt,
@@ -31,6 +32,25 @@ export const DiscoverCard = memo(function DiscoverCard({
   const safeHref = isSafeHttpUrl(article.link) ? article.link : '';
   const swatch = getSwatchByIndex(paletteIndex);
   const isLead = variant === 'lead';
+  const [copied, setCopied] = useState(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+
+  const handleShare = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (!safeHref) return;
+    const outcome = await shareArticle(article.title, safeHref);
+    if (outcome === 'copied') {
+      setCopied(true);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => setCopied(false), 1800);
+    }
+  };
 
   return (
     <article
@@ -86,20 +106,39 @@ export const DiscoverCard = memo(function DiscoverCard({
           </div>
 
           {safeHref && (
-            <a
-              href={safeHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => {
-                e.stopPropagation();
-                onExternalRead?.(article);
-              }}
-              aria-label={`Apri "${article.title}" sul sito originale`}
-              title="Apri sul sito originale"
-              className="inline-flex items-center justify-center min-h-[34px] min-w-[34px] rounded-xl text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/20 transition-colors shrink-0"
-            >
-              <ExternalLink className="w-4 h-4" />
-            </a>
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleShare}
+                aria-label={
+                  copied
+                    ? 'Link copiato negli appunti'
+                    : `Condividi "${article.title}"`
+                }
+                title={copied ? 'Link copiato' : 'Condividi articolo'}
+                className="inline-flex items-center justify-center min-h-[34px] min-w-[34px] rounded-xl text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/20 transition-colors shrink-0"
+              >
+                {copied ? (
+                  <Check className="w-4 h-4" />
+                ) : (
+                  <Share2 className="w-4 h-4" />
+                )}
+              </button>
+              <a
+                href={safeHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onExternalRead?.(article);
+                }}
+                aria-label={`Apri "${article.title}" sul sito originale`}
+                title="Apri sul sito originale"
+                className="inline-flex items-center justify-center min-h-[34px] min-w-[34px] rounded-xl text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/20 transition-colors shrink-0"
+              >
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            </div>
           )}
         </div>
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ExternalLink, Loader2, RefreshCw, X } from 'lucide-react';
-import { fetchFullArticle } from '../lib/clientRss';
+import { BookOpen, Check, ExternalLink, Loader2, RefreshCw, Share2, X } from 'lucide-react';
+import { fetchFullArticle, shareArticle } from '../lib/clientRss';
 import {
   formatRelativeTimeIt,
   isSafeHttpUrl,
@@ -71,6 +71,15 @@ export function ReaderDrawer({
   const [loadingFull, setLoadingFull] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retrySeq, setRetrySeq] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setCopied(false);
+    return () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    };
+  }, [article?.articleKey]);
 
   useEffect(() => {
     if (!article) return;
@@ -218,6 +227,16 @@ export function ReaderDrawer({
   const displayAuthor = article.author || fullContent?.author || '';
   const displayHeroImage = article.imageUrl || fullContent?.leadImageUrl || '';
 
+  const handleShare = async () => {
+    if (!safeHref) return;
+    const outcome = await shareArticle(article.title, safeHref);
+    if (outcome === 'copied') {
+      setCopied(true);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => setCopied(false), 1800);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-pal-dark-bg/60 backdrop-blur-xs"
@@ -250,17 +269,34 @@ export function ReaderDrawer({
 
           <div className="flex items-center gap-1.5 shrink-0">
             {safeHref && (
-              <a
-                href={safeHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => onExternalRead?.(article)}
-                aria-label="Apri sul sito originale"
-                title="Apri sul sito originale"
-                className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20 transition-colors"
-              >
-                <ExternalLink className="w-4 h-4" />
-              </a>
+              <>
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  aria-label={
+                    copied ? 'Link copiato negli appunti' : 'Condividi articolo'
+                  }
+                  title={copied ? 'Link copiato' : 'Condividi articolo'}
+                  className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20 transition-colors"
+                >
+                  {copied ? (
+                    <Check className="w-4 h-4 text-pal-royal dark:text-pal-lilac" />
+                  ) : (
+                    <Share2 className="w-4 h-4" />
+                  )}
+                </button>
+                <a
+                  href={safeHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => onExternalRead?.(article)}
+                  aria-label="Apri sul sito originale"
+                  title="Apri sul sito originale"
+                  className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20 transition-colors"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              </>
             )}
             <button
               type="button"
@@ -410,16 +446,30 @@ export function ReaderDrawer({
               </span>
             </span>
             {safeHref && (
-              <a
-                href={safeHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => onExternalRead?.(article)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-xs font-semibold text-pal-royal dark:text-pal-lilac whitespace-nowrap transition-colors"
-              >
-                <span>Apri fonte originale</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-xs font-semibold text-pal-royal dark:text-pal-lilac whitespace-nowrap transition-colors"
+                >
+                  {copied ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : (
+                    <Share2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>{copied ? 'Link copiato' : 'Condividi'}</span>
+                </button>
+                <a
+                  href={safeHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => onExternalRead?.(article)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-xs font-semibold text-pal-royal dark:text-pal-lilac whitespace-nowrap transition-colors"
+                >
+                  <span>Apri fonte originale</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
             )}
           </div>
         </article>

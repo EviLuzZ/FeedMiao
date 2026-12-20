@@ -163,9 +163,13 @@ export function AppUpdateView({
 
     if (res.signatureMismatch) {
       setSignatureMismatchUrl(apkUrl);
+      const fpDetail =
+        res.installedSig && res.archiveSig
+          ? ` (installata: ${res.installedSig}, nuovo APK: ${res.archiveSig})`
+          : '';
       setInstallNotice({
         tone: 'info',
-        text: 'Questo APK ha una firma diversa dalla versione installata, quindi Android non può aggiornarlo direttamente. Succede una sola volta passando da una vecchia chiave temporanea: esporta un backup dalle Impostazioni, scarica l’APK dal pulsante qui sotto, disinstalla l’app attuale e installa il nuovo file.',
+        text: `Questo APK ha una firma diversa dalla versione installata${fpDetail}, quindi Android non può aggiornarlo direttamente. Esporta un backup dalle Impostazioni, scarica l’APK dal pulsante qui sotto, disinstalla l’app attuale e installa il nuovo file.`,
       });
       return;
     }
@@ -198,9 +202,13 @@ export function AppUpdateView({
     if (res.signatureMismatch) {
       setPendingCachedApk(null);
       setSignatureMismatchUrl(checkResult?.release?.apkUrl ?? null);
+      const fpDetail =
+        res.installedSig && res.archiveSig
+          ? ` (installata: ${res.installedSig}, nuovo APK: ${res.archiveSig})`
+          : '';
       setInstallNotice({
         tone: 'info',
-        text: 'Questo APK ha una firma diversa dalla versione installata, quindi Android non può aggiornarlo direttamente. Esporta un backup dalle Impostazioni, scarica l’APK dal pulsante qui sotto, disinstalla l’app attuale e installa il nuovo file.',
+        text: `Questo APK ha una firma diversa dalla versione installata${fpDetail}, quindi Android non può aggiornarlo direttamente. Esporta un backup dalle Impostazioni, scarica l’APK dal pulsante qui sotto, disinstalla l’app attuale e installa il nuovo file.`,
       });
       return;
     }

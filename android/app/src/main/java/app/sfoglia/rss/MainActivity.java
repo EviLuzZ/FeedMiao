@@ -47,6 +47,7 @@ import java.net.URI;
 import java.net.URL;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -650,10 +651,39 @@ public class MainActivity extends BridgeActivity {
         return pkgInfo.signatures;
     }
 
+    private static final class SignatureCheckResult {
+        final boolean matches;
+        final String installedSig;
+        final String archiveSig;
+
+        SignatureCheckResult(boolean matches, String installedSig, String archiveSig) {
+            this.matches = matches;
+            this.installedSig = installedSig;
+            this.archiveSig = archiveSig;
+        }
+    }
+
+    private static String shortCertFingerprint(Signature[] sigs) {
+        if (sigs == null || sigs.length == 0) {
+            return "";
+        }
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(sigs[0].toByteArray());
+            StringBuilder sb = new StringBuilder(8);
+            for (int i = 0; i < 4 && i < digest.length; i++) {
+                sb.append(String.format(Locale.US, "%02X", digest[i] & 0xFF));
+            }
+            return sb.toString();
+        } catch (Exception ex) {
+            return "";
+        }
+    }
+
     @SuppressWarnings("deprecation")
-    private boolean hasMatchingSignature(File apkFile) {
+    private SignatureCheckResult checkApkSignature(File apkFile) {
         if (apkFile == null || !apkFile.isFile()) {
-            return true;
+            return new SignatureCheckResult(true, "", "");
         }
         try {
             PackageManager pm = getPackageManager();
@@ -665,20 +695,24 @@ public class MainActivity extends BridgeActivity {
             PackageInfo archiveInfo = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), flags);
 
             if (installedInfo == null || archiveInfo == null) {
-                return true;
+                return new SignatureCheckResult(true, "", "");
             }
             if (archiveInfo.packageName != null && !getPackageName().equals(archiveInfo.packageName)) {
-                return true;
+                return new SignatureCheckResult(true, "", "");
             }
 
             Signature[] installedSigs = extractPackageSignatures(installedInfo);
             Signature[] archiveSigs = extractPackageSignatures(archiveInfo);
 
             if (installedSigs == null || installedSigs.length == 0 || archiveSigs == null || archiveSigs.length == 0) {
-                return true;
+                return new SignatureCheckResult(true, "", "");
             }
+
+            String installedFp = shortCertFingerprint(installedSigs);
+            String archiveFp = shortCertFingerprint(archiveSigs);
+
             if (installedSigs.length != archiveSigs.length) {
-                return false;
+                return new SignatureCheckResult(false, installedFp, archiveFp);
             }
 
             for (Signature inst : installedSigs) {
@@ -691,12 +725,12 @@ public class MainActivity extends BridgeActivity {
                     }
                 }
                 if (!found) {
-                    return false;
+                    return new SignatureCheckResult(false, installedFp, archiveFp);
                 }
             }
-            return true;
+            return new SignatureCheckResult(true, installedFp, archiveFp);
         } catch (Exception ex) {
-            return true;
+            return new SignatureCheckResult(true, "", "");
         }
     }
 
@@ -831,11 +865,14 @@ public class MainActivity extends BridgeActivity {
 
                     deliverUpdateProgress(reqId, 100, totalRead, Math.max(totalRead, contentLength));
 
-                    if (!hasMatchingSignature(finalFile)) {
+                    SignatureCheckResult sigCheck = checkApkSignature(finalFile);
+                    if (!sigCheck.matches) {
                         result.put("ok", true);
                         result.put("needsPermission", false);
                         result.put("launched", false);
                         result.put("signatureMismatch", true);
+                        result.put("installedSig", sigCheck.installedSig);
+                        result.put("archiveSig", sigCheck.archiveSig);
                         result.put("fileName", finalFile.getName());
                         result.put("bytes", totalRead);
                         return result;
@@ -1074,11 +1111,14 @@ public class MainActivity extends BridgeActivity {
                     res.put("error", "Pacchetto di aggiornamento non trovato. Riprova il download.");
                     return res.toString();
                 }
-                if (!hasMatchingSignature(apkFile)) {
+                SignatureCheckResult sigCheck = checkApkSignature(apkFile);
+                if (!sigCheck.matches) {
                     res.put("ok", true);
                     res.put("needsPermission", false);
                     res.put("launched", false);
                     res.put("signatureMismatch", true);
+                    res.put("installedSig", sigCheck.installedSig);
+                    res.put("archiveSig", sigCheck.archiveSig);
                     res.put("fileName", apkFile.getName());
                     return res.toString();
                 }

@@ -40,6 +40,8 @@ export interface NativeInstallResult {
   launched?: boolean;
   needsPermission?: boolean;
   signatureMismatch?: boolean;
+  installedSig?: string;
+  archiveSig?: string;
   fileName?: string;
   bytes?: number;
   error?: string;

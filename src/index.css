@@ -151,6 +151,7 @@
   html {
     font-family: var(--app-font-sans);
     scroll-behavior: smooth;
+    overscroll-behavior-y: contain;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 

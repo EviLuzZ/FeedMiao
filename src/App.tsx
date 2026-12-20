@@ -20,6 +20,7 @@ import { ReaderDrawer } from './components/ReaderDrawer';
 import { SettingsView } from './components/SettingsView';
 import { SitesView } from './components/SitesView';
 import { useFeedLibrary } from './hooks/useFeedLibrary';
+import { usePullToRefresh } from './hooks/usePullToRefresh';
 import { useReadingStats } from './hooks/useReadingStats';
 import { APP_ICON_URL, APP_NAME } from './lib/appInfo';
 import {
@@ -397,6 +398,16 @@ export default function App() {
     void fetchAllFeeds(true);
   }, [fetchAllFeeds]);
 
+  const pullToRefresh = usePullToRefresh({
+    enabled:
+      activeView === 'feed' &&
+      !addModalOpen &&
+      !readerArticle &&
+      enabledFeeds.length > 0,
+    isRefreshing: loadingFeeds,
+    onRefresh: handleRefreshFeeds,
+  });
+
   const handleCloseAddModal = useCallback(() => setAddModalOpen(false), []);
   const handleCloseReader = useCallback(() => setReaderArticle(null), []);
 
@@ -760,6 +771,39 @@ export default function App() {
 
         {activeView === 'feed' && (
           <div className="max-w-3xl mx-auto">
+            {/* Pull-to-refresh indicator */}
+            <div
+              aria-live="polite"
+              style={{
+                height: `${pullToRefresh.pullDistance}px`,
+                opacity: pullToRefresh.pullDistance > 6 ? Math.min(1, pullToRefresh.progress * 1.15) : 0,
+                transition: pullToRefresh.isPulling
+                  ? 'none'
+                  : 'height 220ms ease, opacity 180ms ease',
+              }}
+              className="overflow-hidden flex items-center justify-center pointer-events-none select-none"
+            >
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white dark:bg-pal-dark-card border border-pal-lilac/85 dark:border-pal-amethyst/35 shadow-xs text-xs font-semibold text-pal-royal dark:text-pal-lilac">
+                <RefreshCw
+                  style={
+                    loadingFeeds && pullToRefresh.pullDistance > 0
+                      ? undefined
+                      : { transform: `rotate(${Math.round(pullToRefresh.progress * 270)}deg)` }
+                  }
+                  className={`w-3.5 h-3.5 ${
+                    loadingFeeds && pullToRefresh.pullDistance > 0 ? 'animate-spin' : ''
+                  }`}
+                />
+                <span>
+                  {loadingFeeds && pullToRefresh.pullDistance > 0
+                    ? 'Aggiornamento…'
+                    : pullToRefresh.isTriggered
+                      ? 'Rilascia per aggiornare'
+                      : 'Trascina per aggiornare'}
+                </span>
+              </div>
+            </div>
+
             {/* Main Discover RSS Feed Stream */}
             <div className="min-w-0 space-y-5">
               {/* Utility Bar */}

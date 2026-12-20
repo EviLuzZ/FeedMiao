@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Bookmark, Check, ExternalLink, Share2 } from 'lucide-react';
+import { Bookmark, Check, ExternalLink, Share2, Sparkles } from 'lucide-react';
 import { shareArticle } from '../lib/clientRss';
 import {
   formatArticleTimeIt,
@@ -16,6 +16,7 @@ interface DiscoverCardProps {
   paletteIndex: number;
   saved?: boolean;
   onToggleSave?: (article: Article) => void;
+  onSummarize?: (article: Article) => void;
   onOpen: (article: Article) => void;
   onFilterSource?: (feedId: string) => void;
   onExternalRead?: (article: Article) => void;
@@ -27,6 +28,7 @@ export const DiscoverCard = memo(function DiscoverCard({
   paletteIndex,
   saved = false,
   onToggleSave,
+  onSummarize,
   onOpen,
   onFilterSource,
   onExternalRead,
@@ -129,8 +131,22 @@ export const DiscoverCard = memo(function DiscoverCard({
             )}
           </div>
 
-          {(onToggleSave || safeHref) && (
+          {(onSummarize || onToggleSave || safeHref) && (
             <div className="flex items-center gap-0.5 shrink-0">
+              {onSummarize && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSummarize(article);
+                  }}
+                  aria-label={`Riassumi "${article.title}" con Gemini`}
+                  title="Riassumi con Gemini"
+                  className="inline-flex items-center justify-center min-h-[34px] min-w-[34px] rounded-xl text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/20 transition-colors shrink-0"
+                >
+                  <Sparkles className="w-4 h-4" />
+                </button>
+              )}
               {onToggleSave && (
                 <button
                   type="button"

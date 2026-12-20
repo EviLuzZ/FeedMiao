@@ -102,6 +102,7 @@ export default function App() {
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [readerArticle, setReaderArticle] = useState<Article | null>(null);
+  const [readerAutoSummarize, setReaderAutoSummarize] = useState(false);
   const [showAllSuggested, setShowAllSuggested] = useState(false);
   const [lastDismissedSite, setLastDismissedSite] = useState<{
     id: string;
@@ -487,7 +488,18 @@ export default function App() {
   });
 
   const handleCloseAddModal = useCallback(() => setAddModalOpen(false), []);
-  const handleCloseReader = useCallback(() => setReaderArticle(null), []);
+  const handleOpenReader = useCallback((article: Article) => {
+    setReaderAutoSummarize(false);
+    setReaderArticle(article);
+  }, []);
+  const handleSummarizeArticle = useCallback((article: Article) => {
+    setReaderAutoSummarize(true);
+    setReaderArticle(article);
+  }, []);
+  const handleCloseReader = useCallback(() => {
+    setReaderArticle(null);
+    setReaderAutoSummarize(false);
+  }, []);
 
   const handleExportBackup = useCallback(
     () =>
@@ -1392,7 +1404,8 @@ export default function App() {
                       paletteIndex={idx}
                       saved={savedKeySet.has(article.articleKey)}
                       onToggleSave={handleToggleSaveArticle}
-                      onOpen={setReaderArticle}
+                      onSummarize={handleSummarizeArticle}
+                      onOpen={handleOpenReader}
                       onExternalRead={readingStats.recordExternalOpen}
                       onFilterSource={handleFilterSource}
                     />
@@ -1567,6 +1580,7 @@ export default function App() {
         onImageResolved={handleArticleImageResolved}
         isSaved={Boolean(readerArticle && savedKeySet.has(readerArticle.articleKey))}
         onToggleSave={handleToggleSaveArticle}
+        autoSummarize={readerAutoSummarize}
       />
     </div>
   );

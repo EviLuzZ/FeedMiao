@@ -5,6 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import Parser from 'rss-parser';
 import * as cheerio from 'cheerio';
+import { GoogleGenAI } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 
 const PORT = 3000;
@@ -14,9 +15,11 @@ const MAX_REDIRECTS = 3;
 const CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes
 const OG_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 const ARTICLE_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const SUMMARY_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 const MAX_FEED_CACHE_ENTRIES = 150;
 const MAX_OG_CACHE_ENTRIES = 300;
 const MAX_ARTICLE_CACHE_ENTRIES = 100;
+const MAX_SUMMARY_CACHE_ENTRIES = 200;
 const MAX_BATCH_FEEDS = 30;
 const USER_AGENT =
   'SfogliaRSSReader/1.0 (+https://sfoglia.app; RSS/Atom Feed Fetcher)';
@@ -106,6 +109,25 @@ const feedCache = new Map<string, FeedCacheEntry>();
 const inFlightFeeds = new Map<string, Promise<FeedCacheEntry>>();
 const ogImageCache = new Map<string, { url: string; fetchedAt: number }>();
 const articleCache = new Map<string, { data: ServerFullArticle; fetchedAt: number }>();
+const summaryCache = new Map<
+  string,
+  { overview: string; keyPoints: string[]; source: 'full' | 'rss'; fetchedAt: number }
+>();
+
+let cachedGeminiClient: { apiKey: string; client: GoogleGenAI } | null = null;
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) return null;
+  if (cachedGeminiClient && cachedGeminiClient.apiKey === apiKey) {
+    return cachedGeminiClient.client;
+  }
+  const client = new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+  cachedGeminiClient = { apiKey, client };
+  return client;
+}
 
 function setBoundedCache<T extends { fetchedAt: number }>(
   cache: Map<string, T>,
@@ -1602,6 +1624,225 @@ async function startServer() {
           ? err.message
           : 'Impossibile caricare il testo completo di questo articolo.';
       res.status(502).json({ error: message });
+    }
+  });
+
+  // Server-side article summarization using Gemini (gemini-helium via Interactions API)
+  app.post('/api/ai/summarize', async (req, res) => {
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error:
+          'Chiave API Gemini non configurata sul server. Verifica le impostazioni Secrets.',
+      });
+      return;
+    }
+
+    const title =
+      typeof req.body?.title === 'string'
+        ? req.body.title.trim().slice(0, 350)
+        : '';
+    const sourceName =
+      typeof req.body?.sourceName === 'string'
+        ? req.body.sourceName.trim().slice(0, 120)
+        : '';
+    const rawUrl =
+      typeof req.body?.url === 'string'
+        ? req.body.url.trim().slice(0, 1000)
+        : '';
+    let articleText =
+      typeof req.body?.text === 'string'
+        ? req.body.text.trim().slice(0, 18000)
+        : '';
+    let textSource: 'full' | 'rss' = articleText.length >= 220 ? 'full' : 'rss';
+
+    // If only a short RSS excerpt arrived and we have a URL, pull the full text first
+    if (articleText.length < 220 && rawUrl && /^https?:\/\//i.test(rawUrl)) {
+      try {
+        let extracted = articleCache.get(rawUrl)?.data;
+        if (!extracted) {
+          const { text, finalUrl } = await safeFetchText(
+            rawUrl,
+            'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5'
+          );
+          extracted = extractFullArticleFromHtml(text, finalUrl);
+          setBoundedCache(
+            articleCache,
+            rawUrl,
+            { data: extracted, fetchedAt: Date.now() },
+            MAX_ARTICLE_CACHE_ENTRIES,
+            ARTICLE_CACHE_TTL_MS
+          );
+        }
+        const fetchedText = extracted.blocks
+          .map((block) => {
+            if (block.type === 'list') {
+              return (block.items ?? []).map((item) => `- ${item}`).join('\n');
+            }
+            if (block.type === 'image') return '';
+            return block.text ?? '';
+          })
+          .filter(Boolean)
+          .join('\n\n')
+          .trim()
+          .slice(0, 18000);
+        if (fetchedText.length > articleText.length) {
+          articleText = fetchedText;
+          textSource = extracted.source === 'full' ? 'full' : 'rss';
+        }
+      } catch {
+        // Proceed with the RSS text we already have if site blocks scraping
+      }
+    }
+
+    if (articleText.length < 60) {
+      res.status(400).json({
+        error:
+          'Testo dell’articolo insufficiente per creare un riassunto affidabile.',
+      });
+      return;
+    }
+
+    const cacheKey = crypto
+      .createHash('sha256')
+      .update(`${rawUrl}|${title}|${articleText.slice(0, 200)}|${articleText.length}`)
+      .digest('hex');
+
+    const cachedSummary = summaryCache.get(cacheKey);
+    if (
+      cachedSummary &&
+      Date.now() - cachedSummary.fetchedAt < SUMMARY_CACHE_TTL_MS
+    ) {
+      res.json({
+        overview: cachedSummary.overview,
+        keyPoints: cachedSummary.keyPoints,
+        source: cachedSummary.source,
+      });
+      return;
+    }
+
+    const promptParts: string[] = [];
+    if (title) promptParts.push(`Titolo: ${title}`);
+    if (sourceName) promptParts.push(`Fonte: ${sourceName}`);
+    promptParts.push(`Testo:\n${articleText}`);
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        system_instruction:
+          'Sei un redattore esperto. Riassumi in italiano chiaro, naturale e neutrale l’articolo fornito. Usa esclusivamente i fatti presenti nel testo, senza inventare informazioni esterne e senza parlare in prima persona. Produci: (1) overview: un breve paragrafo scorrevole di 2-3 frasi che coglie il senso principale della notizia; (2) keyPoints: un elenco di 3-4 punti chiave sintetici e concreti.',
+        input: promptParts.join('\n\n'),
+        generation_config: { thinking_level: 'low' },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              overview: {
+                type: 'string',
+                description: 'Sintesi principale dell’articolo in 2-3 frasi.',
+              },
+              keyPoints: {
+                type: 'array',
+                items: { type: 'string' },
+                description: '3-4 punti chiave concisi dell’articolo.',
+              },
+            },
+            required: ['overview', 'keyPoints'],
+          },
+        },
+        store: false,
+      });
+
+      const rawOutput = (interaction.output_text || '').trim();
+      if (!rawOutput) {
+        res.status(502).json({
+          error: 'Il servizio non ha restituito alcun riassunto. Riprova.',
+        });
+        return;
+      }
+
+      let overview = '';
+      let keyPoints: string[] = [];
+      try {
+        const parsed = JSON.parse(rawOutput) as {
+          overview?: unknown;
+          keyPoints?: unknown;
+        };
+        if (typeof parsed.overview === 'string') {
+          overview = parsed.overview.trim();
+        }
+        if (Array.isArray(parsed.keyPoints)) {
+          keyPoints = parsed.keyPoints
+            .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+            .map((p) => p.trim())
+            .slice(0, 5);
+        }
+      } catch {
+        overview = rawOutput;
+      }
+
+      if (!overview) {
+        res.status(502).json({
+          error: 'Impossibile interpretare il riassunto ricevuto. Riprova.',
+        });
+        return;
+      }
+
+      setBoundedCache(
+        summaryCache,
+        cacheKey,
+        { overview, keyPoints, source: textSource, fetchedAt: Date.now() },
+        MAX_SUMMARY_CACHE_ENTRIES,
+        SUMMARY_CACHE_TTL_MS
+      );
+
+      res.json({ overview, keyPoints, source: textSource });
+    } catch (err: unknown) {
+      const status =
+        typeof (err as { status?: unknown })?.status === 'number'
+          ? (err as { status: number }).status
+          : 502;
+      const errMsg = err instanceof Error ? err.message : '';
+      const errCode =
+        typeof (err as { error?: { error?: { code?: unknown } } })?.error?.error?.code === 'string'
+          ? (err as { error: { error: { code: string } } }).error.error.code
+          : '';
+      console.error('[summarize] Gemini API error:', { status, code: errCode, message: errMsg });
+
+      if (
+        status === 402 ||
+        errCode === 'payment_required' ||
+        /prepayment credits|depleted|payment_required/i.test(errMsg)
+      ) {
+        res.status(402).json({
+          error:
+            'Crediti API Gemini esauriti per questo progetto. Gestisci i crediti o la chiave API in AI Studio (Impostazioni > Secrets).',
+        });
+        return;
+      }
+      if (
+        status === 403 ||
+        (status === 400 && /API_KEY_INVALID|api key/i.test(errMsg))
+      ) {
+        res.status(status).json({
+          error:
+            'Chiave API Gemini non valida o non autorizzata. Controlla le impostazioni Secrets.',
+        });
+        return;
+      }
+      if (status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(errMsg)) {
+        res.status(429).json({
+          error:
+            'Limite richieste Gemini raggiunto temporaneamente. Riprova tra qualche istante.',
+        });
+        return;
+      }
+      res.status(502).json({
+        error:
+          'Impossibile generare il riassunto in questo momento. Riprova tra poco.',
+      });
     }
   });
 

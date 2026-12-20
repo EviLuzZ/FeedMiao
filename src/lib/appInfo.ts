@@ -1,5 +1,5 @@
 export const APP_NAME = 'FeedMiao';
-export const APP_VERSION = '1.0.12';
+export const APP_VERSION = '1.0.14';
 export const APP_ICON_URL = '/app-icon.png';
 export const DEFAULT_GITHUB_REPO = (
   (import.meta.env.VITE_GITHUB_REPO as string | undefined) ?? ''

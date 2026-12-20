@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  buildOfflineExtractiveSummary,
   getCachedSummary,
   requestArticleSummary,
   type ArticleSummary,
@@ -317,6 +318,22 @@ export function ReaderDrawer({
     [article, fullContent, summary]
   );
 
+  const handleExtractOffline = useCallback(() => {
+    if (!article) return;
+    summaryAbortRef.current?.abort();
+    const extracted = buildOfflineExtractiveSummary(article, fullContent);
+    setSummaryOpen(true);
+    setSummaryLoading(false);
+    if (!extracted) {
+      setSummaryError(
+        'Testo dell’articolo insufficiente per estrarre punti chiave in locale.'
+      );
+      return;
+    }
+    setSummaryError(null);
+    setSummary(extracted);
+  }, [article, fullContent]);
+
   // Trigger summarization automatically once full text finishes loading when opened from the card's summary icon
   useEffect(() => {
     if (!article || !autoSummarize || fullFetchDoneKey !== article.articleKey) return;
@@ -581,18 +598,28 @@ export function ReaderDrawer({
                     <div className="h-3.5 w-3/4 rounded bg-pal-lilac/30 dark:bg-pal-amethyst/15 animate-pulse" />
                   </div>
                 ) : summaryError ? (
-                  <div className="space-y-2.5">
+                  <div className="space-y-3">
                     <p className="text-xs leading-relaxed text-pal-deep dark:text-pal-mist">
                       {summaryError}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => void handleGenerateSummary(true)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-pal-mist dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/30 transition-colors"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Riprova</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleExtractOffline}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-xs font-semibold text-pal-mist dark:text-pal-dark-bg transition-colors"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" />
+                        <span>Estrai punti chiave offline</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleGenerateSummary(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-pal-mist dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/30 transition-colors"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Riprova con Gemini</span>
+                      </button>
+                    </div>
                   </div>
                 ) : summary ? (
                   <div className="space-y-3">
@@ -606,12 +633,26 @@ export function ReaderDrawer({
                         ))}
                       </ul>
                     )}
-                    <p className="pt-1 text-xs text-pal-muted dark:text-pal-lilac">
-                      Generato con Gemini · basato su{' '}
-                      {summary.source === 'full'
-                        ? 'testo completo dell’articolo'
-                        : 'anteprima RSS'}
-                    </p>
+                    <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-pal-muted dark:text-pal-lilac">
+                      <span>
+                        {summary.source === 'offline'
+                          ? 'Estratto offline dal testo dell’articolo · senza Gemini'
+                          : `Generato con Gemini · basato su ${
+                              summary.source === 'full'
+                                ? 'testo completo dell’articolo'
+                                : 'anteprima RSS'
+                            }`}
+                      </span>
+                      {summary.source === 'offline' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleGenerateSummary(true)}
+                          className="font-semibold text-pal-royal dark:text-pal-lilac hover:underline"
+                        >
+                          Genera con Gemini
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ) : null}
               </div>

@@ -30,6 +30,7 @@ import {
   saveArchivedArticles,
 } from './lib/articleArchive';
 import {
+  fetchArticleOgImage,
   fetchBatchFeeds,
   syncNativeWidget,
   syncNativeWidgetTextSize,
@@ -394,6 +395,33 @@ export default function App() {
     [readingStats.recordSession]
   );
 
+  const handleArticleImageResolved = useCallback(
+    (articleKey: string, imageUrl: string) => {
+      if (!articleKey || !imageUrl) return;
+      setArticles((prev) => {
+        let changed = false;
+        const next = prev.map((art) => {
+          if (art.articleKey === articleKey && art.imageUrl !== imageUrl) {
+            changed = true;
+            return { ...art, imageUrl };
+          }
+          return art;
+        });
+        if (changed) {
+          saveArchivedArticles(next);
+          return next;
+        }
+        return prev;
+      });
+      setReaderArticle((prev) =>
+        prev && prev.articleKey === articleKey && prev.imageUrl !== imageUrl
+          ? { ...prev, imageUrl }
+          : prev
+      );
+    },
+    []
+  );
+
   const handleRefreshFeeds = useCallback(() => {
     void fetchAllFeeds(true);
   }, [fetchAllFeeds]);
@@ -552,6 +580,62 @@ export default function App() {
     observer.observe(node);
     return () => observer.disconnect();
   }, [activeView, hasMoreArticles, filteredArticles.length, visibleCount]);
+
+  // Persistent background queue fetching OpenGraph/article cover images for visible articles lacking one in RSS
+  const ogDoneRef = useRef<Set<string>>(new Set());
+  const ogInFlightRef = useRef<Set<string>>(new Set());
+  const ogQueueRef = useRef<Array<{ articleKey: string; link: string }>>([]);
+  const ogWorkersRef = useRef(0);
+  const ogMountedRef = useRef(true);
+
+  useEffect(() => {
+    ogMountedRef.current = true;
+    return () => {
+      ogMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (activeView !== 'feed' || visibleArticles.length === 0) return;
+
+    for (const art of visibleArticles) {
+      if (art.imageUrl || !art.link) continue;
+      if (ogDoneRef.current.has(art.articleKey) || ogInFlightRef.current.has(art.articleKey)) {
+        continue;
+      }
+      if (ogQueueRef.current.length >= 48) break;
+      ogInFlightRef.current.add(art.articleKey);
+      ogQueueRef.current.push({ articleKey: art.articleKey, link: art.link });
+    }
+
+    const drainNext = async () => {
+      ogWorkersRef.current += 1;
+      try {
+        while (ogMountedRef.current && ogQueueRef.current.length > 0) {
+          const item = ogQueueRef.current.shift();
+          if (!item) break;
+          try {
+            const found = await fetchArticleOgImage(item.link);
+            ogDoneRef.current.add(item.articleKey);
+            if (ogMountedRef.current && found) {
+              handleArticleImageResolved(item.articleKey, found);
+            }
+          } catch {
+            ogDoneRef.current.add(item.articleKey);
+          } finally {
+            ogInFlightRef.current.delete(item.articleKey);
+          }
+        }
+      } finally {
+        ogWorkersRef.current = Math.max(0, ogWorkersRef.current - 1);
+      }
+    };
+
+    const maxConcurrency = 3;
+    while (ogWorkersRef.current < maxConcurrency && ogQueueRef.current.length > 0) {
+      void drainNext();
+    }
+  }, [activeView, visibleArticles, handleArticleImageResolved]);
 
   const todayFormatted = useMemo(() => {
     const raw = new Intl.DateTimeFormat('it-IT', {
@@ -1202,6 +1286,7 @@ export default function App() {
         onClose={handleCloseReader}
         onReadingComplete={handleReadingComplete}
         onExternalRead={readingStats.recordExternalOpen}
+        onImageResolved={handleArticleImageResolved}
       />
     </div>
   );

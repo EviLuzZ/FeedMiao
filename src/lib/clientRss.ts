@@ -250,48 +250,149 @@ function extractAtomLink(entry: Element, baseUrl: string): string {
   return fallback;
 }
 
+function isPlaceholderOrTrackingImage(url: string): boolean {
+  if (!url) return true;
+  const lower = url.toLowerCase();
+  if (lower.startsWith('data:') || lower.startsWith('blob:')) return true;
+  return (
+    lower.includes('pixel') ||
+    lower.includes('tracker') ||
+    lower.includes('spacer') ||
+    lower.includes('1x1') ||
+    lower.includes('blank.gif') ||
+    lower.includes('transparent.png') ||
+    lower.includes('gravatar.com/avatar') ||
+    lower.includes('feeds.feedburner.com/~r/') ||
+    lower.endsWith('.svg') ||
+    lower.includes('.svg?')
+  );
+}
+
+function pickBestImageFromSrcset(srcset: string | null | undefined, baseUrl: string): string {
+  if (!srcset) return '';
+  const candidates: Array<{ url: string; score: number }> = [];
+  for (const part of srcset.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const tokens = trimmed.split(/\s+/);
+    const rawUrl = tokens[0];
+    const safe = sanitizeHttpUrl(rawUrl, baseUrl);
+    if (!safe || isPlaceholderOrTrackingImage(safe)) continue;
+    const descriptor = tokens[1] || '';
+    const wMatch = descriptor.match(/^(\d+)w$/i);
+    const xMatch = descriptor.match(/^(\d+(?:\.\d+)?)x$/i);
+    const score = wMatch
+      ? Number.parseInt(wMatch[1], 10)
+      : xMatch
+        ? Number.parseFloat(xMatch[1]) * 1000
+        : 0;
+    candidates.push({ url: safe, score });
+  }
+  if (candidates.length === 0) return '';
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates[0].url;
+}
+
+function extractFirstImageFromHtmlDoc(htmlDoc: Document, baseUrl: string): string {
+  // Prefer explicit high-res images inside <picture><source>
+  for (const source of Array.from(htmlDoc.querySelectorAll('picture source'))) {
+    const fromSet =
+      pickBestImageFromSrcset(source.getAttribute('data-srcset'), baseUrl) ||
+      pickBestImageFromSrcset(source.getAttribute('srcset'), baseUrl);
+    if (fromSet) return fromSet;
+  }
+
+  for (const img of Array.from(htmlDoc.querySelectorAll('img'))) {
+    const widthAttr = Number(img.getAttribute('width') || 0);
+    const heightAttr = Number(img.getAttribute('height') || 0);
+    if ((widthAttr > 0 && widthAttr < 60) || (heightAttr > 0 && heightAttr < 60)) {
+      continue;
+    }
+
+    const attrCandidates = [
+      img.getAttribute('data-src'),
+      img.getAttribute('data-lazy-src'),
+      img.getAttribute('data-original'),
+      img.getAttribute('data-hi-res-src'),
+      img.getAttribute('data-url'),
+      img.getAttribute('src'),
+    ];
+    for (const raw of attrCandidates) {
+      const candidate = sanitizeHttpUrl(raw, baseUrl);
+      if (candidate && !isPlaceholderOrTrackingImage(candidate)) {
+        return candidate;
+      }
+    }
+
+    const fromSet =
+      pickBestImageFromSrcset(img.getAttribute('data-srcset'), baseUrl) ||
+      pickBestImageFromSrcset(img.getAttribute('data-lazy-srcset'), baseUrl) ||
+      pickBestImageFromSrcset(img.getAttribute('srcset'), baseUrl);
+    if (fromSet) return fromSet;
+  }
+
+  return '';
+}
+
 function extractImageAndContent(
   entry: Element,
-  rawHtml: string,
+  htmlCandidates: string[],
   baseUrl: string
 ): { excerpt: string; paragraphs: string[]; readMinutes: number; imageUrl: string } {
   let imageUrl = '';
 
-  // 1. media:content / media:thumbnail
+  // 1. media:content / media:thumbnail (including inside media:group)
   const mediaNodes = [
     ...getElementsByLocalName(entry, 'content'),
     ...getElementsByLocalName(entry, 'thumbnail'),
+    ...getElementsByLocalName(entry, 'featuredVisual'),
   ];
+  let bestMediaScore = -1;
   for (const node of mediaNodes) {
     const tag = (node.tagName || '').toLowerCase();
-    if (!tag.includes('media') && tag !== 'thumbnail') continue;
+    const isMediaLike =
+      tag.includes('media') ||
+      tag === 'thumbnail' ||
+      tag.includes('featuredvisual');
     const url = node.getAttribute('url');
     const type = (node.getAttribute('type') || '').toLowerCase();
     const medium = (node.getAttribute('medium') || '').toLowerCase();
+    if (!url || (!isMediaLike && !type.startsWith('image/'))) continue;
     if (
-      url &&
-      (!type || type.startsWith('image/') || medium === 'image' || tag.includes('thumbnail'))
+      type &&
+      !type.startsWith('image/') &&
+      medium !== 'image' &&
+      !tag.includes('thumbnail')
     ) {
-      const safe = sanitizeHttpUrl(url, baseUrl);
-      if (safe) {
-        imageUrl = safe;
-        break;
-      }
+      continue;
+    }
+    const safe = sanitizeHttpUrl(url, baseUrl);
+    if (!safe || isPlaceholderOrTrackingImage(safe)) continue;
+    const w = Number(node.getAttribute('width') || 0);
+    const score = Number.isFinite(w) && w > 0 ? w : 1;
+    if (!imageUrl || score > bestMediaScore) {
+      imageUrl = safe;
+      bestMediaScore = score;
     }
   }
 
-  // 2. enclosure
+  // 2. enclosure & Atom <link rel="enclosure">
   if (!imageUrl) {
-    const enclosures = getElementsByLocalName(entry, 'enclosure');
+    const enclosures = [
+      ...getElementsByLocalName(entry, 'enclosure'),
+      ...getElementsByLocalName(entry, 'link').filter(
+        (el) => (el.getAttribute('rel') || '').toLowerCase() === 'enclosure'
+      ),
+    ];
     for (const enc of enclosures) {
-      const url = enc.getAttribute('url');
+      const url = enc.getAttribute('url') || enc.getAttribute('href');
       const type = (enc.getAttribute('type') || '').toLowerCase();
       if (
         url &&
-        (type.startsWith('image/') || /\.(jpe?g|png|webp|avif|gif)(\?|$)/i.test(url))
+        (!type || type.startsWith('image/') || /\.(jpe?g|png|webp|avif|gif)(\?|$)/i.test(url))
       ) {
         const safe = sanitizeHttpUrl(url, baseUrl);
-        if (safe) {
+        if (safe && !isPlaceholderOrTrackingImage(safe)) {
           imageUrl = safe;
           break;
         }
@@ -299,38 +400,45 @@ function extractImageAndContent(
     }
   }
 
-  // 3. Parse HTML snippet safely inside detached DOMParser document (never touches live DOM)
-  const paragraphs: string[] = [];
-  if (rawHtml) {
-    const htmlDoc = new DOMParser().parseFromString(rawHtml, 'text/html');
-
-    if (!imageUrl) {
-      const imgs = htmlDoc.querySelectorAll('img');
-      for (const img of Array.from(imgs)) {
-        const src =
-          img.getAttribute('src') ||
-          img.getAttribute('data-src') ||
-          img.getAttribute('data-lazy-src');
-        const widthAttr = Number(img.getAttribute('width') || 0);
-        if (widthAttr > 0 && widthAttr < 60) continue;
-        const candidate = sanitizeHttpUrl(src, baseUrl);
-        if (
-          candidate &&
-          !candidate.includes('pixel') &&
-          !candidate.includes('gravatar.com/avatar') &&
-          !candidate.includes('feeds.feedburner.com/~r/')
-        ) {
-          imageUrl = candidate;
-          break;
-        }
+  // 3. itunes:image or <image><url>
+  if (!imageUrl) {
+    for (const imgNode of getElementsByLocalName(entry, 'image')) {
+      const href = imgNode.getAttribute('href');
+      const urlChild = getDirectChildText(imgNode, ['url']);
+      const raw = href || urlChild || imgNode.textContent || '';
+      const safe = sanitizeHttpUrl(raw, baseUrl);
+      if (safe && !isPlaceholderOrTrackingImage(safe)) {
+        imageUrl = safe;
+        break;
       }
     }
+  }
 
-    htmlDoc
+  // 4. Parse HTML snippets safely inside detached DOMParser (check ALL snippets for image)
+  const paragraphs: string[] = [];
+  const domParser = new DOMParser();
+  const nonEmptyHtml = htmlCandidates.filter((s) => s && s.trim().length > 0);
+  const parsedDocs = nonEmptyHtml.map((snippet) =>
+    domParser.parseFromString(snippet, 'text/html')
+  );
+
+  if (!imageUrl) {
+    for (const htmlDoc of parsedDocs) {
+      const found = extractFirstImageFromHtmlDoc(htmlDoc, baseUrl);
+      if (found) {
+        imageUrl = found;
+        break;
+      }
+    }
+  }
+
+  const primaryDoc = parsedDocs[0];
+  if (primaryDoc) {
+    primaryDoc
       .querySelectorAll('script, style, iframe, noscript, svg, form, button, figure figcaption')
       .forEach((el) => el.remove());
 
-    htmlDoc.querySelectorAll('p, li, blockquote, h2, h3').forEach((el) => {
+    primaryDoc.querySelectorAll('p, li, blockquote, h2, h3').forEach((el) => {
       const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
       if (text.length >= 25 && !paragraphs.includes(text)) {
         paragraphs.push(text.slice(0, 900));
@@ -338,7 +446,7 @@ function extractImageAndContent(
     });
 
     if (paragraphs.length === 0) {
-      const fallbackText = (htmlDoc.body?.textContent || '').replace(/\s+/g, ' ').trim();
+      const fallbackText = (primaryDoc.body?.textContent || '').replace(/\s+/g, ' ').trim();
       if (fallbackText.length > 0) {
         paragraphs.push(fallbackText.slice(0, 900));
       }
@@ -441,14 +549,15 @@ function parseFeedXml(
 
     const publishedAt = extractFeedItemDateIso(item);
 
-    const rawHtml =
-      getDirectChildText(item, ['content:encoded', 'encoded']) ||
-      getDirectChildText(item, ['content']) ||
-      getDirectChildText(item, ['description', 'summary']);
+    const htmlCandidates = [
+      getDirectChildText(item, ['content:encoded', 'encoded']),
+      getDirectChildText(item, ['content']),
+      getDirectChildText(item, ['description', 'summary']),
+    ].filter(Boolean);
 
     const { excerpt, paragraphs, readMinutes, imageUrl } = extractImageAndContent(
       item,
-      rawHtml,
+      htmlCandidates,
       resolvedSiteUrl || finalUrl
     );
 
@@ -836,11 +945,18 @@ function extractFullArticleFromDom(html: string, finalUrl: string): FullArticleC
     ldAuthor ||
     '';
   const rawLeadImg =
+    doc.querySelector('meta[property="og:image:secure_url"]')?.getAttribute('content') ||
     doc.querySelector('meta[property="og:image"]')?.getAttribute('content') ||
+    doc.querySelector('meta[property="og:image:url"]')?.getAttribute('content') ||
     doc.querySelector('meta[name="twitter:image"]')?.getAttribute('content') ||
+    doc.querySelector('meta[name="twitter:image:src"]')?.getAttribute('content') ||
+    doc.querySelector('meta[itemprop="image"]')?.getAttribute('content') ||
+    doc.querySelector('link[rel="image_src"]')?.getAttribute('href') ||
     ldImage ||
     '';
-  const leadImageUrl = sanitizeHttpUrl(rawLeadImg, finalUrl);
+  const candidateLead = sanitizeHttpUrl(rawLeadImg, finalUrl);
+  const leadImageUrl =
+    candidateLead && !isPlaceholderOrTrackingImage(candidateLead) ? candidateLead : '';
 
   // 2. Strip non-content tags
   doc
@@ -1355,5 +1471,140 @@ export async function shareArticle(
     return ok ? 'copied' : 'error';
   } catch {
     return 'error';
+  }
+}
+
+const OG_IMAGE_CACHE_HIT_TTL_MS = 24 * 60 * 60 * 1000;
+const OG_IMAGE_CACHE_MISS_TTL_MS = 2 * 60 * 60 * 1000;
+const OG_IMAGE_CACHE_MAX = 300;
+const ogImageMemoryCache = new Map<string, { url: string; fetchedAt: number }>();
+
+function setOgCache(key: string, url: string) {
+  if (ogImageMemoryCache.size >= OG_IMAGE_CACHE_MAX) {
+    const oldest = ogImageMemoryCache.keys().next().value;
+    if (oldest) ogImageMemoryCache.delete(oldest);
+  }
+  ogImageMemoryCache.set(key, { url, fetchedAt: Date.now() });
+}
+
+function extractOgImageFromHtml(html: string, finalUrl: string): string {
+  const doc = new DOMParser().parseFromString(html.slice(0, 140_000), 'text/html');
+
+  const metaSelectors = [
+    'meta[property="og:image:secure_url"]',
+    'meta[property="og:image"]',
+    'meta[property="og:image:url"]',
+    'meta[name="twitter:image"]',
+    'meta[name="twitter:image:src"]',
+    'meta[itemprop="image"]',
+  ];
+  for (const sel of metaSelectors) {
+    const val = doc.querySelector(sel)?.getAttribute('content');
+    const safe = sanitizeHttpUrl(val, finalUrl);
+    if (safe && !isPlaceholderOrTrackingImage(safe)) {
+      return safe;
+    }
+  }
+
+  const imageSrcLink = doc.querySelector('link[rel="image_src"]')?.getAttribute('href');
+  const safeLink = sanitizeHttpUrl(imageSrcLink, finalUrl);
+  if (safeLink && !isPlaceholderOrTrackingImage(safeLink)) {
+    return safeLink;
+  }
+
+  // Inspect JSON-LD image
+  for (const scriptEl of Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))) {
+    const raw = (scriptEl.textContent || '').trim();
+    if (!raw || raw.length > 200_000) continue;
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      const stack: unknown[] = [parsed];
+      while (stack.length > 0) {
+        const node = stack.pop();
+        if (!node || typeof node !== 'object') continue;
+        if (Array.isArray(node)) {
+          for (const item of node) stack.push(item);
+          continue;
+        }
+        const rec = node as Record<string, unknown>;
+        if (Array.isArray(rec['@graph'])) stack.push(rec['@graph']);
+        if (rec.image) {
+          const img = Array.isArray(rec.image) ? rec.image[0] : rec.image;
+          const rawImg =
+            typeof img === 'string'
+              ? img
+              : img && typeof img === 'object' && typeof (img as Record<string, unknown>).url === 'string'
+                ? String((img as Record<string, unknown>).url)
+                : '';
+          const safeLd = sanitizeHttpUrl(rawImg, finalUrl);
+          if (safeLd && !isPlaceholderOrTrackingImage(safeLd)) {
+            return safeLd;
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed JSON-LD
+    }
+  }
+
+  // Last resort: first meaningful image inside <article> or <main>
+  const articleEl = doc.querySelector('article, main, .entry-content, .post-content');
+  if (articleEl) {
+    const tempDoc = new DOMParser().parseFromString(articleEl.innerHTML, 'text/html');
+    const found = extractFirstImageFromHtmlDoc(tempDoc, finalUrl);
+    if (found) return found;
+  }
+
+  return '';
+}
+
+export async function fetchArticleOgImage(
+  articleUrl: string,
+  signal?: AbortSignal
+): Promise<string> {
+  if (typeof window === 'undefined' || !isSafeHttpUrl(articleUrl)) return '';
+  const key = articleUrl.trim();
+  const cached = ogImageMemoryCache.get(key);
+  if (cached) {
+    const ttl = cached.url ? OG_IMAGE_CACHE_HIT_TTL_MS : OG_IMAGE_CACHE_MISS_TTL_MS;
+    if (Date.now() - cached.fetchedAt < ttl) {
+      return cached.url;
+    }
+  }
+
+  try {
+    if (hasNativeAndroidFetcher() && !API_BASE_URL) {
+      const { text, finalUrl } = await nativeFetchText(
+        key,
+        'text/html,application/xhtml+xml,*/*;q=0.5'
+      );
+      if (signal?.aborted) return '';
+      const found = extractOgImageFromHtml(text, finalUrl);
+      setOgCache(key, found);
+      return found;
+    }
+
+    const res = await fetch(
+      apiUrl(`/api/rss/og-image?url=${encodeURIComponent(key)}`),
+      { signal }
+    );
+    if (!res.ok) {
+      setOgCache(key, '');
+      return '';
+    }
+    const data = await parseJsonOrThrow<{ imageUrl?: string }>(res);
+    const safe =
+      typeof data.imageUrl === 'string' &&
+      isSafeHttpUrl(data.imageUrl) &&
+      !isPlaceholderOrTrackingImage(data.imageUrl)
+        ? data.imageUrl
+        : '';
+    setOgCache(key, safe);
+    return safe;
+  } catch {
+    if (!signal?.aborted) {
+      setOgCache(key, '');
+    }
+    return '';
   }
 }

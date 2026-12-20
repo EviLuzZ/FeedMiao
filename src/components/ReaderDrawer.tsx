@@ -15,6 +15,7 @@ interface ReaderDrawerProps {
   onClose: () => void;
   onReadingComplete?: (article: Article, durationSec: number) => void;
   onExternalRead?: (article: Article) => void;
+  onImageResolved?: (articleKey: string, imageUrl: string) => void;
 }
 
 const FULL_DATE_FORMATTER = new Intl.DateTimeFormat('it-IT', {
@@ -62,9 +63,12 @@ export function ReaderDrawer({
   onClose,
   onReadingComplete,
   onExternalRead,
+  onImageResolved,
 }: ReaderDrawerProps) {
   const onCompleteRef = useRef(onReadingComplete);
   onCompleteRef.current = onReadingComplete;
+  const onImageResolvedRef = useRef(onImageResolved);
+  onImageResolvedRef.current = onImageResolved;
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   const [fullContent, setFullContent] = useState<FullArticleContent | null>(null);
@@ -117,6 +121,13 @@ export function ReaderDrawer({
       .then((content) => {
         if (cancelled) return;
         setFullContent(content);
+        if (
+          content.leadImageUrl &&
+          isSafeHttpUrl(content.leadImageUrl) &&
+          !article.imageUrl
+        ) {
+          onImageResolvedRef.current?.(article.articleKey, content.leadImageUrl);
+        }
       })
       .catch((err) => {
         if (cancelled || controller.signal.aborted) return;

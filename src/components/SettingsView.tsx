@@ -385,7 +385,10 @@ export function SettingsView({
         <SubViewHeader
           title="Statistiche di lettura"
           subtitle="Cosa leggi e quanto tempo dedichi ai tuoi siti"
-          onBack={() => setSubView('main')}
+          onBack={() => {
+            setConfirmReset(false);
+            setSubView('main');
+          }}
           rightSlot={
             <div
               role="radiogroup"
@@ -747,6 +750,78 @@ export function SettingsView({
             )}
           </div>
         )}
+
+        {/* Reading Tracking Privacy Toggle & Reset */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4 sm:p-5 space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h3 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+                Registra statistiche di lettura
+              </h3>
+              <p className="mt-0.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+                Salva tempi e argomenti letti solo in locale su questo dispositivo.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={trackingEnabled}
+              aria-label="Attiva registrazione statistiche di lettura"
+              onClick={() => onToggleTracking(!trackingEnabled)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
+                trackingEnabled
+                  ? 'bg-pal-royal dark:bg-pal-amethyst'
+                  : 'bg-pal-lilac/70 dark:bg-pal-deep'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 rounded-full bg-white dark:bg-pal-dark-bg transition-transform ${
+                  trackingEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {sessions.length > 0 && (
+            <div className="pt-3 border-t border-pal-lilac/50 dark:border-pal-amethyst/20">
+              {confirmReset ? (
+                <div className="space-y-2.5">
+                  <p className="text-xs text-pal-deep dark:text-pal-mist">
+                    Vuoi eliminare tutta la cronologia e i tempi di lettura salvati?
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClearStats();
+                        setConfirmReset(false);
+                      }}
+                      className="flex-1 py-2 px-3 rounded-xl bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
+                    >
+                      Conferma azzeramento
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmReset(false)}
+                      className="py-2 px-3 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-medium text-pal-muted dark:text-pal-lilac"
+                    >
+                      Annulla
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Azzera statistiche</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </section>
     );
   }
@@ -1544,78 +1619,6 @@ export function SettingsView({
             setSubView('backup');
           }}
         />
-
-        {/* Reading Tracking Privacy Toggle & Reset */}
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4 sm:p-5 space-y-4">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <h3 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-                Registra statistiche di lettura
-              </h3>
-              <p className="mt-0.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-                Salva tempi e argomenti letti solo in locale su questo dispositivo.
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={trackingEnabled}
-              aria-label="Attiva registrazione statistiche di lettura"
-              onClick={() => onToggleTracking(!trackingEnabled)}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
-                trackingEnabled
-                  ? 'bg-pal-royal dark:bg-pal-amethyst'
-                  : 'bg-pal-lilac/70 dark:bg-pal-deep'
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 rounded-full bg-white dark:bg-pal-dark-bg transition-transform ${
-                  trackingEnabled ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          {sessions.length > 0 && (
-            <div className="pt-3 border-t border-pal-lilac/50 dark:border-pal-amethyst/20">
-              {confirmReset ? (
-                <div className="space-y-2.5">
-                  <p className="text-xs text-pal-deep dark:text-pal-mist">
-                    Vuoi eliminare tutta la cronologia e i tempi di lettura salvati?
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClearStats();
-                        setConfirmReset(false);
-                      }}
-                      className="flex-1 py-2 px-3 rounded-xl bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
-                    >
-                      Conferma azzeramento
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmReset(false)}
-                      className="py-2 px-3 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-medium text-pal-muted dark:text-pal-lilac"
-                    >
-                      Annulla
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmReset(true)}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Azzera statistiche</span>
-                </button>
-              )}
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Group 3: Sistema */}

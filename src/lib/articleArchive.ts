@@ -123,11 +123,23 @@ export function mergeArticlesWithArchive(
 
   const newlyAdded: Article[] = [];
   for (const art of incoming) {
-    if (!existingKeys.has(art.articleKey)) {
+    const prev = byKey.get(art.articleKey);
+    if (!prev) {
       newlyAdded.push(art);
+      byKey.set(art.articleKey, art);
+    } else {
+      // Prefer fresh incoming copy while keeping any previously resolved image
+      const resolvedImage =
+        art.imageUrl && isSafeHttpUrl(art.imageUrl)
+          ? art.imageUrl
+          : prev.imageUrl && isSafeHttpUrl(prev.imageUrl)
+            ? prev.imageUrl
+            : '';
+      byKey.set(art.articleKey, {
+        ...art,
+        imageUrl: resolvedImage,
+      });
     }
-    // Prefer fresh incoming copy (updated images/excerpts/category)
-    byKey.set(art.articleKey, art);
   }
 
   const merged = sortArticlesByDateDesc(Array.from(byKey.values())).slice(

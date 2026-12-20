@@ -513,23 +513,69 @@ function getArticleTimestamp(publishedAt?: string | null): number {
   return Number.isFinite(ms) ? ms : 0;
 }
 
+function isPlaceholderOrTrackingImage(url: string): boolean {
+  if (!url) return true;
+  const lower = url.toLowerCase();
+  if (lower.startsWith('data:') || lower.startsWith('blob:')) return true;
+  return (
+    lower.includes('pixel') ||
+    lower.includes('tracker') ||
+    lower.includes('spacer') ||
+    lower.includes('1x1') ||
+    lower.includes('blank.gif') ||
+    lower.includes('transparent.png') ||
+    lower.includes('gravatar.com/avatar') ||
+    lower.includes('feeds.feedburner.com/~r/') ||
+    lower.endsWith('.svg') ||
+    lower.includes('.svg?')
+  );
+}
+
+function pickBestServerSrcset(srcset: string | undefined, baseUrl: string): string {
+  if (!srcset) return '';
+  const candidates: Array<{ url: string; score: number }> = [];
+  for (const part of srcset.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const tokens = trimmed.split(/\s+/);
+    const safe = sanitizeHttpUrl(tokens[0], baseUrl);
+    if (!safe || isPlaceholderOrTrackingImage(safe)) continue;
+    const descriptor = tokens[1] || '';
+    const wMatch = descriptor.match(/^(\d+)w$/i);
+    const xMatch = descriptor.match(/^(\d+(?:\.\d+)?)x$/i);
+    const score = wMatch
+      ? Number.parseInt(wMatch[1], 10)
+      : xMatch
+        ? Number.parseFloat(xMatch[1]) * 1000
+        : 0;
+    candidates.push({ url: safe, score });
+  }
+  if (candidates.length === 0) return '';
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates[0].url;
+}
+
 function extractImageFromItem(
   item: Parser.Item & CustomRssItem,
   baseUrl: string,
-  parsedHtml?: cheerio.CheerioAPI | null
+  parsedHtmlDocs: cheerio.CheerioAPI[]
 ): string {
   // 1. media:content
   const mediaContent = item['media:content'];
   if (Array.isArray(mediaContent)) {
     for (const entry of mediaContent) {
       const candidate = sanitizeHttpUrl(entry?.$?.url, baseUrl);
-      if (candidate && (!entry?.$?.medium || entry.$.medium === 'image')) {
+      if (
+        candidate &&
+        !isPlaceholderOrTrackingImage(candidate) &&
+        (!entry?.$?.medium || entry.$.medium === 'image')
+      ) {
         return candidate;
       }
     }
   } else if (mediaContent?.$?.url) {
     const candidate = sanitizeHttpUrl(mediaContent.$.url, baseUrl);
-    if (candidate) return candidate;
+    if (candidate && !isPlaceholderOrTrackingImage(candidate)) return candidate;
   }
 
   // 2. media:thumbnail
@@ -537,47 +583,66 @@ function extractImageFromItem(
   if (Array.isArray(mediaThumb)) {
     for (const entry of mediaThumb) {
       const candidate = sanitizeHttpUrl(entry?.$?.url, baseUrl);
-      if (candidate) return candidate;
+      if (candidate && !isPlaceholderOrTrackingImage(candidate)) return candidate;
     }
   } else if (mediaThumb?.$?.url) {
     const candidate = sanitizeHttpUrl(mediaThumb.$.url, baseUrl);
-    if (candidate) return candidate;
+    if (candidate && !isPlaceholderOrTrackingImage(candidate)) return candidate;
   }
 
   // 3. enclosure
   if (item.enclosure?.url) {
     const type = item.enclosure.type || '';
-    if (!type || type.startsWith('image/')) {
+    if (
+      !type ||
+      type.startsWith('image/') ||
+      /\.(jpe?g|png|webp|avif|gif)(\?|$)/i.test(item.enclosure.url)
+    ) {
       const candidate = sanitizeHttpUrl(item.enclosure.url, baseUrl);
-      if (candidate) return candidate;
+      if (candidate && !isPlaceholderOrTrackingImage(candidate)) return candidate;
     }
   }
 
   // 4. itunes:image
   if (item.itunes?.image) {
     const candidate = sanitizeHttpUrl(item.itunes.image, baseUrl);
-    if (candidate) return candidate;
+    if (candidate && !isPlaceholderOrTrackingImage(candidate)) return candidate;
   }
 
-  // 5. First meaningful <img> in already-parsed HTML content
-  if (parsedHtml) {
-    const imgs = parsedHtml('img').toArray();
-    for (const imgEl of imgs) {
-      const src =
-        parsedHtml(imgEl).attr('src') ||
-        parsedHtml(imgEl).attr('data-src') ||
-        parsedHtml(imgEl).attr('data-lazy-src');
+  // 5. First meaningful image across ALL HTML snippets
+  for (const parsedHtml of parsedHtmlDocs) {
+    for (const sourceEl of parsedHtml('picture source').toArray()) {
+      const fromSet =
+        pickBestServerSrcset(parsedHtml(sourceEl).attr('data-srcset'), baseUrl) ||
+        pickBestServerSrcset(parsedHtml(sourceEl).attr('srcset'), baseUrl);
+      if (fromSet) return fromSet;
+    }
+
+    for (const imgEl of parsedHtml('img').toArray()) {
       const widthAttr = Number(parsedHtml(imgEl).attr('width') || 0);
-      if (widthAttr > 0 && widthAttr < 60) continue; // skip tracking pixels
-      const candidate = sanitizeHttpUrl(src, baseUrl);
-      if (
-        candidate &&
-        !candidate.includes('pixel') &&
-        !candidate.includes('gravatar.com/avatar') &&
-        !candidate.includes('feeds.feedburner.com/~r/')
-      ) {
-        return candidate;
+      const heightAttr = Number(parsedHtml(imgEl).attr('height') || 0);
+      if ((widthAttr > 0 && widthAttr < 60) || (heightAttr > 0 && heightAttr < 60)) {
+        continue;
       }
+      const attrCandidates = [
+        parsedHtml(imgEl).attr('data-src'),
+        parsedHtml(imgEl).attr('data-lazy-src'),
+        parsedHtml(imgEl).attr('data-original'),
+        parsedHtml(imgEl).attr('data-hi-res-src'),
+        parsedHtml(imgEl).attr('data-url'),
+        parsedHtml(imgEl).attr('src'),
+      ];
+      for (const raw of attrCandidates) {
+        const candidate = sanitizeHttpUrl(raw, baseUrl);
+        if (candidate && !isPlaceholderOrTrackingImage(candidate)) {
+          return candidate;
+        }
+      }
+      const fromSet =
+        pickBestServerSrcset(parsedHtml(imgEl).attr('data-srcset'), baseUrl) ||
+        pickBestServerSrcset(parsedHtml(imgEl).attr('data-lazy-srcset'), baseUrl) ||
+        pickBestServerSrcset(parsedHtml(imgEl).attr('srcset'), baseUrl);
+      if (fromSet) return fromSet;
     }
   }
 
@@ -588,11 +653,16 @@ function extractItemContentAndImage(
   item: Parser.Item & CustomRssItem,
   baseUrl: string
 ): { excerpt: string; paragraphs: string[]; readMinutes: number; imageUrl: string } {
-  const rawHtml = item['content:encoded'] || item.content || item.summary || '';
-  const $ = rawHtml ? cheerio.load(rawHtml) : null;
+  const htmlSnippets = [
+    item['content:encoded'],
+    item.content,
+    item.summary,
+  ].filter((s): s is string => typeof s === 'string' && s.trim().length > 0);
+  const parsedHtmlDocs = htmlSnippets.map((snippet) => cheerio.load(snippet));
+  const $ = parsedHtmlDocs[0] ?? null;
 
   // Extract image before stripping elements from DOM
-  const imageUrl = extractImageFromItem(item, baseUrl, $);
+  const imageUrl = extractImageFromItem(item, baseUrl, parsedHtmlDocs);
 
   const paragraphs: string[] = [];
   if ($) {
@@ -1431,12 +1501,60 @@ async function startServer() {
 
     try {
       const { text, finalUrl } = await safeFetchText(rawUrl, 'text/html,*/*;q=0.5');
-      const $ = cheerio.load(text.slice(0, 120_000));
-      const ogImg =
-        $('meta[property="og:image"]').attr('content') ||
-        $('meta[name="twitter:image"]').attr('content') ||
-        '';
-      const safeImg = sanitizeHttpUrl(ogImg, finalUrl);
+      const $ = cheerio.load(text.slice(0, 140_000));
+      const metaCandidates = [
+        $('meta[property="og:image:secure_url"]').attr('content'),
+        $('meta[property="og:image"]').attr('content'),
+        $('meta[property="og:image:url"]').attr('content'),
+        $('meta[name="twitter:image"]').attr('content'),
+        $('meta[name="twitter:image:src"]').attr('content'),
+        $('meta[itemprop="image"]').attr('content'),
+        $('link[rel="image_src"]').attr('href'),
+      ];
+      let safeImg = '';
+      for (const raw of metaCandidates) {
+        const cand = sanitizeHttpUrl(raw, finalUrl);
+        if (cand && !isPlaceholderOrTrackingImage(cand)) {
+          safeImg = cand;
+          break;
+        }
+      }
+      if (!safeImg) {
+        for (const el of $('script[type="application/ld+json"]').toArray()) {
+          const rawJson = $(el).text().trim();
+          if (!rawJson || rawJson.length > 200_000) continue;
+          try {
+            const stack: unknown[] = [JSON.parse(rawJson)];
+            while (stack.length > 0 && !safeImg) {
+              const node = stack.pop();
+              if (!node || typeof node !== 'object') continue;
+              if (Array.isArray(node)) {
+                for (const entry of node) stack.push(entry);
+                continue;
+              }
+              const rec = node as Record<string, unknown>;
+              if (Array.isArray(rec['@graph'])) stack.push(rec['@graph']);
+              if (rec.image) {
+                const img = Array.isArray(rec.image) ? rec.image[0] : rec.image;
+                const rawImg =
+                  typeof img === 'string'
+                    ? img
+                    : img && typeof img === 'object' && typeof (img as Record<string, unknown>).url === 'string'
+                      ? String((img as Record<string, unknown>).url)
+                      : '';
+                const cand = sanitizeHttpUrl(rawImg, finalUrl);
+                if (cand && !isPlaceholderOrTrackingImage(cand)) {
+                  safeImg = cand;
+                  break;
+                }
+              }
+            }
+          } catch {
+            // Ignore malformed JSON-LD
+          }
+          if (safeImg) break;
+        }
+      }
       setBoundedCache(
         ogImageCache,
         rawUrl,

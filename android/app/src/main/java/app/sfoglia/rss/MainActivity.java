@@ -10,6 +10,8 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
@@ -45,6 +47,7 @@ import java.net.URI;
 import java.net.URL;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -632,6 +635,71 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    @SuppressWarnings("deprecation")
+    private Signature[] extractPackageSignatures(PackageInfo pkgInfo) {
+        if (pkgInfo == null) {
+            return null;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            SigningInfo signingInfo = pkgInfo.signingInfo;
+            if (signingInfo == null) {
+                return null;
+            }
+            return signingInfo.getApkContentsSigners();
+        }
+        return pkgInfo.signatures;
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean hasMatchingSignature(File apkFile) {
+        if (apkFile == null || !apkFile.isFile()) {
+            return true;
+        }
+        try {
+            PackageManager pm = getPackageManager();
+            int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? PackageManager.GET_SIGNING_CERTIFICATES
+                : PackageManager.GET_SIGNATURES;
+
+            PackageInfo installedInfo = pm.getPackageInfo(getPackageName(), flags);
+            PackageInfo archiveInfo = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), flags);
+
+            if (installedInfo == null || archiveInfo == null) {
+                return true;
+            }
+            if (archiveInfo.packageName != null && !getPackageName().equals(archiveInfo.packageName)) {
+                return true;
+            }
+
+            Signature[] installedSigs = extractPackageSignatures(installedInfo);
+            Signature[] archiveSigs = extractPackageSignatures(archiveInfo);
+
+            if (installedSigs == null || installedSigs.length == 0 || archiveSigs == null || archiveSigs.length == 0) {
+                return true;
+            }
+            if (installedSigs.length != archiveSigs.length) {
+                return false;
+            }
+
+            for (Signature inst : installedSigs) {
+                byte[] instBytes = inst.toByteArray();
+                boolean found = false;
+                for (Signature arch : archiveSigs) {
+                    if (Arrays.equals(instBytes, arch.toByteArray())) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Exception ex) {
+            return true;
+        }
+    }
+
     private boolean launchApkInstaller(File apkFile) {
         if (!hasValidApkHeader(apkFile)) {
             return false;
@@ -762,6 +830,16 @@ public class MainActivity extends BridgeActivity {
                     partFile = null;
 
                     deliverUpdateProgress(reqId, 100, totalRead, Math.max(totalRead, contentLength));
+
+                    if (!hasMatchingSignature(finalFile)) {
+                        result.put("ok", true);
+                        result.put("needsPermission", false);
+                        result.put("launched", false);
+                        result.put("signatureMismatch", true);
+                        result.put("fileName", finalFile.getName());
+                        result.put("bytes", totalRead);
+                        return result;
+                    }
 
                     if (!canInstallUnknownApps()) {
                         openUnknownSourcesSettingsScreen();
@@ -994,6 +1072,14 @@ public class MainActivity extends BridgeActivity {
                 if (!hasValidApkHeader(apkFile)) {
                     res.put("ok", false);
                     res.put("error", "Pacchetto di aggiornamento non trovato. Riprova il download.");
+                    return res.toString();
+                }
+                if (!hasMatchingSignature(apkFile)) {
+                    res.put("ok", true);
+                    res.put("needsPermission", false);
+                    res.put("launched", false);
+                    res.put("signatureMismatch", true);
+                    res.put("fileName", apkFile.getName());
                     return res.toString();
                 }
                 if (!canInstallUnknownApps()) {

@@ -60,6 +60,9 @@ export function AppUpdateView({
   const [downloadProgress, setDownloadProgress] =
     useState<UpdateDownloadProgress | null>(null);
   const [pendingCachedApk, setPendingCachedApk] = useState<string | null>(null);
+  const [signatureMismatchUrl, setSignatureMismatchUrl] = useState<string | null>(
+    null
+  );
   const [installNotice, setInstallNotice] = useState<{
     tone: 'ok' | 'info' | 'error';
     text: string;
@@ -75,6 +78,7 @@ export function AppUpdateView({
     setChecking(true);
     setCheckError(null);
     setInstallNotice(null);
+    setSignatureMismatchUrl(null);
     try {
       const res = await checkGitHubUpdate(targetRepo);
       setCheckResult(res);
@@ -139,6 +143,7 @@ export function AppUpdateView({
     setDownloadProgress({ percent: 0, downloadedBytes: 0, totalBytes: 0 });
     setInstallNotice(null);
     setPendingCachedApk(null);
+    setSignatureMismatchUrl(null);
 
     const res = await downloadAndInstallNativeApk(apkUrl, apkName, (prog) => {
       setDownloadProgress(prog);
@@ -152,6 +157,15 @@ export function AppUpdateView({
         text:
           res.error ||
           'Impossibile completare il download dell’aggiornamento.',
+      });
+      return;
+    }
+
+    if (res.signatureMismatch) {
+      setSignatureMismatchUrl(apkUrl);
+      setInstallNotice({
+        tone: 'info',
+        text: 'Questo APK ha una firma diversa dalla versione installata, quindi Android non può aggiornarlo direttamente. Succede una sola volta passando da una vecchia chiave temporanea: esporta un backup dalle Impostazioni, scarica l’APK dal pulsante qui sotto, disinstalla l’app attuale e installa il nuovo file.',
       });
       return;
     }
@@ -178,6 +192,15 @@ export function AppUpdateView({
       setInstallNotice({
         tone: 'error',
         text: res.error || 'Impossibile avviare l’installazione.',
+      });
+      return;
+    }
+    if (res.signatureMismatch) {
+      setPendingCachedApk(null);
+      setSignatureMismatchUrl(checkResult?.release?.apkUrl ?? null);
+      setInstallNotice({
+        tone: 'info',
+        text: 'Questo APK ha una firma diversa dalla versione installata, quindi Android non può aggiornarlo direttamente. Esporta un backup dalle Impostazioni, scarica l’APK dal pulsante qui sotto, disinstalla l’app attuale e installa il nuovo file.',
       });
       return;
     }
@@ -474,6 +497,19 @@ export function AppUpdateView({
             }`}
           >
             <p>{installNotice.text}</p>
+            {signatureMismatchUrl && (
+              <div className="pt-0.5">
+                <a
+                  href={signatureMismatchUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 min-h-[40px] px-3.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Scarica APK nel browser</span>
+                </a>
+              </div>
+            )}
             {pendingCachedApk && isNativeAndroid && !hasUpdate && (
               <div className="flex flex-col sm:flex-row gap-2 pt-0.5">
                 <button

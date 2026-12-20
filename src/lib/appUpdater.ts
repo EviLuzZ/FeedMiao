@@ -39,6 +39,7 @@ export interface NativeInstallResult {
   ok: boolean;
   launched?: boolean;
   needsPermission?: boolean;
+  signatureMismatch?: boolean;
   fileName?: string;
   bytes?: number;
   error?: string;

@@ -7,5 +7,6 @@
     <string name="widget_description">Mostra gli ultimi articoli dei tuoi feed RSS di FeedMiao</string>
     <string name="widget_subtitle_default">I tuoi ultimi articoli</string>
     <string name="widget_refresh_desc">Aggiorna feed</string>
+    <string name="widget_refreshing_label">Aggiornamento…</string>
     <string name="widget_empty_text">Apri FeedMiao e aggiungi i tuoi siti per vedere gli ultimi articoli qui.</string>
 </resources>

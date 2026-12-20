@@ -1168,7 +1168,7 @@ export function SettingsView({
             <ol className="space-y-1.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac list-decimal list-inside">
               <li>Tieni premuto su uno spazio vuoto della schermata Home.</li>
               <li>Tocca «Widget» e cerca «{APP_NAME}» nell’elenco.</li>
-              <li>Trascina il widget dove preferisci e ridimensionalo liberamente: si aggiorna da solo e anche dal tasto aggiorna.</li>
+              <li>Trascina il widget dove preferisci e ridimensionalo liberamente: carica gli articoli in continuo scorrendo verso il basso e mostra lo stesso indicatore di aggiornamento dei feed.</li>
             </ol>
           </div>
         </div>

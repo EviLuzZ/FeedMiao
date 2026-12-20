@@ -22,9 +22,12 @@ public class FeedWidgetService extends RemoteViewsService {
             R.drawable.widget_card_1_bg,
             R.drawable.widget_card_2_bg
         };
+        private static final long FOOTER_ITEM_ID = Long.MIN_VALUE + 42L;
+        private static final int PRELOAD_THRESHOLD = 4;
 
         private final Context context;
         private final List<FeedWidgetStore.WidgetArticle> articles = new ArrayList<>();
+        private int visibleCount = FeedWidgetStore.PAGE_SIZE;
         private String textSize = "md";
 
         FeedRemoteViewsFactory(Context context) {
@@ -44,6 +47,7 @@ public class FeedWidgetService extends RemoteViewsService {
         private void reload() {
             articles.clear();
             articles.addAll(FeedWidgetStore.loadArticles(context));
+            visibleCount = Math.min(articles.size(), FeedWidgetStore.loadVisibleCount(context));
             textSize = FeedWidgetStore.loadTextSize(context);
         }
 
@@ -54,14 +58,28 @@ public class FeedWidgetService extends RemoteViewsService {
 
         @Override
         public int getCount() {
-            return articles.size();
+            if (articles.isEmpty()) {
+                return 0;
+            }
+            // Extra row at the bottom for infinite-scroll loading / end-of-stream footer
+            return visibleCount + 1;
         }
 
         @Override
         public RemoteViews getViewAt(int position) {
-            if (position < 0 || position >= articles.size()) {
+            if (position < 0 || articles.isEmpty()) {
                 return null;
             }
+
+            if (position >= visibleCount) {
+                return buildFooterView();
+            }
+
+            // Automatically queue the next batch before the user hits the bottom
+            if (visibleCount < articles.size() && position >= Math.max(0, visibleCount - PRELOAD_THRESHOLD)) {
+                FeedWidgetProvider.requestLoadMore(context, articles.size(), false);
+            }
+
             FeedWidgetStore.WidgetArticle art = articles.get(position);
             RemoteViews views = new RemoteViews(
                 context.getPackageName(),
@@ -129,9 +147,44 @@ public class FeedWidgetService extends RemoteViewsService {
 
             Intent fillInIntent = new Intent();
             fillInIntent.putExtra(FeedWidgetProvider.EXTRA_ARTICLE_INDEX, position);
+            fillInIntent.putExtra(FeedWidgetProvider.EXTRA_ARTICLE_URL, art.link);
             views.setOnClickFillInIntent(R.id.widget_item_root, fillInIntent);
 
             return views;
+        }
+
+        private RemoteViews buildFooterView() {
+            RemoteViews footer = new RemoteViews(
+                context.getPackageName(),
+                R.layout.widget_feed_footer
+            );
+            int total = articles.size();
+            boolean hasMore = visibleCount < total;
+
+            if (hasMore) {
+                footer.setViewVisibility(R.id.widget_footer_spinner, View.VISIBLE);
+                footer.setInt(R.id.widget_footer_pill, "setBackgroundResource", R.drawable.widget_refresh_pill_bg);
+                footer.setTextViewText(
+                    R.id.widget_footer_text,
+                    "Carico altri articoli (" + visibleCount + " di " + total + ")…"
+                );
+
+                Intent loadMoreIntent = new Intent();
+                loadMoreIntent.putExtra(FeedWidgetProvider.EXTRA_LOAD_MORE, true);
+                footer.setOnClickFillInIntent(R.id.widget_footer_root, loadMoreIntent);
+
+                FeedWidgetProvider.requestLoadMore(context, total, false);
+            } else {
+                footer.setViewVisibility(R.id.widget_footer_spinner, View.GONE);
+                footer.setInt(R.id.widget_footer_pill, "setBackgroundResource", android.R.color.transparent);
+                footer.setTextViewText(
+                    R.id.widget_footer_text,
+                    "Hai visto tutti gli articoli salvati (" + total + ")."
+                );
+                footer.setOnClickFillInIntent(R.id.widget_footer_root, new Intent());
+            }
+
+            return footer;
         }
 
         @Override
@@ -141,17 +194,25 @@ public class FeedWidgetService extends RemoteViewsService {
 
         @Override
         public int getViewTypeCount() {
-            return 1;
+            return 2;
         }
 
         @Override
         public long getItemId(int position) {
-            return position;
+            if (position >= 0 && position < visibleCount && position < articles.size()) {
+                String link = articles.get(position).link;
+                long hash = 1125899906842597L;
+                for (int i = 0; i < link.length(); i++) {
+                    hash = 31L * hash + link.charAt(i);
+                }
+                return hash == FOOTER_ITEM_ID ? hash + 1L : hash;
+            }
+            return FOOTER_ITEM_ID;
         }
 
         @Override
         public boolean hasStableIds() {
-            return false;
+            return true;
         }
     }
 }

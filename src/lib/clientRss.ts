@@ -1228,7 +1228,7 @@ export function syncNativeWidget(articles: Article[], feeds: FeedSource[]): void
     if (!bridge || typeof bridge.syncWidgetData !== 'function') return;
 
     const compactArticles = sortArticlesByDateDesc(articles)
-      .slice(0, 25)
+      .slice(0, 500)
       .map((a) => ({
         title: a.title,
         link: a.link,
@@ -1236,12 +1236,11 @@ export function syncNativeWidget(articles: Article[], feeds: FeedSource[]): void
         category: a.category || '',
         imageUrl: a.imageUrl || '',
         publishedAt: a.publishedAt,
-        excerpt: a.excerpt,
       }));
 
     const enabledFeedSources = feeds
       .filter((f) => f.enabled)
-      .slice(0, 20)
+      .slice(0, 50)
       .map((f) => ({
         name: f.name,
         url: f.url,

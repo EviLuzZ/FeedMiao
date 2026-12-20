@@ -106,15 +106,72 @@
                     android:textSize="13sp" />
             </LinearLayout>
 
-            <ImageButton
-                android:id="@+id/widget_refresh_btn"
+            <FrameLayout
                 android:layout_width="34dp"
                 android:layout_height="34dp"
-                android:background="@drawable/widget_refresh_btn_bg"
-                android:contentDescription="@string/widget_refresh_desc"
-                android:padding="7dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_widget_refresh" />
+                android:background="@drawable/widget_refresh_btn_bg">
+
+                <ImageButton
+                    android:id="@+id/widget_refresh_btn"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/widget_refresh_desc"
+                    android:padding="7dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_widget_refresh" />
+
+                <ProgressBar
+                    android:id="@+id/widget_refresh_spinner"
+                    style="?android:attr/progressBarStyleSmall"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:indeterminate="true"
+                    android:indeterminateTint="@color/widget_accent"
+                    android:visibility="gone" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <!-- Feed-style refresh indicator pill (shown while refreshing) -->
+        <LinearLayout
+            android:id="@+id/widget_refresh_banner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingBottom="9dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_refresh_pill_bg"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="14dp"
+                android:paddingTop="6dp"
+                android:paddingRight="14dp"
+                android:paddingBottom="6dp">
+
+                <ProgressBar
+                    style="?android:attr/progressBarStyleSmall"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginEnd="8dp"
+                    android:indeterminate="true"
+                    android:indeterminateTint="@color/widget_accent" />
+
+                <TextView
+                    android:id="@+id/widget_refresh_banner_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:text="@string/widget_refreshing_label"
+                    android:textColor="@color/widget_accent"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
 
         <FrameLayout

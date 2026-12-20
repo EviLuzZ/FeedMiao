@@ -13,7 +13,9 @@ import android.graphics.RectF;
 import android.os.Build;
 import android.text.Html;
 import android.util.Xml;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.StringReader;
 import java.net.URI;
@@ -24,10 +26,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
+import java.util.Map;
 import java.util.TimeZone;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -41,11 +43,16 @@ public final class FeedWidgetStore {
     private static final String KEY_FEEDS_JSON = "feeds_json";
     private static final String KEY_UPDATED_AT_MS = "updated_at_ms";
     private static final String KEY_TEXT_SIZE = "widget_text_size";
+    private static final String KEY_VISIBLE_COUNT = "widget_visible_count";
+    private static final String ARTICLES_FILE_NAME = "widget_articles.json";
     private static final String THUMB_CACHE_DIR = "widget_thumbs";
-    private static final int MAX_WIDGET_ARTICLES = 25;
-    private static final int MAX_WIDGET_FEEDS = 20;
-    private static final int MAX_PREFETCH_THUMBS = 15;
-    private static final int MAX_CACHED_THUMBS = 30;
+    public static final int PAGE_SIZE = 20;
+    private static final int MAX_WIDGET_ARTICLES = 500;
+    private static final int MAX_WIDGET_FEEDS = 50;
+    private static final int MAX_ITEMS_PER_FEED = 40;
+    private static final int MAX_PARSE_PER_FEED = 60;
+    private static final int MAX_PREFETCH_THUMBS = 40;
+    private static final int MAX_CACHED_THUMBS = 120;
     private static final int MAX_THUMB_FETCH_BYTES = 1536 * 1024;
     private static final long THUMB_TTL_MS = 24L * 60L * 60L * 1000L;
 
@@ -162,15 +169,61 @@ public final class FeedWidgetStore {
                 }
             }
 
+            saveArticlesJson(context, cleanArticles.toString());
+
             SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             prefs.edit()
-                .putString(KEY_ARTICLES_JSON, cleanArticles.toString())
+                .remove(KEY_ARTICLES_JSON)
                 .putString(KEY_FEEDS_JSON, cleanFeeds.toString())
                 .putLong(KEY_UPDATED_AT_MS, System.currentTimeMillis())
                 .apply();
         } catch (Exception ignored) {
             // Keep existing widget data on malformed payload
         }
+    }
+
+    private static synchronized void saveArticlesJson(Context context, String json) {
+        File target = new File(context.getFilesDir(), ARTICLES_FILE_NAME);
+        File tmp = new File(context.getFilesDir(), ARTICLES_FILE_NAME + ".tmp");
+        try {
+            byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                fos.write(bytes);
+                fos.flush();
+            }
+            if (!tmp.renameTo(target)) {
+                try (FileOutputStream fos = new FileOutputStream(target)) {
+                    fos.write(bytes);
+                    fos.flush();
+                }
+                tmp.delete();
+            }
+        } catch (Exception ignored) {
+            if (tmp.exists()) {
+                tmp.delete();
+            }
+        }
+    }
+
+    private static synchronized String readArticlesJson(Context context) {
+        File target = new File(context.getFilesDir(), ARTICLES_FILE_NAME);
+        if (target.isFile() && target.length() > 0) {
+            try (
+                FileInputStream fis = new FileInputStream(target);
+                ByteArrayOutputStream bos = new ByteArrayOutputStream((int) Math.min(target.length(), 256 * 1024))
+            ) {
+                byte[] buf = new byte[8192];
+                int read;
+                while ((read = fis.read(buf)) != -1) {
+                    bos.write(buf, 0, read);
+                }
+                return bos.toString(StandardCharsets.UTF_8.name());
+            } catch (Exception ignored) {
+                // Fall back to SharedPreferences below
+            }
+        }
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        return prefs.getString(KEY_ARTICLES_JSON, "[]");
     }
 
     public static void saveTextSize(Context context, String sizeId) {
@@ -184,6 +237,22 @@ public final class FeedWidgetStore {
         return normalizeTextSize(prefs.getString(KEY_TEXT_SIZE, "md"));
     }
 
+    public static int loadVisibleCount(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        return Math.max(PAGE_SIZE, prefs.getInt(KEY_VISIBLE_COUNT, PAGE_SIZE));
+    }
+
+    public static synchronized int expandVisibleCount(Context context, int totalArticles) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        int current = Math.max(PAGE_SIZE, prefs.getInt(KEY_VISIBLE_COUNT, PAGE_SIZE));
+        int cappedTotal = Math.max(PAGE_SIZE, Math.min(totalArticles, MAX_WIDGET_ARTICLES));
+        int next = Math.min(current + PAGE_SIZE, cappedTotal);
+        if (next != current) {
+            prefs.edit().putInt(KEY_VISIBLE_COUNT, next).apply();
+        }
+        return next;
+    }
+
     private static String normalizeTextSize(String raw) {
         if ("sm".equals(raw) || "md".equals(raw) || "lg".equals(raw) || "xl".equals(raw)) {
             return raw;
@@ -193,8 +262,7 @@ public final class FeedWidgetStore {
 
     public static List<WidgetArticle> loadArticles(Context context) {
         List<WidgetArticle> list = new ArrayList<>();
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        String rawJson = prefs.getString(KEY_ARTICLES_JSON, "[]");
+        String rawJson = readArticlesJson(context);
         try {
             JSONArray arr = new JSONArray(rawJson);
             int limit = Math.min(arr.length(), MAX_WIDGET_ARTICLES);
@@ -227,7 +295,7 @@ public final class FeedWidgetStore {
                 );
             }
         } catch (Exception ignored) {
-            // Ignore corrupted prefs
+            // Ignore corrupted payload
         }
         Collections.sort(list, (a, b) -> Long.compare(b.publishedMs, a.publishedMs));
         return list;
@@ -270,9 +338,14 @@ public final class FeedWidgetStore {
             return;
         }
 
-        List<WidgetArticle> combined = new ArrayList<>();
-        Set<String> seenLinks = new HashSet<>();
+        // Preserve previously archived articles so infinite scroll grows across refreshes
+        Map<String, WidgetArticle> mergedByLink = new LinkedHashMap<>();
+        List<WidgetArticle> existing = loadArticles(context);
+        for (WidgetArticle art : existing) {
+            mergedByLink.put(art.link.toLowerCase(Locale.ROOT), art);
+        }
 
+        int fetchedCount = 0;
         for (WidgetFeedSource feed : feeds) {
             try {
                 JSONObject res = MainActivity.performSafeFetch(
@@ -284,10 +357,32 @@ public final class FeedWidgetStore {
                 if (xml.isEmpty()) continue;
 
                 List<WidgetArticle> parsed = parseFeedXmlForWidget(xml, feed.name, feed.category);
+                fetchedCount += parsed.size();
                 for (WidgetArticle art : parsed) {
                     String dedupeKey = art.link.toLowerCase(Locale.ROOT);
-                    if (seenLinks.add(dedupeKey)) {
-                        combined.add(art);
+                    WidgetArticle prev = mergedByLink.get(dedupeKey);
+                    if (prev == null) {
+                        mergedByLink.put(dedupeKey, art);
+                    } else {
+                        String bestImage = !art.imageUrl.isEmpty() ? art.imageUrl : prev.imageUrl;
+                        String bestDate = art.publishedMs >= prev.publishedMs && !art.publishedAt.isEmpty()
+                            ? art.publishedAt
+                            : prev.publishedAt;
+                        long bestMs = Math.max(art.publishedMs, prev.publishedMs);
+                        String bestCat = !art.category.isEmpty() ? art.category : prev.category;
+                        mergedByLink.put(
+                            dedupeKey,
+                            new WidgetArticle(
+                                art.title,
+                                art.link,
+                                art.sourceName,
+                                bestCat,
+                                bestImage,
+                                bestDate,
+                                !art.excerpt.isEmpty() ? art.excerpt : prev.excerpt,
+                                bestMs
+                            )
+                        );
                     }
                 }
             } catch (Exception ignored) {
@@ -295,10 +390,11 @@ public final class FeedWidgetStore {
             }
         }
 
-        if (combined.isEmpty()) {
+        if (fetchedCount == 0 && existing.isEmpty()) {
             return;
         }
 
+        List<WidgetArticle> combined = new ArrayList<>(mergedByLink.values());
         Collections.sort(combined, (a, b) -> Long.compare(b.publishedMs, a.publishedMs));
 
         try {
@@ -316,9 +412,10 @@ public final class FeedWidgetStore {
                 obj.put("excerpt", art.excerpt);
                 arr.put(obj);
             }
+            saveArticlesJson(context, arr.toString());
             SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             prefs.edit()
-                .putString(KEY_ARTICLES_JSON, arr.toString())
+                .remove(KEY_ARTICLES_JSON)
                 .putLong(KEY_UPDATED_AT_MS, System.currentTimeMillis())
                 .apply();
         } catch (Exception ignored) {
@@ -333,15 +430,33 @@ public final class FeedWidgetStore {
         if (articles.isEmpty()) {
             return false;
         }
+        int limit = Math.min(articles.size(), MAX_PREFETCH_THUMBS);
+        return prefetchThumbnailsRange(context, articles, 0, limit);
+    }
+
+    public static boolean prefetchThumbnailsRange(
+        Context context,
+        List<WidgetArticle> articles,
+        int startIdx,
+        int endIdx
+    ) {
+        if (articles == null || articles.isEmpty()) {
+            return false;
+        }
         File dir = getThumbCacheDir(context);
         if (dir == null) {
             return false;
         }
+        int safeStart = Math.max(0, startIdx);
+        int safeEnd = Math.min(articles.size(), endIdx);
+        if (safeStart >= safeEnd) {
+            return false;
+        }
+
         boolean anyDownloaded = false;
-        int limit = Math.min(articles.size(), MAX_PREFETCH_THUMBS);
         long now = System.currentTimeMillis();
 
-        for (int i = 0; i < limit; i++) {
+        for (int i = safeStart; i < safeEnd; i++) {
             String url = articles.get(i).imageUrl;
             if (!isSafeHttpUrl(url)) continue;
             File cached = getThumbFileForUrl(dir, url);
@@ -555,7 +670,7 @@ public final class FeedWidgetStore {
             String currentTag = "";
 
             int eventType = parser.getEventType();
-            while (eventType != XmlPullParser.END_DOCUMENT && items.size() < 25) {
+            while (eventType != XmlPullParser.END_DOCUMENT && items.size() < MAX_PARSE_PER_FEED) {
                 if (eventType == XmlPullParser.START_TAG) {
                     String tag = parser.getName() != null ? parser.getName().toLowerCase(Locale.ROOT) : "";
                     currentTag = tag;
@@ -670,8 +785,8 @@ public final class FeedWidgetStore {
             // Return whatever valid items were parsed so far
         }
         Collections.sort(items, (a, b) -> Long.compare(b.publishedMs, a.publishedMs));
-        if (items.size() > 8) {
-            return new ArrayList<>(items.subList(0, 8));
+        if (items.size() > MAX_ITEMS_PER_FEED) {
+            return new ArrayList<>(items.subList(0, MAX_ITEMS_PER_FEED));
         }
         return items;
     }

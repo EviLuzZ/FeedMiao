@@ -12,6 +12,7 @@ import {
   LayoutGrid,
   Moon,
   Plus,
+  Rss,
   Smartphone,
   Sun,
   Trash2,
@@ -106,6 +107,9 @@ interface SettingsViewProps {
   onExportBackup: () => { ok: boolean; message: string };
   onImportBackupText: (rawText: string) => { ok: boolean; message: string };
   onClearArchive: () => void;
+  renderSites: (onBack: () => void) => ReactNode;
+  initialSubView?: 'main' | 'sites';
+  navigationNonce?: number;
 }
 
 const RANGE_OPTIONS: Array<{ id: StatsRange; label: string }> = [
@@ -242,9 +246,13 @@ export function SettingsView({
   onExportBackup,
   onImportBackupText,
   onClearArchive,
+  renderSites,
+  initialSubView = 'main',
+  navigationNonce = 0,
 }: SettingsViewProps) {
   const [subView, setSubView] = useState<
     | 'main'
+    | 'sites'
     | 'stats'
     | 'appearance'
     | 'typography'
@@ -253,7 +261,7 @@ export function SettingsView({
     | 'backup'
     | 'updates'
     | 'bugReport'
-  >('main');
+  >(initialSubView);
   const [range, setRange] = useState<StatsRange>('30d');
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmClearArchive, setConfirmClearArchive] = useState(false);
@@ -280,6 +288,12 @@ export function SettingsView({
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [subView]);
+
+  useEffect(() => {
+    if (navigationNonce > 0) {
+      setSubView(initialSubView);
+    }
+  }, [navigationNonce, initialSubView]);
 
   useEffect(() => {
     return subscribeErrorStore(() => {
@@ -1502,7 +1516,15 @@ export function SettingsView({
     );
   }
 
+  if (subView === 'sites') {
+    return <>{renderSites(() => setSubView('main'))}</>;
+  }
+
   const unreadNotifCount = notificationHistory.filter((n) => !n.read).length;
+  const activeSitesCount = feeds.filter((f) => f.enabled).length;
+  const usedCategoriesCount = new Set(
+    feeds.map((f) => f.category).filter(Boolean)
+  ).size;
   const refreshMeta =
     AUTO_REFRESH_OPTIONS.find(
       (o) => o.id === notificationSettings.autoRefreshMinutes
@@ -1517,8 +1539,29 @@ export function SettingsView({
           Impostazioni
         </h1>
         <p className="mt-1 text-sm text-pal-muted dark:text-pal-lilac">
-          Personalizza lettura, notifiche, backup e aggiornamenti.
+          Gestisci i tuoi siti e personalizza lettura, notifiche, backup e aggiornamenti.
         </p>
+      </div>
+
+      {/* Prominent top section: I miei siti */}
+      <div className="space-y-2.5">
+        <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-pal-muted dark:text-pal-lilac">
+          Fonti e contenuti
+        </h2>
+        <SettingsRow
+          icon={<Rss className="w-5 h-5" />}
+          title="I miei siti"
+          subtitle={
+            feeds.length > 0
+              ? `${activeSitesCount} ${activeSitesCount === 1 ? 'sito attivo' : 'siti attivi'} su ${feeds.length}${
+                  usedCategoriesCount > 0
+                    ? ` · ${usedCategoriesCount} ${usedCategoriesCount === 1 ? 'categoria' : 'categorie'}`
+                    : ''
+                }`
+              : 'Aggiungi siti, feed RSS e organizza le categorie'
+          }
+          onClick={() => setSubView('sites')}
+        />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">

@@ -61,7 +61,7 @@ export interface DiscoveredFeed {
   sampleTitle: string;
 }
 
-export type ActiveView = 'feed' | 'sites' | 'settings';
+export type ActiveView = 'feed' | 'settings';
 export type ThemeMode = 'light' | 'dark' | 'auto';
 export type ColorPalette = 'violet' | 'sage' | 'ocean' | 'terracotta' | 'graphite';
 export type TextSize = 'sm' | 'md' | 'lg' | 'xl';

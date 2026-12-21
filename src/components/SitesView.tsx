@@ -1,5 +1,6 @@
 import React, { type ReactNode, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   Check,
   ExternalLink,
   FolderPlus,
@@ -39,6 +40,7 @@ interface SitesViewProps {
   onToggleFeed: (feed: FeedSource) => void;
   onRemoveFeed: (feed: FeedSource) => void;
   proposedSitesBlock: ReactNode;
+  onBack?: () => void;
 }
 
 const DEFAULT_CATEGORY_SET = new Set(CATEGORIES.map((c) => c.toLowerCase()));
@@ -71,6 +73,7 @@ export function SitesView({
   onToggleFeed,
   onRemoveFeed,
   proposedSitesBlock,
+  onBack,
 }: SitesViewProps) {
   const [activeCategory, setActiveCategory] = useState<string>('Tutte');
   const [creatingCategory, setCreatingCategory] = useState(false);
@@ -339,25 +342,38 @@ export function SitesView({
   return (
     <section className="space-y-6 max-w-3xl mx-auto md:max-w-none">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-pal-deep dark:text-pal-mist">
-            I miei siti
-          </h1>
-          <p className="mt-1 text-sm text-pal-muted dark:text-pal-lilac">
-            Divisi per categoria e salvati su questo dispositivo.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
+      <div className="space-y-4">
+        {onBack && (
           <button
             type="button"
-            onClick={() => setCreatingCategory((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-pal-lilac/30 dark:bg-pal-dark-card dark:hover:bg-pal-royal/60 border border-pal-lilac/85 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-mist transition-colors whitespace-nowrap"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
           >
-            <FolderPlus className="w-3.5 h-3.5" />
-            <span>Nuova categoria</span>
+            <ArrowLeft className="w-4 h-4" />
+            <span>Torna alle impostazioni</span>
           </button>
+        )}
+
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-pal-deep dark:text-pal-mist">
+              I miei siti
+            </h1>
+            <p className="mt-1 text-sm text-pal-muted dark:text-pal-lilac">
+              Divisi per categoria e salvati su questo dispositivo.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCreatingCategory((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-pal-lilac/30 dark:bg-pal-dark-card dark:hover:bg-pal-royal/60 border border-pal-lilac/85 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-mist transition-colors whitespace-nowrap"
+            >
+              <FolderPlus className="w-3.5 h-3.5" />
+              <span>Nuova categoria</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -706,7 +722,7 @@ export function SitesView({
             Nessun sito in «{effectiveCategory}»
           </p>
           <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-            Torna su «Tutte» per spostare un sito esistente in questa categoria, oppure aggiungine uno nuovo dal tasto «+» in basso.
+            Torna su «Tutte» per spostare un sito esistente in questa categoria, oppure aggiungine uno nuovo dal tasto «+» al centro della barra.
           </p>
         </div>
       ) : (

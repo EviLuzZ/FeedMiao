@@ -8,7 +8,6 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  Rss,
   Search,
   SlidersHorizontal,
   Sun,
@@ -73,6 +72,10 @@ export default function App() {
   const library = useFeedLibrary();
   const readingStats = useReadingStats();
   const [activeView, setActiveView] = useState<ActiveView>('feed');
+  const [settingsNav, setSettingsNav] = useState<{
+    subView: 'main' | 'sites';
+    nonce: number;
+  }>({ subView: 'main', nonce: 0 });
 
   const [articles, setArticles] = useState<Article[]>(() => loadArchivedArticles());
   const [savedArticles, setSavedArticles] = useState<SavedArticle[]>(() =>
@@ -424,6 +427,16 @@ export default function App() {
     setSelectedCategory('Tutti');
     setShowSavedOnly(true);
     setActiveView('feed');
+  }, []);
+
+  const handleOpenSettingsView = useCallback(() => {
+    setSettingsNav((prev) => ({ subView: 'main', nonce: prev.nonce + 1 }));
+    setActiveView('settings');
+  }, []);
+
+  const handleOpenSitesInSettings = useCallback(() => {
+    setSettingsNav((prev) => ({ subView: 'sites', nonce: prev.nonce + 1 }));
+    setActiveView('settings');
   }, []);
 
   const handleReadingComplete = useCallback(
@@ -951,22 +964,18 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setActiveView('sites')}
-              aria-current={activeView === 'sites' ? 'page' : undefined}
-              title="Siti"
-              className={`flex items-center justify-center lg:justify-start gap-3 min-h-[48px] px-3 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
-                activeView === 'sites'
-                  ? 'text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
-                  : 'text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
-              }`}
+              onClick={() => setAddModalOpen(true)}
+              aria-label="Aggiungi sito"
+              title="Aggiungi sito"
+              className="flex items-center justify-center gap-2 min-h-[46px] my-1 px-3 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold shadow-xs transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
             >
-              <Rss className="w-5 h-5 shrink-0" />
-              <span className="hidden lg:inline">Siti</span>
+              <Plus className="w-5 h-5 shrink-0" />
+              <span className="hidden lg:inline">Aggiungi sito</span>
             </button>
 
             <button
               type="button"
-              onClick={() => setActiveView('settings')}
+              onClick={handleOpenSettingsView}
               aria-current={activeView === 'settings' ? 'page' : undefined}
               title="Impostazioni"
               className={`relative flex items-center justify-center lg:justify-start gap-3 min-h-[48px] px-3 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
@@ -987,18 +996,6 @@ export default function App() {
               <span className="hidden lg:inline">Impostazioni</span>
             </button>
           </div>
-
-          {/* Primary Add Site action */}
-          <button
-            type="button"
-            onClick={() => setAddModalOpen(true)}
-            aria-label="Aggiungi sito"
-            title="Aggiungi sito"
-            className="flex items-center justify-center gap-2 min-h-[46px] px-3 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold shadow-xs transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
-          >
-            <Plus className="w-5 h-5 shrink-0" />
-            <span className="hidden lg:inline">Aggiungi sito</span>
-          </button>
 
           {/* Bottom utilities */}
           <div className="mt-auto pt-3 border-t border-pal-lilac/55 dark:border-pal-amethyst/20 flex flex-col gap-1.5">
@@ -1346,14 +1343,14 @@ export default function App() {
                     Nessun sito aggiunto
                   </h2>
                   <p className="mt-2 text-sm text-pal-muted dark:text-pal-lilac">
-                    Cerca e aggiungi i tuoi siti preferiti dalla sezione Siti per iniziare a leggere le notizie.
+                    Tocca il tasto «+» al centro della barra oppure apri I miei siti nelle Impostazioni per iniziare.
                   </p>
                   <button
                     type="button"
-                    onClick={() => setActiveView('sites')}
+                    onClick={handleOpenSitesInSettings}
                     className="mt-4 px-4 py-2 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-sm font-medium text-pal-mist dark:text-pal-dark-bg transition-colors"
                   >
-                    Vai a Siti
+                    Vai a I miei siti
                   </button>
                 </div>
               ) : filteredArticles.length === 0 ? (
@@ -1448,21 +1445,6 @@ export default function App() {
           </div>
         )}
 
-        {activeView === 'sites' && (
-          <SitesView
-            feeds={library.feeds}
-            feedStatuses={feedStatuses}
-            allCategories={library.allCategories}
-            customCategories={library.customCategories}
-            onAddFeed={library.requestAddFeed}
-            onAddCustomCategory={library.addCustomCategory}
-            onRemoveCustomCategory={library.removeCustomCategory}
-            onUpdateCategory={library.requestUpdateCategory}
-            onToggleFeed={library.requestToggleFeed}
-            onRemoveFeed={library.requestRemoveFeed}
-            proposedSitesBlock={proposedSitesBlock}
-          />
-        )}
         {activeView === 'settings' && (
           <SettingsView
             sessions={readingStats.sessions}
@@ -1495,20 +1477,39 @@ export default function App() {
             onExportBackup={handleExportBackup}
             onImportBackupText={handleImportBackupText}
             onClearArchive={handleClearArchive}
+            initialSubView={settingsNav.subView}
+            navigationNonce={settingsNav.nonce}
+            renderSites={(onBack) => (
+              <SitesView
+                feeds={library.feeds}
+                feedStatuses={feedStatuses}
+                allCategories={library.allCategories}
+                customCategories={library.customCategories}
+                onAddFeed={library.requestAddFeed}
+                onAddCustomCategory={library.addCustomCategory}
+                onRemoveCustomCategory={library.removeCustomCategory}
+                onUpdateCategory={library.requestUpdateCategory}
+                onToggleFeed={library.requestToggleFeed}
+                onRemoveFeed={library.requestRemoveFeed}
+                proposedSitesBlock={proposedSitesBlock}
+                onBack={onBack}
+              />
+            )}
           />
         )}
         </div>
       </main>
 
-      {/* Smartphone Bottom Navigation Bar (< md): Feed, Siti, Impostazioni + icon-only Add button */}
+      {/* Smartphone Bottom Navigation Bar (< md): Feed, centered +, Impostazioni */}
       <nav
         aria-label="Navigazione principale"
         className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-t border-pal-lilac/65 dark:border-pal-amethyst/25 safe-pb safe-px"
       >
-        <div className="max-w-lg mx-auto grid grid-cols-[1fr_1fr_1fr_auto] h-16 px-3 items-center gap-1.5">
+        <div className="max-w-lg mx-auto grid grid-cols-3 h-16 px-3 items-center gap-2">
           <button
             type="button"
             onClick={handleOpenFeedView}
+            aria-current={activeView === 'feed' ? 'page' : undefined}
             className={`flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               activeView === 'feed'
                 ? 'text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
@@ -1519,22 +1520,22 @@ export default function App() {
             <span>Feed</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveView('sites')}
-            className={`flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
-              activeView === 'sites'
-                ? 'text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
-                : 'text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
-            }`}
-          >
-            <Rss className="w-5 h-5" />
-            <span>Siti</span>
-          </button>
+          <div className="flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() => setAddModalOpen(true)}
+              aria-label="Aggiungi sito"
+              title="Aggiungi sito"
+              className="inline-flex items-center justify-center h-12 w-12 rounded-2xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg shadow-sm transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
+            >
+              <Plus className="w-6 h-6" />
+            </button>
+          </div>
 
           <button
             type="button"
-            onClick={() => setActiveView('settings')}
+            onClick={handleOpenSettingsView}
+            aria-current={activeView === 'settings' ? 'page' : undefined}
             className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               activeView === 'settings'
                 ? 'text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
@@ -1551,16 +1552,6 @@ export default function App() {
               )}
             </div>
             <span>Impostazioni</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setAddModalOpen(true)}
-            aria-label="Aggiungi sito"
-            title="Aggiungi sito"
-            className="inline-flex items-center justify-center h-11 w-11 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg shadow-xs transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
-          >
-            <Plus className="w-5 h-5" />
           </button>
         </div>
       </nav>

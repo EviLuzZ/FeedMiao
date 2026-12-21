@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Bookmark, Check, ExternalLink, Share2, Sparkles } from 'lucide-react';
+import { Bookmark, Check, ExternalLink, ListCollapse, Share2 } from 'lucide-react';
 import { shareArticle } from '../lib/clientRss';
 import {
   formatArticleTimeIt,
@@ -140,11 +140,11 @@ export const DiscoverCard = memo(function DiscoverCard({
                     e.stopPropagation();
                     onSummarize(article);
                   }}
-                  aria-label={`Riassumi "${article.title}" con Gemini`}
-                  title="Riassumi con Gemini"
+                  aria-label={`Punti chiave di "${article.title}"`}
+                  title="Punti chiave"
                   className="inline-flex items-center justify-center min-h-[34px] min-w-[34px] rounded-xl text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/20 transition-colors shrink-0"
                 >
-                  <Sparkles className="w-4 h-4" />
+                  <ListCollapse className="w-4 h-4" />
                 </button>
               )}
               {onToggleSave && (

@@ -4,16 +4,14 @@ import {
   BookOpen,
   Check,
   ExternalLink,
+  ListCollapse,
   Loader2,
   RefreshCw,
   Share2,
-  Sparkles,
   X,
 } from 'lucide-react';
 import {
   buildOfflineExtractiveSummary,
-  getCachedSummary,
-  requestArticleSummary,
   type ArticleSummary,
 } from '../lib/articleSummary';
 import { fetchFullArticle, shareArticle } from '../lib/clientRss';
@@ -103,31 +101,19 @@ export function ReaderDrawer({
 
   const [summary, setSummary] = useState<ArticleSummary | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
-  const [summaryLoading, setSummaryLoading] = useState(false);
-  const [summaryError, setSummaryError] = useState<string | null>(null);
-  const summaryAbortRef = useRef<AbortController | null>(null);
+  const [summaryNotice, setSummaryNotice] = useState<string | null>(null);
   const autoSummarizeTriggeredRef = useRef<string | null>(null);
 
   useEffect(() => {
     setCopied(false);
-    summaryAbortRef.current?.abort();
-    summaryAbortRef.current = null;
-    setSummaryLoading(false);
-    setSummaryError(null);
+    setSummary(null);
+    setSummaryOpen(false);
+    setSummaryNotice(null);
     autoSummarizeTriggeredRef.current = null;
-    if (article?.articleKey) {
-      const cached = getCachedSummary(article.articleKey);
-      setSummary(cached);
-      setSummaryOpen(Boolean(cached && autoSummarize));
-    } else {
-      setSummary(null);
-      setSummaryOpen(false);
-    }
     return () => {
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-      summaryAbortRef.current?.abort();
     };
-  }, [article?.articleKey, autoSummarize]);
+  }, [article?.articleKey]);
 
   useEffect(() => {
     if (!article) return;
@@ -273,74 +259,55 @@ export function ReaderDrawer({
     };
   }, [article, fullContent]);
 
-  const handleGenerateSummary = useCallback(
-    async (forceRegenerate = false) => {
-      if (!article) return;
-      if (!forceRegenerate) {
-        const cached = summary ?? getCachedSummary(article.articleKey);
-        if (cached) {
-          setSummary(cached);
-          setSummaryError(null);
-          setSummaryOpen(true);
-          return;
-        }
-      }
-      summaryAbortRef.current?.abort();
-      const controller = new AbortController();
-      summaryAbortRef.current = controller;
-
-      setSummaryOpen(true);
-      setSummaryLoading(true);
-      setSummaryError(null);
-      try {
-        const result = await requestArticleSummary(
-          article,
-          fullContent,
-          controller.signal
-        );
-        if (!controller.signal.aborted) {
-          setSummary(result);
-        }
-      } catch (err) {
-        if (!controller.signal.aborted) {
-          setSummaryError(
-            err instanceof Error && err.message
-              ? err.message
-              : 'Impossibile generare il riassunto in questo momento.'
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setSummaryLoading(false);
-        }
-      }
-    },
-    [article, fullContent, summary]
-  );
-
-  const handleExtractOffline = useCallback(() => {
+  const computeSummary = useCallback(() => {
     if (!article) return;
-    summaryAbortRef.current?.abort();
     const extracted = buildOfflineExtractiveSummary(article, fullContent);
     setSummaryOpen(true);
-    setSummaryLoading(false);
     if (!extracted) {
-      setSummaryError(
-        'Testo dell’articolo insufficiente per estrarre punti chiave in locale.'
+      setSummary(null);
+      setSummaryNotice(
+        'Testo dell’articolo insufficiente per estrarre punti chiave.'
       );
       return;
     }
-    setSummaryError(null);
+    setSummaryNotice(null);
     setSummary(extracted);
   }, [article, fullContent]);
 
-  // Trigger summarization automatically once full text finishes loading when opened from the card's summary icon
+  const handleToggleSummary = useCallback(() => {
+    if (summaryOpen) {
+      setSummaryOpen(false);
+      return;
+    }
+    computeSummary();
+  }, [summaryOpen, computeSummary]);
+
+  // Trigger key-points extraction automatically once full text finishes loading when opened from the card's summary icon
   useEffect(() => {
     if (!article || !autoSummarize || fullFetchDoneKey !== article.articleKey) return;
     if (autoSummarizeTriggeredRef.current === article.articleKey) return;
     autoSummarizeTriggeredRef.current = article.articleKey;
-    void handleGenerateSummary(false);
-  }, [article, autoSummarize, fullFetchDoneKey, handleGenerateSummary]);
+    computeSummary();
+  }, [article, autoSummarize, fullFetchDoneKey, computeSummary]);
+
+  // Upgrade an already-open RSS summary automatically once the full article text arrives
+  useEffect(() => {
+    if (
+      !article ||
+      !summaryOpen ||
+      fullFetchDoneKey !== article.articleKey ||
+      !fullContent ||
+      fullContent.source !== 'full' ||
+      summary?.source === 'full'
+    ) {
+      return;
+    }
+    const upgraded = buildOfflineExtractiveSummary(article, fullContent);
+    if (upgraded) {
+      setSummaryNotice(null);
+      setSummary(upgraded);
+    }
+  }, [article, summaryOpen, fullFetchDoneKey, fullContent, summary?.source]);
 
   if (!article) return null;
 
@@ -398,27 +365,17 @@ export function ReaderDrawer({
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => {
-                if (summaryOpen && !summaryLoading && summary) {
-                  setSummaryOpen(false);
-                } else {
-                  void handleGenerateSummary(false);
-                }
-              }}
+              onClick={handleToggleSummary}
               aria-pressed={summaryOpen}
-              aria-label="Riassumi articolo con Gemini"
-              title="Riassumi con Gemini"
+              aria-label={summaryOpen ? 'Nascondi punti chiave' : 'Mostra punti chiave'}
+              title={summaryOpen ? 'Nascondi punti chiave' : 'Punti chiave'}
               className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl transition-colors ${
                 summaryOpen
                   ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
                   : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
               }`}
             >
-              {summaryLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin text-pal-royal dark:text-pal-lilac" />
-              ) : (
-                <Sparkles className="w-4 h-4" />
-              )}
+              <ListCollapse className="w-4 h-4" />
             </button>
             {onToggleSave && (
               <button
@@ -525,38 +482,22 @@ export function ReaderDrawer({
             />
           </div>
 
-          {/* Gemini Article Summary Trigger & Panel */}
+          {/* On-device Key Points Trigger & Panel */}
           <div className="mt-5 space-y-3">
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => {
-                  if (summaryOpen && !summaryLoading && summary) {
-                    setSummaryOpen(false);
-                  } else {
-                    void handleGenerateSummary(false);
-                  }
-                }}
-                disabled={summaryLoading}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors disabled:opacity-75 whitespace-nowrap ${
-                  summaryOpen && summary
+                onClick={handleToggleSummary}
+                aria-pressed={summaryOpen}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                  summaryOpen
                     ? 'bg-pal-lilac/45 dark:bg-pal-amethyst/25 text-pal-deep dark:text-pal-mist border border-pal-lilac dark:border-pal-amethyst/40 hover:bg-pal-lilac/60 dark:hover:bg-pal-amethyst/35'
                     : 'bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg'
                 }`}
               >
-                {summaryLoading ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Sparkles className="w-3.5 h-3.5" />
-                )}
+                <ListCollapse className="w-3.5 h-3.5" />
                 <span>
-                  {summaryLoading
-                    ? 'Creo il riassunto…'
-                    : summaryOpen && summary
-                      ? 'Nascondi riassunto'
-                      : summary
-                        ? 'Mostra riassunto'
-                        : 'Riassumi con Gemini'}
+                  {summaryOpen ? 'Nascondi punti chiave' : 'Punti chiave'}
                 </span>
               </button>
 
@@ -578,49 +519,23 @@ export function ReaderDrawer({
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 text-sm font-editorial font-semibold text-pal-deep dark:text-pal-mist">
-                    <Sparkles className="w-4 h-4 text-pal-royal dark:text-pal-lilac shrink-0" />
-                    <span>Riassunto</span>
+                    <ListCollapse className="w-4 h-4 text-pal-royal dark:text-pal-lilac shrink-0" />
+                    <span>Punti chiave</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setSummaryOpen(false)}
-                    aria-label="Chiudi riassunto"
+                    aria-label="Chiudi punti chiave"
                     className="inline-flex items-center justify-center h-7 w-7 rounded-lg text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/20 transition-colors"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                {summaryLoading ? (
-                  <div className="space-y-2 py-1">
-                    <div className="h-3.5 w-full rounded bg-pal-lilac/40 dark:bg-pal-amethyst/20 animate-pulse" />
-                    <div className="h-3.5 w-11/12 rounded bg-pal-lilac/35 dark:bg-pal-amethyst/18 animate-pulse" />
-                    <div className="h-3.5 w-3/4 rounded bg-pal-lilac/30 dark:bg-pal-amethyst/15 animate-pulse" />
-                  </div>
-                ) : summaryError ? (
-                  <div className="space-y-3">
-                    <p className="text-xs leading-relaxed text-pal-deep dark:text-pal-mist">
-                      {summaryError}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleExtractOffline}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-xs font-semibold text-pal-mist dark:text-pal-dark-bg transition-colors"
-                      >
-                        <BookOpen className="w-3.5 h-3.5" />
-                        <span>Estrai punti chiave offline</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleGenerateSummary(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-pal-mist dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/30 transition-colors"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                        <span>Riprova con Gemini</span>
-                      </button>
-                    </div>
-                  </div>
+                {summaryNotice ? (
+                  <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+                    {summaryNotice}
+                  </p>
                 ) : summary ? (
                   <div className="space-y-3">
                     <p className="text-sm leading-relaxed text-pal-body dark:text-pal-dark-body">
@@ -633,26 +548,11 @@ export function ReaderDrawer({
                         ))}
                       </ul>
                     )}
-                    <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-pal-muted dark:text-pal-lilac">
-                      <span>
-                        {summary.source === 'offline'
-                          ? 'Estratto offline dal testo dell’articolo · senza Gemini'
-                          : `Generato con Gemini · basato su ${
-                              summary.source === 'full'
-                                ? 'testo completo dell’articolo'
-                                : 'anteprima RSS'
-                            }`}
-                      </span>
-                      {summary.source === 'offline' && (
-                        <button
-                          type="button"
-                          onClick={() => void handleGenerateSummary(true)}
-                          className="font-semibold text-pal-royal dark:text-pal-lilac hover:underline"
-                        >
-                          Genera con Gemini
-                        </button>
-                      )}
-                    </div>
+                    <p className="pt-1 text-xs text-pal-muted dark:text-pal-lilac">
+                      {summary.source === 'full'
+                        ? 'Estratto dal testo completo dell’articolo'
+                        : 'Estratto dall’anteprima RSS'}
+                    </p>
                   </div>
                 ) : null}
               </div>

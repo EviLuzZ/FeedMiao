@@ -1437,7 +1437,9 @@ export default function App() {
                     </div>
                   ) : (
                     <p className="pt-2 pb-4 md:col-span-2 xl:col-span-3 text-center text-xs text-pal-muted dark:text-pal-lilac">
-                      Hai visto tutti gli articoli salvati ({filteredArticles.length}).
+                      {showSavedOnly
+                        ? `Hai visto tutti gli articoli salvati (${filteredArticles.length}).`
+                        : `Hai visto tutti gli articoli in archivio (${filteredArticles.length}).`}
                     </p>
                   )}
                 </div>

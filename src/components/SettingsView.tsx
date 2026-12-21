@@ -1385,7 +1385,7 @@ export function SettingsView({
               </h2>
               <p className="mt-0.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
                 <span className="font-mono tabular-nums">{articles.length}</span>{' '}
-                {articles.length === 1 ? 'articolo salvato' : 'articoli salvati'} in locale
+                {articles.length === 1 ? 'articolo in cache' : 'articoli in cache'}
                 {archiveBytes > 0 ? ` · circa ${formatBytesIt(archiveBytes)}` : ''}.
                 Usato per lo scorrimento infinito e la lettura rapida.
               </p>
@@ -1417,7 +1417,7 @@ export function SettingsView({
               {confirmClearArchive ? (
                 <div className="space-y-2.5">
                   <p className="text-xs text-pal-deep dark:text-pal-mist">
-                    Vuoi svuotare la cache degli articoli salvati? I tuoi siti, tag e statistiche resteranno intatti.
+                    Vuoi svuotare la cache degli articoli del feed? I tuoi siti, tag, preferiti salvati e statistiche resteranno intatti.
                   </p>
                   <div className="flex items-center gap-2">
                     <button

@@ -61,11 +61,32 @@ export interface DiscoveredFeed {
   sampleTitle: string;
 }
 
-export type ActiveView = 'feed' | 'settings';
+export type ActiveView = 'feed' | 'telegram' | 'settings';
 export type ThemeMode = 'light' | 'dark' | 'auto';
-export type ColorPalette = 'violet' | 'sage' | 'ocean' | 'terracotta' | 'graphite';
+export type DesignStyle = 'classic' | 'minimal';
+export type ColorPalette =
+  | 'violet'
+  | 'sage'
+  | 'ocean'
+  | 'terracotta'
+  | 'graphite'
+  | 'magenta'
+  | 'coral'
+  | 'crimson'
+  | 'amber'
+  | 'lime'
+  | 'cyan'
+  | 'cobalt';
 export type TextSize = 'sm' | 'md' | 'lg' | 'xl';
-export type FontPreset = 'outfit' | 'jakarta' | 'manrope' | 'lora';
+export type FontPreset =
+  | 'space'
+  | 'playfair'
+  | 'sora'
+  | 'instrument'
+  | 'outfit'
+  | 'jakarta'
+  | 'manrope'
+  | 'lora';
 
 export const COLOR_PALETTE_OPTIONS: Array<{
   id: ColorPalette;
@@ -103,6 +124,48 @@ export const COLOR_PALETTE_OPTIONS: Array<{
     subtitle: 'Monocromatico minimal',
     swatches: ['#F4F4F5', '#1D1D20', '#45454D', '#9A9AA6', '#C8C8D0'],
   },
+  {
+    id: 'magenta',
+    name: 'Fucsia Pop',
+    subtitle: 'Magenta elettrico e vivace',
+    swatches: ['#FDF2F8', '#3B0A23', '#B81868', '#E9328E', '#F9A8D4'],
+  },
+  {
+    id: 'coral',
+    name: 'Corallo Neon',
+    subtitle: 'Arancio-corallo carico',
+    swatches: ['#FFF4F0', '#3E1208', '#C23514', '#F45830', '#FDBA9B'],
+  },
+  {
+    id: 'crimson',
+    name: 'Rosso Ciliegia',
+    subtitle: 'Rosso intenso ad alta energia',
+    swatches: ['#FEF2F2', '#450A0A', '#B91C1C', '#EF4444', '#FCA5A5'],
+  },
+  {
+    id: 'amber',
+    name: 'Giallo Sole',
+    subtitle: 'Ambra dorata e luminosa',
+    swatches: ['#FFFBEB', '#3B2304', '#92400E', '#F59E0B', '#FDE047'],
+  },
+  {
+    id: 'lime',
+    name: 'Lime Acid',
+    subtitle: 'Verde acido brillante',
+    swatches: ['#F5FDE8', '#1E3107', '#3F6212', '#84CC16', '#BEF264'],
+  },
+  {
+    id: 'cyan',
+    name: 'Turchese',
+    subtitle: 'Acqua tropicale elettrica',
+    swatches: ['#ECFEFF', '#082F3A', '#0E7490', '#06B6D4', '#67E8F9'],
+  },
+  {
+    id: 'cobalt',
+    name: 'Blu Elettrico',
+    subtitle: 'Cobalto puro e brillante',
+    swatches: ['#EFF5FF', '#0C1E4B', '#1D4ED8', '#3B82F6', '#93C5FD'],
+  },
 ];
 
 export const TEXT_SIZE_OPTIONS: Array<{ id: TextSize; label: string; short: string }> = [
@@ -119,6 +182,30 @@ export const FONT_PRESET_OPTIONS: Array<{
   previewClass: string;
 }> = [
   {
+    id: 'space',
+    name: 'Space Grotesk',
+    subtitle: 'Architettonico e deciso',
+    previewClass: 'font-preview-space',
+  },
+  {
+    id: 'playfair',
+    name: 'Playfair Display',
+    subtitle: 'Elegante da rivista',
+    previewClass: 'font-preview-playfair',
+  },
+  {
+    id: 'sora',
+    name: 'Sora',
+    subtitle: 'Futuristico e affilato',
+    previewClass: 'font-preview-sora',
+  },
+  {
+    id: 'instrument',
+    name: 'Instrument Serif',
+    subtitle: 'Editoriale d’autore',
+    previewClass: 'font-preview-instrument',
+  },
+  {
     id: 'outfit',
     name: 'Outfit',
     subtitle: 'Geometrico e leggero',
@@ -127,7 +214,7 @@ export const FONT_PRESET_OPTIONS: Array<{
   {
     id: 'jakarta',
     name: 'Plus Jakarta',
-    subtitle: 'Minimal moderno',
+    subtitle: 'Minimal contemporaneo',
     previewClass: 'font-preview-jakarta',
   },
   {
@@ -138,8 +225,8 @@ export const FONT_PRESET_OPTIONS: Array<{
   },
   {
     id: 'lora',
-    name: 'Fraunces & Lora',
-    subtitle: 'Editoriale da lettura',
+    name: 'Newsreader & Lora',
+    subtitle: 'Classico da lettura',
     previewClass: 'font-preview-lora',
   },
 ];
@@ -517,7 +604,7 @@ export const PASTEL_SWATCHES: PastelSwatch[] = [
     cardClass:
       'bg-pal-amethyst/12 hover:bg-pal-amethyst/20 border-pal-amethyst/45 dark:bg-pal-amethyst/[0.12] dark:hover:bg-pal-amethyst/[0.18] dark:border-pal-amethyst/30',
     activeTabClass:
-      'bg-pal-amethyst text-white border border-pal-amethyst dark:bg-pal-amethyst dark:text-pal-dark-bg dark:border-pal-amethyst',
+      'bg-pal-royal text-pal-mist border border-pal-royal dark:bg-pal-amethyst dark:text-pal-dark-bg dark:border-pal-amethyst',
     softSurfaceClass:
       'bg-pal-amethyst/16 border-pal-amethyst/45 dark:bg-pal-amethyst/[0.12] dark:border-pal-amethyst/28',
   },
@@ -527,7 +614,7 @@ export const PASTEL_SWATCHES: PastelSwatch[] = [
     cardClass:
       'bg-white hover:bg-pal-lilac/20 border-pal-amethyst/45 dark:bg-pal-royal/25 dark:hover:bg-pal-royal/35 dark:border-pal-amethyst/35',
     activeTabClass:
-      'bg-pal-royal text-white border border-pal-royal dark:bg-pal-lilac dark:text-pal-dark-bg dark:border-pal-lilac',
+      'bg-pal-royal text-pal-mist border border-pal-royal dark:bg-pal-lilac dark:text-pal-dark-bg dark:border-pal-lilac',
     softSurfaceClass:
       'bg-pal-royal/10 border-pal-royal/30 dark:bg-pal-royal/25 dark:border-pal-amethyst/30',
   },

@@ -4,6 +4,7 @@ export type AutoRefreshMinutes = 5 | 10 | 0;
 
 export interface NotificationSettings {
   enabled: boolean;
+  telegramPushEnabled: boolean;
   autoRefreshMinutes: AutoRefreshMinutes;
   tags: string[];
 }
@@ -45,6 +46,7 @@ const VALID_INTERVALS: readonly AutoRefreshMinutes[] = [5, 10, 0];
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   enabled: true,
+  telegramPushEnabled: true,
   autoRefreshMinutes: 5,
   tags: [],
 };
@@ -146,6 +148,7 @@ export function readNotificationSettings(): NotificationSettings {
       : [];
     return {
       enabled: parsed.enabled !== false,
+      telegramPushEnabled: parsed.telegramPushEnabled !== false,
       autoRefreshMinutes: interval,
       tags,
     };
@@ -161,6 +164,7 @@ export function writeNotificationSettings(settings: NotificationSettings): void 
       LS_NOTIF_SETTINGS_KEY,
       JSON.stringify({
         enabled: Boolean(settings.enabled),
+        telegramPushEnabled: settings.telegramPushEnabled !== false,
         autoRefreshMinutes: VALID_INTERVALS.includes(settings.autoRefreshMinutes)
           ? settings.autoRefreshMinutes
           : 5,
@@ -262,6 +266,8 @@ export function sanitizeNotificationSettingsInput(raw: unknown): NotificationSet
     : [];
   return {
     enabled: typeof rec.enabled === 'boolean' ? rec.enabled : true,
+    telegramPushEnabled:
+      typeof rec.telegramPushEnabled === 'boolean' ? rec.telegramPushEnabled : true,
     autoRefreshMinutes: interval,
     tags,
   };

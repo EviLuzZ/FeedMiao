@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Bell,
   Bookmark,
   Compass,
@@ -9,16 +10,18 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Send,
   SlidersHorizontal,
   Sun,
   X,
 } from 'lucide-react';
-import { AddSiteModal } from './components/AddSiteModal';
 import { SourceFavicon } from './components/ArticleImage';
 import { DiscoverCard } from './components/DiscoverCard';
 import { ReaderDrawer } from './components/ReaderDrawer';
 import { SettingsView } from './components/SettingsView';
 import { SitesView } from './components/SitesView';
+import { TelegramManagePanel } from './components/TelegramManagePanel';
+import { TelegramView } from './components/TelegramView';
 import { useFeedLibrary } from './hooks/useFeedLibrary';
 import { usePullToRefresh } from './hooks/usePullToRefresh';
 import { useReadingStats } from './hooks/useReadingStats';
@@ -35,6 +38,17 @@ import {
   toggleSavedArticleList,
   type SavedArticle,
 } from './lib/savedArticles';
+import {
+  fetchTelegramChannel,
+  isTelegramFeedId,
+  isTelegramPostUrl,
+  loadTelegramChannels,
+  loadTelegramPostsCache,
+  saveTelegramChannels,
+  saveTelegramPostsCache,
+  type TelegramChannel,
+  type TelegramChannelStatus,
+} from './lib/telegram';
 import {
   fetchArticleOgImage,
   fetchBatchFeeds,
@@ -73,14 +87,26 @@ export default function App() {
   const readingStats = useReadingStats();
   const [activeView, setActiveView] = useState<ActiveView>('feed');
   const [settingsNav, setSettingsNav] = useState<{
-    subView: 'main' | 'sites';
+    subView: 'main' | 'sites' | 'telegram';
     nonce: number;
   }>({ subView: 'main', nonce: 0 });
 
-  const [articles, setArticles] = useState<Article[]>(() => loadArchivedArticles());
+  const [articles, setArticles] = useState<Article[]>(() =>
+    loadArchivedArticles().filter((a) => !isTelegramFeedId(a.feedId))
+  );
   const [savedArticles, setSavedArticles] = useState<SavedArticle[]>(() =>
     loadSavedArticles()
   );
+  const [telegramChannels, setTelegramChannels] = useState<TelegramChannel[]>(() =>
+    loadTelegramChannels()
+  );
+  const [telegramStatuses, setTelegramStatuses] = useState<
+    Record<string, TelegramChannelStatus>
+  >({});
+  const [telegramPostsByChannel, setTelegramPostsByChannel] = useState<
+    Record<string, Article[]>
+  >(() => loadTelegramPostsCache());
+  const [loadingTelegram, setLoadingTelegram] = useState(false);
   const [showSavedOnly, setShowSavedOnly] = useState(false);
   const [feedStatuses, setFeedStatuses] = useState<Record<string, FeedFetchStatus>>({});
   const [loadingFeeds, setLoadingFeeds] = useState(false);
@@ -103,7 +129,6 @@ export default function App() {
     extraCount: number;
   } | null>(null);
 
-  const [addModalOpen, setAddModalOpen] = useState(false);
   const [readerArticle, setReaderArticle] = useState<Article | null>(null);
   const [readerAutoSummarize, setReaderAutoSummarize] = useState(false);
   const [showAllSuggested, setShowAllSuggested] = useState(false);
@@ -114,6 +139,10 @@ export default function App() {
 
   const articlesRef = useRef<Article[]>(articles);
   articlesRef.current = articles;
+  const telegramChannelsRef = useRef<TelegramChannel[]>(telegramChannels);
+  telegramChannelsRef.current = telegramChannels;
+  const telegramPostsRef = useRef<Record<string, Article[]>>(telegramPostsByChannel);
+  telegramPostsRef.current = telegramPostsByChannel;
   const notifSettingsRef = useRef<NotificationSettings>(notificationSettings);
   notifSettingsRef.current = notificationSettings;
   const notifiedKeysRef = useRef<string[]>(readNotifiedArticleKeys());
@@ -141,6 +170,30 @@ export default function App() {
     () => library.feeds.filter((f) => f.enabled),
     [library.feeds]
   );
+
+  const enabledTelegramChannels = useMemo(
+    () => telegramChannels.filter((c) => c.enabled),
+    [telegramChannels]
+  );
+
+  const enabledTelegramSignature = useMemo(
+    () =>
+      enabledTelegramChannels
+        .map((c) => c.id)
+        .sort()
+        .join(';;'),
+    [enabledTelegramChannels]
+  );
+
+  const totalTelegramTags = useMemo(() => {
+    const set = new Set<string>();
+    for (const ch of telegramChannels) {
+      for (const tag of ch.tags) {
+        set.add(tag.toLowerCase());
+      }
+    }
+    return set.size;
+  }, [telegramChannels]);
 
   const enabledFeedsSignature = useMemo(
     () =>
@@ -177,13 +230,25 @@ export default function App() {
     const created: TagNotificationItem[] = [];
     const nowIso = new Date().toISOString();
 
+    const channelById = new Map(
+      telegramChannelsRef.current.map((ch) => [ch.id, ch])
+    );
+
     for (const art of candidates) {
       if (seenSet.has(art.articleKey)) continue;
       seenSet.add(art.articleKey);
       notifiedKeysRef.current.push(art.articleKey);
 
-      if (!settings.enabled || settings.tags.length === 0) continue;
-      const matchedTags = matchArticleAgainstTags(art, settings.tags);
+      const isTg = isTelegramFeedId(art.feedId);
+      if (isTg && settings.telegramPushEnabled === false) continue;
+
+      const tgChannel = isTg ? channelById.get(art.feedId) : undefined;
+      const globalTags = settings.enabled ? settings.tags : [];
+      const channelTags = tgChannel?.enabled ? tgChannel.tags : [];
+      const effectiveTags = Array.from(new Set([...globalTags, ...channelTags]));
+      if (effectiveTags.length === 0) continue;
+
+      const matchedTags = matchArticleAgainstTags(art, effectiveTags);
       if (matchedTags.length === 0) continue;
 
       created.push({
@@ -329,14 +394,108 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabledFeedsSignature]);
 
+  const fetchTelegramChannels = useCallback(
+    async (forceRefresh = false) => {
+      const activeChannels = telegramChannelsRef.current.filter((c) => c.enabled);
+      if (activeChannels.length === 0) {
+        setTelegramStatuses({});
+        setLoadingTelegram(false);
+        return;
+      }
+
+      setLoadingTelegram(true);
+      const nextStatuses: Record<string, TelegramChannelStatus> = {};
+      const postsMap: Record<string, Article[]> = {};
+      const allIncoming: Article[] = [];
+      let metaChanged = false;
+      const metaUpdates = new Map<string, Partial<TelegramChannel>>();
+
+      await Promise.all(
+        activeChannels.map(async (ch) => {
+          try {
+            const res = await fetchTelegramChannel(ch.username, {
+              forceRefresh,
+              category: ch.category || 'Telegram',
+            });
+            nextStatuses[ch.id] = {
+              channelId: ch.id,
+              ok: true,
+              count: res.articles.length,
+              fetchedAt: res.fetchedAt,
+            };
+            postsMap[ch.id] = res.articles;
+            allIncoming.push(...res.articles);
+            if (
+              (res.title && res.title !== ch.name) ||
+              (res.avatarUrl && res.avatarUrl !== ch.avatarUrl) ||
+              (res.description && res.description !== ch.description)
+            ) {
+              metaChanged = true;
+              metaUpdates.set(ch.id, {
+                name: res.title || ch.name,
+                avatarUrl: res.avatarUrl || ch.avatarUrl,
+                description: res.description || ch.description,
+              });
+            }
+          } catch (err) {
+            nextStatuses[ch.id] = {
+              channelId: ch.id,
+              ok: false,
+              count: 0,
+              error:
+                err instanceof Error && err.message
+                  ? err.message
+                  : 'Canale non raggiungibile.',
+            };
+          }
+        })
+      );
+
+      setTelegramStatuses((prev) => ({ ...prev, ...nextStatuses }));
+      if (Object.keys(postsMap).length > 0) {
+        const nextPosts = { ...telegramPostsRef.current, ...postsMap };
+        telegramPostsRef.current = nextPosts;
+        setTelegramPostsByChannel(nextPosts);
+        saveTelegramPostsCache(nextPosts);
+      }
+
+      if (metaChanged) {
+        setTelegramChannels((prev) => {
+          const next = prev.map((ch) => {
+            const patch = metaUpdates.get(ch.id);
+            return patch ? { ...ch, ...patch } : ch;
+          });
+          saveTelegramChannels(next);
+          return next;
+        });
+      }
+
+      if (allIncoming.length > 0) {
+        processTagNotifications(allIncoming);
+      }
+      setLoadingTelegram(false);
+    },
+    [processTagNotifications]
+  );
+
+  useEffect(() => {
+    if (enabledTelegramChannels.length === 0) return;
+    void fetchTelegramChannels(false);
+  }, [enabledTelegramSignature]);
+
   // Automatic silent refresh every 5 or 10 minutes + resume check when returning to app
   useEffect(() => {
     const minutes = notificationSettings.autoRefreshMinutes;
-    if (!minutes || enabledFeeds.length === 0) return;
+    if (!minutes || (enabledFeeds.length === 0 && enabledTelegramChannels.length === 0)) {
+      return;
+    }
 
     const intervalMs = minutes * 60 * 1000;
     const timer = window.setInterval(() => {
       void fetchAllFeeds(true, true);
+      if (telegramChannelsRef.current.some((c) => c.enabled)) {
+        void fetchTelegramChannels(true);
+      }
     }, intervalMs);
 
     const handleVisibility = () => {
@@ -346,6 +505,9 @@ export default function App() {
         Date.now() - lastUpdatedMsRef.current >= intervalMs
       ) {
         void fetchAllFeeds(true, true);
+        if (telegramChannelsRef.current.some((c) => c.enabled)) {
+          void fetchTelegramChannels(true);
+        }
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
@@ -354,7 +516,13 @@ export default function App() {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [notificationSettings.autoRefreshMinutes, enabledFeeds.length, fetchAllFeeds]);
+  }, [
+    notificationSettings.autoRefreshMinutes,
+    enabledFeeds.length,
+    enabledTelegramChannels.length,
+    fetchAllFeeds,
+    fetchTelegramChannels,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -381,10 +549,7 @@ export default function App() {
 
   // Clear stale filters if the user removes or pauses the currently filtered source/category
   useEffect(() => {
-    if (
-      selectedSourceId &&
-      !enabledFeeds.some((f) => f.id === selectedSourceId)
-    ) {
+    if (selectedSourceId && !enabledFeeds.some((f) => f.id === selectedSourceId)) {
       setSelectedSourceId(null);
     }
   }, [enabledFeeds, selectedSourceId]);
@@ -420,6 +585,10 @@ export default function App() {
   const handleOpenFeedView = useCallback(() => {
     setShowSavedOnly(false);
     setActiveView('feed');
+  }, []);
+
+  const handleOpenTelegramView = useCallback(() => {
+    setActiveView('telegram');
   }, []);
 
   const handleOpenSavedView = useCallback(() => {
@@ -486,6 +655,76 @@ export default function App() {
     []
   );
 
+  const handleAddTelegramChannel = useCallback(
+    (channel: TelegramChannel, initialPosts: Article[]) => {
+      // Seed initial posts silently so adding a channel does not spam old notifications
+      const seen = new Set(notifiedKeysRef.current);
+      for (const p of initialPosts) {
+        if (!seen.has(p.articleKey)) {
+          seen.add(p.articleKey);
+          notifiedKeysRef.current.push(p.articleKey);
+        }
+      }
+      if (notifiedKeysRef.current.length > 350) {
+        notifiedKeysRef.current = notifiedKeysRef.current.slice(-350);
+      }
+      writeNotifiedArticleKeys(notifiedKeysRef.current);
+      hasSeededKeysRef.current = true;
+
+      setTelegramChannels((prev) => {
+        const next = [channel, ...prev.filter((c) => c.id !== channel.id)].slice(0, 25);
+        saveTelegramChannels(next);
+        return next;
+      });
+      const nextPosts = {
+        ...telegramPostsRef.current,
+        [channel.id]: initialPosts,
+      };
+      telegramPostsRef.current = nextPosts;
+      setTelegramPostsByChannel(nextPosts);
+      saveTelegramPostsCache(nextPosts);
+      setTelegramStatuses((prev) => ({
+        ...prev,
+        [channel.id]: {
+          channelId: channel.id,
+          ok: true,
+          count: initialPosts.length,
+          fetchedAt: new Date().toISOString(),
+        },
+      }));
+    },
+    []
+  );
+
+  const handleUpdateTelegramChannel = useCallback(
+    (channelId: string, patch: Partial<TelegramChannel>) => {
+      const next = telegramChannelsRef.current.map((ch) =>
+        ch.id === channelId ? { ...ch, ...patch } : ch
+      );
+      saveTelegramChannels(next);
+      setTelegramChannels(next);
+    },
+    []
+  );
+
+  const handleRemoveTelegramChannel = useCallback((channelId: string) => {
+    setTelegramChannels((prev) => {
+      const next = prev.filter((ch) => ch.id !== channelId);
+      saveTelegramChannels(next);
+      return next;
+    });
+    const nextPosts = { ...telegramPostsRef.current };
+    delete nextPosts[channelId];
+    telegramPostsRef.current = nextPosts;
+    setTelegramPostsByChannel(nextPosts);
+    saveTelegramPostsCache(nextPosts);
+    setTelegramStatuses((prev) => {
+      const copy = { ...prev };
+      delete copy[channelId];
+      return copy;
+    });
+  }, []);
+
   const handleRefreshFeeds = useCallback(() => {
     void fetchAllFeeds(true);
   }, [fetchAllFeeds]);
@@ -493,14 +732,12 @@ export default function App() {
   const pullToRefresh = usePullToRefresh({
     enabled:
       activeView === 'feed' &&
-      !addModalOpen &&
       !readerArticle &&
       enabledFeeds.length > 0,
     isRefreshing: loadingFeeds,
     onRefresh: handleRefreshFeeds,
   });
 
-  const handleCloseAddModal = useCallback(() => setAddModalOpen(false), []);
   const handleOpenReader = useCallback((article: Article) => {
     setReaderAutoSummarize(false);
     setReaderArticle(article);
@@ -529,6 +766,7 @@ export default function App() {
       if (res.ok) {
         setNotificationSettings(readNotificationSettings());
         setSavedArticles(loadSavedArticles());
+        setTelegramChannels(loadTelegramChannels());
       }
       return res;
     },
@@ -576,7 +814,11 @@ export default function App() {
     });
     setActiveToast(null);
 
-    const existing = articlesRef.current.find((a) => a.articleKey === item.articleKey);
+    const existing =
+      articlesRef.current.find((a) => a.articleKey === item.articleKey) ||
+      Object.values(telegramPostsRef.current)
+        .flat()
+        .find((a) => a.articleKey === item.articleKey);
     if (existing) {
       setReaderArticle(existing);
       return;
@@ -676,7 +918,7 @@ export default function App() {
     if (activeView !== 'feed' || visibleArticles.length === 0) return;
 
     for (const art of visibleArticles) {
-      if (art.imageUrl || !art.link) continue;
+      if (art.imageUrl || !art.link || isTelegramPostUrl(art.link)) continue;
       if (ogDoneRef.current.has(art.articleKey) || ogInFlightRef.current.has(art.articleKey)) {
         continue;
       }
@@ -884,9 +1126,11 @@ export default function App() {
     </div>
   );
 
+  const isMinimal = library.designStyle === 'minimal';
+
   return (
     <div className="min-h-dvh bg-pal-mist dark:bg-pal-dark-bg text-pal-deep dark:text-pal-mist safe-main-pb safe-px">
-      {/* Signature 5-Color Ribbon with top safe-area inset */}
+      {/* Signature 5-Color Ribbon (1px hairline in minimal mode) with top safe-area inset */}
       <div
         className="sticky top-0 z-40 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md safe-pt"
         aria-hidden="true"
@@ -926,14 +1170,52 @@ export default function App() {
               onClick={handleOpenFeedView}
               aria-current={activeView === 'feed' && !showSavedOnly ? 'page' : undefined}
               title="Feed"
-              className={`flex items-center justify-center lg:justify-start gap-3 min-h-[48px] px-3 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
+              className={`relative flex items-center justify-center lg:justify-start gap-3 min-h-[48px] px-3 rounded-xl text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
                 activeView === 'feed' && !showSavedOnly
-                  ? 'text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
-                  : 'text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
+                  ? isMinimal
+                    ? 'font-semibold text-pal-royal dark:text-pal-amethyst'
+                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
+                  : 'font-medium text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
               }`}
             >
+              {isMinimal && activeView === 'feed' && !showSavedOnly && (
+                <span
+                  aria-hidden="true"
+                  className="hidden lg:block absolute left-1 h-1.5 w-1.5 rounded-full bg-pal-royal dark:bg-pal-amethyst"
+                />
+              )}
               <Compass className="w-5 h-5 shrink-0" />
               <span className="hidden lg:inline">Feed</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenTelegramView}
+              aria-current={activeView === 'telegram' ? 'page' : undefined}
+              title="Telegram"
+              className={`relative flex items-center justify-center lg:justify-between gap-3 min-h-[48px] px-3 rounded-xl text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
+                activeView === 'telegram'
+                  ? isMinimal
+                    ? 'font-semibold text-pal-royal dark:text-pal-amethyst'
+                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
+                  : 'font-medium text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
+              }`}
+            >
+              {isMinimal && activeView === 'telegram' && (
+                <span
+                  aria-hidden="true"
+                  className="hidden lg:block absolute left-1 h-1.5 w-1.5 rounded-full bg-pal-royal dark:bg-pal-amethyst"
+                />
+              )}
+              <span className="flex items-center gap-3">
+                <Send className="w-5 h-5 shrink-0" />
+                <span className="hidden lg:inline">Telegram</span>
+              </span>
+              {enabledTelegramChannels.length > 0 && (
+                <span className="hidden lg:inline font-mono tabular-nums text-xs opacity-75">
+                  {enabledTelegramChannels.length}
+                </span>
+              )}
             </button>
 
             <button
@@ -941,12 +1223,20 @@ export default function App() {
               onClick={handleOpenSavedView}
               aria-current={activeView === 'feed' && showSavedOnly ? 'page' : undefined}
               title="Articoli salvati"
-              className={`flex items-center justify-center lg:justify-between gap-3 min-h-[48px] px-3 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
+              className={`relative flex items-center justify-center lg:justify-between gap-3 min-h-[48px] px-3 rounded-xl text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
                 activeView === 'feed' && showSavedOnly
-                  ? 'text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
-                  : 'text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
+                  ? isMinimal
+                    ? 'font-semibold text-pal-royal dark:text-pal-amethyst'
+                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
+                  : 'font-medium text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
               }`}
             >
+              {isMinimal && activeView === 'feed' && showSavedOnly && (
+                <span
+                  aria-hidden="true"
+                  className="hidden lg:block absolute left-1 h-1.5 w-1.5 rounded-full bg-pal-royal dark:bg-pal-amethyst"
+                />
+              )}
               <span className="flex items-center gap-3">
                 <Bookmark
                   className={`w-5 h-5 shrink-0 ${
@@ -956,7 +1246,7 @@ export default function App() {
                 <span className="hidden lg:inline">Salvati</span>
               </span>
               {savedArticles.length > 0 && (
-                <span className="hidden lg:inline font-mono tabular-nums text-xs opacity-80">
+                <span className="hidden lg:inline font-mono tabular-nums text-xs opacity-75">
                   {savedArticles.length}
                 </span>
               )}
@@ -964,26 +1254,23 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setAddModalOpen(true)}
-              aria-label="Aggiungi sito"
-              title="Aggiungi sito"
-              className="flex items-center justify-center gap-2 min-h-[46px] my-1 px-3 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold shadow-xs transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
-            >
-              <Plus className="w-5 h-5 shrink-0" />
-              <span className="hidden lg:inline">Aggiungi sito</span>
-            </button>
-
-            <button
-              type="button"
               onClick={handleOpenSettingsView}
               aria-current={activeView === 'settings' ? 'page' : undefined}
               title="Impostazioni"
-              className={`relative flex items-center justify-center lg:justify-start gap-3 min-h-[48px] px-3 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
+              className={`relative flex items-center justify-center lg:justify-start gap-3 min-h-[48px] px-3 rounded-xl text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
                 activeView === 'settings'
-                  ? 'text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
-                  : 'text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
+                  ? isMinimal
+                    ? 'font-semibold text-pal-royal dark:text-pal-amethyst'
+                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
+                  : 'font-medium text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
               }`}
             >
+              {isMinimal && activeView === 'settings' && (
+                <span
+                  aria-hidden="true"
+                  className="hidden lg:block absolute left-1 h-1.5 w-1.5 rounded-full bg-pal-royal dark:bg-pal-amethyst"
+                />
+              )}
               <div className="relative shrink-0">
                 <SlidersHorizontal className="w-5 h-5" />
                 {unreadNotificationsCount > 0 && (
@@ -1174,7 +1461,7 @@ export default function App() {
 
                   <button
                     type="button"
-                    onClick={() => fetchAllFeeds(true)}
+                    onClick={handleRefreshFeeds}
                     disabled={loadingFeeds || enabledFeeds.length === 0}
                     aria-label="Aggiorna feed RSS"
                     title="Aggiorna feed"
@@ -1343,7 +1630,7 @@ export default function App() {
                     Nessun sito aggiunto
                   </h2>
                   <p className="mt-2 text-sm text-pal-muted dark:text-pal-lilac">
-                    Tocca il tasto «+» al centro della barra oppure apri I miei siti nelle Impostazioni per iniziare.
+                    Apri I miei siti nelle Impostazioni per iniziare.
                   </p>
                   <button
                     type="button"
@@ -1392,13 +1679,20 @@ export default function App() {
                 </div>
               ) : (
                 /* Google Discover Infinite Stream on mobile, Editorial Magazine Grid on tablet */
-                <div className="space-y-4 md:space-y-0 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3">
+                <div
+                  className={
+                    isMinimal
+                      ? 'space-y-0 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3'
+                      : 'space-y-4 md:space-y-0 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3'
+                  }
+                >
                   {visibleArticles.map((article, idx) => (
                     <DiscoverCard
                       key={article.articleKey}
                       article={article}
                       variant={idx === 0 ? 'lead' : 'compact'}
                       paletteIndex={idx}
+                      minimal={isMinimal}
                       saved={savedKeySet.has(article.articleKey)}
                       onToggleSave={handleToggleSaveArticle}
                       onSummarize={handleSummarizeArticle}
@@ -1445,6 +1739,26 @@ export default function App() {
           </div>
         )}
 
+        {activeView === 'telegram' && (
+          <TelegramView
+            channels={telegramChannels}
+            statuses={telegramStatuses}
+            postsByChannel={telegramPostsByChannel}
+            loading={loadingTelegram}
+            globalTags={notificationSettings.enabled ? notificationSettings.tags : []}
+            notificationSettings={notificationSettings}
+            onUpdateNotificationSettings={handleUpdateNotificationSettings}
+            savedKeySet={savedKeySet}
+            onToggleSave={handleToggleSaveArticle}
+            onRefreshAll={() => void fetchTelegramChannels(true)}
+            onAddChannel={handleAddTelegramChannel}
+            onUpdateChannel={handleUpdateTelegramChannel}
+            onRemoveChannel={handleRemoveTelegramChannel}
+            onOpenPost={handleOpenReader}
+            minimal={isMinimal}
+          />
+        )}
+
         {activeView === 'settings' && (
           <SettingsView
             sessions={readingStats.sessions}
@@ -1458,6 +1772,8 @@ export default function App() {
             onRefreshFeeds={handleRefreshFeeds}
             theme={library.theme}
             onSetTheme={library.setTheme}
+            designStyle={library.designStyle}
+            onSetDesignStyle={library.setDesignStyle}
             colorPalette={library.colorPalette}
             onSetColorPalette={library.setColorPalette}
             textSize={library.textSize}
@@ -1495,51 +1811,111 @@ export default function App() {
                 onBack={onBack}
               />
             )}
+            renderTelegram={(onBack) => (
+              <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
+                <div className="space-y-4">
+                  <button
+                    type="button"
+                    onClick={onBack}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Torna alle impostazioni</span>
+                  </button>
+
+                  <div>
+                    <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
+                      Telegram
+                    </h1>
+                    <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
+                      Aggiungi o rimuovi canali pubblici, gestisci i tag di avviso e le notifiche push.
+                    </p>
+                  </div>
+                </div>
+
+                <TelegramManagePanel
+                  channels={telegramChannels}
+                  statuses={telegramStatuses}
+                  notificationSettings={notificationSettings}
+                  onUpdateNotificationSettings={handleUpdateNotificationSettings}
+                  onAddChannel={handleAddTelegramChannel}
+                  onUpdateChannel={handleUpdateTelegramChannel}
+                  onRemoveChannel={handleRemoveTelegramChannel}
+                />
+              </section>
+            )}
+            telegramChannelCount={telegramChannels.length}
+            telegramActiveCount={enabledTelegramChannels.length}
+            telegramTagCount={totalTelegramTags}
           />
         )}
         </div>
       </main>
 
-      {/* Smartphone Bottom Navigation Bar (< md): Feed, centered +, Impostazioni */}
+      {/* Smartphone Bottom Navigation Bar (< md): Feed, Telegram, Impostazioni */}
       <nav
         aria-label="Navigazione principale"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-t border-pal-lilac/65 dark:border-pal-amethyst/25 safe-pb safe-px"
+        className={`md:hidden fixed bottom-0 inset-x-0 z-30 border-t safe-pb safe-px ${
+          isMinimal
+            ? 'bg-pal-mist/92 dark:bg-pal-dark-bg/92 backdrop-blur-lg border-pal-lilac/60 dark:border-white/[0.08]'
+            : 'bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-pal-lilac/65 dark:border-pal-amethyst/25'
+        }`}
       >
-        <div className="max-w-lg mx-auto grid grid-cols-3 h-16 px-3 items-center gap-2">
+        <div className="max-w-lg mx-auto grid grid-cols-3 h-16 px-2.5 items-center gap-1.5">
           <button
             type="button"
             onClick={handleOpenFeedView}
             aria-current={activeView === 'feed' ? 'page' : undefined}
-            className={`flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] whitespace-nowrap transition-colors ${
               activeView === 'feed'
-                ? 'text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
-                : 'text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
+                ? isMinimal
+                  ? 'font-bold text-pal-royal dark:text-pal-amethyst'
+                  : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
+                : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
             }`}
           >
             <Compass className="w-5 h-5" />
             <span>Feed</span>
+            {isMinimal && activeView === 'feed' && (
+              <span
+                aria-hidden="true"
+                className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
+              />
+            )}
           </button>
 
-          <div className="flex items-center justify-center">
-            <button
-              type="button"
-              onClick={() => setAddModalOpen(true)}
-              aria-label="Aggiungi sito"
-              title="Aggiungi sito"
-              className="inline-flex items-center justify-center h-12 w-12 rounded-2xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg shadow-sm transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
-            >
-              <Plus className="w-6 h-6" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleOpenTelegramView}
+            aria-current={activeView === 'telegram' ? 'page' : undefined}
+            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] whitespace-nowrap transition-colors ${
+              activeView === 'telegram'
+                ? isMinimal
+                  ? 'font-bold text-pal-royal dark:text-pal-amethyst'
+                  : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
+                : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
+            }`}
+          >
+            <Send className="w-5 h-5" />
+            <span>Telegram</span>
+            {isMinimal && activeView === 'telegram' && (
+              <span
+                aria-hidden="true"
+                className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
+              />
+            )}
+          </button>
 
           <button
             type="button"
             onClick={handleOpenSettingsView}
             aria-current={activeView === 'settings' ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] whitespace-nowrap transition-colors ${
               activeView === 'settings'
-                ? 'text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
-                : 'text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
+                ? isMinimal
+                  ? 'font-bold text-pal-royal dark:text-pal-amethyst'
+                  : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
+                : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
             }`}
           >
             <div className="relative">
@@ -1552,19 +1928,17 @@ export default function App() {
               )}
             </div>
             <span>Impostazioni</span>
+            {isMinimal && activeView === 'settings' && (
+              <span
+                aria-hidden="true"
+                className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
+              />
+            )}
           </button>
         </div>
       </nav>
 
       {/* Modals */}
-      <AddSiteModal
-        open={addModalOpen}
-        existingFeeds={library.feeds}
-        categories={library.allCategories}
-        onClose={handleCloseAddModal}
-        onRequestAddFeed={library.requestAddFeed}
-      />
-
       <ReaderDrawer
         article={readerArticle}
         onClose={handleCloseReader}

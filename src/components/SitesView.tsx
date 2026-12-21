@@ -23,6 +23,7 @@ import {
   type FeedFetchStatus,
   type FeedSource,
 } from '../types/feed';
+import { AddSiteModal } from './AddSiteModal';
 import { SourceFavicon } from './ArticleImage';
 
 interface SitesViewProps {
@@ -76,6 +77,7 @@ export function SitesView({
   onBack,
 }: SitesViewProps) {
   const [activeCategory, setActiveCategory] = useState<string>('Tutte');
+  const [addModalOpen, setAddModalOpen] = useState(false);
   const [creatingCategory, setCreatingCategory] = useState(false);
   const [newCategoryInput, setNewCategoryInput] = useState('');
 
@@ -364,7 +366,17 @@ export function SitesView({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAddModalOpen(true)}
+              aria-label="Aggiungi sito"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-xs font-semibold text-pal-mist dark:text-pal-dark-bg shadow-xs transition-colors whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Aggiungi sito</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setCreatingCategory((prev) => !prev)}
@@ -722,7 +734,7 @@ export function SitesView({
             Nessun sito in «{effectiveCategory}»
           </p>
           <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-            Torna su «Tutte» per spostare un sito esistente in questa categoria, oppure aggiungine uno nuovo dal tasto «+» al centro della barra.
+            Torna su «Tutte» per spostare un sito esistente in questa categoria, oppure aggiungine uno nuovo con il tasto «+ Aggiungi sito» qui sopra.
           </p>
         </div>
       ) : (
@@ -845,6 +857,14 @@ export function SitesView({
       )}
 
       {proposedSitesBlock}
+
+      <AddSiteModal
+        open={addModalOpen}
+        existingFeeds={feeds}
+        categories={allCategories}
+        onClose={() => setAddModalOpen(false)}
+        onRequestAddFeed={onAddFeed}
+      />
     </section>
   );
 }

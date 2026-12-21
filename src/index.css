@@ -95,24 +95,130 @@
   --pal-dark-bg: #111114;
 }
 
-:root[data-font="outfit"] {
-  --app-font-display: "Outfit", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --app-font-sans: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+:root[data-palette="magenta"] {
+  --pal-mist: #FDF2F8;
+  --pal-lilac: #F9A8D4;
+  --pal-amethyst: #E9328E;
+  --pal-royal: #B81868;
+  --pal-deep: #3B0A23;
+  --pal-muted: #822756;
+  --pal-subtle: #B35584;
+  --pal-body: #521435;
+  --pal-dark-body: #FCE7F3;
+  --pal-dark-card: #2C1021;
+  --pal-dark-bg: #1F0A16;
 }
 
-:root[data-font="jakarta"] {
-  --app-font-display: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --app-font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+:root.dark[data-palette="magenta"] {
+  --pal-amethyst: #FF66B5;
 }
 
-:root[data-font="manrope"] {
-  --app-font-display: "Manrope", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --app-font-sans: "Manrope", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+:root[data-palette="coral"] {
+  --pal-mist: #FFF4F0;
+  --pal-lilac: #FDBA9B;
+  --pal-amethyst: #E0441E;
+  --pal-royal: #C23514;
+  --pal-deep: #3E1208;
+  --pal-muted: #8A331E;
+  --pal-subtle: #B86049;
+  --pal-body: #591D0F;
+  --pal-dark-body: #FFE4DA;
+  --pal-dark-card: #2F140E;
+  --pal-dark-bg: #210D08;
 }
 
-:root[data-font="lora"] {
-  --app-font-display: "Fraunces", Georgia, serif;
-  --app-font-sans: "Lora", Georgia, serif;
+:root.dark[data-palette="coral"] {
+  --pal-amethyst: #FF8364;
+}
+
+:root[data-palette="crimson"] {
+  --pal-mist: #FEF2F2;
+  --pal-lilac: #FCA5A5;
+  --pal-amethyst: #DC2626;
+  --pal-royal: #B91C1C;
+  --pal-deep: #450A0A;
+  --pal-muted: #8C2626;
+  --pal-subtle: #BE5656;
+  --pal-body: #5E1414;
+  --pal-dark-body: #FEE2E2;
+  --pal-dark-card: #2E1010;
+  --pal-dark-bg: #210909;
+}
+
+:root.dark[data-palette="crimson"] {
+  --pal-amethyst: #FB7185;
+}
+
+:root[data-palette="amber"] {
+  --pal-mist: #FFFBEB;
+  --pal-lilac: #FDE047;
+  --pal-amethyst: #B45309;
+  --pal-royal: #92400E;
+  --pal-deep: #3B2304;
+  --pal-muted: #7C4D0E;
+  --pal-subtle: #AD7A2C;
+  --pal-body: #523308;
+  --pal-dark-body: #FEF3C7;
+  --pal-dark-card: #2A1D06;
+  --pal-dark-bg: #1D1404;
+}
+
+:root.dark[data-palette="amber"] {
+  --pal-amethyst: #FACC15;
+}
+
+:root[data-palette="lime"] {
+  --pal-mist: #F5FDE8;
+  --pal-lilac: #BEF264;
+  --pal-amethyst: #4D7C0F;
+  --pal-royal: #3F6212;
+  --pal-deep: #1E3107;
+  --pal-muted: #45651A;
+  --pal-subtle: #6E9139;
+  --pal-body: #2C430E;
+  --pal-dark-body: #ECFCCB;
+  --pal-dark-card: #192609;
+  --pal-dark-bg: #101805;
+}
+
+:root.dark[data-palette="lime"] {
+  --pal-amethyst: #A3E635;
+}
+
+:root[data-palette="cyan"] {
+  --pal-mist: #ECFEFF;
+  --pal-lilac: #67E8F9;
+  --pal-amethyst: #0B7A96;
+  --pal-royal: #0E7490;
+  --pal-deep: #082F3A;
+  --pal-muted: #1B6073;
+  --pal-subtle: #3B8FA4;
+  --pal-body: #0E4554;
+  --pal-dark-body: #CFFAFE;
+  --pal-dark-card: #0B2731;
+  --pal-dark-bg: #061B22;
+}
+
+:root.dark[data-palette="cyan"] {
+  --pal-amethyst: #22D3EE;
+}
+
+:root[data-palette="cobalt"] {
+  --pal-mist: #EFF5FF;
+  --pal-lilac: #93C5FD;
+  --pal-amethyst: #2563EB;
+  --pal-royal: #1D4ED8;
+  --pal-deep: #0C1E4B;
+  --pal-muted: #2B4A91;
+  --pal-subtle: #5578C4;
+  --pal-body: #16306D;
+  --pal-dark-body: #DBEAFE;
+  --pal-dark-card: #101F42;
+  --pal-dark-bg: #09132B;
+}
+
+:root.dark[data-palette="cobalt"] {
+  --pal-amethyst: #60A5FA;
 }
 
 :root[data-text-size="sm"] {
@@ -131,6 +237,24 @@
   font-size: 19px;
 }
 
+.font-preview-space {
+  font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+}
+
+.font-preview-playfair {
+  font-family: "Playfair Display", Georgia, serif;
+}
+
+.font-preview-sora {
+  font-family: "Sora", "Inter", system-ui, sans-serif;
+}
+
+.font-preview-instrument {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-weight: 400;
+  font-size: 1.08em;
+}
+
 .font-preview-outfit {
   font-family: "Outfit", "DM Sans", system-ui, sans-serif;
 }
@@ -144,7 +268,317 @@
 }
 
 .font-preview-lora {
-  font-family: "Fraunces", "Lora", Georgia, serif;
+  font-family: "Newsreader", "Lora", Georgia, serif;
+}
+
+/* Minimal Editorial Design System (60-30-10 neutral canvas + crisp matching accent) */
+:root[data-design="minimal"],
+:root[data-design="minimal"][data-palette="violet"] {
+  --pal-mist: #F8F7FC;
+  --pal-lilac: #DED9EC;
+  --pal-amethyst: #7C53CC;
+  --pal-royal: #5E35A6;
+  --pal-deep: #181420;
+  --pal-muted: #5E576E;
+  --pal-subtle: #88809A;
+  --pal-body: #2E283B;
+  --pal-dark-body: #DDD9E8;
+  --pal-dark-card: #191721;
+  --pal-dark-bg: #110F16;
+}
+
+:root[data-design="minimal"].dark,
+:root[data-design="minimal"].dark[data-palette="violet"] {
+  --pal-amethyst: #B79CFF;
+}
+
+:root[data-design="minimal"][data-palette="sage"] {
+  --pal-mist: #F7F9F8;
+  --pal-lilac: #D6DFDA;
+  --pal-amethyst: #287358;
+  --pal-royal: #1E6B4F;
+  --pal-deep: #141816;
+  --pal-muted: #55615B;
+  --pal-subtle: #7E8B84;
+  --pal-body: #2A322E;
+  --pal-dark-body: #D6DDD9;
+  --pal-dark-card: #161A18;
+  --pal-dark-bg: #101211;
+}
+
+:root[data-design="minimal"].dark[data-palette="sage"] {
+  --pal-amethyst: #6EE7B7;
+}
+
+:root[data-design="minimal"][data-palette="ocean"] {
+  --pal-mist: #F7F9FC;
+  --pal-lilac: #D5DCE6;
+  --pal-amethyst: #2563EB;
+  --pal-royal: #1E4EB8;
+  --pal-deep: #121722;
+  --pal-muted: #545F72;
+  --pal-subtle: #7D899E;
+  --pal-body: #283142;
+  --pal-dark-body: #D5DCE8;
+  --pal-dark-card: #161922;
+  --pal-dark-bg: #0F1218;
+}
+
+:root[data-design="minimal"].dark[data-palette="ocean"] {
+  --pal-amethyst: #60A5FA;
+}
+
+:root[data-design="minimal"][data-palette="terracotta"] {
+  --pal-mist: #FAF9F8;
+  --pal-lilac: #E3DDD8;
+  --pal-amethyst: #C25E3D;
+  --pal-royal: #B24628;
+  --pal-deep: #1A1614;
+  --pal-muted: #655D58;
+  --pal-subtle: #908781;
+  --pal-body: #342E2B;
+  --pal-dark-body: #E1DBD7;
+  --pal-dark-card: #1C1918;
+  --pal-dark-bg: #12100F;
+}
+
+:root[data-design="minimal"].dark[data-palette="terracotta"] {
+  --pal-amethyst: #F0A388;
+}
+
+:root[data-design="minimal"][data-palette="graphite"] {
+  --pal-mist: #F8F8F9;
+  --pal-lilac: #DCDCE0;
+  --pal-amethyst: #52525B;
+  --pal-royal: #18181B;
+  --pal-deep: #111113;
+  --pal-muted: #5A5A62;
+  --pal-subtle: #82828C;
+  --pal-body: #2D2D32;
+  --pal-dark-body: #DDDDE2;
+  --pal-dark-card: #19191D;
+  --pal-dark-bg: #101013;
+}
+
+:root[data-design="minimal"].dark[data-palette="graphite"] {
+  --pal-amethyst: #D4D4D8;
+}
+
+:root[data-design="minimal"][data-palette="magenta"] {
+  --pal-mist: #FDF7FA;
+  --pal-lilac: #EDD6E3;
+  --pal-amethyst: #D61F7A;
+  --pal-royal: #B81868;
+  --pal-deep: #1E1118;
+  --pal-muted: #6C5260;
+  --pal-subtle: #997B8C;
+  --pal-body: #38222F;
+  --pal-dark-body: #E9D8E2;
+  --pal-dark-card: #1F151B;
+  --pal-dark-bg: #150E13;
+}
+
+:root[data-design="minimal"].dark[data-palette="magenta"] {
+  --pal-amethyst: #FF66B5;
+}
+
+:root[data-design="minimal"][data-palette="coral"] {
+  --pal-mist: #FFF9F7;
+  --pal-lilac: #EEDAD3;
+  --pal-amethyst: #DC441E;
+  --pal-royal: #C23514;
+  --pal-deep: #1F1310;
+  --pal-muted: #6E544D;
+  --pal-subtle: #9C7D74;
+  --pal-body: #3A2520;
+  --pal-dark-body: #EADBD6;
+  --pal-dark-card: #211613;
+  --pal-dark-bg: #160F0D;
+}
+
+:root[data-design="minimal"].dark[data-palette="coral"] {
+  --pal-amethyst: #FF8364;
+}
+
+:root[data-design="minimal"][data-palette="crimson"] {
+  --pal-mist: #FEF8F8;
+  --pal-lilac: #EDD7D7;
+  --pal-amethyst: #DC2626;
+  --pal-royal: #B91C1C;
+  --pal-deep: #1E1111;
+  --pal-muted: #6C5252;
+  --pal-subtle: #9A7C7C;
+  --pal-body: #392222;
+  --pal-dark-body: #E9D9D9;
+  --pal-dark-card: #201515;
+  --pal-dark-bg: #160E0E;
+}
+
+:root[data-design="minimal"].dark[data-palette="crimson"] {
+  --pal-amethyst: #FB7185;
+}
+
+:root[data-design="minimal"][data-palette="amber"] {
+  --pal-mist: #FFFDF4;
+  --pal-lilac: #ECE3C8;
+  --pal-amethyst: #B45309;
+  --pal-royal: #92400E;
+  --pal-deep: #1D180E;
+  --pal-muted: #6B5F47;
+  --pal-subtle: #988A6B;
+  --pal-body: #372E1B;
+  --pal-dark-body: #E8E1CF;
+  --pal-dark-card: #1F1B10;
+  --pal-dark-bg: #15120A;
+}
+
+:root[data-design="minimal"].dark[data-palette="amber"] {
+  --pal-amethyst: #FACC15;
+}
+
+:root[data-design="minimal"][data-palette="lime"] {
+  --pal-mist: #F8FCF2;
+  --pal-lilac: #DAE7C8;
+  --pal-amethyst: #4D7C0F;
+  --pal-royal: #3F6212;
+  --pal-deep: #151C0E;
+  --pal-muted: #586649;
+  --pal-subtle: #829370;
+  --pal-body: #2B361F;
+  --pal-dark-body: #DCE5D1;
+  --pal-dark-card: #171D10;
+  --pal-dark-bg: #10140B;
+}
+
+:root[data-design="minimal"].dark[data-palette="lime"] {
+  --pal-amethyst: #A3E635;
+}
+
+:root[data-design="minimal"][data-palette="cyan"] {
+  --pal-mist: #F4FCFD;
+  --pal-lilac: #CFE4E8;
+  --pal-amethyst: #0B7A96;
+  --pal-royal: #0E7490;
+  --pal-deep: #0E1B1E;
+  --pal-muted: #4C656C;
+  --pal-subtle: #76939B;
+  --pal-body: #1E343A;
+  --pal-dark-body: #D2E3E7;
+  --pal-dark-card: #111D21;
+  --pal-dark-bg: #0B1316;
+}
+
+:root[data-design="minimal"].dark[data-palette="cyan"] {
+  --pal-amethyst: #22D3EE;
+}
+
+:root[data-design="minimal"][data-palette="cobalt"] {
+  --pal-mist: #F5F8FF;
+  --pal-lilac: #D2DCF0;
+  --pal-amethyst: #2563EB;
+  --pal-royal: #1D4ED8;
+  --pal-deep: #0F1524;
+  --pal-muted: #4F5B78;
+  --pal-subtle: #7A88A8;
+  --pal-body: #222C45;
+  --pal-dark-body: #D3DCEB;
+  --pal-dark-card: #131927;
+  --pal-dark-bg: #0C101A;
+}
+
+:root[data-design="minimal"].dark[data-palette="cobalt"] {
+  --pal-amethyst: #60A5FA;
+}
+
+:root[data-design="minimal"] h1,
+:root[data-design="minimal"] h2,
+:root[data-design="minimal"] .font-editorial {
+  letter-spacing: -0.025em;
+}
+
+/* Keep minimal dark-mode optical legibility crisp */
+:root[data-design="minimal"].dark h1,
+:root[data-design="minimal"].dark h2,
+:root[data-design="minimal"].dark .font-editorial {
+  letter-spacing: -0.015em;
+}
+
+/* Minimal top divider replaces 5-color chunky ribbon */
+:root[data-design="minimal"] .pastel-ribbon {
+  height: 1px;
+  background: var(--pal-lilac);
+  opacity: 0.7;
+}
+:root[data-design="minimal"].dark .pastel-ribbon {
+  background: rgba(255, 255, 255, 0.08);
+  opacity: 1;
+}
+
+/* Global font presets — placed after design style tokens so switching always works in both Classic and Minimal modes */
+:root[data-font="space"] {
+  --app-font-display: "Space Grotesk", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --app-font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root[data-font="playfair"] {
+  --app-font-display: "Playfair Display", Georgia, serif;
+  --app-font-sans: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root[data-font="sora"] {
+  --app-font-display: "Sora", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --app-font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root[data-font="instrument"] {
+  --app-font-display: "Instrument Serif", Georgia, serif;
+  --app-font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root[data-font="outfit"] {
+  --app-font-display: "Outfit", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --app-font-sans: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root[data-font="jakarta"] {
+  --app-font-display: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --app-font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root[data-font="manrope"] {
+  --app-font-display: "Manrope", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --app-font-sans: "Manrope", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root[data-font="lora"] {
+  --app-font-display: "Newsreader", Georgia, serif;
+  --app-font-sans: "Lora", Georgia, serif;
+}
+
+/* Optical tuning for expressive display faces */
+:root[data-font="instrument"] h1,
+:root[data-font="instrument"] h2,
+:root[data-font="instrument"] .font-editorial {
+  font-weight: 400;
+  letter-spacing: -0.005em;
+}
+
+:root[data-font="playfair"] h1,
+:root[data-font="playfair"] h2,
+:root[data-font="playfair"] .font-editorial {
+  letter-spacing: -0.015em;
+}
+
+:root[data-font="space"] h1,
+:root[data-font="space"] h2,
+:root[data-font="space"] .font-editorial {
+  letter-spacing: -0.028em;
+}
+
+:root[data-font="sora"] h1,
+:root[data-font="sora"] h2,
+:root[data-font="sora"] .font-editorial {
+  letter-spacing: -0.025em;
 }
 
 @layer base {

@@ -15,6 +15,7 @@ import {
   type ArticleSummary,
 } from '../lib/articleSummary';
 import { fetchFullArticle, shareArticle } from '../lib/clientRss';
+import { isTelegramPostUrl } from '../lib/telegram';
 import {
   formatRelativeTimeIt,
   isSafeHttpUrl,
@@ -131,9 +132,11 @@ export function ReaderDrawer({
     }
   }, [article?.articleKey]);
 
+  const isTelegramPost = Boolean(article && isTelegramPostUrl(article.link));
+
   // Fetch the complete article text automatically so the user can read inside the app
   useEffect(() => {
-    if (!article || !isSafeHttpUrl(article.link)) {
+    if (!article || !isSafeHttpUrl(article.link) || isTelegramPostUrl(article.link)) {
       setFullContent(null);
       setLoadingFull(false);
       setLoadError(null);
@@ -615,7 +618,7 @@ export function ReaderDrawer({
             ) : null}
           </div>
 
-          {!loadingFull && !showingFullArticle && (
+          {!isTelegramPost && !loadingFull && !showingFullArticle && (
             <div className="mt-6 rounded-2xl bg-white/85 dark:bg-pal-dark-bg/70 border border-pal-lilac/75 dark:border-pal-amethyst/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
                 {loadError
@@ -639,8 +642,12 @@ export function ReaderDrawer({
             <span className="inline-flex items-center gap-1.5 text-xs text-pal-muted dark:text-pal-lilac">
               <BookOpen className="w-3.5 h-3.5 text-pal-royal dark:text-pal-lilac" />
               <span>
-                {showingFullArticle ? 'Lettura in app' : 'Anteprima RSS'} ·{' '}
-                {article.sourceName}
+                {isTelegramPost
+                  ? 'Post Telegram'
+                  : showingFullArticle
+                    ? 'Lettura in app'
+                    : 'Anteprima RSS'}{' '}
+                · {article.sourceName}
               </span>
             </span>
             {(onToggleSave || safeHref) && (
@@ -683,7 +690,7 @@ export function ReaderDrawer({
                       onClick={() => onExternalRead?.(article)}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-xs font-semibold text-pal-royal dark:text-pal-lilac whitespace-nowrap transition-colors"
                     >
-                      <span>Apri fonte originale</span>
+                      <span>{isTelegramPost ? 'Apri su Telegram' : 'Apri fonte originale'}</span>
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
                   </>

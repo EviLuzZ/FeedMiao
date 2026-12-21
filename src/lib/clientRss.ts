@@ -91,7 +91,7 @@ export function hasNativeAndroidFetcher(): boolean {
   return typeof win.SfogliaNative?.fetchUrl === 'function';
 }
 
-function nativeFetchText(
+export function nativeFetchText(
   url: string,
   acceptHeader: string
 ): Promise<{ text: string; finalUrl: string; contentType: string }> {

@@ -14,9 +14,11 @@ const MAX_REDIRECTS = 3;
 const CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes
 const OG_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 const ARTICLE_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const TELEGRAM_CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
 const MAX_FEED_CACHE_ENTRIES = 150;
 const MAX_OG_CACHE_ENTRIES = 300;
 const MAX_ARTICLE_CACHE_ENTRIES = 100;
+const MAX_TELEGRAM_CACHE_ENTRIES = 60;
 const MAX_BATCH_FEEDS = 30;
 const USER_AGENT =
   'SfogliaRSSReader/1.0 (+https://sfoglia.app; RSS/Atom Feed Fetcher)';
@@ -106,6 +108,178 @@ const feedCache = new Map<string, FeedCacheEntry>();
 const inFlightFeeds = new Map<string, Promise<FeedCacheEntry>>();
 const ogImageCache = new Map<string, { url: string; fetchedAt: number }>();
 const articleCache = new Map<string, { data: ServerFullArticle; fetchedAt: number }>();
+
+interface ServerTelegramChannelResult {
+  username: string;
+  title: string;
+  description: string;
+  avatarUrl: string;
+  channelUrl: string;
+  articles: ParsedArticle[];
+  fetchedAt: number;
+}
+const telegramCache = new Map<string, ServerTelegramChannelResult>();
+
+const TELEGRAM_USERNAME_RE = /^[A-Za-z][A-Za-z0-9_]{3,31}$/;
+
+function normalizeTelegramUsernameServer(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 200) return null;
+  let candidate = trimmed;
+
+  if (/^(https?:\/\/)?(www\.)?(t\.me|telegram\.me|telegram\.dog)\//i.test(candidate)) {
+    const withProto = /^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`;
+    try {
+      const parsed = new URL(withProto);
+      const segments = parsed.pathname.split('/').map((s) => s.trim()).filter(Boolean);
+      if (segments.length === 0) return null;
+      if (segments[0].toLowerCase() === 's' && segments[1]) {
+        candidate = segments[1];
+      } else {
+        candidate = segments[0];
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  candidate = candidate.replace(/^@+/, '').split(/[?#]/)[0].trim();
+  if (!TELEGRAM_USERNAME_RE.test(candidate)) return null;
+  return candidate.toLowerCase();
+}
+
+function extractCssBgUrl(styleAttr: string | undefined): string {
+  if (!styleAttr) return '';
+  const match = styleAttr.match(/background-image\s*:\s*url\(\s*['"]?([^'")]+)['"]?\s*\)/i);
+  if (!match?.[1]) return '';
+  return sanitizeHttpUrl(match[1].trim());
+}
+
+function parseTelegramChannelHtmlServer(
+  html: string,
+  username: string,
+  fallbackCategory: string
+): ServerTelegramChannelResult {
+  const $ = cheerio.load(html);
+  const channelUrl = `https://t.me/${username}`;
+
+  const rawTitle = $('.tgme_channel_info_header_title').first().text().replace(/\s+/g, ' ').trim();
+  const title = (rawTitle || `@${username}`).slice(0, 120);
+  const description = $('.tgme_channel_info_description').first().text().replace(/\s+/g, ' ').trim().slice(0, 300);
+  const avatarSrc = $('.tgme_page_photo_image img').first().attr('src');
+  const avatarUrl = sanitizeHttpUrl(avatarSrc);
+
+  const hasHistory = $('.tgme_channel_history, .tgme_widget_message_wrap').length > 0;
+  if (!rawTitle && !hasHistory) {
+    throw new Error(
+      'Canale Telegram non trovato oppure privato. Sono supportati solo i canali pubblici con anteprima web.'
+    );
+  }
+
+  const articles: ParsedArticle[] = [];
+  const feedId = `tg_${username}`;
+
+  $('.tgme_widget_message_wrap').each((_idx, wrapEl) => {
+    const msgEl = $(wrapEl).find('.tgme_widget_message').first();
+    if (!msgEl.length) return;
+    if (msgEl.hasClass('service_message')) return;
+
+    const dataPost = (msgEl.attr('data-post') || '').trim();
+    const postMatch = dataPost.match(/^([A-Za-z0-9_]+)\/(\d+)$/);
+    const postId = postMatch ? postMatch[2] : '';
+    const postLink = postId ? `https://t.me/${username}/${postId}` : channelUrl;
+
+    const textEl = msgEl.find('.tgme_widget_message_text').first().clone();
+    textEl.find('br').replaceWith('\n');
+    const rawText = textEl.text().replace(/\r/g, '').trim();
+
+    const previewTitle = msgEl
+      .find('.tgme_widget_message_link_preview .link_preview_title')
+      .first()
+      .text()
+      .replace(/\s+/g, ' ')
+      .trim();
+    const previewDesc = msgEl
+      .find('.tgme_widget_message_link_preview .link_preview_description')
+      .first()
+      .text()
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const combinedText = [rawText, !rawText ? previewTitle : '', !rawText ? previewDesc : '']
+      .filter(Boolean)
+      .join('\n\n')
+      .trim();
+
+    const photoUrl =
+      extractCssBgUrl(msgEl.find('.tgme_widget_message_photo_wrap').first().attr('style')) ||
+      extractCssBgUrl(msgEl.find('.tgme_widget_message_video_thumb').first().attr('style')) ||
+      extractCssBgUrl(msgEl.find('.link_preview_image').first().attr('style')) ||
+      extractCssBgUrl(msgEl.find('.link_preview_right_image').first().attr('style'));
+
+    if (!combinedText && !photoUrl) return;
+
+    const paragraphs = combinedText
+      .split(/\n{1,}/)
+      .map((line) => line.replace(/\s+/g, ' ').trim())
+      .filter(Boolean)
+      .slice(0, 16);
+
+    const firstLine = previewTitle || paragraphs[0] || `Post da ${title}`;
+    const postTitle =
+      firstLine.length > 150 ? `${firstLine.slice(0, 147).trimEnd()}…` : firstLine;
+    const excerptSource = paragraphs.join(' ').trim();
+    const excerpt =
+      excerptSource.length > 240
+        ? `${excerptSource.slice(0, 237).trimEnd()}…`
+        : excerptSource;
+
+    const datetimeAttr = msgEl.find('.tgme_widget_message_date time[datetime]').first().attr('datetime') || '';
+    const parsedDate = datetimeAttr ? new Date(datetimeAttr) : null;
+    const publishedAt =
+      parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : '';
+
+    const wordCount = excerptSource.split(/\s+/).filter(Boolean).length;
+    const readMinutes = Math.max(1, Math.round(wordCount / 180));
+    const articleKey = `tg_${username}_${postId || crypto.createHash('sha1').update(postTitle + publishedAt).digest('hex').slice(0, 12)}`;
+
+    articles.push({
+      id: articleKey,
+      articleKey,
+      feedId,
+      title: postTitle,
+      link: postLink,
+      sourceName: title,
+      sourceUrl: channelUrl,
+      faviconUrl: avatarUrl,
+      category: (fallbackCategory || 'Telegram').trim().slice(0, 40) || 'Telegram',
+      author: `@${username}`,
+      publishedAt,
+      excerpt,
+      paragraphs,
+      imageUrl: photoUrl,
+      readMinutes,
+    });
+  });
+
+  // Sort newest first and keep latest 30 posts
+  articles.sort((a, b) => {
+    const tA = getArticleTimestamp(a.publishedAt);
+    const tB = getArticleTimestamp(b.publishedAt);
+    if (tB !== tA) return tB - tA;
+    return b.articleKey.localeCompare(a.articleKey);
+  });
+
+  return {
+    username,
+    title,
+    description,
+    avatarUrl,
+    channelUrl,
+    articles: articles.slice(0, 30),
+    fetchedAt: Date.now(),
+  };
+}
 
 function setBoundedCache<T extends { fetchedAt: number }>(
   cache: Map<string, T>,
@@ -1601,6 +1775,64 @@ async function startServer() {
         err instanceof Error
           ? err.message
           : 'Impossibile caricare il testo completo di questo articolo.';
+      res.status(502).json({ error: message });
+    }
+  });
+
+  // Fetch public Telegram channel web preview (https://t.me/s/<username>)
+  app.post('/api/telegram/channel', async (req, res) => {
+    const rawChannel = typeof req.body?.channel === 'string' ? req.body.channel : '';
+    const forceRefresh = req.body?.forceRefresh === true;
+    const category =
+      typeof req.body?.category === 'string' && req.body.category.trim()
+        ? req.body.category.trim().slice(0, 40)
+        : 'Telegram';
+
+    const username = normalizeTelegramUsernameServer(rawChannel);
+    if (!username) {
+      res.status(400).json({
+        error: 'Inserisci un nome canale o link Telegram pubblico valido (es. @nomecanale o https://t.me/nomecanale).',
+      });
+      return;
+    }
+
+    const cached = telegramCache.get(username);
+    if (
+      !forceRefresh &&
+      cached &&
+      Date.now() - cached.fetchedAt < TELEGRAM_CACHE_TTL_MS
+    ) {
+      res.json({
+        ...cached,
+        articles: cached.articles.map((art) => ({ ...art, category })),
+        fetchedAt: new Date(cached.fetchedAt).toISOString(),
+      });
+      return;
+    }
+
+    try {
+      const previewUrl = `https://t.me/s/${username}`;
+      const { text } = await safeFetchText(
+        previewUrl,
+        'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5'
+      );
+      const parsed = parseTelegramChannelHtmlServer(text, username, category);
+      setBoundedCache(
+        telegramCache,
+        username,
+        parsed,
+        MAX_TELEGRAM_CACHE_ENTRIES,
+        TELEGRAM_CACHE_TTL_MS
+      );
+      res.json({
+        ...parsed,
+        fetchedAt: new Date(parsed.fetchedAt).toISOString(),
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Impossibile caricare il canale Telegram.';
       res.status(502).json({ error: message });
     }
   });

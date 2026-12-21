@@ -13,6 +13,7 @@ import {
   Moon,
   Plus,
   Rss,
+  Send,
   Smartphone,
   Sun,
   Trash2,
@@ -33,6 +34,7 @@ import {
   formatRelativeTimeIt,
   type Article,
   type ColorPalette,
+  type DesignStyle,
   type FeedSource,
   type FontPreset,
   type TextSize,
@@ -88,6 +90,8 @@ interface SettingsViewProps {
   onRefreshFeeds: () => void;
   theme: ThemeMode;
   onSetTheme: (theme: ThemeMode) => void;
+  designStyle: DesignStyle;
+  onSetDesignStyle: (style: DesignStyle) => void;
   colorPalette: ColorPalette;
   onSetColorPalette: (palette: ColorPalette) => void;
   textSize: TextSize;
@@ -108,7 +112,11 @@ interface SettingsViewProps {
   onImportBackupText: (rawText: string) => { ok: boolean; message: string };
   onClearArchive: () => void;
   renderSites: (onBack: () => void) => ReactNode;
-  initialSubView?: 'main' | 'sites';
+  renderTelegram: (onBack: () => void) => ReactNode;
+  telegramChannelCount: number;
+  telegramActiveCount: number;
+  telegramTagCount: number;
+  initialSubView?: 'main' | 'sites' | 'telegram';
   navigationNonce?: number;
 }
 
@@ -227,6 +235,8 @@ export function SettingsView({
   onRefreshFeeds,
   theme,
   onSetTheme,
+  designStyle,
+  onSetDesignStyle,
   colorPalette,
   onSetColorPalette,
   textSize,
@@ -247,12 +257,17 @@ export function SettingsView({
   onImportBackupText,
   onClearArchive,
   renderSites,
+  renderTelegram,
+  telegramChannelCount,
+  telegramActiveCount,
+  telegramTagCount,
   initialSubView = 'main',
   navigationNonce = 0,
 }: SettingsViewProps) {
   const [subView, setSubView] = useState<
     | 'main'
     | 'sites'
+    | 'telegram'
     | 'stats'
     | 'appearance'
     | 'typography'
@@ -859,6 +874,51 @@ export function SettingsView({
           onBack={() => setSubView('main')}
         />
 
+        {/* Graphic Style Card (Classica / Minimal editoriale) */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3.5">
+          <div>
+            <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+              Stile grafica
+            </h2>
+            <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac">
+              Attiva la nuova veste editoriale minimal per provarla subito, oppure torna alla classica in qualsiasi momento.
+            </p>
+          </div>
+
+          <div
+            role="radiogroup"
+            aria-label="Stile grafico dell'app"
+            className="grid grid-cols-2 gap-2 p-1.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={designStyle === 'classic'}
+              onClick={() => onSetDesignStyle('classic')}
+              className={`inline-flex items-center justify-center min-h-[42px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+                designStyle === 'classic'
+                  ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg shadow-xs'
+                  : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
+              }`}
+            >
+              Classica
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={designStyle === 'minimal'}
+              onClick={() => onSetDesignStyle('minimal')}
+              className={`inline-flex items-center justify-center min-h-[42px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+                designStyle === 'minimal'
+                  ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg shadow-xs'
+                  : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
+              }`}
+            >
+              Minimal editoriale
+            </button>
+          </div>
+        </div>
+
         {/* Enclosed Theme Mode Card (Chiaro / Scuro / Automatico) */}
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3.5">
           <div>
@@ -1080,10 +1140,10 @@ export function SettingsView({
                   }`}
                 >
                   <div className="min-w-0">
-                    <p className={`text-sm font-semibold leading-tight truncate ${opt.previewClass}`}>
+                    <p className={`text-base font-semibold leading-tight truncate ${opt.previewClass}`}>
                       {opt.name}
                     </p>
-                    <p className={`mt-0.5 text-xs text-pal-muted dark:text-pal-lilac truncate ${opt.previewClass}`}>
+                    <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac truncate">
                       {opt.subtitle}
                     </p>
                   </div>
@@ -1520,6 +1580,10 @@ export function SettingsView({
     return <>{renderSites(() => setSubView('main'))}</>;
   }
 
+  if (subView === 'telegram') {
+    return <>{renderTelegram(() => setSubView('main'))}</>;
+  }
+
   const unreadNotifCount = notificationHistory.filter((n) => !n.read).length;
   const activeSitesCount = feeds.filter((f) => f.enabled).length;
   const usedCategoriesCount = new Set(
@@ -1543,25 +1607,40 @@ export function SettingsView({
         </p>
       </div>
 
-      {/* Prominent top section: I miei siti */}
+      {/* Prominent top section: I miei siti & Telegram */}
       <div className="space-y-2.5">
         <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-pal-muted dark:text-pal-lilac">
           Fonti e contenuti
         </h2>
-        <SettingsRow
-          icon={<Rss className="w-5 h-5" />}
-          title="I miei siti"
-          subtitle={
-            feeds.length > 0
-              ? `${activeSitesCount} ${activeSitesCount === 1 ? 'sito attivo' : 'siti attivi'} su ${feeds.length}${
-                  usedCategoriesCount > 0
-                    ? ` · ${usedCategoriesCount} ${usedCategoriesCount === 1 ? 'categoria' : 'categorie'}`
-                    : ''
-                }`
-              : 'Aggiungi siti, feed RSS e organizza le categorie'
-          }
-          onClick={() => setSubView('sites')}
-        />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <SettingsRow
+            icon={<Rss className="w-5 h-5" />}
+            title="I miei siti"
+            subtitle={
+              feeds.length > 0
+                ? `${activeSitesCount} ${activeSitesCount === 1 ? 'sito attivo' : 'siti attivi'} su ${feeds.length}${
+                    usedCategoriesCount > 0
+                      ? ` · ${usedCategoriesCount} ${usedCategoriesCount === 1 ? 'categoria' : 'categorie'}`
+                      : ''
+                  }`
+                : 'Aggiungi siti, feed RSS e organizza le categorie'
+            }
+            onClick={() => setSubView('sites')}
+          />
+
+          <SettingsRow
+            icon={<Send className="w-5 h-5" />}
+            title="Telegram"
+            subtitle={
+              telegramChannelCount > 0
+                ? `${telegramActiveCount} ${telegramActiveCount === 1 ? 'attivo' : 'attivi'} su ${telegramChannelCount}${
+                    telegramTagCount > 0 ? ` · ${telegramTagCount} tag` : ''
+                  } · ${notificationSettings.telegramPushEnabled !== false ? 'Push attive' : 'Push in pausa'}`
+                : 'Canali pubblici, tag e notifiche push'
+            }
+            onClick={() => setSubView('telegram')}
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
@@ -1582,7 +1661,7 @@ export function SettingsView({
             )
           }
           title="Aspetto"
-          subtitle={`${themeLabel} · ${currentPaletteOption.name}`}
+          subtitle={`${designStyle === 'minimal' ? 'Minimal' : 'Classica'} · ${themeLabel} · ${currentPaletteOption.name}`}
           onClick={() => setSubView('appearance')}
         />
 

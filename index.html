@@ -22,7 +22,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500&family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Manrope:wght@400;500;600;700&family=Outfit:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Manrope:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Outfit:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Sora:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <script>
@@ -37,10 +37,16 @@
               window.matchMedia('(prefers-color-scheme: dark)').matches);
           if (isDark) r.classList.add('dark');
           var pal = localStorage.getItem('sfoglia_palette_v1');
-          if (/^(violet|sage|ocean|terracotta|graphite)$/.test(pal || '')) {
+          if (/^(violet|sage|ocean|terracotta|graphite|magenta|coral|crimson|amber|lime|cyan|cobalt)$/.test(pal || '')) {
             r.dataset.palette = pal;
           } else {
             pal = 'violet';
+          }
+          var design = localStorage.getItem('sfoglia_design_style_v1');
+          if (design === 'minimal' || design === 'classic') {
+            r.dataset.design = design;
+          } else {
+            design = 'classic';
           }
           var barColors = {
             violet: ['#F5F0FB', '#190D2B'],
@@ -48,17 +54,42 @@
             ocean: ['#F0F5FA', '#0B1626'],
             terracotta: ['#FAF3EF', '#1D0E0B'],
             graphite: ['#F4F4F5', '#111114'],
+            magenta: ['#FDF2F8', '#1F0A16'],
+            coral: ['#FFF4F0', '#210D08'],
+            crimson: ['#FEF2F2', '#210909'],
+            amber: ['#FFFBEB', '#1D1404'],
+            lime: ['#F5FDE8', '#101805'],
+            cyan: ['#ECFEFF', '#061B22'],
+            cobalt: ['#EFF5FF', '#09132B'],
+          };
+          var minimalBarColors = {
+            violet: ['#F8F7FC', '#110F16'],
+            sage: ['#F7F9F8', '#101211'],
+            ocean: ['#F7F9FC', '#0F1218'],
+            terracotta: ['#FAF9F8', '#12100F'],
+            graphite: ['#F8F8F9', '#101013'],
+            magenta: ['#FDF7FA', '#150E13'],
+            coral: ['#FFF9F7', '#160F0D'],
+            crimson: ['#FEF8F8', '#160E0E'],
+            amber: ['#FFFDF4', '#15120A'],
+            lime: ['#F8FCF2', '#10140B'],
+            cyan: ['#F4FCFD', '#0B1316'],
+            cobalt: ['#F5F8FF', '#0C101A'],
           };
           var metaTheme = document.querySelector('meta[name="theme-color"]');
           if (metaTheme && barColors[pal]) {
-            metaTheme.setAttribute('content', barColors[pal][isDark ? 1 : 0]);
+            var colorHex =
+              design === 'minimal'
+                ? minimalBarColors[pal][isDark ? 1 : 0]
+                : barColors[pal][isDark ? 1 : 0];
+            metaTheme.setAttribute('content', colorHex);
           }
           var size = localStorage.getItem('sfoglia_text_size_v1');
           if (/^(sm|md|lg|xl)$/.test(size || '')) {
             r.dataset.textSize = size;
           }
           var font = localStorage.getItem('sfoglia_font_preset_v1');
-          if (/^(outfit|jakarta|manrope|lora)$/.test(font || '')) {
+          if (/^(space|playfair|sora|instrument|outfit|jakarta|manrope|lora)$/.test(font || '')) {
             r.dataset.font = font;
           }
         } catch (e) {}

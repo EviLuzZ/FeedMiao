@@ -12,12 +12,17 @@ import {
   loadSavedArticles,
   mergeImportedSavedArticles,
 } from '../lib/savedArticles';
+import {
+  loadTelegramChannels,
+  mergeImportedTelegramChannels,
+} from '../lib/telegram';
 import type { ReadingSession } from './useReadingStats';
 import {
   CATEGORIES,
   isSafeHttpUrl,
   makeSafeFeedId,
   type ColorPalette,
+  type DesignStyle,
   type FeedSource,
   type FontPreset,
   type TextSize,
@@ -25,6 +30,7 @@ import {
 } from '../types/feed';
 
 const LS_THEME_KEY = 'sfoglia_theme_v2';
+const LS_DESIGN_STYLE_KEY = 'sfoglia_design_style_v1';
 const LS_PALETTE_KEY = 'sfoglia_palette_v1';
 const LS_TEXT_SIZE_KEY = 'sfoglia_text_size_v1';
 const LS_FONT_PRESET_KEY = 'sfoglia_font_preset_v1';
@@ -33,9 +39,32 @@ const LS_CUSTOM_CATEGORIES_KEY = 'sfoglia_custom_categories_v1';
 const LS_DISMISSED_SITES_KEY = 'sfoglia_dismissed_sites_v1';
 
 const VALID_THEMES: readonly ThemeMode[] = ['light', 'dark', 'auto'];
-const VALID_PALETTES: readonly ColorPalette[] = ['violet', 'sage', 'ocean', 'terracotta', 'graphite'];
+const VALID_DESIGN_STYLES: readonly DesignStyle[] = ['classic', 'minimal'];
+const VALID_PALETTES: readonly ColorPalette[] = [
+  'violet',
+  'sage',
+  'ocean',
+  'terracotta',
+  'graphite',
+  'magenta',
+  'coral',
+  'crimson',
+  'amber',
+  'lime',
+  'cyan',
+  'cobalt',
+];
 const VALID_TEXT_SIZES: readonly TextSize[] = ['sm', 'md', 'lg', 'xl'];
-const VALID_FONT_PRESETS: readonly FontPreset[] = ['outfit', 'jakarta', 'manrope', 'lora'];
+const VALID_FONT_PRESETS: readonly FontPreset[] = [
+  'space',
+  'playfair',
+  'sora',
+  'instrument',
+  'outfit',
+  'jakarta',
+  'manrope',
+  'lora',
+];
 
 const PALETTE_BAR_COLORS: Record<ColorPalette, { light: string; dark: string }> = {
   violet: { light: '#F5F0FB', dark: '#190D2B' },
@@ -43,6 +72,28 @@ const PALETTE_BAR_COLORS: Record<ColorPalette, { light: string; dark: string }> 
   ocean: { light: '#F0F5FA', dark: '#0B1626' },
   terracotta: { light: '#FAF3EF', dark: '#1D0E0B' },
   graphite: { light: '#F4F4F5', dark: '#111114' },
+  magenta: { light: '#FDF2F8', dark: '#1F0A16' },
+  coral: { light: '#FFF4F0', dark: '#210D08' },
+  crimson: { light: '#FEF2F2', dark: '#210909' },
+  amber: { light: '#FFFBEB', dark: '#1D1404' },
+  lime: { light: '#F5FDE8', dark: '#101805' },
+  cyan: { light: '#ECFEFF', dark: '#061B22' },
+  cobalt: { light: '#EFF5FF', dark: '#09132B' },
+};
+
+const MINIMAL_BAR_COLORS: Record<ColorPalette, { light: string; dark: string }> = {
+  violet: { light: '#F8F7FC', dark: '#110F16' },
+  sage: { light: '#F7F9F8', dark: '#101211' },
+  ocean: { light: '#F7F9FC', dark: '#0F1218' },
+  terracotta: { light: '#FAF9F8', dark: '#12100F' },
+  graphite: { light: '#F8F8F9', dark: '#101013' },
+  magenta: { light: '#FDF7FA', dark: '#150E13' },
+  coral: { light: '#FFF9F7', dark: '#160F0D' },
+  crimson: { light: '#FEF8F8', dark: '#160E0E' },
+  amber: { light: '#FFFDF4', dark: '#15120A' },
+  lime: { light: '#F8FCF2', dark: '#10140B' },
+  cyan: { light: '#F4FCFD', dark: '#0B1316' },
+  cobalt: { light: '#F5F8FF', dark: '#0C101A' },
 };
 
 function getSystemDarkPreference(): boolean {
@@ -182,6 +233,15 @@ export function useFeedLibrary() {
     getSystemDarkPreference()
   );
 
+  const [designStyle, setDesignStyleState] = useState<DesignStyle>(() => {
+    try {
+      const saved = localStorage.getItem(LS_DESIGN_STYLE_KEY) as DesignStyle | null;
+      return saved && VALID_DESIGN_STYLES.includes(saved) ? saved : 'classic';
+    } catch {
+      return 'classic';
+    }
+  });
+
   const [colorPalette, setColorPaletteState] = useState<ColorPalette>(() => {
     try {
       const saved = localStorage.getItem(LS_PALETTE_KEY) as ColorPalette | null;
@@ -241,6 +301,16 @@ export function useFeedLibrary() {
     }
   }, [theme, resolvedTheme]);
 
+  // Apply design style (classic vs minimal editorial) via root data attribute
+  useEffect(() => {
+    document.documentElement.dataset.design = designStyle;
+    try {
+      localStorage.setItem(LS_DESIGN_STYLE_KEY, designStyle);
+    } catch {
+      // Ignore storage error
+    }
+  }, [designStyle]);
+
   // Apply global color palette via root data attribute
   useEffect(() => {
     document.documentElement.dataset.palette = colorPalette;
@@ -254,7 +324,10 @@ export function useFeedLibrary() {
   // Sync browser theme-color and Android native system bar colors/icons
   useEffect(() => {
     const isDark = resolvedTheme === 'dark';
-    const colors = PALETTE_BAR_COLORS[colorPalette] || PALETTE_BAR_COLORS.violet;
+    const colors =
+      designStyle === 'minimal'
+        ? MINIMAL_BAR_COLORS[colorPalette] || MINIMAL_BAR_COLORS.violet
+        : PALETTE_BAR_COLORS[colorPalette] || PALETTE_BAR_COLORS.violet;
     const barHex = isDark ? colors.dark : colors.light;
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
@@ -272,7 +345,7 @@ export function useFeedLibrary() {
     } catch {
       // Ignore when not running inside the Android wrapper
     }
-  }, [colorPalette, resolvedTheme]);
+  }, [colorPalette, designStyle, resolvedTheme]);
 
   // Apply global text scale via root data attribute
   useEffect(() => {
@@ -422,12 +495,14 @@ export function useFeedLibrary() {
         customCategories,
         dismissedSiteIds,
         theme,
+        designStyle,
         colorPalette,
         textSize,
         fontPreset,
         githubRepo: savedGitHubRepo || undefined,
         notificationSettings,
         savedArticles: loadSavedArticles(),
+        telegramChannels: loadTelegramChannels(),
         readingSessions: extra?.readingSessions ?? [],
         trackingEnabled:
           typeof extra?.trackingEnabled === 'boolean'
@@ -468,7 +543,7 @@ export function useFeedLibrary() {
         };
       }
     },
-    [feeds, customCategories, dismissedSiteIds, theme, colorPalette, textSize, fontPreset]
+    [feeds, customCategories, dismissedSiteIds, theme, designStyle, colorPalette, textSize, fontPreset]
   );
 
   const importBackupFromText = useCallback(
@@ -497,12 +572,14 @@ export function useFeedLibrary() {
       const importedCategories: string[] = [];
       const importedDismissedIds: string[] = [];
       let importedTheme: ThemeMode | null = null;
+      let importedDesignStyle: DesignStyle | null = null;
       let importedPalette: ColorPalette | null = null;
       let importedTextSize: TextSize | null = null;
       let importedFont: FontPreset | null = null;
       let importedGitHubRepo: string | null = null;
       let importedNotificationSettings: NotificationSettings | null = null;
       let importedSavedArticlesRaw: unknown = undefined;
+      let importedTelegramChannelsRaw: unknown = undefined;
       let importedRawSessions: unknown = undefined;
       let importedTrackingEnabled: boolean | undefined = undefined;
 
@@ -541,6 +618,12 @@ export function useFeedLibrary() {
               importedTheme = obj.theme as ThemeMode;
             }
             if (
+              typeof obj.designStyle === 'string' &&
+              VALID_DESIGN_STYLES.includes(obj.designStyle as DesignStyle)
+            ) {
+              importedDesignStyle = obj.designStyle as DesignStyle;
+            }
+            if (
               typeof obj.colorPalette === 'string' &&
               VALID_PALETTES.includes(obj.colorPalette as ColorPalette)
             ) {
@@ -572,6 +655,9 @@ export function useFeedLibrary() {
             }
             if (Array.isArray(obj.savedArticles)) {
               importedSavedArticlesRaw = obj.savedArticles;
+            }
+            if (Array.isArray(obj.telegramChannels)) {
+              importedTelegramChannelsRaw = obj.telegramChannels;
             }
             if (Array.isArray(obj.readingSessions)) {
               importedRawSessions = obj.readingSessions;
@@ -699,6 +785,7 @@ export function useFeedLibrary() {
 
       const prefsUpdated = Boolean(
         importedTheme ||
+          importedDesignStyle ||
           importedPalette ||
           importedTextSize ||
           importedFont ||
@@ -715,6 +802,10 @@ export function useFeedLibrary() {
         importedSavedArticlesRaw !== undefined
           ? mergeImportedSavedArticles(importedSavedArticlesRaw)
           : 0;
+      const restoredTelegramCount =
+        Array.isArray(importedTelegramChannelsRaw)
+          ? mergeImportedTelegramChannels(importedTelegramChannelsRaw)
+          : 0;
 
       if (
         parsedFeeds.length === 0 &&
@@ -722,6 +813,7 @@ export function useFeedLibrary() {
         importedDismissedIds.length === 0 &&
         restoredSessionsCount === 0 &&
         restoredSavedCount === 0 &&
+        restoredTelegramCount === 0 &&
         !prefsUpdated
       ) {
         return {
@@ -777,6 +869,7 @@ export function useFeedLibrary() {
       }
 
       if (importedTheme) setThemeState(importedTheme);
+      if (importedDesignStyle) setDesignStyleState(importedDesignStyle);
       if (importedPalette) setColorPaletteState(importedPalette);
       if (importedTextSize) setTextSizeState(importedTextSize);
       if (importedFont) setFontPresetState(importedFont);
@@ -797,6 +890,11 @@ export function useFeedLibrary() {
       if (restoredSavedCount > 0) {
         parts.push(
           `${restoredSavedCount} ${restoredSavedCount === 1 ? 'articolo salvato' : 'articoli salvati'}`
+        );
+      }
+      if (restoredTelegramCount > 0) {
+        parts.push(
+          `${restoredTelegramCount} ${restoredTelegramCount === 1 ? 'canale Telegram' : 'canali Telegram'}`
         );
       }
       if (restoredSessionsCount > 0) {
@@ -843,6 +941,8 @@ export function useFeedLibrary() {
     theme,
     resolvedTheme,
     setTheme: setThemeState,
+    designStyle,
+    setDesignStyle: setDesignStyleState,
     colorPalette,
     setColorPalette: setColorPaletteState,
     textSize,

@@ -22,6 +22,7 @@ import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -76,6 +77,7 @@ public class MainActivity extends BridgeActivity {
 
     private boolean hasJsBarStyle = false;
     private ExecutorService fetchExecutor;
+    private OnBackPressedCallback backPressedCallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -91,6 +93,47 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
             webView.addJavascriptInterface(new SfogliaNativeBridge(), "SfogliaNative");
+        }
+
+        setupBackGestureHandler();
+    }
+
+    private void setupBackGestureHandler() {
+        backPressedCallback = new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (getBridge() == null || getBridge().getWebView() == null) {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                    return;
+                }
+                WebView webView = getBridge().getWebView();
+                webView.evaluateJavascript(
+                    "(function(){try{return !!(window.__sfogliaHandleBack&&window.__sfogliaHandleBack());}catch(e){return false;}})()",
+                    value -> {
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
+                        if (!"true".equals(value)) {
+                            runOnUiThread(() -> {
+                                if (backPressedCallback != null) {
+                                    backPressedCallback.setEnabled(false);
+                                }
+                                getOnBackPressedDispatcher().onBackPressed();
+                            });
+                        }
+                    }
+                );
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, backPressedCallback);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (backPressedCallback != null) {
+            backPressedCallback.setEnabled(true);
         }
     }
 

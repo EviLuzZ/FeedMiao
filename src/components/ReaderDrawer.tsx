@@ -14,6 +14,7 @@ import {
   buildOfflineExtractiveSummary,
   type ArticleSummary,
 } from '../lib/articleSummary';
+import { useBackHandler } from '../lib/backNavigation';
 import { fetchFullArticle, shareArticle } from '../lib/clientRss';
 import { isTelegramPostUrl } from '../lib/telegram';
 import {
@@ -115,6 +116,11 @@ export function ReaderDrawer({
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
     };
   }, [article?.articleKey]);
+
+  useBackHandler(Boolean(article), 90, () => {
+    onClose();
+    return true;
+  });
 
   useEffect(() => {
     if (!article) return;

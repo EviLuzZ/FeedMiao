@@ -42,6 +42,7 @@ import {
 } from '../types/feed';
 import { APP_ICON_URL, APP_NAME } from '../lib/appInfo';
 import { getArchiveStorageBytes } from '../lib/articleArchive';
+import { useBackHandler } from '../lib/backNavigation';
 import {
   canPinNativeWidget,
   requestPinNativeWidget,
@@ -309,6 +310,11 @@ export function SettingsView({
       setSubView(initialSubView);
     }
   }, [navigationNonce, initialSubView]);
+
+  useBackHandler(subView !== 'main', 60, () => {
+    setSubView('main');
+    return true;
+  });
 
   useEffect(() => {
     return subscribeErrorStore(() => {

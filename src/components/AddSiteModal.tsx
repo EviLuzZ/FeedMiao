@@ -8,6 +8,7 @@ import {
   type FeedSource,
 } from '../types/feed';
 import { SourceFavicon } from './ArticleImage';
+import { useBackHandler } from '../lib/backNavigation';
 import { discoverFeed } from '../lib/clientRss';
 import { logAppError } from '../lib/errorLogger';
 
@@ -53,6 +54,11 @@ export function AddSiteModal({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
+
+  useBackHandler(open, 100, () => {
+    onClose();
+    return true;
+  });
 
   if (!open) return null;
 

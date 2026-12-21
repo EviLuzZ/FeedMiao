@@ -33,6 +33,12 @@ import {
   saveArchivedArticles,
 } from './lib/articleArchive';
 import {
+  hasRegisteredBackHandlers,
+  subscribeBackHandlers,
+  useBackHandler,
+  useBrowserBackNavigation,
+} from './lib/backNavigation';
+import {
   loadSavedArticles,
   saveSavedArticles,
   toggleSavedArticleList,
@@ -750,6 +756,54 @@ export default function App() {
     setReaderArticle(null);
     setReaderAutoSummarize(false);
   }, []);
+
+  const hasTopLevelBackTarget =
+    activeView !== 'feed' ||
+    showSavedOnly ||
+    Boolean(selectedSourceId) ||
+    selectedCategory !== 'Tutti' ||
+    Boolean(searchQuery.trim());
+
+  useBackHandler(hasTopLevelBackTarget, 10, () => {
+    if (activeView === 'settings') {
+      setActiveView('feed');
+      return true;
+    }
+    if (activeView === 'telegram') {
+      setActiveView('feed');
+      return true;
+    }
+    if (showSavedOnly) {
+      setShowSavedOnly(false);
+      return true;
+    }
+    if (selectedSourceId) {
+      setSelectedSourceId(null);
+      return true;
+    }
+    if (selectedCategory !== 'Tutti') {
+      setSelectedCategory('Tutti');
+      return true;
+    }
+    if (searchQuery.trim()) {
+      setSearchQuery('');
+      return true;
+    }
+    return false;
+  });
+
+  const [hasAnyBackHandler, setHasAnyBackHandler] = useState<boolean>(() =>
+    hasRegisteredBackHandlers()
+  );
+
+  useEffect(() => {
+    setHasAnyBackHandler(hasRegisteredBackHandlers());
+    return subscribeBackHandlers(() => {
+      setHasAnyBackHandler(hasRegisteredBackHandlers());
+    });
+  }, []);
+
+  useBrowserBackNavigation(hasAnyBackHandler);
 
   const handleExportBackup = useCallback(
     () =>

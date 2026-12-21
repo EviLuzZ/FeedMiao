@@ -9,6 +9,7 @@ import {
   Settings2,
   Tag,
 } from 'lucide-react';
+import { useBackHandler } from '../lib/backNavigation';
 import {
   matchArticleAgainstTags,
   type NotificationSettings,
@@ -82,6 +83,29 @@ export function TelegramView({
   const [postSearch, setPostSearch] = useState('');
   const [selectedTag, setSelectedTag] = useState<string>('Tutti');
   const [tagSearch, setTagSearch] = useState('');
+
+  const canGoBackInTelegram =
+    (mode === 'manage' && channels.length > 0) ||
+    openedChannelId !== null ||
+    section === 'tags';
+
+  useBackHandler(canGoBackInTelegram, 50, () => {
+    if (mode === 'manage' && channels.length > 0) {
+      setMode('browse');
+      return true;
+    }
+    if (openedChannelId !== null) {
+      setOpenedChannelId(null);
+      setPostSearch('');
+      setMode('browse');
+      return true;
+    }
+    if (section === 'tags') {
+      setSection('channels');
+      return true;
+    }
+    return false;
+  });
 
   const activeChannels = useMemo(
     () => channels.filter((ch) => ch.enabled),

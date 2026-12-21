@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Bookmark, Check, ExternalLink, ListCollapse, Share2 } from 'lucide-react';
+import { Bookmark, Check, ExternalLink, ListCollapse, Share2, Tag } from 'lucide-react';
 import { shareArticle } from '../lib/clientRss';
 import {
   formatArticleTimeIt,
@@ -15,6 +15,7 @@ interface DiscoverCardProps {
   variant?: 'lead' | 'compact';
   paletteIndex: number;
   minimal?: boolean;
+  matchedTags?: string[];
   saved?: boolean;
   onToggleSave?: (article: Article) => void;
   onSummarize?: (article: Article) => void;
@@ -28,6 +29,7 @@ export const DiscoverCard = memo(function DiscoverCard({
   variant = 'lead',
   paletteIndex,
   minimal = false,
+  matchedTags,
   saved = false,
   onToggleSave,
   onSummarize,
@@ -89,18 +91,25 @@ export const DiscoverCard = memo(function DiscoverCard({
           <div className="order-1 md:order-2 flex-1 min-w-0 flex flex-col justify-between gap-2 md:p-5 md:w-full">
             <div className="space-y-1.5">
               <div className="flex items-center gap-1.5 text-[11px] text-pal-muted dark:text-pal-dark-body/70 min-w-0">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onFilterSource?.(article.feedId);
-                  }}
-                  className="inline-flex items-center gap-1.5 font-semibold text-pal-deep dark:text-pal-mist hover:text-pal-royal dark:hover:text-pal-amethyst truncate"
-                  title={`Filtra notizie di ${article.sourceName}`}
-                >
-                  <SourceFavicon src={article.faviconUrl} name={article.sourceName} />
-                  <span className="truncate">{article.sourceName}</span>
-                </button>
+                {onFilterSource ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onFilterSource(article.feedId);
+                    }}
+                    className="inline-flex items-center gap-1.5 font-semibold text-pal-deep dark:text-pal-mist hover:text-pal-royal dark:hover:text-pal-amethyst truncate"
+                    title={`Filtra notizie di ${article.sourceName}`}
+                  >
+                    <SourceFavicon src={article.faviconUrl} name={article.sourceName} />
+                    <span className="truncate">{article.sourceName}</span>
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-pal-deep dark:text-pal-mist truncate">
+                    <SourceFavicon src={article.faviconUrl} name={article.sourceName} />
+                    <span className="truncate">{article.sourceName}</span>
+                  </span>
+                )}
                 {articleTime && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -117,6 +126,18 @@ export const DiscoverCard = memo(function DiscoverCard({
               <h2 className="font-editorial text-[17px] md:text-[1.1rem] font-semibold leading-[1.3] text-pal-deep dark:text-pal-mist group-hover:text-pal-royal dark:group-hover:text-pal-amethyst transition-colors line-clamp-3">
                 {article.title}
               </h2>
+              {matchedTags && matchedTags.length > 0 && (
+                <div className="flex flex-wrap gap-x-2 gap-y-0.5">
+                  {matchedTags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="text-[11px] font-medium text-pal-royal dark:text-pal-amethyst"
+                    >
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             {(onSummarize || onToggleSave || safeHref) && (
@@ -258,18 +279,25 @@ export const DiscoverCard = memo(function DiscoverCard({
           }`}
         >
           <div className="flex items-center gap-2 text-xs text-pal-muted dark:text-pal-lilac min-w-0">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onFilterSource?.(article.feedId);
-              }}
-              className="inline-flex items-center gap-1.5 font-semibold text-pal-deep dark:text-pal-mist hover:text-pal-royal dark:hover:text-white hover:underline truncate"
-              title={`Filtra notizie di ${article.sourceName}`}
-            >
-              <SourceFavicon src={article.faviconUrl} name={article.sourceName} />
-              <span className="truncate">{article.sourceName}</span>
-            </button>
+            {onFilterSource ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onFilterSource(article.feedId);
+                }}
+                className="inline-flex items-center gap-1.5 font-semibold text-pal-deep dark:text-pal-mist hover:text-pal-royal dark:hover:text-white hover:underline truncate"
+                title={`Filtra notizie di ${article.sourceName}`}
+              >
+                <SourceFavicon src={article.faviconUrl} name={article.sourceName} />
+                <span className="truncate">{article.sourceName}</span>
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 font-semibold text-pal-deep dark:text-pal-mist truncate">
+                <SourceFavicon src={article.faviconUrl} name={article.sourceName} />
+                <span className="truncate">{article.sourceName}</span>
+              </span>
+            )}
             <span aria-hidden="true">·</span>
             <span className="shrink-0">{article.category}</span>
             {articleTime && (
@@ -394,6 +422,29 @@ export const DiscoverCard = memo(function DiscoverCard({
         >
           {article.title}
         </h2>
+
+        {matchedTags && matchedTags.length > 0 && (
+          <div className={`mt-2 flex flex-wrap ${minimal ? 'gap-x-2.5 gap-y-1' : 'gap-1.5'}`}>
+            {matchedTags.map((tag) =>
+              minimal ? (
+                <span
+                  key={tag}
+                  className="text-[11px] font-medium text-pal-royal dark:text-pal-amethyst"
+                >
+                  #{tag}
+                </span>
+              ) : (
+                <span
+                  key={tag}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-pal-royal/12 dark:bg-pal-amethyst/25 text-[11px] font-semibold text-pal-royal dark:text-pal-mist"
+                >
+                  <Tag className="w-2.5 h-2.5" />
+                  <span>{tag}</span>
+                </span>
+              )
+            )}
+          </div>
+        )}
       </div>
     </article>
   );

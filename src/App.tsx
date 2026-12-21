@@ -1750,6 +1750,8 @@ export default function App() {
             onUpdateNotificationSettings={handleUpdateNotificationSettings}
             savedKeySet={savedKeySet}
             onToggleSave={handleToggleSaveArticle}
+            onSummarize={handleSummarizeArticle}
+            onExternalRead={readingStats.recordExternalOpen}
             onRefreshAll={() => void fetchTelegramChannels(true)}
             onAddChannel={handleAddTelegramChannel}
             onUpdateChannel={handleUpdateTelegramChannel}

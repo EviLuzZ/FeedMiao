@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  Bookmark,
   ChevronRight,
   ExternalLink,
   List,
@@ -20,11 +19,11 @@ import {
 } from '../lib/telegram';
 import {
   formatRelativeTimeIt,
-  getSwatchByIndex,
   isSafeHttpUrl,
   type Article,
 } from '../types/feed';
 import { SourceFavicon } from './ArticleImage';
+import { DiscoverCard } from './DiscoverCard';
 import { TelegramManagePanel } from './TelegramManagePanel';
 
 interface TelegramViewProps {
@@ -37,6 +36,8 @@ interface TelegramViewProps {
   onUpdateNotificationSettings: (next: NotificationSettings) => void;
   savedKeySet: ReadonlySet<string>;
   onToggleSave: (article: Article) => void;
+  onSummarize?: (article: Article) => void;
+  onExternalRead?: (article: Article) => void;
   onRefreshAll: () => void;
   onAddChannel: (channel: TelegramChannel, initialPosts: Article[]) => void;
   onUpdateChannel: (channelId: string, patch: Partial<TelegramChannel>) => void;
@@ -55,149 +56,6 @@ function sortPostsNewestFirst(list: Article[] | undefined): Article[] {
   });
 }
 
-function TelegramPostCard({
-  post,
-  idx,
-  matchedTags,
-  showSource,
-  isSaved,
-  onToggleSave,
-  onOpenPost,
-  minimal = false,
-}: {
-  post: Article;
-  idx: number;
-  matchedTags: string[];
-  showSource: boolean;
-  isSaved: boolean;
-  onToggleSave: (article: Article) => void;
-  onOpenPost: (article: Article) => void;
-  minimal?: boolean;
-}) {
-  const relTime = formatRelativeTimeIt(post.publishedAt);
-  const swatch = getSwatchByIndex(idx);
-  const safeHref = isSafeHttpUrl(post.link) ? post.link : '';
-
-  return (
-    <article
-      onClick={() => onOpenPost(post)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onOpenPost(post);
-        }
-      }}
-      className={`group cursor-pointer overflow-hidden rounded-2xl flex flex-col transition-all duration-200 focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
-        minimal
-          ? 'bg-white dark:bg-pal-dark-card ring-1 ring-black/[0.06] dark:ring-white/[0.08] hover:ring-black/[0.14] dark:hover:ring-white/[0.16]'
-          : `border hover:-translate-y-0.5 ${swatch.cardClass}`
-      }`}
-    >
-      {post.imageUrl && isSafeHttpUrl(post.imageUrl) && (
-        <div className="aspect-[16/9] w-full overflow-hidden bg-pal-mist dark:bg-pal-deep shrink-0">
-          <img
-            src={post.imageUrl}
-            alt={post.title}
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-          />
-        </div>
-      )}
-
-      <div className="p-4 sm:p-5 flex-1 flex flex-col gap-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs text-pal-muted dark:text-pal-lilac min-w-0">
-            {showSource && (
-              <>
-                <SourceFavicon src={post.faviconUrl} name={post.sourceName} />
-                <span className="font-semibold text-pal-deep dark:text-pal-mist truncate">
-                  {post.sourceName}
-                </span>
-                {relTime && <span aria-hidden="true">·</span>}
-              </>
-            )}
-            {relTime && (
-              <span className="shrink-0 font-mono tabular-nums text-[11px]">
-                {relTime}
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-0.5 shrink-0">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleSave(post);
-              }}
-              aria-pressed={isSaved}
-              aria-label={isSaved ? 'Rimuovi dai salvati' : 'Salva post'}
-              title={isSaved ? 'Rimuovi dai salvati' : 'Salva post'}
-              className={`inline-flex items-center justify-center min-h-[32px] min-w-[32px] rounded-xl transition-colors ${
-                isSaved
-                  ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25'
-                  : 'text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/20'
-              }`}
-            >
-              <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
-            </button>
-            {safeHref && (
-              <a
-                href={safeHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                aria-label="Apri su Telegram"
-                title="Apri su Telegram"
-                className="inline-flex items-center justify-center min-h-[32px] min-w-[32px] rounded-xl text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/20 transition-colors"
-              >
-                <ExternalLink className="w-4 h-4" />
-              </a>
-            )}
-          </div>
-        </div>
-
-        <h2 className="font-editorial text-[17px] font-semibold leading-snug text-pal-deep dark:text-pal-mist group-hover:text-pal-royal dark:group-hover:text-pal-lilac transition-colors line-clamp-3">
-          {post.title}
-        </h2>
-
-        {post.excerpt && post.excerpt !== post.title && (
-          <p className="text-xs leading-relaxed text-pal-body dark:text-pal-dark-body line-clamp-3">
-            {post.excerpt}
-          </p>
-        )}
-
-        {matchedTags.length > 0 && (
-          <div className={`mt-auto pt-1 flex flex-wrap ${minimal ? 'gap-x-2.5 gap-y-1' : 'gap-1.5'}`}>
-            {matchedTags.map((tag) =>
-              minimal ? (
-                <span
-                  key={tag}
-                  className="text-[11px] font-medium text-pal-royal dark:text-pal-lilac"
-                >
-                  #{tag}
-                </span>
-              ) : (
-                <span
-                  key={tag}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-pal-royal/12 dark:bg-pal-amethyst/25 text-[11px] font-semibold text-pal-royal dark:text-pal-mist"
-                >
-                  <Tag className="w-2.5 h-2.5" />
-                  <span>{tag}</span>
-                </span>
-              )
-            )}
-          </div>
-        )}
-      </div>
-    </article>
-  );
-}
-
 export function TelegramView({
   channels,
   statuses,
@@ -208,6 +66,8 @@ export function TelegramView({
   onUpdateNotificationSettings,
   savedKeySet,
   onToggleSave,
+  onSummarize,
+  onExternalRead,
   onRefreshAll,
   onAddChannel,
   onUpdateChannel,
@@ -589,23 +449,31 @@ export function TelegramView({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
+          <div
+            className={
+              minimal
+                ? 'space-y-0 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3'
+                : 'space-y-4 md:space-y-0 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3'
+            }
+          >
             {openedChannelPosts.map((post, idx) => {
               const matched =
                 combinedTags.length > 0
                   ? matchArticleAgainstTags(post, combinedTags)
                   : [];
               return (
-                <TelegramPostCard
+                <DiscoverCard
                   key={post.articleKey}
-                  post={post}
-                  idx={idx}
-                  matchedTags={matched}
-                  showSource={false}
-                  isSaved={savedKeySet.has(post.articleKey)}
-                  onToggleSave={onToggleSave}
-                  onOpenPost={onOpenPost}
+                  article={post}
+                  variant={idx === 0 ? 'lead' : 'compact'}
+                  paletteIndex={idx}
                   minimal={minimal}
+                  matchedTags={matched}
+                  saved={savedKeySet.has(post.articleKey)}
+                  onToggleSave={onToggleSave}
+                  onSummarize={onSummarize}
+                  onOpen={onOpenPost}
+                  onExternalRead={onExternalRead}
                 />
               );
             })}
@@ -617,7 +485,7 @@ export function TelegramView({
 
   // Main Telegram view: switcher between Canali list & Risultati tag
   return (
-    <section className="space-y-5 max-w-3xl mx-auto md:max-w-5xl">
+    <section className="space-y-5 max-w-3xl mx-auto md:max-w-none">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac truncate">
@@ -999,18 +867,30 @@ export function TelegramView({
                   )}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
+                <div
+                  className={
+                    minimal
+                      ? 'space-y-0 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3'
+                      : 'space-y-4 md:space-y-0 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3'
+                  }
+                >
                   {filteredTagEntries.map(({ post, matchedTags }, idx) => (
-                    <TelegramPostCard
+                    <DiscoverCard
                       key={post.articleKey}
-                      post={post}
-                      idx={idx}
-                      matchedTags={matchedTags}
-                      showSource
-                      isSaved={savedKeySet.has(post.articleKey)}
-                      onToggleSave={onToggleSave}
-                      onOpenPost={onOpenPost}
+                      article={post}
+                      variant={idx === 0 ? 'lead' : 'compact'}
+                      paletteIndex={idx}
                       minimal={minimal}
+                      matchedTags={matchedTags}
+                      saved={savedKeySet.has(post.articleKey)}
+                      onToggleSave={onToggleSave}
+                      onSummarize={onSummarize}
+                      onOpen={onOpenPost}
+                      onExternalRead={onExternalRead}
+                      onFilterSource={(feedId) => {
+                        const target = channels.find((c) => c.id === feedId);
+                        if (target) handleOpenChannel(target.id);
+                      }}
                     />
                   ))}
                 </div>

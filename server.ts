@@ -1571,6 +1571,749 @@ async function discoverFeedFromUrl(inputUrl: string): Promise<{
   );
 }
 
+// --- Amazon Product Price Tracker Helpers ---
+
+const AMAZON_CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
+const MAX_AMAZON_CACHE_ENTRIES = 80;
+const AMAZON_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const AMAZON_RATE_LIMIT_MAX = 30;
+
+const ALLOWED_AMAZON_HOST_RE =
+  /^(?:www\.|smile\.|m\.)?amazon\.(?:it|com|de|fr|es|co\.uk|nl|be|se|pl|com\.br|ca|com\.mx|co\.jp|in|com\.au)$/i;
+const ALLOWED_AMAZON_SHORT_HOST_RE = /^(?:www\.)?(?:amzn\.eu|amzn\.to|a\.co)$/i;
+
+interface ServerAmazonCaptchaInfo {
+  sessionId: string;
+  imageUrl: string;
+}
+
+interface ServerAmazonCaptchaSession {
+  domain: string;
+  targetUrl: string;
+  actionUrl: string;
+  amzn: string;
+  amznR: string;
+  cookies: Record<string, string>;
+  clientIp: string;
+  createdAt: number;
+}
+
+interface ServerAmazonCookieEntry {
+  cookies: Record<string, string>;
+  updatedAt: number;
+}
+
+const AMAZON_CAPTCHA_TTL_MS = 10 * 60 * 1000;
+const MAX_AMAZON_CAPTCHA_SESSIONS = 40;
+const AMAZON_COOKIE_TTL_MS = 20 * 60 * 1000;
+const MAX_AMAZON_COOKIE_ENTRIES = 60;
+const amazonCaptchaSessions = new Map<string, ServerAmazonCaptchaSession>();
+const amazonVerifiedCookies = new Map<string, ServerAmazonCookieEntry>();
+
+interface ServerAmazonProductResult {
+  ok: boolean;
+  blocked?: boolean;
+  asin: string;
+  url: string;
+  domain: string;
+  title: string;
+  imageUrl: string;
+  price: number | null;
+  listPrice: number | null;
+  currency: string;
+  availability: 'available' | 'out_of_stock' | 'unknown';
+  captcha?: ServerAmazonCaptchaInfo;
+  error?: string;
+  fetchedAt: number;
+}
+
+const amazonCache = new Map<string, ServerAmazonProductResult>();
+const amazonRateMap = new Map<string, { count: number; resetAt: number }>();
+
+function checkAmazonRateLimit(clientKey: string): boolean {
+  const now = Date.now();
+  const entry = amazonRateMap.get(clientKey);
+  if (!entry || now >= entry.resetAt) {
+    amazonRateMap.set(clientKey, {
+      count: 1,
+      resetAt: now + AMAZON_RATE_LIMIT_WINDOW_MS,
+    });
+    if (amazonRateMap.size > 500) {
+      for (const [k, v] of amazonRateMap.entries()) {
+        if (now >= v.resetAt) amazonRateMap.delete(k);
+      }
+    }
+    return true;
+  }
+  if (entry.count >= AMAZON_RATE_LIMIT_MAX) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
+function isAllowedAmazonHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase().replace(/\.$/, '');
+  return (
+    ALLOWED_AMAZON_HOST_RE.test(lower) || ALLOWED_AMAZON_SHORT_HOST_RE.test(lower)
+  );
+}
+
+function isFullAmazonStoreHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase().replace(/\.$/, '');
+  return ALLOWED_AMAZON_HOST_RE.test(lower);
+}
+
+function extractAmazonAsinServer(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (/^[A-Z0-9]{10}$/i.test(trimmed)) {
+    return trimmed.toUpperCase();
+  }
+  const patterns = [
+    /\/dp\/([A-Z0-9]{10})(?:[/?#]|$)/i,
+    /\/gp\/product\/([A-Z0-9]{10})(?:[/?#]|$)/i,
+    /\/gp\/aw\/d\/([A-Z0-9]{10})(?:[/?#]|$)/i,
+    /\/gp\/offer-listing\/([A-Z0-9]{10})(?:[/?#]|$)/i,
+    /\/product\/([A-Z0-9]{10})(?:[/?#]|$)/i,
+    /[?&]asin=([A-Z0-9]{10})(?:[&#]|$)/i,
+  ];
+  for (const re of patterns) {
+    const m = trimmed.match(re);
+    if (m?.[1]) return m[1].toUpperCase();
+  }
+  return null;
+}
+
+function canonicalAmazonDomain(hostname: string): string {
+  const clean = hostname.toLowerCase().replace(/^(?:www|smile|m)\./, '');
+  return isFullAmazonStoreHost(clean) ? clean : 'amazon.it';
+}
+
+function parseLocalizedPriceServer(raw: string | undefined | null): number | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const cleaned = raw
+    .replace(/\u00a0/g, ' ')
+    .replace(/[^\d.,]/g, '')
+    .trim();
+  if (!cleaned) return null;
+
+  let normalized = cleaned;
+  const lastComma = cleaned.lastIndexOf(',');
+  const lastDot = cleaned.lastIndexOf('.');
+
+  if (lastComma > -1 && lastDot > -1) {
+    if (lastComma > lastDot) {
+      // European format: 1.299,99
+      normalized = cleaned.replace(/\./g, '').replace(',', '.');
+    } else {
+      // US format: 1,299.99
+      normalized = cleaned.replace(/,/g, '');
+    }
+  } else if (lastComma > -1) {
+    const afterComma = cleaned.slice(lastComma + 1);
+    if (afterComma.length === 2 || afterComma.length === 1) {
+      normalized = cleaned.replace(',', '.');
+    } else {
+      normalized = cleaned.replace(/,/g, '');
+    }
+  } else if (lastDot > -1) {
+    const afterDot = cleaned.slice(lastDot + 1);
+    if (afterDot.length === 3 && cleaned.length >= 5) {
+      normalized = cleaned.replace(/\./g, '');
+    }
+  }
+
+  const num = Number.parseFloat(normalized);
+  if (!Number.isFinite(num) || num <= 0 || num > 250000) return null;
+  return Math.round(num * 100) / 100;
+}
+
+function detectAmazonCurrency(domain: string, rawText: string): string {
+  if (rawText.includes('£') || domain.endsWith('.co.uk')) return 'GBP';
+  if (rawText.includes('$') && !rawText.includes('€')) {
+    if (domain.endsWith('.ca')) return 'CAD';
+    if (domain.endsWith('.com.au')) return 'AUD';
+    if (domain.endsWith('.com.mx')) return 'MXN';
+    return 'USD';
+  }
+  if (rawText.includes('¥') || domain.endsWith('.co.jp')) return 'JPY';
+  if (rawText.includes('₹') || domain.endsWith('.in')) return 'INR';
+  if (rawText.includes('R$') || domain.endsWith('.com.br')) return 'BRL';
+  return 'EUR';
+}
+
+function extractSetCookiePairs(headers: Headers): Record<string, string> {
+  const out: Record<string, string> = {};
+  const list =
+    typeof (headers as unknown as { getSetCookie?: () => string[] }).getSetCookie === 'function'
+      ? (headers as unknown as { getSetCookie: () => string[] }).getSetCookie()
+      : (() => {
+          const raw = headers.get('set-cookie');
+          return raw ? raw.split(/,(?=\s*[^;=,\s]+=)/g) : [];
+        })();
+  for (const cookieStr of list) {
+    const firstPart = cookieStr.split(';', 1)[0]?.trim();
+    if (!firstPart) continue;
+    const eq = firstPart.indexOf('=');
+    if (eq <= 0) continue;
+    const name = firstPart.slice(0, eq).trim();
+    const val = firstPart.slice(eq + 1).trim();
+    if (!name || name.length > 80 || val.length > 2048) continue;
+    out[name] = val;
+  }
+  return out;
+}
+
+function buildCookieHeader(cookies: Record<string, string>): string {
+  return Object.entries(cookies)
+    .slice(0, 32)
+    .map(([k, v]) => `${k}=${v}`)
+    .join('; ');
+}
+
+function pruneBoundedMap<T>(
+  map: Map<string, T>,
+  maxEntries: number,
+  isExpired: (val: T) => boolean
+): void {
+  for (const [k, v] of map.entries()) {
+    if (isExpired(v)) map.delete(k);
+  }
+  while (map.size > maxEntries) {
+    const firstKey = map.keys().next().value;
+    if (firstKey === undefined) break;
+    map.delete(firstKey);
+  }
+}
+
+function getVerifiedAmazonCookies(
+  clientIp: string,
+  domain: string
+): Record<string, string> {
+  const key = `${clientIp}:${domain}`;
+  const entry = amazonVerifiedCookies.get(key);
+  if (!entry) return {};
+  if (Date.now() - entry.updatedAt > AMAZON_COOKIE_TTL_MS) {
+    amazonVerifiedCookies.delete(key);
+    return {};
+  }
+  return { ...entry.cookies };
+}
+
+function saveVerifiedAmazonCookies(
+  clientIp: string,
+  domain: string,
+  cookies: Record<string, string>
+): void {
+  if (Object.keys(cookies).length === 0) return;
+  const key = `${clientIp}:${domain}`;
+  amazonVerifiedCookies.set(key, {
+    cookies: { ...cookies },
+    updatedAt: Date.now(),
+  });
+  pruneBoundedMap(
+    amazonVerifiedCookies,
+    MAX_AMAZON_COOKIE_ENTRIES,
+    (v) => Date.now() - v.updatedAt > AMAZON_COOKIE_TTL_MS
+  );
+}
+
+async function safeFetchAmazonHtml(
+  initialUrl: string,
+  initialCookies?: Record<string, string>
+): Promise<{
+  text: string;
+  finalUrl: string;
+  status: number;
+  cookies: Record<string, string>;
+}> {
+  let currentUrlObj = await validateExternalUrl(initialUrl);
+  if (!isAllowedAmazonHost(currentUrlObj.hostname)) {
+    throw new Error(
+      'Inserisci un link valido di Amazon (es. https://www.amazon.it/dp/… oppure amzn.eu/…).'
+    );
+  }
+  let currentUrl = currentUrlObj.toString();
+  const jar: Record<string, string> = initialCookies ? { ...initialCookies } : {};
+
+  for (let hop = 0; hop <= 5; hop++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    const reqHeaders: Record<string, string> = {
+      'User-Agent':
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+      Accept:
+        'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+      'Accept-Language': 'it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7',
+      'Cache-Control': 'no-cache',
+    };
+    const cookieHeader = buildCookieHeader(jar);
+    if (cookieHeader) {
+      reqHeaders.Cookie = cookieHeader;
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(currentUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        signal: controller.signal,
+        headers: reqHeaders,
+      });
+    } catch (err) {
+      clearTimeout(timer);
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new Error('Timeout durante il caricamento della pagina Amazon.');
+      }
+      throw new Error('Impossibile contattare Amazon in questo momento.');
+    }
+
+    Object.assign(jar, extractSetCookiePairs(response.headers));
+
+    if (response.status >= 300 && response.status < 400) {
+      clearTimeout(timer);
+      await response.body?.cancel().catch(() => {});
+      const location = response.headers.get('location');
+      if (!location || hop === 5) {
+        throw new Error('Troppi reindirizzamenti dal link Amazon.');
+      }
+      const nextUrl = new URL(location, currentUrl).toString();
+      const validatedNext = await validateExternalUrl(nextUrl);
+      if (!isAllowedAmazonHost(validatedNext.hostname)) {
+        throw new Error('Il link reindirizza fuori dai domini ufficiali Amazon.');
+      }
+      currentUrl = validatedNext.toString();
+      continue;
+    }
+
+    if (response.status === 404) {
+      clearTimeout(timer);
+      await response.body?.cancel().catch(() => {});
+      throw new Error('Prodotto non trovato su Amazon (errore 404).');
+    }
+
+    const reader = response.body?.getReader();
+    if (!reader) {
+      clearTimeout(timer);
+      return { text: '', finalUrl: currentUrl, status: response.status, cookies: jar };
+    }
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          totalBytes += value.byteLength;
+          if (totalBytes > MAX_RESPONSE_BYTES) {
+            await reader.cancel();
+            break;
+          }
+          chunks.push(value);
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+    const text = Buffer.concat(chunks).toString('utf-8');
+    return { text, finalUrl: currentUrl, status: response.status, cookies: jar };
+  }
+
+  throw new Error('Impossibile leggere la pagina del prodotto Amazon.');
+}
+
+function isAmazonImageHost(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+    const h = u.hostname.toLowerCase();
+    return (
+      h === 'm.media-amazon.com' ||
+      h.endsWith('.media-amazon.com') ||
+      h.endsWith('.ssl-images-amazon.com') ||
+      h.endsWith('.images-amazon.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function buildAmazonCdnImageUrl(asin: string, domain: string): string {
+  const cleanAsin = asin.trim().toUpperCase();
+  if (!/^[A-Z0-9]{10}$/.test(cleanAsin)) return '';
+  const d = domain.toLowerCase();
+  const host =
+    d.endsWith('.co.jp') || d.endsWith('.in') || d.endsWith('.com.au') || d.endsWith('.sg')
+      ? 'images-fe.ssl-images-amazon.com'
+      : d.endsWith('.com') || d.endsWith('.ca') || d.endsWith('.com.mx') || d.endsWith('.com.br')
+        ? 'images-na.ssl-images-amazon.com'
+        : 'images-eu.ssl-images-amazon.com';
+  return `https://${host}/images/P/${cleanAsin}.01.LZZZZZZZ.jpg`;
+}
+
+function extractAmazonCaptchaChallenge(
+  html: string,
+  finalUrl: string,
+  domain: string,
+  cookies: Record<string, string>,
+  clientIp: string
+): ServerAmazonCaptchaInfo | undefined {
+  const $ = cheerio.load(html);
+  const form = $('form[action*="validateCaptcha"]').first();
+  if (!form.length) return undefined;
+
+  const rawAction = form.attr('action') || '/errors/validateCaptcha';
+  const rawImg =
+    form.find('img[src*="captcha"]').first().attr('src') ||
+    form.find('img[src]').first().attr('src') ||
+    $('img[src*="images-amazon.com/captcha"]').first().attr('src') ||
+    '';
+  const safeImg = sanitizeHttpUrl(rawImg, finalUrl);
+  if (!safeImg || !isAmazonImageHost(safeImg)) return undefined;
+
+  let actionUrl = '';
+  try {
+    const resolvedAction = new URL(rawAction, finalUrl);
+    if (
+      (resolvedAction.protocol === 'https:' || resolvedAction.protocol === 'http:') &&
+      isAllowedAmazonHost(resolvedAction.hostname)
+    ) {
+      actionUrl = resolvedAction.toString();
+    }
+  } catch {
+    return undefined;
+  }
+  if (!actionUrl) return undefined;
+
+  const amzn = form.find('input[name="amzn"]').attr('value') || '';
+  const amznR = form.find('input[name="amzn-r"]').attr('value') || '/';
+  if (!amzn) return undefined;
+
+  const sessionId = crypto.randomBytes(16).toString('hex');
+  amazonCaptchaSessions.set(sessionId, {
+    domain,
+    targetUrl: finalUrl,
+    actionUrl,
+    amzn,
+    amznR,
+    cookies: { ...cookies },
+    clientIp,
+    createdAt: Date.now(),
+  });
+  pruneBoundedMap(
+    amazonCaptchaSessions,
+    MAX_AMAZON_CAPTCHA_SESSIONS,
+    (s) => Date.now() - s.createdAt > AMAZON_CAPTCHA_TTL_MS
+  );
+
+  return { sessionId, imageUrl: safeImg };
+}
+
+function parseAmazonProductHtmlServer(
+  html: string,
+  finalUrl: string,
+  httpStatus: number,
+  options?: { cookies?: Record<string, string>; clientIp?: string }
+): ServerAmazonProductResult {
+  const parsedUrl = new URL(finalUrl);
+  const domain = canonicalAmazonDomain(parsedUrl.hostname);
+  const asin = extractAmazonAsinServer(finalUrl) || '';
+  const canonicalUrl = asin ? `https://www.${domain}/dp/${asin}` : finalUrl;
+  const cdnFallbackImg = buildAmazonCdnImageUrl(asin, domain);
+
+  const lowerHead = html.slice(0, 60000).toLowerCase();
+  const isCaptcha =
+    httpStatus === 503 ||
+    httpStatus === 429 ||
+    lowerHead.includes('validatecaptcha') ||
+    lowerHead.includes('opps, siamo spiacenti') ||
+    lowerHead.includes('type the characters you see in this image') ||
+    lowerHead.includes('digita i caratteri che vedi in questa immagine') ||
+    lowerHead.includes('/errors/validatecaptcha');
+
+  if (isCaptcha && !html.includes('productTitle') && !html.includes('corePrice')) {
+    const captcha = extractAmazonCaptchaChallenge(
+      html,
+      finalUrl,
+      domain,
+      options?.cookies || {},
+      options?.clientIp || 'unknown'
+    );
+    return {
+      ok: false,
+      blocked: true,
+      asin,
+      url: canonicalUrl,
+      domain,
+      title: '',
+      imageUrl: cdnFallbackImg,
+      price: null,
+      listPrice: null,
+      currency: detectAmazonCurrency(domain, ''),
+      availability: 'unknown',
+      captcha,
+      error: captcha
+        ? 'Amazon richiede una verifica anti-bot. Inserisci i caratteri mostrati qui sotto.'
+        : 'Amazon ha richiesto una verifica non visualizzabile qui. Apri la pagina su Amazon nel browser esterno.',
+      fetchedAt: Date.now(),
+    };
+  }
+
+  const $ = cheerio.load(html);
+
+  const rawTitle =
+    $('#productTitle').first().text() ||
+    $('#title').first().text() ||
+    $('meta[property="og:title"]').attr('content') ||
+    $('meta[name="title"]').attr('content') ||
+    '';
+  const title = rawTitle
+    .replace(/\s+/g, ' ')
+    .replace(/\s*[:|-]\s*Amazon\.\S+.*$/i, '')
+    .trim()
+    .slice(0, 260);
+
+  let imageUrl = '';
+  const imgSelectors = ['#landingImage', '#imgBlkFront', '#ebooksImgBlkFront', '#main-image', '#imgTagWrapperId img'];
+  for (const sel of imgSelectors) {
+    const el = $(sel).first();
+    if (!el.length) continue;
+    const hires = el.attr('data-old-hires') || el.attr('data-zoom-hires') || '';
+    if (hires) {
+      const cand = sanitizeHttpUrl(hires, finalUrl);
+      if (cand) {
+        imageUrl = cand;
+        break;
+      }
+    }
+    const dynamicJson = el.attr('data-a-dynamic-image') || '';
+    if (dynamicJson) {
+      try {
+        const parsedImgs = JSON.parse(dynamicJson) as Record<string, number[]>;
+        const best = Object.entries(parsedImgs).sort(
+          (a, b) => (b[1]?.[0] || 0) - (a[1]?.[0] || 0)
+        )[0];
+        if (best?.[0]) {
+          const cand = sanitizeHttpUrl(best[0], finalUrl);
+          if (cand) {
+            imageUrl = cand;
+            break;
+          }
+        }
+      } catch {
+        // Ignore malformed dynamic image map
+      }
+    }
+    const srcAttr = el.attr('src') || '';
+    if (srcAttr && !srcAttr.startsWith('data:')) {
+      const cand = sanitizeHttpUrl(srcAttr, finalUrl);
+      if (cand && !cand.includes('transparent-pixel') && !cand.includes('grey-pixel')) {
+        imageUrl = cand;
+        break;
+      }
+    }
+  }
+  if (!imageUrl) {
+    for (const metaRaw of [
+      $('meta[property="og:image:secure_url"]').attr('content'),
+      $('meta[property="og:image"]').attr('content'),
+      $('meta[name="twitter:image"]').attr('content'),
+    ]) {
+      const cand = sanitizeHttpUrl(metaRaw, finalUrl);
+      if (cand && !cand.includes('transparent-pixel') && !cand.includes('grey-pixel')) {
+        imageUrl = cand;
+        break;
+      }
+    }
+  }
+  if (!imageUrl) {
+    for (const el of $('script[type="application/ld+json"]').toArray()) {
+      const rawJson = $(el).text().trim();
+      if (!rawJson || rawJson.length > 200_000) continue;
+      try {
+        const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+        const imgField = parsed.image;
+        const firstImg =
+          typeof imgField === 'string'
+            ? imgField
+            : Array.isArray(imgField) && typeof imgField[0] === 'string'
+              ? imgField[0]
+              : '';
+        if (firstImg) {
+          const cand = sanitizeHttpUrl(firstImg, finalUrl);
+          if (cand) {
+            imageUrl = cand;
+            break;
+          }
+        }
+      } catch {
+        // Ignore malformed JSON-LD
+      }
+    }
+  }
+  if (!imageUrl) {
+    const scriptImgMatch = html.match(
+      /"(?:hiRes|large|mainUrl)"\s*:\s*"(https:\/\/(?:m\.media-amazon\.com|images-[a-z]+\.ssl-images-amazon\.com)\/images\/I\/[^"\\]+)"/i
+    );
+    if (scriptImgMatch?.[1] && isAmazonImageHost(scriptImgMatch[1])) {
+      imageUrl = sanitizeHttpUrl(scriptImgMatch[1], finalUrl);
+    }
+  }
+  if (!imageUrl && cdnFallbackImg) {
+    imageUrl = cdnFallbackImg;
+  }
+
+  // Extract price from prioritized Amazon selectors
+  const priceCandidates = [
+    $('#corePriceDisplay_desktop_feature_div .priceToPay .a-offscreen').first().text(),
+    $('#corePriceDisplay_desktop_feature_div .a-price:not(.a-text-price) .a-offscreen')
+      .first()
+      .text(),
+    $('#corePrice_feature_div .a-price:not(.a-text-price) .a-offscreen').first().text(),
+    $('#corePrice_mobile_feature_div .a-price:not(.a-text-price) .a-offscreen')
+      .first()
+      .text(),
+    $('#apex_offerDisplay_desktop .priceToPay .a-offscreen').first().text(),
+    $('#priceblock_dealprice').first().text(),
+    $('#priceblock_ourprice').first().text(),
+    $('#priceblock_saleprice').first().text(),
+    $('#price_inside_buybox').first().text(),
+    $('#newBuyBoxPrice').first().text(),
+    $('#tp_price_block_total_price_ww .a-offscreen').first().text(),
+    $('.reinventPricePriceToPayMargin .a-offscreen').first().text(),
+  ];
+
+  let rawMatchedPrice = '';
+  let price: number | null = null;
+  for (const cand of priceCandidates) {
+    const num = parseLocalizedPriceServer(cand);
+    if (num !== null) {
+      price = num;
+      rawMatchedPrice = cand;
+      break;
+    }
+  }
+
+  // Try whole + fraction split if .a-offscreen wasn't populated
+  if (price === null) {
+    const scope = $(
+      '#corePriceDisplay_desktop_feature_div .priceToPay, #corePrice_feature_div .priceToPay, #corePrice_mobile_feature_div .priceToPay'
+    ).first();
+    if (scope.length) {
+      const whole = scope.find('.a-price-whole').first().text().replace(/[^\d]/g, '');
+      const frac = scope.find('.a-price-fraction').first().text().replace(/[^\d]/g, '');
+      if (whole) {
+        const num = parseLocalizedPriceServer(`${whole},${frac || '00'}`);
+        if (num !== null) {
+          price = num;
+          rawMatchedPrice = scope.text();
+        }
+      }
+    }
+  }
+
+  // Try hidden twister / JSON-LD offers fallback
+  if (price === null) {
+    const twisterVal = $('#twister-plus-price-data-price').first().attr('value');
+    const twisterNum = parseLocalizedPriceServer(twisterVal);
+    if (twisterNum !== null) {
+      price = twisterNum;
+    }
+  }
+
+  if (price === null) {
+    $('script[type="application/ld+json"]').each((_, el) => {
+      if (price !== null) return;
+      const rawJson = $(el).contents().text().trim();
+      if (!rawJson || rawJson.length > 150000) return;
+      try {
+        const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+        const offers = parsed.offers as
+          | Record<string, unknown>
+          | Array<Record<string, unknown>>
+          | undefined;
+        const firstOffer = Array.isArray(offers) ? offers[0] : offers;
+        if (firstOffer && firstOffer.price !== undefined) {
+          const parsedVal = parseLocalizedPriceServer(String(firstOffer.price));
+          if (parsedVal !== null) {
+            price = parsedVal;
+          }
+        }
+      } catch {
+        // Ignore malformed JSON-LD
+      }
+    });
+  }
+
+  // List / strikethrough price (optional)
+  const listCandidates = [
+    $('#corePriceDisplay_desktop_feature_div .basisPrice .a-offscreen').first().text(),
+    $('#corePrice_mobile_feature_div .basisPrice .a-offscreen').first().text(),
+    $('#corePriceDisplay_desktop_feature_div .a-text-price .a-offscreen').first().text(),
+    $('.priceBlockStrikePriceString').first().text(),
+  ];
+  let listPrice: number | null = null;
+  for (const cand of listCandidates) {
+    const num = parseLocalizedPriceServer(cand);
+    if (num !== null && (price === null || num > price)) {
+      listPrice = num;
+      break;
+    }
+  }
+
+  const availText = $('#availability').first().text().toLowerCase();
+  let availability: 'available' | 'out_of_stock' | 'unknown' = 'unknown';
+  if (
+    availText.includes('non disponibile') ||
+    availText.includes('currently unavailable') ||
+    availText.includes('esaurito') ||
+    availText.includes('out of stock')
+  ) {
+    availability = 'out_of_stock';
+  } else if (
+    availText.includes('disponibilità immediata') ||
+    availText.includes('in stock') ||
+    availText.includes('disponibile')
+  ) {
+    availability = 'available';
+  }
+
+  const currency = detectAmazonCurrency(domain, rawMatchedPrice);
+
+  if (!title && price === null) {
+    return {
+      ok: false,
+      blocked: true,
+      asin,
+      url: canonicalUrl,
+      domain,
+      title: '',
+      imageUrl,
+      price: null,
+      listPrice: null,
+      currency,
+      availability,
+      error:
+        'Non è stato possibile leggere automaticamente il prezzo da questa pagina Amazon. Puoi aggiungerlo manualmente per iniziare a monitorarlo.',
+      fetchedAt: Date.now(),
+    };
+  }
+
+  return {
+    ok: true,
+    asin,
+    url: canonicalUrl,
+    domain,
+    title: title || (asin ? `Prodotto Amazon (${asin})` : 'Prodotto Amazon'),
+    imageUrl,
+    price,
+    listPrice,
+    currency,
+    availability,
+    fetchedAt: Date.now(),
+  };
+}
+
 // --- Express App ---
 
 const ALLOWED_CAPACITOR_ORIGINS = new Set([
@@ -1589,7 +2332,7 @@ async function startServer() {
     next();
   });
 
-  app.use(['/api/rss', '/api/tts'], (req, res, next) => {
+  app.use(['/api/rss', '/api/tts', '/api/amazon'], (req, res, next) => {
     const origin = req.headers.origin;
     if (origin && ALLOWED_CAPACITOR_ORIGINS.has(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
@@ -2004,6 +2747,189 @@ async function startServer() {
           ? err.message
           : 'Impossibile caricare il canale Telegram.';
       res.status(502).json({ error: message });
+    }
+  });
+
+  // Fetch current price & metadata of an Amazon product page
+  app.post('/api/amazon/product', async (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkAmazonRateLimit(clientIp)) {
+      res.status(429).json({
+        ok: false,
+        error: 'Troppi controlli ravvicinati su Amazon. Riprova tra qualche secondo.',
+      });
+      return;
+    }
+
+    const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+    const forceRefresh = req.body?.forceRefresh === true;
+    if (!rawUrl || rawUrl.length > 1000) {
+      res.status(400).json({
+        ok: false,
+        error: 'Incolla un link prodotto Amazon valido (es. https://www.amazon.it/dp/…).',
+      });
+      return;
+    }
+
+    let candidateUrl = rawUrl;
+    if (/^[A-Z0-9]{10}$/i.test(candidateUrl)) {
+      candidateUrl = `https://www.amazon.it/dp/${candidateUrl.toUpperCase()}`;
+    } else if (!/^https?:\/\//i.test(candidateUrl)) {
+      candidateUrl = `https://${candidateUrl}`;
+    }
+
+    let parsedHost: string;
+    try {
+      const parsed = new URL(candidateUrl);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new Error('Protocollo non valido.');
+      }
+      parsedHost = parsed.hostname;
+    } catch {
+      res.status(400).json({
+        ok: false,
+        error: 'Formato del link non valido.',
+      });
+      return;
+    }
+
+    if (!isAllowedAmazonHost(parsedHost)) {
+      res.status(400).json({
+        ok: false,
+        error:
+          'Sono supportati solo link ufficiali Amazon (amazon.it, amazon.com, amazon.de, amazon.fr, amazon.es, amazon.co.uk, amzn.eu, amzn.to).',
+      });
+      return;
+    }
+
+    const cacheAsin = extractAmazonAsinServer(candidateUrl);
+    const cacheKey = cacheAsin
+      ? `${canonicalAmazonDomain(parsedHost)}:${cacheAsin}`
+      : candidateUrl;
+
+    const cached = amazonCache.get(cacheKey);
+    if (
+      !forceRefresh &&
+      cached &&
+      cached.ok &&
+      Date.now() - cached.fetchedAt < AMAZON_CACHE_TTL_MS
+    ) {
+      res.json({
+        ...cached,
+        fetchedAt: new Date(cached.fetchedAt).toISOString(),
+      });
+      return;
+    }
+
+    try {
+      const targetDomain = canonicalAmazonDomain(parsedHost);
+      const savedCookies = getVerifiedAmazonCookies(clientIp, targetDomain);
+      const { text, finalUrl, status, cookies } = await safeFetchAmazonHtml(
+        candidateUrl,
+        savedCookies
+      );
+      const parsed = parseAmazonProductHtmlServer(text, finalUrl, status, {
+        cookies,
+        clientIp,
+      });
+      if (parsed.ok) {
+        saveVerifiedAmazonCookies(clientIp, parsed.domain, cookies);
+        setBoundedCache(
+          amazonCache,
+          parsed.asin ? `${parsed.domain}:${parsed.asin}` : cacheKey,
+          parsed,
+          MAX_AMAZON_CACHE_ENTRIES,
+          AMAZON_CACHE_TTL_MS
+        );
+      }
+      res.status(parsed.ok ? 200 : parsed.blocked ? 423 : 502).json({
+        ...parsed,
+        fetchedAt: new Date(parsed.fetchedAt).toISOString(),
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Impossibile controllare il prezzo su Amazon in questo momento.';
+      res.status(502).json({ ok: false, error: message });
+    }
+  });
+
+  // Submit Amazon anti-bot CAPTCHA solution inside the app
+  app.post('/api/amazon/verify-captcha', async (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkAmazonRateLimit(clientIp)) {
+      res.status(429).json({
+        ok: false,
+        error: 'Troppi tentativi ravvicinati. Riprova tra qualche secondo.',
+      });
+      return;
+    }
+
+    const sessionId =
+      typeof req.body?.sessionId === 'string' ? req.body.sessionId.trim() : '';
+    const answer = typeof req.body?.answer === 'string' ? req.body.answer.trim() : '';
+    if (!/^[a-f0-9]{32}$/.test(sessionId)) {
+      res.status(400).json({ ok: false, error: 'Sessione di verifica non valida.' });
+      return;
+    }
+    if (!answer || answer.length > 20) {
+      res.status(400).json({ ok: false, error: 'Inserisci i caratteri mostrati nell’immagine.' });
+      return;
+    }
+
+    const session = amazonCaptchaSessions.get(sessionId);
+    amazonCaptchaSessions.delete(sessionId);
+    if (
+      !session ||
+      session.clientIp !== clientIp ||
+      Date.now() - session.createdAt > AMAZON_CAPTCHA_TTL_MS
+    ) {
+      res.status(410).json({
+        ok: false,
+        blocked: true,
+        error: 'La verifica è scaduta. Riprova il controllo del prodotto.',
+      });
+      return;
+    }
+
+    try {
+      const submitUrl = new URL(session.actionUrl);
+      if (!isAllowedAmazonHost(submitUrl.hostname)) {
+        throw new Error('Destinazione di verifica non consentita.');
+      }
+      submitUrl.searchParams.set('amzn', session.amzn);
+      submitUrl.searchParams.set('amzn-r', session.amznR);
+      submitUrl.searchParams.set('field-keywords', answer);
+
+      const { text, finalUrl, status, cookies } = await safeFetchAmazonHtml(
+        submitUrl.toString(),
+        session.cookies
+      );
+      const parsed = parseAmazonProductHtmlServer(text, finalUrl, status, {
+        cookies,
+        clientIp,
+      });
+      if (parsed.ok) {
+        saveVerifiedAmazonCookies(clientIp, parsed.domain, cookies);
+        setBoundedCache(
+          amazonCache,
+          parsed.asin ? `${parsed.domain}:${parsed.asin}` : finalUrl,
+          parsed,
+          MAX_AMAZON_CACHE_ENTRIES,
+          AMAZON_CACHE_TTL_MS
+        );
+      }
+      res.status(parsed.ok ? 200 : parsed.blocked ? 423 : 502).json({
+        ...parsed,
+        fetchedAt: new Date(parsed.fetchedAt).toISOString(),
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Impossibile completare la verifica su Amazon.';
+      res.status(502).json({ ok: false, error: message });
     }
   });
 

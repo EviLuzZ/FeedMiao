@@ -13,6 +13,10 @@ import {
   mergeImportedSavedArticles,
 } from '../lib/savedArticles';
 import {
+  loadAmazonProducts,
+  mergeImportedAmazonProducts,
+} from '../lib/amazon';
+import {
   loadTelegramChannels,
   mergeImportedTelegramChannels,
 } from '../lib/telegram';
@@ -571,6 +575,7 @@ export function useFeedLibrary() {
         notificationSettings,
         savedArticles: loadSavedArticles(),
         telegramChannels: loadTelegramChannels(),
+        amazonProducts: loadAmazonProducts(),
         readingSessions: extra?.readingSessions ?? [],
         trackingEnabled:
           typeof extra?.trackingEnabled === 'boolean'
@@ -651,6 +656,7 @@ export function useFeedLibrary() {
       let importedNotificationSettings: NotificationSettings | null = null;
       let importedSavedArticlesRaw: unknown = undefined;
       let importedTelegramChannelsRaw: unknown = undefined;
+      let importedAmazonProductsRaw: unknown = undefined;
       let importedRawSessions: unknown = undefined;
       let importedTrackingEnabled: boolean | undefined = undefined;
 
@@ -744,6 +750,9 @@ export function useFeedLibrary() {
             }
             if (Array.isArray(obj.telegramChannels)) {
               importedTelegramChannelsRaw = obj.telegramChannels;
+            }
+            if (Array.isArray(obj.amazonProducts)) {
+              importedAmazonProductsRaw = obj.amazonProducts;
             }
             if (Array.isArray(obj.readingSessions)) {
               importedRawSessions = obj.readingSessions;
@@ -895,6 +904,10 @@ export function useFeedLibrary() {
         Array.isArray(importedTelegramChannelsRaw)
           ? mergeImportedTelegramChannels(importedTelegramChannelsRaw)
           : 0;
+      const restoredAmazonCount =
+        Array.isArray(importedAmazonProductsRaw)
+          ? mergeImportedAmazonProducts(importedAmazonProductsRaw)
+          : 0;
 
       if (
         parsedFeeds.length === 0 &&
@@ -903,6 +916,7 @@ export function useFeedLibrary() {
         restoredSessionsCount === 0 &&
         restoredSavedCount === 0 &&
         restoredTelegramCount === 0 &&
+        restoredAmazonCount === 0 &&
         !prefsUpdated
       ) {
         return {
@@ -989,6 +1003,11 @@ export function useFeedLibrary() {
       if (restoredTelegramCount > 0) {
         parts.push(
           `${restoredTelegramCount} ${restoredTelegramCount === 1 ? 'canale Telegram' : 'canali Telegram'}`
+        );
+      }
+      if (restoredAmazonCount > 0) {
+        parts.push(
+          `${restoredAmazonCount} ${restoredAmazonCount === 1 ? 'prodotto Amazon' : 'prodotti Amazon'}`
         );
       }
       if (restoredSessionsCount > 0) {

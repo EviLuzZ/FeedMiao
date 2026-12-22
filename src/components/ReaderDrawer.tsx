@@ -8,7 +8,6 @@ import {
   Loader2,
   Pause,
   Play,
-  RefreshCw,
   Share2,
   Square,
   Volume2,
@@ -120,8 +119,6 @@ export function ReaderDrawer({
   const [fullContent, setFullContent] = useState<FullArticleContent | null>(null);
   const [loadingFull, setLoadingFull] = useState(false);
   const [fullFetchDoneKey, setFullFetchDoneKey] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [retrySeq, setRetrySeq] = useState(0);
   const [copied, setCopied] = useState(false);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -207,7 +204,6 @@ export function ReaderDrawer({
     if (!article || !isSafeHttpUrl(article.link) || isTelegramPostUrl(article.link)) {
       setFullContent(null);
       setLoadingFull(false);
-      setLoadError(null);
       setFullFetchDoneKey(article?.articleKey ?? null);
       return;
     }
@@ -218,7 +214,6 @@ export function ReaderDrawer({
 
     setFullContent(null);
     setLoadingFull(true);
-    setLoadError(null);
     setFullFetchDoneKey(null);
 
     fetchFullArticle(article.link, controller.signal)
@@ -233,13 +228,8 @@ export function ReaderDrawer({
           onImageResolvedRef.current?.(article.articleKey, content.leadImageUrl);
         }
       })
-      .catch((err) => {
-        if (cancelled || controller.signal.aborted) return;
-        setLoadError(
-          err instanceof Error && err.message
-            ? err.message
-            : 'Impossibile caricare il testo completo da questo sito.'
-        );
+      .catch(() => {
+        // Keep article preview and show direct external button
       })
       .finally(() => {
         if (!cancelled) {
@@ -252,7 +242,7 @@ export function ReaderDrawer({
       cancelled = true;
       controller.abort();
     };
-  }, [article?.articleKey, article?.link, retrySeq]);
+  }, [article?.articleKey, article?.link]);
 
   // Measure active foreground reading duration while drawer is open
   useEffect(() => {
@@ -848,23 +838,18 @@ export function ReaderDrawer({
             ) : null}
           </div>
 
-          {!isTelegramPost && !loadingFull && !showingFullArticle && (
-            <div className="mt-6 rounded-2xl bg-white/85 dark:bg-pal-dark-bg/70 border border-pal-lilac/75 dark:border-pal-amethyst/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-                {loadError
-                  ? 'Questo sito non permette di caricare il testo completo in app (es. articolo riservato agli abbonati o protetto).'
-                  : 'Questo sito mostra nel feed solo una parte dell’articolo.'}
-              </p>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setRetrySeq((n) => n + 1)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-pal-mist dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 transition-colors whitespace-nowrap"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Riprova</span>
-                </button>
-              </div>
+          {!isTelegramPost && !loadingFull && !showingFullArticle && safeHref && (
+            <div className="mt-6">
+              <a
+                href={safeHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => onExternalRead?.(article)}
+                className="inline-flex items-center justify-center gap-2 min-h-[42px] px-5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
+              >
+                <span>Apri articolo</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
             </div>
           )}
 

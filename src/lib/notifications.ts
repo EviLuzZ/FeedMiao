@@ -21,6 +21,8 @@ export interface TagNotificationItem {
   publishedAt: string;
   receivedAt: string;
   read: boolean;
+  kind?: 'tag' | 'amazon_price';
+  amazonProductId?: string;
 }
 
 interface SfogliaNotificationBridgeGlobal {
@@ -242,6 +244,9 @@ export function readNotificationHistory(): TagNotificationItem[] {
         publishedAt: typeof rec.publishedAt === 'string' ? rec.publishedAt : '',
         receivedAt: typeof rec.receivedAt === 'string' ? rec.receivedAt : new Date().toISOString(),
         read: Boolean(rec.read),
+        kind: rec.kind === 'amazon_price' ? 'amazon_price' : undefined,
+        amazonProductId:
+          typeof rec.amazonProductId === 'string' ? rec.amazonProductId.slice(0, 80) : undefined,
       });
     }
     return clean;
@@ -383,3 +388,60 @@ export function dispatchSystemTagNotification(item: TagNotificationItem): boolea
 
   return false;
 }
+
+export function dispatchSystemPriceDropNotification(params: {
+  productId: string;
+  productTitle: string;
+  previousPrice: number;
+  currentPrice: number;
+  formattedPrev: string;
+  formattedCurr: string;
+  percentDrop: number;
+  hitTarget: boolean;
+}): boolean {
+  if (typeof window === 'undefined') return false;
+  const tagLabel = params.hitTarget
+    ? 'Obiettivo raggiunto'
+    : `Ribasso -${params.percentDrop}%`;
+  const notifTitle = params.hitTarget
+    ? `Prezzo obiettivo raggiunto · ${params.formattedCurr}`
+    : `Prezzo in calo (-${params.percentDrop}%) · ${params.formattedCurr}`;
+  const notifBody = `${params.productTitle} (prima ${params.formattedPrev})`;
+
+  const win = window as unknown as SfogliaNotificationBridgeGlobal;
+  if (typeof win.SfogliaNative?.showTagNotification === 'function') {
+    try {
+      notifIdSeq = (notifIdSeq + 1) % 100000;
+      return Boolean(
+        win.SfogliaNative.showTagNotification(
+          notifIdSeq,
+          notifTitle,
+          notifBody,
+          tagLabel
+        )
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try {
+      const n = new Notification(notifTitle, {
+        body: notifBody,
+        icon: '/app-icon.png',
+        tag: `amazon_drop_${params.productId}`,
+      });
+      n.onclick = () => {
+        window.focus();
+        n.close();
+      };
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
+

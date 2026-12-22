@@ -11,10 +11,12 @@ import {
   RotateCcw,
   Search,
   Send,
+  ShoppingBag,
   SlidersHorizontal,
   Sun,
   X,
 } from 'lucide-react';
+import { AmazonView } from './components/AmazonView';
 import { SourceFavicon } from './components/ArticleImage';
 import { DiscoverCard } from './components/DiscoverCard';
 import { ReaderDrawer } from './components/ReaderDrawer';
@@ -64,7 +66,18 @@ import {
 import { readWidgetTextSize } from './lib/widgetSettings';
 import { logAppError } from './lib/errorLogger';
 import {
+  appendPricePoint,
+  fetchAmazonProduct,
+  formatAmazonPrice,
+  loadAmazonProducts,
+  saveAmazonProducts,
+  type AmazonFetchResult,
+  type AmazonProduct,
+  type AmazonProductStatus,
+} from './lib/amazon';
+import {
   AUTO_REFRESH_OPTIONS,
+  dispatchSystemPriceDropNotification,
   dispatchSystemTagNotification,
   matchArticleAgainstTags,
   readNotificationHistory,
@@ -113,6 +126,16 @@ export default function App() {
     Record<string, Article[]>
   >(() => loadTelegramPostsCache());
   const [loadingTelegram, setLoadingTelegram] = useState(false);
+  const [amazonProducts, setAmazonProducts] = useState<AmazonProduct[]>(() =>
+    loadAmazonProducts()
+  );
+  const [amazonStatuses, setAmazonStatuses] = useState<
+    Record<string, AmazonProductStatus>
+  >({});
+  const [checkingAmazonAll, setCheckingAmazonAll] = useState(false);
+  const [openedAmazonProductId, setOpenedAmazonProductId] = useState<string | null>(
+    null
+  );
   const [showSavedOnly, setShowSavedOnly] = useState(false);
   const [feedStatuses, setFeedStatuses] = useState<Record<string, FeedFetchStatus>>({});
   const [loadingFeeds, setLoadingFeeds] = useState(false);
@@ -149,6 +172,8 @@ export default function App() {
   telegramChannelsRef.current = telegramChannels;
   const telegramPostsRef = useRef<Record<string, Article[]>>(telegramPostsByChannel);
   telegramPostsRef.current = telegramPostsByChannel;
+  const amazonProductsRef = useRef<AmazonProduct[]>(amazonProducts);
+  amazonProductsRef.current = amazonProducts;
   const notifSettingsRef = useRef<NotificationSettings>(notificationSettings);
   notifSettingsRef.current = notificationSettings;
   const notifiedKeysRef = useRef<string[]>(readNotifiedArticleKeys());
@@ -495,10 +520,241 @@ export default function App() {
     void fetchTelegramChannels(false);
   }, [enabledTelegramSignature]);
 
+  const notifyAmazonPriceDrop = useCallback(
+    (
+      product: AmazonProduct,
+      previousPrice: number,
+      newPrice: number,
+      hitTarget: boolean
+    ) => {
+      const percentDrop =
+        previousPrice > 0
+          ? Math.max(1, Math.round(((previousPrice - newPrice) / previousPrice) * 100))
+          : 0;
+      const formattedPrev = formatAmazonPrice(previousPrice, product.currency);
+      const formattedCurr = formatAmazonPrice(newPrice, product.currency);
+      const label = hitTarget
+        ? `Obiettivo ${formattedCurr}`
+        : `Ribasso -${percentDrop}%`;
+      const nowIso = new Date().toISOString();
+
+      const item: TagNotificationItem = {
+        id: `amzdrop_${product.id}_${Date.now().toString(36)}`,
+        articleKey: `amzdrop_${product.id}_${newPrice}`,
+        matchedTags: [label],
+        title: `${product.title} · ora ${formattedCurr} (prima ${formattedPrev})`,
+        sourceName: 'Amazon',
+        category: 'Prezzi',
+        link: product.url,
+        publishedAt: nowIso,
+        receivedAt: nowIso,
+        read: false,
+        kind: 'amazon_price',
+        amazonProductId: product.id,
+      };
+
+      setNotificationHistory((prev) => {
+        const next = [item, ...prev].slice(0, 40);
+        writeNotificationHistory(next);
+        return next;
+      });
+
+      dispatchSystemPriceDropNotification({
+        productId: product.id,
+        productTitle: product.title,
+        previousPrice,
+        currentPrice: newPrice,
+        formattedPrev,
+        formattedCurr,
+        percentDrop,
+        hitTarget,
+      });
+
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      setActiveToast({ item, extraCount: 0 });
+      toastTimerRef.current = setTimeout(() => {
+        setActiveToast(null);
+      }, 9000);
+    },
+    []
+  );
+
+  const applyAmazonFetchResult = useCallback(
+    (productId: string, result: AmazonFetchResult) => {
+      const nowIso = result.fetchedAt || new Date().toISOString();
+      let dropEvent: {
+        product: AmazonProduct;
+        prevPrice: number;
+        newPrice: number;
+        hitTarget: boolean;
+      } | null = null;
+
+      setAmazonProducts((prev) => {
+        const next = prev.map((p) => {
+          if (p.id !== productId) return p;
+          const prevPrice = p.currentPrice;
+          const newPrice = result.price;
+          const updatedHistory =
+            newPrice !== null
+              ? appendPricePoint(p.priceHistory, newPrice, 'auto', nowIso)
+              : p.priceHistory;
+
+          const isDrop =
+            prevPrice !== null && newPrice !== null && newPrice < prevPrice - 0.005;
+          const hitTarget =
+            p.targetPrice !== null &&
+            newPrice !== null &&
+            newPrice <= p.targetPrice &&
+            (prevPrice === null || prevPrice > p.targetPrice);
+          const shouldNotify =
+            (hitTarget || (isDrop && p.notifyOnAnyDrop)) && newPrice !== null;
+
+          const updated: AmazonProduct = {
+            ...p,
+            title: result.title || p.title,
+            imageUrl: result.imageUrl || p.imageUrl,
+            currency: result.currency || p.currency,
+            currentPrice: newPrice !== null ? newPrice : p.currentPrice,
+            listPrice: result.listPrice !== null ? result.listPrice : p.listPrice,
+            availability: result.availability,
+            hasUnreadDrop: shouldNotify ? true : p.hasUnreadDrop,
+            priceHistory: updatedHistory,
+            lastCheckedAt: nowIso,
+            lastError:
+              newPrice === null
+                ? 'Prezzo momentaneamente non leggibile su questa pagina.'
+                : null,
+          };
+
+          if (shouldNotify && newPrice !== null) {
+            dropEvent = {
+              product: updated,
+              prevPrice: prevPrice ?? newPrice,
+              newPrice,
+              hitTarget,
+            };
+          }
+          return updated;
+        });
+        saveAmazonProducts(next);
+        return next;
+      });
+
+      if (dropEvent) {
+        const ev = dropEvent as {
+          product: AmazonProduct;
+          prevPrice: number;
+          newPrice: number;
+          hitTarget: boolean;
+        };
+        notifyAmazonPriceDrop(ev.product, ev.prevPrice, ev.newPrice, ev.hitTarget);
+      }
+
+      setAmazonStatuses((prev) => ({
+        ...prev,
+        [productId]: { productId, checking: false, ok: true },
+      }));
+    },
+    [notifyAmazonPriceDrop]
+  );
+
+  const refreshAmazonProduct = useCallback(
+    async (
+      productId: string,
+      forceRefresh = true
+    ): Promise<AmazonFetchResult | null> => {
+      const target = amazonProductsRef.current.find((p) => p.id === productId);
+      if (!target) return null;
+
+      setAmazonStatuses((prev) => ({
+        ...prev,
+        [productId]: { productId, checking: true },
+      }));
+
+      try {
+        const result = await fetchAmazonProduct(target.url, { forceRefresh });
+        const nowIso = result.fetchedAt || new Date().toISOString();
+
+        if (!result.ok) {
+          setAmazonProducts((prev) => {
+            const next = prev.map((p) =>
+              p.id === productId
+                ? {
+                    ...p,
+                    imageUrl: p.imageUrl || result.imageUrl || '',
+                    lastCheckedAt: nowIso,
+                    lastError: result.error || 'Controllo temporaneamente non riuscito.',
+                  }
+                : p
+            );
+            saveAmazonProducts(next);
+            return next;
+          });
+          setAmazonStatuses((prev) => ({
+            ...prev,
+            [productId]: {
+              productId,
+              checking: false,
+              ok: false,
+              blocked: result.blocked,
+              error: result.error,
+            },
+          }));
+          return result;
+        }
+
+        applyAmazonFetchResult(productId, result);
+        return result;
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Impossibile controllare il prezzo Amazon.';
+        setAmazonProducts((prev) => {
+          const next = prev.map((p) =>
+            p.id === productId
+              ? { ...p, lastCheckedAt: new Date().toISOString(), lastError: msg }
+              : p
+          );
+          saveAmazonProducts(next);
+          return next;
+        });
+        setAmazonStatuses((prev) => ({
+          ...prev,
+          [productId]: { productId, checking: false, ok: false, error: msg },
+        }));
+        return null;
+      }
+    },
+    [applyAmazonFetchResult]
+  );
+
+  const refreshAllAmazonProducts = useCallback(
+    async (forceRefresh = true) => {
+      const targets = amazonProductsRef.current.filter((p) => p.enabled);
+      if (targets.length === 0) return;
+      setCheckingAmazonAll(true);
+      try {
+        // Sequential checks with small spacing reduce bot challenges on Amazon
+        for (const p of targets) {
+          await refreshAmazonProduct(p.id, forceRefresh);
+        }
+      } finally {
+        setCheckingAmazonAll(false);
+      }
+    },
+    [refreshAmazonProduct]
+  );
+
   // Automatic silent refresh every 5 or 10 minutes + resume check when returning to app
   useEffect(() => {
     const minutes = notificationSettings.autoRefreshMinutes;
-    if (!minutes || (enabledFeeds.length === 0 && enabledTelegramChannels.length === 0)) {
+    if (
+      !minutes ||
+      (enabledFeeds.length === 0 &&
+        enabledTelegramChannels.length === 0 &&
+        amazonProducts.length === 0)
+    ) {
       return;
     }
 
@@ -507,6 +763,9 @@ export default function App() {
       void fetchAllFeeds(true, true);
       if (telegramChannelsRef.current.some((c) => c.enabled)) {
         void fetchTelegramChannels(true);
+      }
+      if (amazonProductsRef.current.some((p) => p.enabled)) {
+        void refreshAllAmazonProducts(true);
       }
     }, intervalMs);
 
@@ -520,6 +779,9 @@ export default function App() {
         if (telegramChannelsRef.current.some((c) => c.enabled)) {
           void fetchTelegramChannels(true);
         }
+        if (amazonProductsRef.current.some((p) => p.enabled)) {
+          void refreshAllAmazonProducts(true);
+        }
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
@@ -532,8 +794,10 @@ export default function App() {
     notificationSettings.autoRefreshMinutes,
     enabledFeeds.length,
     enabledTelegramChannels.length,
+    amazonProducts.length,
     fetchAllFeeds,
     fetchTelegramChannels,
+    refreshAllAmazonProducts,
   ]);
 
   useEffect(() => {
@@ -601,6 +865,137 @@ export default function App() {
 
   const handleOpenTelegramView = useCallback(() => {
     setActiveView('telegram');
+  }, []);
+
+  const handleOpenAmazonView = useCallback(() => {
+    setActiveView('amazon');
+  }, []);
+
+  const handleSelectAmazonProduct = useCallback((productId: string | null) => {
+    setOpenedAmazonProductId(productId);
+    if (productId) {
+      setAmazonProducts((prev) => {
+        let changed = false;
+        const next = prev.map((p) => {
+          if (p.id === productId && p.hasUnreadDrop) {
+            changed = true;
+            return { ...p, hasUnreadDrop: false };
+          }
+          return p;
+        });
+        if (changed) {
+          saveAmazonProducts(next);
+          return next;
+        }
+        return prev;
+      });
+    }
+  }, []);
+
+  const handleAddAmazonProduct = useCallback((product: AmazonProduct) => {
+    setAmazonProducts((prev) => {
+      const next = [product, ...prev.filter((p) => p.id !== product.id)].slice(0, 40);
+      saveAmazonProducts(next);
+      return next;
+    });
+  }, []);
+
+  const handleUpdateAmazonProduct = useCallback(
+    (productId: string, patch: Partial<AmazonProduct>) => {
+      setAmazonProducts((prev) => {
+        const next = prev.map((p) =>
+          p.id === productId ? { ...p, ...patch } : p
+        );
+        saveAmazonProducts(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleRecordManualAmazonPrice = useCallback(
+    (productId: string, price: number) => {
+      const nowIso = new Date().toISOString();
+      let dropEvent: {
+        product: AmazonProduct;
+        prevPrice: number;
+        newPrice: number;
+        hitTarget: boolean;
+      } | null = null;
+
+      setAmazonProducts((prev) => {
+        const next = prev.map((p) => {
+          if (p.id !== productId) return p;
+          const prevPrice = p.currentPrice;
+          const isDrop = prevPrice !== null && price < prevPrice - 0.005;
+          const hitTarget =
+            p.targetPrice !== null &&
+            price <= p.targetPrice &&
+            (prevPrice === null || prevPrice > p.targetPrice);
+          const shouldNotify = hitTarget || (isDrop && p.notifyOnAnyDrop);
+          const updated: AmazonProduct = {
+            ...p,
+            currentPrice: price,
+            priceHistory: appendPricePoint(p.priceHistory, price, 'manual', nowIso),
+            lastCheckedAt: nowIso,
+            lastError: null,
+            hasUnreadDrop: shouldNotify ? true : p.hasUnreadDrop,
+          };
+          if (shouldNotify) {
+            dropEvent = {
+              product: updated,
+              prevPrice: prevPrice ?? price,
+              newPrice: price,
+              hitTarget,
+            };
+          }
+          return updated;
+        });
+        saveAmazonProducts(next);
+        return next;
+      });
+
+      if (dropEvent) {
+        const ev = dropEvent as {
+          product: AmazonProduct;
+          prevPrice: number;
+          newPrice: number;
+          hitTarget: boolean;
+        };
+        notifyAmazonPriceDrop(ev.product, ev.prevPrice, ev.newPrice, ev.hitTarget);
+      }
+    },
+    [notifyAmazonPriceDrop]
+  );
+
+  const handleDeleteAmazonPricePoint = useCallback(
+    (productId: string, recordedAt: string) => {
+      setAmazonProducts((prev) => {
+        const next = prev.map((p) => {
+          if (p.id !== productId) return p;
+          const filtered = p.priceHistory.filter((pt) => pt.recordedAt !== recordedAt);
+          if (filtered.length === 0) return p;
+          const latest = filtered[filtered.length - 1].price;
+          return { ...p, priceHistory: filtered, currentPrice: latest };
+        });
+        saveAmazonProducts(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleRemoveAmazonProduct = useCallback((productId: string) => {
+    setAmazonProducts((prev) => {
+      const next = prev.filter((p) => p.id !== productId);
+      saveAmazonProducts(next);
+      return next;
+    });
+    setAmazonStatuses((prev) => {
+      const copy = { ...prev };
+      delete copy[productId];
+      return copy;
+    });
   }, []);
 
   const handleOpenSavedView = useCallback(() => {
@@ -775,7 +1170,7 @@ export default function App() {
       setActiveView('feed');
       return true;
     }
-    if (activeView === 'telegram') {
+    if (activeView === 'telegram' || activeView === 'amazon') {
       setActiveView('feed');
       return true;
     }
@@ -827,6 +1222,7 @@ export default function App() {
         setNotificationSettings(readNotificationSettings());
         setSavedArticles(loadSavedArticles());
         setTelegramChannels(loadTelegramChannels());
+        setAmazonProducts(loadAmazonProducts());
       }
       return res;
     },
@@ -884,6 +1280,12 @@ export default function App() {
     });
     setActiveToast(null);
 
+    if (item.kind === 'amazon_price' && item.amazonProductId) {
+      setActiveView('amazon');
+      handleSelectAmazonProduct(item.amazonProductId);
+      return;
+    }
+
     const existing =
       articlesRef.current.find((a) => a.articleKey === item.articleKey) ||
       Object.values(telegramPostsRef.current)
@@ -916,6 +1318,11 @@ export default function App() {
   const unreadNotificationsCount = useMemo(
     () => notificationHistory.filter((n) => !n.read).length,
     [notificationHistory]
+  );
+
+  const unreadAmazonDropsCount = useMemo(
+    () => amazonProducts.filter((p) => p.hasUnreadDrop).length,
+    [amazonProducts]
   );
 
   const filteredArticles = useMemo(() => {
@@ -1284,6 +1691,44 @@ export default function App() {
               {enabledTelegramChannels.length > 0 && (
                 <span className="hidden lg:inline font-mono tabular-nums text-xs opacity-75">
                   {enabledTelegramChannels.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenAmazonView}
+              aria-current={activeView === 'amazon' ? 'page' : undefined}
+              title="Amazon"
+              className={`relative flex items-center justify-center lg:justify-between gap-3 min-h-[48px] px-3 rounded-xl text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
+                activeView === 'amazon'
+                  ? isMinimal
+                    ? 'font-semibold text-pal-royal dark:text-pal-amethyst'
+                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
+                  : 'font-medium text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
+              }`}
+            >
+              {isMinimal && activeView === 'amazon' && (
+                <span
+                  aria-hidden="true"
+                  className="hidden lg:block absolute left-1 h-1.5 w-1.5 rounded-full bg-pal-royal dark:bg-pal-amethyst"
+                />
+              )}
+              <span className="flex items-center gap-3">
+                <div className="relative shrink-0">
+                  <ShoppingBag className="w-5 h-5" />
+                  {unreadAmazonDropsCount > 0 && (
+                    <span
+                      aria-label={`${unreadAmazonDropsCount} prezzi in calo`}
+                      className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-emerald-600 ring-2 ring-pal-mist dark:ring-pal-dark-bg"
+                    />
+                  )}
+                </div>
+                <span className="hidden lg:inline">Amazon</span>
+              </span>
+              {amazonProducts.length > 0 && (
+                <span className="hidden lg:inline font-mono tabular-nums text-xs opacity-75">
+                  {amazonProducts.length}
                 </span>
               )}
             </button>
@@ -1836,6 +2281,25 @@ export default function App() {
           />
         )}
 
+        {activeView === 'amazon' && (
+          <AmazonView
+            products={amazonProducts}
+            statuses={amazonStatuses}
+            checkingAll={checkingAmazonAll}
+            openedProductId={openedAmazonProductId}
+            onSelectProduct={handleSelectAmazonProduct}
+            onAddProduct={handleAddAmazonProduct}
+            onUpdateProduct={handleUpdateAmazonProduct}
+            onRecordManualPrice={handleRecordManualAmazonPrice}
+            onDeletePricePoint={handleDeleteAmazonPricePoint}
+            onRemoveProduct={handleRemoveAmazonProduct}
+            onRefreshOne={(id) => refreshAmazonProduct(id, true)}
+            onApplyResolvedResult={applyAmazonFetchResult}
+            onRefreshAll={() => refreshAllAmazonProducts(true)}
+            minimal={isMinimal}
+          />
+        )}
+
         {activeView === 'settings' && (
           <SettingsView
             sessions={readingStats.sessions}
@@ -1935,7 +2399,7 @@ export default function App() {
         </div>
       </main>
 
-      {/* Smartphone Bottom Navigation Bar (< md): Feed, Telegram, Impostazioni */}
+      {/* Smartphone Bottom Navigation Bar (< md): Feed, Telegram, Amazon, Impostazioni */}
       <nav
         aria-label="Navigazione principale"
         className={`md:hidden fixed bottom-0 inset-x-0 z-30 border-t safe-pb safe-px ${
@@ -1944,7 +2408,7 @@ export default function App() {
             : 'bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-pal-lilac/65 dark:border-pal-amethyst/25'
         }`}
       >
-        <div className="max-w-lg mx-auto grid grid-cols-3 h-16 px-2.5 items-center gap-1.5">
+        <div className="max-w-lg mx-auto grid grid-cols-4 h-16 px-2 items-center gap-1">
           <button
             type="button"
             onClick={handleOpenFeedView}
@@ -1982,6 +2446,36 @@ export default function App() {
             <Send className="w-5 h-5" />
             <span>Telegram</span>
             {isMinimal && activeView === 'telegram' && (
+              <span
+                aria-hidden="true"
+                className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
+              />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenAmazonView}
+            aria-current={activeView === 'amazon' ? 'page' : undefined}
+            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] whitespace-nowrap transition-colors ${
+              activeView === 'amazon'
+                ? isMinimal
+                  ? 'font-bold text-pal-royal dark:text-pal-amethyst'
+                  : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
+                : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
+            }`}
+          >
+            <div className="relative">
+              <ShoppingBag className="w-5 h-5" />
+              {unreadAmazonDropsCount > 0 && (
+                <span
+                  aria-label={`${unreadAmazonDropsCount} prezzi in calo`}
+                  className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-emerald-600 ring-2 ring-pal-mist dark:ring-pal-dark-bg"
+                />
+              )}
+            </div>
+            <span>Amazon</span>
+            {isMinimal && activeView === 'amazon' && (
               <span
                 aria-hidden="true"
                 className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"

@@ -1,5 +1,6 @@
 package app.sfoglia.rss;
 
+import android.app.Dialog;
 import android.Manifest;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -14,6 +15,7 @@ import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -21,10 +23,22 @@ import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
@@ -85,6 +99,17 @@ public class MainActivity extends BridgeActivity {
     private static final Pattern CHARSET_PATTERN = Pattern.compile("charset\\s*=\\s*\"?([A-Za-z0-9._-]+)\"?", Pattern.CASE_INSENSITIVE);
     private static final Pattern XML_ENCODING_PATTERN = Pattern.compile("<\\?xml[^>]*encoding=[\"']([A-Za-z0-9._-]+)[\"']", Pattern.CASE_INSENSITIVE);
 
+    private static final Pattern AMAZON_HOST_PATTERN = Pattern.compile(
+        "^(?:www\\.|smile\\.|m\\.)?amazon\\.(?:it|com|de|fr|es|co\\.uk|nl|be|se|pl|com\\.br|ca|com\\.mx|co\\.jp|in|com\\.au)$",
+        Pattern.CASE_INSENSITIVE
+    );
+    private static final Pattern AMAZON_SHORT_HOST_PATTERN = Pattern.compile(
+        "^(?:www\\.)?(?:amzn\\.eu|amzn\\.to|a\\.co)$",
+        Pattern.CASE_INSENSITIVE
+    );
+    private static final String AMAZON_MOBILE_UA =
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+
     private boolean hasJsBarStyle = false;
     private ExecutorService fetchExecutor;
     private OnBackPressedCallback backPressedCallback;
@@ -93,6 +118,7 @@ public class MainActivity extends BridgeActivity {
     private boolean ttsInitializing = false;
     private volatile String activeTtsUtteranceId = null;
     private final List<Runnable> pendingTtsActions = new ArrayList<>();
+    private Dialog activeAmazonVerifyDialog = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -187,12 +213,333 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        dismissAmazonVerifyDialog();
         shutdownTextToSpeech();
         if (fetchExecutor != null) {
             fetchExecutor.shutdownNow();
             fetchExecutor = null;
         }
         super.onDestroy();
+    }
+
+    private static boolean isAllowedAmazonHost(String host) {
+        if (host == null || host.isEmpty()) {
+            return false;
+        }
+        String lower = host.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".")) {
+            lower = lower.substring(0, lower.length() - 1);
+        }
+        return AMAZON_HOST_PATTERN.matcher(lower).matches()
+            || AMAZON_SHORT_HOST_PATTERN.matcher(lower).matches();
+    }
+
+    private void dismissAmazonVerifyDialog() {
+        runOnUiThread(() -> {
+            if (activeAmazonVerifyDialog != null) {
+                try {
+                    if (activeAmazonVerifyDialog.isShowing()) {
+                        activeAmazonVerifyDialog.dismiss();
+                    }
+                } catch (Exception ignored) {
+                    // Ignore dismiss error
+                }
+                activeAmazonVerifyDialog = null;
+            }
+        });
+    }
+
+    private boolean launchExternalAmazonBrowser(String rawUrl) {
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (
+                scheme == null ||
+                (!scheme.equalsIgnoreCase("https") && !scheme.equalsIgnoreCase("http")) ||
+                !isAllowedAmazonHost(host)
+            ) {
+                return false;
+            }
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(uri.toString()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    startActivity(intent);
+                }
+            });
+            return true;
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    private void deliverAmazonVerifyResult(String reqId, JSONObject payload) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        String quotedId = JSONObject.quote(reqId);
+        String quotedPayload = JSONObject.quote(payload.toString())
+            .replace("\u2028", "\\u2028")
+            .replace("\u2029", "\\u2029");
+        String js = "window.__sfogliaAmazonVerifyCallback && window.__sfogliaAmazonVerifyCallback("
+            + quotedId + ", " + quotedPayload + ");";
+        runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed() && getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    private void showAmazonVerificationDialog(String reqId, String rawUrl) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            String safeUrl;
+            try {
+                URI uri = URI.create(rawUrl.trim());
+                String scheme = uri.getScheme();
+                if (
+                    scheme == null ||
+                    (!scheme.equalsIgnoreCase("https") && !scheme.equalsIgnoreCase("http")) ||
+                    !isAllowedAmazonHost(uri.getHost())
+                ) {
+                    JSONObject err = new JSONObject();
+                    err.put("ok", false);
+                    err.put("error", "Indirizzo Amazon non valido.");
+                    deliverAmazonVerifyResult(reqId, err);
+                    return;
+                }
+                safeUrl = uri.toString();
+            } catch (Exception ex) {
+                JSONObject err = new JSONObject();
+                try {
+                    err.put("ok", false);
+                    err.put("error", "Indirizzo Amazon non valido.");
+                } catch (Exception ignored) {
+                    // Ignore
+                }
+                deliverAmazonVerifyResult(reqId, err);
+                return;
+            }
+
+            if (activeAmazonVerifyDialog != null && activeAmazonVerifyDialog.isShowing()) {
+                try {
+                    activeAmazonVerifyDialog.dismiss();
+                } catch (Exception ignored) {
+                    // Ignore
+                }
+                activeAmazonVerifyDialog = null;
+            }
+
+            final boolean[] resolved = { false };
+            final Dialog dialog = new Dialog(MainActivity.this, android.R.style.Theme_DeviceDefault_Light_NoActionBar);
+            activeAmazonVerifyDialog = dialog;
+
+            LinearLayout root = new LinearLayout(MainActivity.this);
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.setBackgroundColor(Color.WHITE);
+
+            LinearLayout topBar = new LinearLayout(MainActivity.this);
+            topBar.setOrientation(LinearLayout.HORIZONTAL);
+            topBar.setGravity(Gravity.CENTER_VERTICAL);
+            topBar.setBackgroundColor(Color.parseColor("#3B1F6E"));
+            int padH = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 12, getResources().getDisplayMetrics());
+            int padV = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 10, getResources().getDisplayMetrics());
+            topBar.setPadding(padH, padV, padH, padV);
+
+            TextView titleView = new TextView(MainActivity.this);
+            titleView.setText("Verifica Amazon");
+            titleView.setTextColor(Color.WHITE);
+            titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            titleView.setTypeface(titleView.getTypeface(), Typeface.BOLD);
+            LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            topBar.addView(titleView, titleLp);
+
+            final String[] currentLoadedUrl = { safeUrl };
+
+            Button extBtn = new Button(MainActivity.this);
+            extBtn.setText("Browser");
+            extBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            extBtn.setAllCaps(false);
+            extBtn.setTextColor(Color.WHITE);
+            extBtn.setBackgroundColor(Color.TRANSPARENT);
+            topBar.addView(extBtn);
+
+            Button closeBtn = new Button(MainActivity.this);
+            closeBtn.setText("Chiudi");
+            closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            closeBtn.setAllCaps(false);
+            closeBtn.setTextColor(Color.WHITE);
+            closeBtn.setBackgroundColor(Color.TRANSPARENT);
+            topBar.addView(closeBtn);
+
+            ProgressBar progress = new ProgressBar(MainActivity.this, null, android.R.attr.progressBarStyleHorizontal);
+            progress.setIndeterminate(true);
+            LinearLayout.LayoutParams progLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 3, getResources().getDisplayMetrics())
+            );
+
+            final WebView webView = new WebView(MainActivity.this);
+            WebSettings settings = webView.getSettings();
+            settings.setJavaScriptEnabled(true);
+            settings.setDomStorageEnabled(true);
+            settings.setAllowFileAccess(false);
+            settings.setAllowContentAccess(false);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            settings.setUserAgentString(AMAZON_MOBILE_UA);
+            CookieManager.getInstance().setAcceptCookie(true);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false);
+            }
+
+            final Runnable finishExternal = () -> {
+                if (resolved[0]) return;
+                resolved[0] = true;
+                String target = currentLoadedUrl[0];
+                try {
+                    dialog.dismiss();
+                } catch (Exception ignored) {
+                    // Ignore
+                }
+                activeAmazonVerifyDialog = null;
+                boolean opened = launchExternalAmazonBrowser(target);
+                JSONObject res = new JSONObject();
+                try {
+                    res.put("ok", false);
+                    res.put("openedExternal", opened);
+                    res.put("url", target);
+                } catch (Exception ignored) {
+                    // Ignore
+                }
+                deliverAmazonVerifyResult(reqId, res);
+            };
+
+            extBtn.setOnClickListener(v -> finishExternal.run());
+            closeBtn.setOnClickListener(v -> {
+                if (resolved[0]) return;
+                resolved[0] = true;
+                try {
+                    dialog.dismiss();
+                } catch (Exception ignored) {
+                    // Ignore
+                }
+                activeAmazonVerifyDialog = null;
+                JSONObject res = new JSONObject();
+                try {
+                    res.put("ok", false);
+                    res.put("cancelled", true);
+                } catch (Exception ignored) {
+                    // Ignore
+                }
+                deliverAmazonVerifyResult(reqId, res);
+            });
+
+            dialog.setOnCancelListener(d -> {
+                if (resolved[0]) return;
+                resolved[0] = true;
+                activeAmazonVerifyDialog = null;
+                JSONObject res = new JSONObject();
+                try {
+                    res.put("ok", false);
+                    res.put("cancelled", true);
+                } catch (Exception ignored) {
+                    // Ignore
+                }
+                deliverAmazonVerifyResult(reqId, res);
+            });
+
+            dialog.setOnDismissListener(d -> {
+                try {
+                    webView.stopLoading();
+                    webView.destroy();
+                } catch (Exception ignored) {
+                    // Ignore
+                }
+            });
+
+            webView.setWebViewClient(new WebViewClient() {
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    Uri target = request.getUrl();
+                    if (target == null) return true;
+                    String scheme = target.getScheme();
+                    if (
+                        scheme != null &&
+                        (scheme.equalsIgnoreCase("https") || scheme.equalsIgnoreCase("http")) &&
+                        isAllowedAmazonHost(target.getHost())
+                    ) {
+                        return false;
+                    }
+                    return true;
+                }
+
+                @Override
+                public void onPageFinished(WebView view, String loadedUrl) {
+                    if (resolved[0] || loadedUrl == null) return;
+                    progress.setVisibility(View.GONE);
+                    currentLoadedUrl[0] = loadedUrl;
+                    try {
+                        CookieManager.getInstance().flush();
+                    } catch (Exception ignored) {
+                        // Ignore
+                    }
+                    String probeJs =
+                        "(function(){try{" +
+                        "var h=document.documentElement?document.documentElement.outerHTML:'';" +
+                        "var lh=h.slice(0,60000).toLowerCase();" +
+                        "var hasCaptcha=lh.indexOf('validatecaptcha')>=0||lh.indexOf('digita i caratteri')>=0||lh.indexOf('type the characters')>=0;" +
+                        "var hasProduct=!!(document.querySelector('#productTitle')||document.querySelector('#corePriceDisplay_desktop_feature_div')||document.querySelector('#corePrice_mobile_feature_div'));" +
+                        "if(hasProduct&&!hasCaptcha){return JSON.stringify({state:'solved',html:h.slice(0,900000)});}" +
+                        "if(hasCaptcha){return JSON.stringify({state:'captcha'});}" +
+                        "return JSON.stringify({state:'other'});" +
+                        "}catch(e){return JSON.stringify({state:'error'});}})()";
+                    view.evaluateJavascript(probeJs, raw -> {
+                        if (resolved[0] || raw == null) return;
+                        try {
+                            String decoded = new JSONObject("{\"v\":" + raw + "}").getString("v");
+                            JSONObject stateObj = new JSONObject(decoded);
+                            String state = stateObj.optString("state", "other");
+                            if ("solved".equals(state)) {
+                                resolved[0] = true;
+                                String html = stateObj.optString("html", "");
+                                try {
+                                    dialog.dismiss();
+                                } catch (Exception ignored) {
+                                    // Ignore
+                                }
+                                activeAmazonVerifyDialog = null;
+                                JSONObject okRes = new JSONObject();
+                                okRes.put("ok", true);
+                                okRes.put("finalUrl", loadedUrl);
+                                okRes.put("html", html);
+                                deliverAmazonVerifyResult(reqId, okRes);
+                            } else if ("other".equals(state) && !loadedUrl.toLowerCase(Locale.ROOT).contains("amazon.")) {
+                                finishExternal.run();
+                            }
+                        } catch (Exception ignored) {
+                            // Keep dialog open so user can interact or tap Browser
+                        }
+                    });
+                }
+
+                @Override
+                public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                    if (request != null && request.isForMainFrame() && !resolved[0]) {
+                        finishExternal.run();
+                    }
+                }
+            });
+
+            root.addView(topBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            root.addView(progress, progLp);
+            root.addView(webView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            dialog.setContentView(root);
+            dialog.show();
+            webView.loadUrl(safeUrl);
+        });
     }
 
     private void shutdownTextToSpeech() {
@@ -691,7 +1038,19 @@ public class MainActivity extends BridgeActivity {
                     conn.setInstanceFollowRedirects(false);
                     conn.setConnectTimeout(FETCH_TIMEOUT_MS);
                     conn.setReadTimeout(FETCH_TIMEOUT_MS);
-                    conn.setRequestProperty("User-Agent", USER_AGENT);
+                    if (isAllowedAmazonHost(currentUrl.getHost())) {
+                        conn.setRequestProperty("User-Agent", AMAZON_MOBILE_UA);
+                        try {
+                            String amzCookies = CookieManager.getInstance().getCookie(currentUrl.toString());
+                            if (amzCookies != null && !amzCookies.isEmpty()) {
+                                conn.setRequestProperty("Cookie", amzCookies);
+                            }
+                        } catch (Exception ignored) {
+                            // Ignore cookie read errors
+                        }
+                    } else {
+                        conn.setRequestProperty("User-Agent", USER_AGENT);
+                    }
                     conn.setRequestProperty("Accept", safeAccept);
                     conn.setRequestProperty("Accept-Language", "it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7");
 
@@ -1667,6 +2026,24 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception ex) {
                 return false;
             }
+        }
+
+        @JavascriptInterface
+        public boolean hasNativeAmazonVerify() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public void openAmazonVerification(String reqId, String url) {
+            if (reqId == null || !REQ_ID_PATTERN.matcher(reqId).matches()) {
+                return;
+            }
+            showAmazonVerificationDialog(reqId, url);
+        }
+
+        @JavascriptInterface
+        public boolean openExternalAmazonUrl(String url) {
+            return launchExternalAmazonBrowser(url);
         }
     }
 }

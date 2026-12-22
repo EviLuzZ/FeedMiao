@@ -6,8 +6,12 @@ import {
   ExternalLink,
   ListCollapse,
   Loader2,
+  Pause,
+  Play,
   RefreshCw,
   Share2,
+  Square,
+  Volume2,
   X,
 } from 'lucide-react';
 import {
@@ -17,6 +21,20 @@ import {
 import { useBackHandler } from '../lib/backNavigation';
 import { fetchFullArticle, shareArticle } from '../lib/clientRss';
 import { isTelegramPostUrl } from '../lib/telegram';
+import {
+  buildArticleSpeechText,
+  DEFAULT_TTS_RATE,
+  DEFAULT_TTS_VOICE,
+  formatAudioTime,
+  formatTtsRate,
+  getAiTtsUnavailableReason,
+  getTtsVoiceOption,
+  listItalianBrowserVoices,
+  TTS_RATE_OPTIONS,
+  type TtsRate,
+  type TtsVoiceId,
+} from '../lib/tts';
+import { useSpeechPlayer } from '../hooks/useSpeechPlayer';
 import {
   formatRelativeTimeIt,
   isSafeHttpUrl,
@@ -35,6 +53,10 @@ interface ReaderDrawerProps {
   isSaved?: boolean;
   onToggleSave?: (article: Article) => void;
   autoSummarize?: boolean;
+  ttsVoice?: TtsVoiceId;
+  ttsDeviceVoiceUri?: string;
+  ttsRate?: TtsRate;
+  onSetTtsRate?: (rate: TtsRate) => void;
 }
 
 const FULL_DATE_FORMATTER = new Intl.DateTimeFormat('it-IT', {
@@ -86,6 +108,10 @@ export function ReaderDrawer({
   isSaved = false,
   onToggleSave,
   autoSummarize = false,
+  ttsVoice = DEFAULT_TTS_VOICE,
+  ttsDeviceVoiceUri = '',
+  ttsRate = DEFAULT_TTS_RATE,
+  onSetTtsRate,
 }: ReaderDrawerProps) {
   const onCompleteRef = useRef(onReadingComplete);
   onCompleteRef.current = onReadingComplete;
@@ -106,13 +132,40 @@ export function ReaderDrawer({
   const [summaryNotice, setSummaryNotice] = useState<string | null>(null);
   const autoSummarizeTriggeredRef = useRef<string | null>(null);
 
+  const [audioPanelOpen, setAudioPanelOpen] = useState(false);
+  const [localRate, setLocalRate] = useState<TtsRate>(ttsRate);
+  useEffect(() => {
+    setLocalRate(ttsRate);
+  }, [ttsRate]);
+
+  const speech = useSpeechPlayer({
+    voice: ttsVoice,
+    rate: localRate,
+    deviceVoiceUri: ttsDeviceVoiceUri,
+  });
+  const stopSpeechRef = useRef(speech.stop);
+  stopSpeechRef.current = speech.stop;
+  const currentVoiceOption = getTtsVoiceOption(ttsVoice);
+  const aiUnavailable = Boolean(speech.aiUnavailableReason || getAiTtsUnavailableReason());
+  const deviceVoiceLabel = useMemo(() => {
+    if (!aiUnavailable && speech.source !== 'device') return 'Voce del dispositivo';
+    const voices = listItalianBrowserVoices();
+    const chosen = ttsDeviceVoiceUri
+      ? voices.find((v) => v.uri === ttsDeviceVoiceUri)
+      : voices[0];
+    return chosen ? chosen.name : 'Voce del dispositivo';
+  }, [aiUnavailable, speech.source, ttsDeviceVoiceUri]);
+
   useEffect(() => {
     setCopied(false);
     setSummary(null);
     setSummaryOpen(false);
     setSummaryNotice(null);
+    setAudioPanelOpen(false);
     autoSummarizeTriggeredRef.current = null;
+    stopSpeechRef.current();
     return () => {
+      stopSpeechRef.current();
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
     };
   }, [article?.articleKey]);
@@ -291,6 +344,35 @@ export function ReaderDrawer({
     computeSummary();
   }, [summaryOpen, computeSummary]);
 
+  const handleToggleListen = useCallback(() => {
+    if (!article) return;
+    if (speech.status === 'playing' || speech.status === 'paused' || speech.status === 'loading') {
+      speech.stop();
+      setAudioPanelOpen(false);
+      return;
+    }
+    const speechText = buildArticleSpeechText(article, fullContent);
+    setAudioPanelOpen(true);
+    void speech.play(speechText, {
+      voice: ttsVoice,
+      key: article.articleKey,
+      preferDevice: Boolean(getAiTtsUnavailableReason()),
+      deviceVoiceUri: ttsDeviceVoiceUri,
+    });
+  }, [article, fullContent, speech, ttsVoice, ttsDeviceVoiceUri]);
+
+  const handleCycleRate = useCallback(() => {
+    const idx = TTS_RATE_OPTIONS.indexOf(localRate);
+    const nextRate = TTS_RATE_OPTIONS[(idx + 1) % TTS_RATE_OPTIONS.length];
+    setLocalRate(nextRate);
+    onSetTtsRate?.(nextRate);
+  }, [localRate, onSetTtsRate]);
+
+  const handleCloseAudioPanel = useCallback(() => {
+    speech.stop();
+    setAudioPanelOpen(false);
+  }, [speech]);
+
   // Trigger key-points extraction automatically once full text finishes loading when opened from the card's summary icon
   useEffect(() => {
     if (!article || !autoSummarize || fullFetchDoneKey !== article.articleKey) return;
@@ -372,6 +454,30 @@ export function ReaderDrawer({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleListen}
+              aria-pressed={audioPanelOpen}
+              aria-label={audioPanelOpen ? 'Ferma ascolto articolo' : 'Ascolta articolo'}
+              title={
+                audioPanelOpen
+                  ? 'Ferma ascolto'
+                  : aiUnavailable
+                    ? `Ascolta (${deviceVoiceLabel})`
+                    : `Ascolta (${currentVoiceOption.name})`
+              }
+              className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl transition-colors ${
+                audioPanelOpen
+                  ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
+                  : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
+              }`}
+            >
+              {speech.status === 'loading' ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Volume2 className="w-4 h-4" />
+              )}
+            </button>
             <button
               type="button"
               onClick={handleToggleSummary}
@@ -491,9 +597,35 @@ export function ReaderDrawer({
             />
           </div>
 
-          {/* On-device Key Points Trigger & Panel */}
+          {/* Listen & On-device Key Points Trigger & Panels */}
           <div className="mt-5 space-y-3">
             <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleToggleListen}
+                aria-pressed={audioPanelOpen}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                  audioPanelOpen
+                    ? 'bg-pal-lilac/45 dark:bg-pal-amethyst/25 text-pal-deep dark:text-pal-mist border border-pal-lilac dark:border-pal-amethyst/40 hover:bg-pal-lilac/60 dark:hover:bg-pal-amethyst/35'
+                    : 'bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg'
+                }`}
+              >
+                {speech.status === 'loading' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : audioPanelOpen && speech.status === 'playing' ? (
+                  <Square className="w-3 h-3 fill-current" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {speech.status === 'loading'
+                    ? 'Preparazione…'
+                    : audioPanelOpen
+                      ? 'Ferma ascolto'
+                      : 'Ascolta'}
+                </span>
+              </button>
+
               <button
                 type="button"
                 onClick={handleToggleSummary}
@@ -501,7 +633,7 @@ export function ReaderDrawer({
                 className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
                   summaryOpen
                     ? 'bg-pal-lilac/45 dark:bg-pal-amethyst/25 text-pal-deep dark:text-pal-mist border border-pal-lilac dark:border-pal-amethyst/40 hover:bg-pal-lilac/60 dark:hover:bg-pal-amethyst/35'
-                    : 'bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg'
+                    : 'bg-white dark:bg-pal-dark-bg/80 border border-pal-lilac/85 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-deep'
                 }`}
               >
                 <ListCollapse className="w-3.5 h-3.5" />
@@ -520,6 +652,109 @@ export function ReaderDrawer({
                 </span>
               )}
             </div>
+
+            {audioPanelOpen && (
+              <div
+                aria-live="polite"
+                className="rounded-2xl bg-white dark:bg-pal-dark-bg/85 border border-pal-lilac/85 dark:border-pal-amethyst/30 p-3.5 sm:p-4 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <button
+                      type="button"
+                      disabled={speech.status === 'loading'}
+                      onClick={() => {
+                        if (speech.status === 'idle' || speech.status === 'error') {
+                          const speechText = buildArticleSpeechText(article, fullContent);
+                          void speech.play(speechText, {
+                            voice: ttsVoice,
+                            key: article.articleKey,
+                            preferDevice: Boolean(getAiTtsUnavailableReason()),
+                            deviceVoiceUri: ttsDeviceVoiceUri,
+                          });
+                        } else {
+                          void speech.togglePlayPause();
+                        }
+                      }}
+                      aria-label={speech.status === 'playing' ? 'Metti in pausa' : 'Riproduci'}
+                      className="inline-flex items-center justify-center h-9 w-9 rounded-full bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg transition-colors shrink-0 disabled:opacity-60"
+                    >
+                      {speech.status === 'loading' ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : speech.status === 'playing' ? (
+                        <Pause className="w-4 h-4 fill-current" />
+                      ) : (
+                        <Play className="w-4 h-4 fill-current ml-0.5" />
+                      )}
+                    </button>
+
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-pal-deep dark:text-pal-mist truncate">
+                        {speech.source === 'device' || aiUnavailable
+                          ? deviceVoiceLabel
+                          : `Voce AI · ${currentVoiceOption.name}`}
+                      </p>
+                      <p className="text-[11px] text-pal-muted dark:text-pal-lilac truncate">
+                        {speech.status === 'loading'
+                          ? 'Generazione audio in corso…'
+                          : speech.status === 'paused'
+                            ? 'In pausa'
+                            : speech.status === 'error'
+                              ? speech.errorMessage || 'Errore audio'
+                              : speech.source === 'device'
+                                ? aiUnavailable
+                                  ? 'Voce del dispositivo (AI non disponibile)'
+                                  : 'Modalità offline attiva'
+                                : speech.status === 'playing'
+                                  ? 'Riproduzione in corso'
+                                  : 'Pronto all’ascolto'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleCycleRate}
+                      aria-label={`Velocità di lettura ${formatTtsRate(localRate)}, tocca per cambiare`}
+                      title="Cambia velocità di lettura"
+                      className="inline-flex items-center justify-center min-w-[44px] h-8 px-2 rounded-lg bg-pal-mist dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-[11px] font-mono tabular-nums font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-deep transition-colors"
+                    >
+                      {formatTtsRate(localRate)}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCloseAudioPanel}
+                      aria-label="Chiudi lettore audio"
+                      className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/20 transition-colors"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {speech.source === 'ai' && speech.duration > 0 && (
+                  <div className="flex items-center gap-2.5 pt-0.5">
+                    <span className="text-[11px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac w-9 shrink-0">
+                      {formatAudioTime(speech.currentTime)}
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={speech.duration}
+                      step={0.5}
+                      value={Math.min(speech.currentTime, speech.duration)}
+                      onChange={(e) => speech.seek(Number(e.target.value))}
+                      aria-label="Avanzamento audio"
+                      className="w-full h-1.5 accent-pal-royal dark:accent-pal-amethyst cursor-pointer"
+                    />
+                    <span className="text-[11px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac w-9 text-right shrink-0">
+                      {formatAudioTime(speech.duration)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
 
             {summaryOpen && (
               <div

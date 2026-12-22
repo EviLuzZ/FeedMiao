@@ -7,6 +7,7 @@ export interface NotificationSettings {
   telegramPushEnabled: boolean;
   autoRefreshMinutes: AutoRefreshMinutes;
   tags: string[];
+  telegramGlobalTags: string[];
 }
 
 export interface TagNotificationItem {
@@ -49,6 +50,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   telegramPushEnabled: true,
   autoRefreshMinutes: 5,
   tags: [],
+  telegramGlobalTags: [],
 };
 
 export const AUTO_REFRESH_OPTIONS: Array<{
@@ -146,11 +148,22 @@ export function readNotificationSettings(): NotificationSettings {
           )
         ).slice(0, MAX_TAGS)
       : [];
+    const telegramGlobalTags = Array.isArray(parsed.telegramGlobalTags)
+      ? Array.from(
+          new Set(
+            parsed.telegramGlobalTags
+              .filter((t): t is string => typeof t === 'string')
+              .map(normalizeTagLabel)
+              .filter(Boolean)
+          )
+        ).slice(0, MAX_TAGS)
+      : [];
     return {
       enabled: parsed.enabled !== false,
       telegramPushEnabled: parsed.telegramPushEnabled !== false,
       autoRefreshMinutes: interval,
       tags,
+      telegramGlobalTags,
     };
   } catch {
     return DEFAULT_NOTIFICATION_SETTINGS;
@@ -169,6 +182,7 @@ export function writeNotificationSettings(settings: NotificationSettings): void 
           ? settings.autoRefreshMinutes
           : 5,
         tags: settings.tags.slice(0, MAX_TAGS),
+        telegramGlobalTags: (settings.telegramGlobalTags ?? []).slice(0, MAX_TAGS),
       })
     );
   } catch {
@@ -264,12 +278,23 @@ export function sanitizeNotificationSettingsInput(raw: unknown): NotificationSet
         )
       ).slice(0, MAX_TAGS)
     : [];
+  const telegramGlobalTags = Array.isArray(rec.telegramGlobalTags)
+    ? Array.from(
+        new Set(
+          rec.telegramGlobalTags
+            .filter((t): t is string => typeof t === 'string')
+            .map(normalizeTagLabel)
+            .filter(Boolean)
+        )
+      ).slice(0, MAX_TAGS)
+    : [];
   return {
     enabled: typeof rec.enabled === 'boolean' ? rec.enabled : true,
     telegramPushEnabled:
       typeof rec.telegramPushEnabled === 'boolean' ? rec.telegramPushEnabled : true,
     autoRefreshMinutes: interval,
     tags,
+    telegramGlobalTags,
   };
 }
 

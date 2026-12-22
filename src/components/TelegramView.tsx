@@ -358,12 +358,16 @@ export function TelegramView({
                     {openedChannel.description}
                   </p>
                 )}
-                {openedChannel.tags.length > 0 && (
+                {combinedTags.length > 0 && (
                   <div className={`mt-2 flex flex-wrap ${minimal ? 'gap-x-2.5 gap-y-1' : 'gap-1.5'}`}>
-                    {openedChannel.tags.map((tag) =>
-                      minimal ? (
+                    {combinedTags.map((tag) => {
+                      const isChannelTag = openedChannel.tags.some(
+                        (t) => t.toLowerCase() === tag.toLowerCase()
+                      );
+                      return minimal ? (
                         <span
                           key={tag}
+                          title={isChannelTag ? 'Tag del canale' : 'Tag generale'}
                           className="text-[11px] font-medium text-pal-royal dark:text-pal-lilac"
                         >
                           #{tag}
@@ -371,13 +375,18 @@ export function TelegramView({
                       ) : (
                         <span
                           key={tag}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-pal-royal/10 dark:bg-pal-amethyst/22 text-[11px] font-semibold text-pal-royal dark:text-pal-mist"
+                          title={isChannelTag ? 'Tag del canale' : 'Tag generale'}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold ${
+                            isChannelTag
+                              ? 'bg-pal-royal/10 dark:bg-pal-amethyst/22 text-pal-royal dark:text-pal-mist'
+                              : 'bg-pal-lilac/35 dark:bg-pal-deep text-pal-deep dark:text-pal-lilac'
+                          }`}
                         >
                           <Tag className="w-2.5 h-2.5" />
                           <span>{tag}</span>
                         </span>
-                      )
-                    )}
+                      );
+                    })}
                   </div>
                 )}
               </div>

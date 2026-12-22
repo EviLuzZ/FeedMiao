@@ -16,6 +16,14 @@ import {
   loadTelegramChannels,
   mergeImportedTelegramChannels,
 } from '../lib/telegram';
+import {
+  DEFAULT_TTS_RATE,
+  DEFAULT_TTS_VOICE,
+  TTS_RATE_OPTIONS,
+  VALID_TTS_VOICES,
+  type TtsRate,
+  type TtsVoiceId,
+} from '../lib/tts';
 import type { ReadingSession } from './useReadingStats';
 import {
   CATEGORIES,
@@ -34,6 +42,9 @@ const LS_DESIGN_STYLE_KEY = 'sfoglia_design_style_v1';
 const LS_PALETTE_KEY = 'sfoglia_palette_v1';
 const LS_TEXT_SIZE_KEY = 'sfoglia_text_size_v1';
 const LS_FONT_PRESET_KEY = 'sfoglia_font_preset_v1';
+const LS_TTS_VOICE_KEY = 'sfoglia_tts_voice_v1';
+const LS_TTS_DEVICE_VOICE_KEY = 'sfoglia_tts_device_voice_v1';
+const LS_TTS_RATE_KEY = 'sfoglia_tts_rate_v1';
 const LS_FEEDS_KEY = 'sfoglia_local_feeds_v1';
 const LS_CUSTOM_CATEGORIES_KEY = 'sfoglia_custom_categories_v1';
 const LS_DISMISSED_SITES_KEY = 'sfoglia_dismissed_sites_v1';
@@ -269,6 +280,35 @@ export function useFeedLibrary() {
     }
   });
 
+  const [ttsVoice, setTtsVoiceState] = useState<TtsVoiceId>(() => {
+    try {
+      const saved = localStorage.getItem(LS_TTS_VOICE_KEY) as TtsVoiceId | null;
+      return saved && VALID_TTS_VOICES.includes(saved) ? saved : DEFAULT_TTS_VOICE;
+    } catch {
+      return DEFAULT_TTS_VOICE;
+    }
+  });
+
+  const [ttsDeviceVoiceUri, setTtsDeviceVoiceUriState] = useState<string>(() => {
+    try {
+      return (localStorage.getItem(LS_TTS_DEVICE_VOICE_KEY) || '').slice(0, 240);
+    } catch {
+      return '';
+    }
+  });
+
+  const [ttsRate, setTtsRateState] = useState<TtsRate>(() => {
+    try {
+      const raw = localStorage.getItem(LS_TTS_RATE_KEY);
+      const num = raw ? Number(raw) : NaN;
+      return TTS_RATE_OPTIONS.includes(num as TtsRate)
+        ? (num as TtsRate)
+        : DEFAULT_TTS_RATE;
+    } catch {
+      return DEFAULT_TTS_RATE;
+    }
+  });
+
   // Track device/OS dark mode changes in real time
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -366,6 +406,31 @@ export function useFeedLibrary() {
       // Ignore storage error
     }
   }, [fontPreset]);
+
+  // Persist AI voice reading preferences
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_TTS_VOICE_KEY, ttsVoice);
+    } catch {
+      // Ignore storage error
+    }
+  }, [ttsVoice]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_TTS_DEVICE_VOICE_KEY, ttsDeviceVoiceUri);
+    } catch {
+      // Ignore storage error
+    }
+  }, [ttsDeviceVoiceUri]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_TTS_RATE_KEY, String(ttsRate));
+    } catch {
+      // Ignore storage error
+    }
+  }, [ttsRate]);
 
   // Persist local copy on device so the user's sites stay available even offline
   useEffect(() => {
@@ -499,6 +564,9 @@ export function useFeedLibrary() {
         colorPalette,
         textSize,
         fontPreset,
+        ttsVoice,
+        ttsDeviceVoiceUri: ttsDeviceVoiceUri || undefined,
+        ttsRate,
         githubRepo: savedGitHubRepo || undefined,
         notificationSettings,
         savedArticles: loadSavedArticles(),
@@ -543,7 +611,7 @@ export function useFeedLibrary() {
         };
       }
     },
-    [feeds, customCategories, dismissedSiteIds, theme, designStyle, colorPalette, textSize, fontPreset]
+    [feeds, customCategories, dismissedSiteIds, theme, designStyle, colorPalette, textSize, fontPreset, ttsVoice, ttsDeviceVoiceUri, ttsRate]
   );
 
   const importBackupFromText = useCallback(
@@ -576,6 +644,9 @@ export function useFeedLibrary() {
       let importedPalette: ColorPalette | null = null;
       let importedTextSize: TextSize | null = null;
       let importedFont: FontPreset | null = null;
+      let importedTtsVoice: TtsVoiceId | null = null;
+      let importedTtsDeviceVoiceUri: string | null = null;
+      let importedTtsRate: TtsRate | null = null;
       let importedGitHubRepo: string | null = null;
       let importedNotificationSettings: NotificationSettings | null = null;
       let importedSavedArticlesRaw: unknown = undefined;
@@ -640,6 +711,21 @@ export function useFeedLibrary() {
               VALID_FONT_PRESETS.includes(obj.fontPreset as FontPreset)
             ) {
               importedFont = obj.fontPreset as FontPreset;
+            }
+            if (
+              typeof obj.ttsVoice === 'string' &&
+              VALID_TTS_VOICES.includes(obj.ttsVoice as TtsVoiceId)
+            ) {
+              importedTtsVoice = obj.ttsVoice as TtsVoiceId;
+            }
+            if (typeof obj.ttsDeviceVoiceUri === 'string') {
+              importedTtsDeviceVoiceUri = obj.ttsDeviceVoiceUri.slice(0, 240);
+            }
+            if (
+              typeof obj.ttsRate === 'number' &&
+              TTS_RATE_OPTIONS.includes(obj.ttsRate as TtsRate)
+            ) {
+              importedTtsRate = obj.ttsRate as TtsRate;
             }
             if (typeof obj.githubRepo === 'string') {
               const normalizedRepo = normalizeGitHubRepo(obj.githubRepo);
@@ -789,6 +875,9 @@ export function useFeedLibrary() {
           importedPalette ||
           importedTextSize ||
           importedFont ||
+          importedTtsVoice ||
+          importedTtsDeviceVoiceUri !== null ||
+          importedTtsRate ||
           importedGitHubRepo ||
           importedNotificationSettings ||
           typeof importedTrackingEnabled === 'boolean'
@@ -873,6 +962,11 @@ export function useFeedLibrary() {
       if (importedPalette) setColorPaletteState(importedPalette);
       if (importedTextSize) setTextSizeState(importedTextSize);
       if (importedFont) setFontPresetState(importedFont);
+      if (importedTtsVoice) setTtsVoiceState(importedTtsVoice);
+      if (importedTtsDeviceVoiceUri !== null) {
+        setTtsDeviceVoiceUriState(importedTtsDeviceVoiceUri);
+      }
+      if (importedTtsRate) setTtsRateState(importedTtsRate);
       if (importedGitHubRepo) saveGitHubRepo(importedGitHubRepo);
       if (importedNotificationSettings) writeNotificationSettings(importedNotificationSettings);
 
@@ -949,6 +1043,12 @@ export function useFeedLibrary() {
     setTextSize: setTextSizeState,
     fontPreset,
     setFontPreset: setFontPresetState,
+    ttsVoice,
+    setTtsVoice: setTtsVoiceState,
+    ttsDeviceVoiceUri,
+    setTtsDeviceVoiceUri: setTtsDeviceVoiceUriState,
+    ttsRate,
+    setTtsRate: setTtsRateState,
     requestAddFeed,
     requestRemoveFeed,
     requestToggleFeed,

@@ -5,7 +5,54 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import Parser from 'rss-parser';
 import * as cheerio from 'cheerio';
+import { GoogleGenAI } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
+
+// Audio TTS requires v1beta (SDK 3.0+ defaults to v1).
+const audioAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  apiVersion: 'v1beta',
+  httpOptions: {
+    headers: {
+      'User-Agent': 'aistudio-build',
+    },
+  },
+});
+
+const TTS_VOICE_STYLES: Record<string, string> = {
+  Kore: 'Leggi in italiano con voce giornalistica chiara, naturale, calda ed equilibrata.',
+  Zephyr: 'Leggi in italiano con voce narrativa morbida, luminosa e coinvolgente.',
+  Charon: 'Leggi in italiano con voce profonda, calma e posata da documentario.',
+  Puck: 'Leggi in italiano con voce vivace, brillante, espressiva e scorrevole.',
+  Fenrir: 'Leggi in italiano con voce decisa, autorevole e molto nitida.',
+};
+
+const TTS_CACHE_TTL_MS = 30 * 60 * 1000;
+const MAX_TTS_CACHE_ENTRIES = 25;
+const MAX_TTS_TEXT_CHARS = 4500;
+const TTS_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const TTS_RATE_LIMIT_MAX = 30;
+const ttsCache = new Map<string, { audioBase64: string; fetchedAt: number }>();
+const ttsRateMap = new Map<string, { count: number; resetAt: number }>();
+
+function checkTtsRateLimit(clientKey: string): boolean {
+  const now = Date.now();
+  const entry = ttsRateMap.get(clientKey);
+  if (!entry || now >= entry.resetAt) {
+    ttsRateMap.set(clientKey, { count: 1, resetAt: now + TTS_RATE_LIMIT_WINDOW_MS });
+    if (ttsRateMap.size > 500) {
+      for (const [k, v] of ttsRateMap.entries()) {
+        if (now >= v.resetAt) ttsRateMap.delete(k);
+      }
+    }
+    return true;
+  }
+  if (entry.count >= TTS_RATE_LIMIT_MAX) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
 
 const PORT = 3000;
 const FETCH_TIMEOUT_MS = 8000;
@@ -1542,7 +1589,7 @@ async function startServer() {
     next();
   });
 
-  app.use('/api/rss', (req, res, next) => {
+  app.use(['/api/rss', '/api/tts'], (req, res, next) => {
     const origin = req.headers.origin;
     if (origin && ALLOWED_CAPACITOR_ORIGINS.has(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
@@ -1559,6 +1606,129 @@ async function startServer() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  // Synthesize natural Italian speech using Gemini TTS (server-side only)
+  app.post('/api/tts/speak', async (req, res) => {
+    if (!process.env.GEMINI_API_KEY) {
+      res.status(503).json({
+        error: 'Voce AI non configurata sul server.',
+        code: 'TTS_UNAVAILABLE',
+      });
+      return;
+    }
+
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkTtsRateLimit(clientIp)) {
+      res.status(429).json({
+        error: 'Troppe richieste vocali ravvicinate. Riprova tra qualche secondo.',
+      });
+      return;
+    }
+
+    const rawText = typeof req.body?.text === 'string' ? req.body.text : '';
+    const cleanText = rawText.replace(/\s+/g, ' ').trim();
+    if (!cleanText) {
+      res.status(400).json({ error: 'Testo da leggere mancante.' });
+      return;
+    }
+    const safeText = cleanText.slice(0, MAX_TTS_TEXT_CHARS);
+
+    const requestedVoice = typeof req.body?.voice === 'string' ? req.body.voice.trim() : '';
+    const selectedVoice = Object.prototype.hasOwnProperty.call(TTS_VOICE_STYLES, requestedVoice)
+      ? requestedVoice
+      : 'Kore';
+    const styleHint = TTS_VOICE_STYLES[selectedVoice];
+
+    const cacheKey = crypto
+      .createHash('sha256')
+      .update(`${selectedVoice}|${safeText}`)
+      .digest('hex');
+
+    const cached = ttsCache.get(cacheKey);
+    if (cached && Date.now() - cached.fetchedAt < TTS_CACHE_TTL_MS) {
+      res.setHeader('Cache-Control', 'private, max-age=1800');
+      res.json({
+        audioBase64: cached.audioBase64,
+        mimeType: 'audio/wav',
+        voice: selectedVoice,
+      });
+      return;
+    }
+
+    try {
+      const interaction = await audioAi.interactions.create({
+        model: 'gemini-3.8-flash-lite-tts',
+        input: [
+          {
+            type: 'text',
+            text: safeText,
+            annotations: [
+              {
+                type: 'speech_metadata',
+                style: styleHint,
+              },
+            ],
+          },
+        ],
+        response_format: { type: 'audio' },
+        generation_config: {
+          speech_config: [
+            {
+              language: 'it-IT',
+              voice: selectedVoice,
+            },
+          ],
+        },
+        store: false,
+      });
+
+      const audio = interaction.output_audio;
+      if (!audio?.data) {
+        res.status(502).json({
+          error: 'Impossibile generare la voce in questo momento.',
+        });
+        return;
+      }
+
+      setBoundedCache(
+        ttsCache,
+        cacheKey,
+        { audioBase64: audio.data, fetchedAt: Date.now() },
+        MAX_TTS_CACHE_ENTRIES,
+        TTS_CACHE_TTL_MS
+      );
+
+      res.setHeader('Cache-Control', 'private, max-age=1800');
+      res.json({
+        audioBase64: audio.data,
+        mimeType: 'audio/wav',
+        voice: selectedVoice,
+      });
+    } catch (err) {
+      const status =
+        err && typeof err === 'object' && 'status' in err
+          ? Number((err as { status?: unknown }).status)
+          : 0;
+      const msg =
+        err instanceof Error ? err.message.toLowerCase() : '';
+      const isCreditsError =
+        status === 402 ||
+        msg.includes('prepayment') ||
+        msg.includes('depleted') ||
+        msg.includes('billing');
+      if (isCreditsError) {
+        res.status(402).json({
+          error: 'Crediti API vocali esauriti sul progetto.',
+          code: 'TTS_CREDITS_DEPLETED',
+        });
+        return;
+      }
+      res.status(502).json({
+        error: 'Errore temporaneo durante la sintesi vocale AI.',
+        code: 'TTS_ERROR',
+      });
+    }
   });
 
   // Discover an RSS/Atom feed from any site URL or direct feed URL

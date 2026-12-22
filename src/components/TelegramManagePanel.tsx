@@ -41,6 +41,7 @@ interface TelegramManagePanelProps {
 }
 
 const MAX_CHANNEL_TAGS = 20;
+const MAX_GLOBAL_TG_TAGS = 30;
 
 export function TelegramManagePanel({
   channels,
@@ -54,6 +55,7 @@ export function TelegramManagePanel({
 }: TelegramManagePanelProps) {
   const [channelInput, setChannelInput] = useState('');
   const [initialTagsInput, setInitialTagsInput] = useState('');
+  const [globalTagDraft, setGlobalTagDraft] = useState('');
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const [addSuccess, setAddSuccess] = useState<string | null>(null);
@@ -232,6 +234,40 @@ export function TelegramManagePanel({
     });
   };
 
+  const telegramGlobalTags = notificationSettings.telegramGlobalTags ?? [];
+
+  const handleAddGlobalTags = (rawInput: string) => {
+    const incoming = rawInput
+      .split(',')
+      .map(normalizeTagLabel)
+      .filter(Boolean);
+    if (incoming.length === 0) return;
+
+    const existingLower = new Set(telegramGlobalTags.map((t) => t.toLowerCase()));
+    const next = [...telegramGlobalTags];
+    for (const tag of incoming) {
+      if (next.length >= MAX_GLOBAL_TG_TAGS) break;
+      const lower = tag.toLowerCase();
+      if (existingLower.has(lower)) continue;
+      existingLower.add(lower);
+      next.push(tag);
+    }
+    if (next.length !== telegramGlobalTags.length) {
+      onUpdateNotificationSettings({
+        ...notificationSettings,
+        telegramGlobalTags: next,
+      });
+    }
+    setGlobalTagDraft('');
+  };
+
+  const handleRemoveGlobalTag = (target: string) => {
+    onUpdateNotificationSettings({
+      ...notificationSettings,
+      telegramGlobalTags: telegramGlobalTags.filter((t) => t !== target),
+    });
+  };
+
   return (
     <div className="space-y-5 max-w-3xl">
       {/* Push Notification Settings Card */}
@@ -347,6 +383,71 @@ export function TelegramManagePanel({
             </p>
           )}
         </div>
+      </div>
+
+      {/* Global Telegram Tags Card */}
+      <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/85 dark:border-pal-amethyst/30 p-5 space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="h-10 w-10 rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
+            <Tag className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+              Tag generali Telegram
+            </h2>
+            <p className="mt-0.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+              Una parola chiave qui genera notifiche e risultati tag su tutti i canali Telegram attivi, senza doverla ripetere canale per canale.
+            </p>
+          </div>
+        </div>
+
+        {telegramGlobalTags.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {telegramGlobalTags.map((tag) => (
+              <span
+                key={tag}
+                className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 rounded-lg bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/85 dark:border-pal-amethyst/35 text-xs font-medium text-pal-deep dark:text-pal-mist"
+              >
+                <Tag className="w-3 h-3 text-pal-royal dark:text-pal-lilac shrink-0" />
+                <span>{tag}</span>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveGlobalTag(tag)}
+                  aria-label={`Rimuovi tag generale ${tag}`}
+                  className="inline-flex items-center justify-center h-4 w-4 rounded hover:bg-pal-lilac/40 dark:hover:bg-pal-royal/50 text-pal-muted dark:text-pal-lilac"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleAddGlobalTags(globalTagDraft);
+          }}
+          className="flex items-center gap-2"
+        >
+          <input
+            type="text"
+            value={globalTagDraft}
+            onChange={(e) => setGlobalTagDraft(e.target.value)}
+            placeholder="Es. offerta, iPhone, aggiornamento (anche separati da virgola)"
+            aria-label="Aggiungi tag generale per tutti i canali Telegram"
+            maxLength={120}
+            className="flex-1 min-w-0 h-10 px-3.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
+          />
+          <button
+            type="submit"
+            disabled={!globalTagDraft.trim() || telegramGlobalTags.length >= MAX_GLOBAL_TG_TAGS}
+            className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac disabled:opacity-50 text-xs font-semibold text-pal-mist dark:text-pal-dark-bg transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Aggiungi</span>
+          </button>
+        </form>
       </div>
 
       {/* Add Telegram Channel Card */}

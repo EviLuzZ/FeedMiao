@@ -193,13 +193,16 @@ export default function App() {
 
   const totalTelegramTags = useMemo(() => {
     const set = new Set<string>();
+    for (const tag of notificationSettings.telegramGlobalTags ?? []) {
+      set.add(tag.toLowerCase());
+    }
     for (const ch of telegramChannels) {
       for (const tag of ch.tags) {
         set.add(tag.toLowerCase());
       }
     }
     return set.size;
-  }, [telegramChannels]);
+  }, [telegramChannels, notificationSettings.telegramGlobalTags]);
 
   const enabledFeedsSignature = useMemo(
     () =>
@@ -249,9 +252,12 @@ export default function App() {
       if (isTg && settings.telegramPushEnabled === false) continue;
 
       const tgChannel = isTg ? channelById.get(art.feedId) : undefined;
+      const tgGlobalTags = isTg ? (settings.telegramGlobalTags ?? []) : [];
       const globalTags = settings.enabled ? settings.tags : [];
       const channelTags = tgChannel?.enabled ? tgChannel.tags : [];
-      const effectiveTags = Array.from(new Set([...globalTags, ...channelTags]));
+      const effectiveTags = Array.from(
+        new Set([...tgGlobalTags, ...globalTags, ...channelTags])
+      );
       if (effectiveTags.length === 0) continue;
 
       const matchedTags = matchArticleAgainstTags(art, effectiveTags);
@@ -831,9 +837,19 @@ export default function App() {
     setNotificationSettings(next);
     writeNotificationSettings(next);
     // When adding tags for the first time, mark currently visible articles as seen so only future ones notify
-    if (next.tags.length > 0 && !hasSeededKeysRef.current) {
+    if (
+      (next.tags.length > 0 || (next.telegramGlobalTags ?? []).length > 0) &&
+      !hasSeededKeysRef.current
+    ) {
       hasSeededKeysRef.current = true;
-      const seeded = articlesRef.current.map((a) => a.articleKey).slice(-350);
+      const seeded = Array.from(
+        new Set([
+          ...articlesRef.current.map((a) => a.articleKey),
+          ...Object.values(telegramPostsRef.current)
+            .flat()
+            .map((a) => a.articleKey),
+        ])
+      ).slice(-350);
       notifiedKeysRef.current = seeded;
       writeNotifiedArticleKeys(seeded);
     }
@@ -1799,7 +1815,12 @@ export default function App() {
             statuses={telegramStatuses}
             postsByChannel={telegramPostsByChannel}
             loading={loadingTelegram}
-            globalTags={notificationSettings.enabled ? notificationSettings.tags : []}
+            globalTags={Array.from(
+              new Set([
+                ...(notificationSettings.telegramGlobalTags ?? []),
+                ...(notificationSettings.enabled ? notificationSettings.tags : []),
+              ])
+            )}
             notificationSettings={notificationSettings}
             onUpdateNotificationSettings={handleUpdateNotificationSettings}
             savedKeySet={savedKeySet}
@@ -1836,6 +1857,12 @@ export default function App() {
             onSetTextSize={library.setTextSize}
             fontPreset={library.fontPreset}
             onSetFontPreset={library.setFontPreset}
+            ttsVoice={library.ttsVoice}
+            onSetTtsVoice={library.setTtsVoice}
+            ttsDeviceVoiceUri={library.ttsDeviceVoiceUri}
+            onSetTtsDeviceVoiceUri={library.setTtsDeviceVoiceUri}
+            ttsRate={library.ttsRate}
+            onSetTtsRate={library.setTtsRate}
             onOpenFeedView={handleOpenFeedView}
             customCategoriesCount={library.customCategories.length}
             notificationSettings={notificationSettings}
@@ -2004,6 +2031,10 @@ export default function App() {
         isSaved={Boolean(readerArticle && savedKeySet.has(readerArticle.articleKey))}
         onToggleSave={handleToggleSaveArticle}
         autoSummarize={readerAutoSummarize}
+        ttsVoice={library.ttsVoice}
+        ttsDeviceVoiceUri={library.ttsDeviceVoiceUri}
+        ttsRate={library.ttsRate}
+        onSetTtsRate={library.setTtsRate}
       />
     </div>
   );

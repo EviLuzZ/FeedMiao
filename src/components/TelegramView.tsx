@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ChevronRight,
+  Download,
   ExternalLink,
   List,
   RefreshCw,
@@ -25,6 +26,7 @@ import {
 } from '../types/feed';
 import { SourceFavicon } from './ArticleImage';
 import { DiscoverCard } from './DiscoverCard';
+import { TelegramImportModal } from './TelegramImportModal';
 import { TelegramManagePanel } from './TelegramManagePanel';
 
 interface TelegramViewProps {
@@ -83,6 +85,7 @@ export function TelegramView({
   const [postSearch, setPostSearch] = useState('');
   const [selectedTag, setSelectedTag] = useState<string>('Tutti');
   const [tagSearch, setTagSearch] = useState('');
+  const [importOpen, setImportOpen] = useState(false);
 
   const canGoBackInTelegram =
     (mode === 'manage' && channels.length > 0) ||
@@ -279,7 +282,20 @@ export function TelegramView({
           onAddChannel={onAddChannel}
           onUpdateChannel={onUpdateChannel}
           onRemoveChannel={onRemoveChannel}
+          onOpenImport={() => setImportOpen(true)}
           onOpenPostsAfterAdd={() => {
+            setMode('browse');
+            setSection('channels');
+            setOpenedChannelId(null);
+          }}
+        />
+
+        <TelegramImportModal
+          open={importOpen}
+          existingChannels={channels}
+          onClose={() => setImportOpen(false)}
+          onAddChannel={onAddChannel}
+          onImported={() => {
             setMode('browse');
             setSection('channels');
             setOpenedChannelId(null);
@@ -594,6 +610,17 @@ export function TelegramView({
             className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            aria-label="Importa canali da Telegram"
+            title="Importa canali da Telegram"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 transition-colors whitespace-nowrap"
+          >
+            <Download className="w-4 h-4" />
+            <span className="hidden sm:inline">Importa</span>
           </button>
 
           <button
@@ -932,6 +959,13 @@ export function TelegramView({
           )}
         </div>
       )}
+
+      <TelegramImportModal
+        open={importOpen}
+        existingChannels={channels}
+        onClose={() => setImportOpen(false)}
+        onAddChannel={onAddChannel}
+      />
     </section>
   );
 }

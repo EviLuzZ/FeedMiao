@@ -168,6 +168,81 @@ interface ServerTelegramChannelResult {
 const telegramCache = new Map<string, ServerTelegramChannelResult>();
 
 const TELEGRAM_USERNAME_RE = /^[A-Za-z][A-Za-z0-9_]{3,31}$/;
+const TELEGRAM_FOLDER_CODE_RE = /^[A-Za-z0-9_-]{4,80}$/;
+const RESERVED_TELEGRAM_HANDLES = new Set([
+  'addlist',
+  'addstickers',
+  'addemoji',
+  'addtheme',
+  'joinchat',
+  'share',
+  'proxy',
+  'socks',
+  'login',
+  'iv',
+  's',
+  'c',
+  'botfather',
+  'telegram',
+  'spambot',
+  'premiumbot',
+  'wallet',
+  'setlanguage',
+  'confirmphone',
+  'bg',
+  'boost',
+  'giftcode',
+  'invoice',
+  'nft',
+  'web',
+  'contact',
+  'support',
+  'dl',
+  'faq',
+  'privacy',
+  'tos',
+  'apps',
+  'blog',
+  'press',
+  'jobs',
+  'stickers',
+  'emoji',
+  'themes',
+  'stars',
+  'premium',
+  'contest',
+  'translations',
+  'instantview',
+  'donate',
+  'verify',
+]);
+
+function normalizeTelegramFolderUrlServer(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 300) return null;
+  const withProto = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : /^(www\.)?(t\.me|telegram\.me|telegram\.dog)\//i.test(trimmed)
+      ? `https://${trimmed}`
+      : null;
+  if (!withProto) return null;
+  try {
+    const parsed = new URL(withProto);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    if (host !== 't.me' && host !== 'telegram.me' && host !== 'telegram.dog') {
+      return null;
+    }
+    const segments = parsed.pathname.split('/').map((s) => s.trim()).filter(Boolean);
+    if (segments.length < 2 || segments[0].toLowerCase() !== 'addlist') {
+      return null;
+    }
+    const code = segments[1].split(/[?#]/)[0].trim();
+    if (!TELEGRAM_FOLDER_CODE_RE.test(code)) return null;
+    return `https://t.me/addlist/${code}`;
+  } catch {
+    return null;
+  }
+}
 
 function normalizeTelegramUsernameServer(raw: string): string | null {
   const trimmed = raw.trim();
@@ -2746,6 +2821,80 @@ async function startServer() {
         err instanceof Error
           ? err.message
           : 'Impossibile caricare il canale Telegram.';
+      res.status(502).json({ error: message });
+    }
+  });
+
+  // Read public Telegram channels listed in a shared folder link (https://t.me/addlist/<code>)
+  app.post('/api/telegram/import-folder', async (req, res) => {
+    const rawUrl = typeof req.body?.url === 'string' ? req.body.url : '';
+    const folderUrl = normalizeTelegramFolderUrlServer(rawUrl);
+    if (!folderUrl) {
+      res.status(400).json({
+        error: 'Inserisci un link di cartella Telegram valido (es. https://t.me/addlist/...).',
+      });
+      return;
+    }
+
+    try {
+      const { text } = await safeFetchText(
+        folderUrl,
+        'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5'
+      );
+      const $ = cheerio.load(text.slice(0, 300_000));
+      const found = new Map<string, { username: string; name: string }>();
+
+      const candidates = $(
+        '.tgme_page_chat_list a[href], .tgme_chat_item a[href], .tgme_page_widget a[href], .tgme_page_extra a[href], a[href^="https://t.me/"], a[href^="http://t.me/"], a[href^="https://telegram.me/"]'
+      );
+      candidates.each((_, el) => {
+        if (found.size >= 150) return;
+        const href = ($(el).attr('href') || '').trim();
+        if (!href || /\/addlist\//i.test(href) || /\/c\/\d+/i.test(href)) return;
+        const username = normalizeTelegramUsernameServer(href);
+        if (!username || RESERVED_TELEGRAM_HANDLES.has(username)) return;
+
+        const container = $(el).closest('.tgme_chat_item, li, div');
+        const labelRaw = (
+          container.find('.tgme_chat_item_title, .tgme_page_title').first().text() ||
+          $(el).text() ||
+          ''
+        )
+          .replace(/\s+/g, ' ')
+          .replace(/^@+/, '')
+          .trim()
+          .slice(0, 120);
+        const name =
+          !labelRaw ||
+          labelRaw.toLowerCase() === username ||
+          /^https?:\/\//i.test(labelRaw) ||
+          /^(t\.me|telegram\.me|telegram\.dog)\//i.test(labelRaw)
+            ? `@${username}`
+            : labelRaw;
+
+        const existing = found.get(username);
+        if (!existing) {
+          found.set(username, { username, name });
+        } else if (existing.name === `@${username}` && name !== `@${username}`) {
+          existing.name = name;
+        }
+      });
+
+      const channels = Array.from(found.values());
+      if (channels.length === 0) {
+        res.status(422).json({
+          error:
+            'Telegram non mostra l’elenco pubblico dei canali di questa cartella sul web. Esporta i dati da Telegram Desktop (JSON/HTML) oppure incolla i link o i nomi @canale nella scheda Elenco.',
+        });
+        return;
+      }
+
+      res.json({ channels, privateSkippedCount: 0 });
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Impossibile leggere la cartella Telegram.';
       res.status(502).json({ error: message });
     }
   });

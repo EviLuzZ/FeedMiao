@@ -54,7 +54,7 @@ const LS_CUSTOM_CATEGORIES_KEY = 'sfoglia_custom_categories_v1';
 const LS_DISMISSED_SITES_KEY = 'sfoglia_dismissed_sites_v1';
 
 const VALID_THEMES: readonly ThemeMode[] = ['light', 'dark', 'auto'];
-const VALID_DESIGN_STYLES: readonly DesignStyle[] = ['classic', 'minimal'];
+const VALID_DESIGN_STYLES: readonly DesignStyle[] = ['minimal', 'drawer'];
 const VALID_PALETTES: readonly ColorPalette[] = [
   'violet',
   'sage',
@@ -80,21 +80,6 @@ const VALID_FONT_PRESETS: readonly FontPreset[] = [
   'manrope',
   'lora',
 ];
-
-const PALETTE_BAR_COLORS: Record<ColorPalette, { light: string; dark: string }> = {
-  violet: { light: '#F5F0FB', dark: '#190D2B' },
-  sage: { light: '#F1F7F4', dark: '#0C1B15' },
-  ocean: { light: '#F0F5FA', dark: '#0B1626' },
-  terracotta: { light: '#FAF3EF', dark: '#1D0E0B' },
-  graphite: { light: '#F4F4F5', dark: '#111114' },
-  magenta: { light: '#FDF2F8', dark: '#1F0A16' },
-  coral: { light: '#FFF4F0', dark: '#210D08' },
-  crimson: { light: '#FEF2F2', dark: '#210909' },
-  amber: { light: '#FFFBEB', dark: '#1D1404' },
-  lime: { light: '#F5FDE8', dark: '#101805' },
-  cyan: { light: '#ECFEFF', dark: '#061B22' },
-  cobalt: { light: '#EFF5FF', dark: '#09132B' },
-};
 
 const MINIMAL_BAR_COLORS: Record<ColorPalette, { light: string; dark: string }> = {
   violet: { light: '#F8F7FC', dark: '#110F16' },
@@ -251,9 +236,9 @@ export function useFeedLibrary() {
   const [designStyle, setDesignStyleState] = useState<DesignStyle>(() => {
     try {
       const saved = localStorage.getItem(LS_DESIGN_STYLE_KEY) as DesignStyle | null;
-      return saved && VALID_DESIGN_STYLES.includes(saved) ? saved : 'classic';
+      return saved && VALID_DESIGN_STYLES.includes(saved) ? saved : 'minimal';
     } catch {
-      return 'classic';
+      return 'minimal';
     }
   });
 
@@ -345,7 +330,7 @@ export function useFeedLibrary() {
     }
   }, [theme, resolvedTheme]);
 
-  // Apply design style (classic vs minimal editorial) via root data attribute
+  // Apply design style (minimal vs drawer) via root data attribute
   useEffect(() => {
     document.documentElement.dataset.design = designStyle;
     try {
@@ -369,9 +354,7 @@ export function useFeedLibrary() {
   useEffect(() => {
     const isDark = resolvedTheme === 'dark';
     const colors =
-      designStyle === 'minimal'
-        ? MINIMAL_BAR_COLORS[colorPalette] || MINIMAL_BAR_COLORS.violet
-        : PALETTE_BAR_COLORS[colorPalette] || PALETTE_BAR_COLORS.violet;
+      MINIMAL_BAR_COLORS[colorPalette] || MINIMAL_BAR_COLORS.violet;
     const barHex = isDark ? colors.dark : colors.light;
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');

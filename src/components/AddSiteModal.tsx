@@ -142,14 +142,14 @@ export function AddSiteModal({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-pal-dark-bg/60 backdrop-blur-xs p-4 safe-pt safe-pb safe-px"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-pal-dark-bg/60 backdrop-blur-xs p-4 safe-pt safe-pb safe-px"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="add-site-modal-title"
     >
       <div
-        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-pal-mist dark:bg-pal-dark-card border border-pal-lilac dark:border-pal-amethyst/30 shadow-2xl overflow-hidden"
+        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-pal-mist dark:bg-pal-dark-card border border-pal-lilac dark:border-pal-amethyst/30 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="h-1.5 w-full pastel-ribbon" aria-hidden="true" />

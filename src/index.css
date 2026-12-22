@@ -271,9 +271,11 @@
   font-family: "Newsreader", "Lora", Georgia, serif;
 }
 
-/* Minimal Editorial Design System (60-30-10 neutral canvas + crisp matching accent) */
+/* Minimal Editorial & Drawer Design System (60-30-10 neutral canvas + crisp matching accent) */
 :root[data-design="minimal"],
-:root[data-design="minimal"][data-palette="violet"] {
+:root[data-design="drawer"],
+:root[data-design="minimal"][data-palette="violet"],
+:root[data-design="drawer"][data-palette="violet"] {
   --pal-mist: #F8F7FC;
   --pal-lilac: #DED9EC;
   --pal-amethyst: #7C53CC;
@@ -288,11 +290,14 @@
 }
 
 :root[data-design="minimal"].dark,
-:root[data-design="minimal"].dark[data-palette="violet"] {
+:root[data-design="drawer"].dark,
+:root[data-design="minimal"].dark[data-palette="violet"],
+:root[data-design="drawer"].dark[data-palette="violet"] {
   --pal-amethyst: #B79CFF;
 }
 
-:root[data-design="minimal"][data-palette="sage"] {
+:root[data-design="minimal"][data-palette="sage"],
+:root[data-design="drawer"][data-palette="sage"] {
   --pal-mist: #F7F9F8;
   --pal-lilac: #D6DFDA;
   --pal-amethyst: #287358;
@@ -306,11 +311,13 @@
   --pal-dark-bg: #101211;
 }
 
-:root[data-design="minimal"].dark[data-palette="sage"] {
+:root[data-design="minimal"].dark[data-palette="sage"],
+:root[data-design="drawer"].dark[data-palette="sage"] {
   --pal-amethyst: #6EE7B7;
 }
 
-:root[data-design="minimal"][data-palette="ocean"] {
+:root[data-design="minimal"][data-palette="ocean"],
+:root[data-design="drawer"][data-palette="ocean"] {
   --pal-mist: #F7F9FC;
   --pal-lilac: #D5DCE6;
   --pal-amethyst: #2563EB;
@@ -324,11 +331,13 @@
   --pal-dark-bg: #0F1218;
 }
 
-:root[data-design="minimal"].dark[data-palette="ocean"] {
+:root[data-design="minimal"].dark[data-palette="ocean"],
+:root[data-design="drawer"].dark[data-palette="ocean"] {
   --pal-amethyst: #60A5FA;
 }
 
-:root[data-design="minimal"][data-palette="terracotta"] {
+:root[data-design="minimal"][data-palette="terracotta"],
+:root[data-design="drawer"][data-palette="terracotta"] {
   --pal-mist: #FAF9F8;
   --pal-lilac: #E3DDD8;
   --pal-amethyst: #C25E3D;
@@ -342,11 +351,13 @@
   --pal-dark-bg: #12100F;
 }
 
-:root[data-design="minimal"].dark[data-palette="terracotta"] {
+:root[data-design="minimal"].dark[data-palette="terracotta"],
+:root[data-design="drawer"].dark[data-palette="terracotta"] {
   --pal-amethyst: #F0A388;
 }
 
-:root[data-design="minimal"][data-palette="graphite"] {
+:root[data-design="minimal"][data-palette="graphite"],
+:root[data-design="drawer"][data-palette="graphite"] {
   --pal-mist: #F8F8F9;
   --pal-lilac: #DCDCE0;
   --pal-amethyst: #52525B;
@@ -360,11 +371,13 @@
   --pal-dark-bg: #101013;
 }
 
-:root[data-design="minimal"].dark[data-palette="graphite"] {
+:root[data-design="minimal"].dark[data-palette="graphite"],
+:root[data-design="drawer"].dark[data-palette="graphite"] {
   --pal-amethyst: #D4D4D8;
 }
 
-:root[data-design="minimal"][data-palette="magenta"] {
+:root[data-design="minimal"][data-palette="magenta"],
+:root[data-design="drawer"][data-palette="magenta"] {
   --pal-mist: #FDF7FA;
   --pal-lilac: #EDD6E3;
   --pal-amethyst: #D61F7A;
@@ -378,11 +391,13 @@
   --pal-dark-bg: #150E13;
 }
 
-:root[data-design="minimal"].dark[data-palette="magenta"] {
+:root[data-design="minimal"].dark[data-palette="magenta"],
+:root[data-design="drawer"].dark[data-palette="magenta"] {
   --pal-amethyst: #FF66B5;
 }
 
-:root[data-design="minimal"][data-palette="coral"] {
+:root[data-design="minimal"][data-palette="coral"],
+:root[data-design="drawer"][data-palette="coral"] {
   --pal-mist: #FFF9F7;
   --pal-lilac: #EEDAD3;
   --pal-amethyst: #DC441E;
@@ -396,11 +411,13 @@
   --pal-dark-bg: #160F0D;
 }
 
-:root[data-design="minimal"].dark[data-palette="coral"] {
+:root[data-design="minimal"].dark[data-palette="coral"],
+:root[data-design="drawer"].dark[data-palette="coral"] {
   --pal-amethyst: #FF8364;
 }
 
-:root[data-design="minimal"][data-palette="crimson"] {
+:root[data-design="minimal"][data-palette="crimson"],
+:root[data-design="drawer"][data-palette="crimson"] {
   --pal-mist: #FEF8F8;
   --pal-lilac: #EDD7D7;
   --pal-amethyst: #DC2626;
@@ -414,11 +431,13 @@
   --pal-dark-bg: #160E0E;
 }
 
-:root[data-design="minimal"].dark[data-palette="crimson"] {
+:root[data-design="minimal"].dark[data-palette="crimson"],
+:root[data-design="drawer"].dark[data-palette="crimson"] {
   --pal-amethyst: #FB7185;
 }
 
-:root[data-design="minimal"][data-palette="amber"] {
+:root[data-design="minimal"][data-palette="amber"],
+:root[data-design="drawer"][data-palette="amber"] {
   --pal-mist: #FFFDF4;
   --pal-lilac: #ECE3C8;
   --pal-amethyst: #B45309;
@@ -432,11 +451,13 @@
   --pal-dark-bg: #15120A;
 }
 
-:root[data-design="minimal"].dark[data-palette="amber"] {
+:root[data-design="minimal"].dark[data-palette="amber"],
+:root[data-design="drawer"].dark[data-palette="amber"] {
   --pal-amethyst: #FACC15;
 }
 
-:root[data-design="minimal"][data-palette="lime"] {
+:root[data-design="minimal"][data-palette="lime"],
+:root[data-design="drawer"][data-palette="lime"] {
   --pal-mist: #F8FCF2;
   --pal-lilac: #DAE7C8;
   --pal-amethyst: #4D7C0F;
@@ -450,11 +471,13 @@
   --pal-dark-bg: #10140B;
 }
 
-:root[data-design="minimal"].dark[data-palette="lime"] {
+:root[data-design="minimal"].dark[data-palette="lime"],
+:root[data-design="drawer"].dark[data-palette="lime"] {
   --pal-amethyst: #A3E635;
 }
 
-:root[data-design="minimal"][data-palette="cyan"] {
+:root[data-design="minimal"][data-palette="cyan"],
+:root[data-design="drawer"][data-palette="cyan"] {
   --pal-mist: #F4FCFD;
   --pal-lilac: #CFE4E8;
   --pal-amethyst: #0B7A96;
@@ -468,11 +491,13 @@
   --pal-dark-bg: #0B1316;
 }
 
-:root[data-design="minimal"].dark[data-palette="cyan"] {
+:root[data-design="minimal"].dark[data-palette="cyan"],
+:root[data-design="drawer"].dark[data-palette="cyan"] {
   --pal-amethyst: #22D3EE;
 }
 
-:root[data-design="minimal"][data-palette="cobalt"] {
+:root[data-design="minimal"][data-palette="cobalt"],
+:root[data-design="drawer"][data-palette="cobalt"] {
   --pal-mist: #F5F8FF;
   --pal-lilac: #D2DCF0;
   --pal-amethyst: #2563EB;
@@ -486,30 +511,39 @@
   --pal-dark-bg: #0C101A;
 }
 
-:root[data-design="minimal"].dark[data-palette="cobalt"] {
+:root[data-design="minimal"].dark[data-palette="cobalt"],
+:root[data-design="drawer"].dark[data-palette="cobalt"] {
   --pal-amethyst: #60A5FA;
 }
 
 :root[data-design="minimal"] h1,
 :root[data-design="minimal"] h2,
-:root[data-design="minimal"] .font-editorial {
+:root[data-design="minimal"] .font-editorial,
+:root[data-design="drawer"] h1,
+:root[data-design="drawer"] h2,
+:root[data-design="drawer"] .font-editorial {
   letter-spacing: -0.025em;
 }
 
-/* Keep minimal dark-mode optical legibility crisp */
+/* Keep minimal & drawer dark-mode optical legibility crisp */
 :root[data-design="minimal"].dark h1,
 :root[data-design="minimal"].dark h2,
-:root[data-design="minimal"].dark .font-editorial {
+:root[data-design="minimal"].dark .font-editorial,
+:root[data-design="drawer"].dark h1,
+:root[data-design="drawer"].dark h2,
+:root[data-design="drawer"].dark .font-editorial {
   letter-spacing: -0.015em;
 }
 
-/* Minimal top divider replaces 5-color chunky ribbon */
-:root[data-design="minimal"] .pastel-ribbon {
+/* Minimal & drawer top divider replaces 5-color chunky ribbon */
+:root[data-design="minimal"] .pastel-ribbon,
+:root[data-design="drawer"] .pastel-ribbon {
   height: 1px;
   background: var(--pal-lilac);
   opacity: 0.7;
 }
-:root[data-design="minimal"].dark .pastel-ribbon {
+:root[data-design="minimal"].dark .pastel-ribbon,
+:root[data-design="drawer"].dark .pastel-ribbon {
   background: rgba(255, 255, 255, 0.08);
   opacity: 1;
 }
@@ -632,6 +666,9 @@
 }
 .safe-main-pb {
   padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+}
+.drawer-main-pb {
+  padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px));
 }
 @media (min-width: 768px) {
   .safe-main-pb {

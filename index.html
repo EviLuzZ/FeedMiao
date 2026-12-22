@@ -43,25 +43,12 @@
             pal = 'violet';
           }
           var design = localStorage.getItem('sfoglia_design_style_v1');
-          if (design === 'minimal' || design === 'classic') {
+          if (design === 'minimal' || design === 'drawer') {
             r.dataset.design = design;
           } else {
-            design = 'classic';
+            design = 'minimal';
+            r.dataset.design = 'minimal';
           }
-          var barColors = {
-            violet: ['#F5F0FB', '#190D2B'],
-            sage: ['#F1F7F4', '#0C1B15'],
-            ocean: ['#F0F5FA', '#0B1626'],
-            terracotta: ['#FAF3EF', '#1D0E0B'],
-            graphite: ['#F4F4F5', '#111114'],
-            magenta: ['#FDF2F8', '#1F0A16'],
-            coral: ['#FFF4F0', '#210D08'],
-            crimson: ['#FEF2F2', '#210909'],
-            amber: ['#FFFBEB', '#1D1404'],
-            lime: ['#F5FDE8', '#101805'],
-            cyan: ['#ECFEFF', '#061B22'],
-            cobalt: ['#EFF5FF', '#09132B'],
-          };
           var minimalBarColors = {
             violet: ['#F8F7FC', '#110F16'],
             sage: ['#F7F9F8', '#101211'],
@@ -77,12 +64,11 @@
             cobalt: ['#F5F8FF', '#0C101A'],
           };
           var metaTheme = document.querySelector('meta[name="theme-color"]');
-          if (metaTheme && barColors[pal]) {
-            var colorHex =
-              design === 'minimal'
-                ? minimalBarColors[pal][isDark ? 1 : 0]
-                : barColors[pal][isDark ? 1 : 0];
-            metaTheme.setAttribute('content', colorHex);
+          if (metaTheme && minimalBarColors[pal]) {
+            metaTheme.setAttribute(
+              'content',
+              minimalBarColors[pal][isDark ? 1 : 0]
+            );
           }
           var size = localStorage.getItem('sfoglia_text_size_v1');
           if (/^(sm|md|lg|xl)$/.test(size || '')) {

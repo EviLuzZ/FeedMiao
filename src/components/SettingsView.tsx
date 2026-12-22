@@ -956,14 +956,16 @@ export function SettingsView({
           onBack={() => setSubView('main')}
         />
 
-        {/* Graphic Style Card (Classica / Minimal editoriale) */}
+        {/* Graphic Style Card (Minimal / Menù a panino) */}
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3.5">
           <div>
             <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
               Stile grafica
             </h2>
             <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac">
-              Attiva la nuova veste editoriale minimal per provarla subito, oppure torna alla classica in qualsiasi momento.
+              {designStyle === 'drawer'
+                ? 'Barra compatta in alto con menù a panino laterale e spazio massimo per leggere.'
+                : 'Veste editoriale pulita ed essenziale con barra di navigazione standard.'}
             </p>
           </div>
 
@@ -975,28 +977,28 @@ export function SettingsView({
             <button
               type="button"
               role="radio"
-              aria-checked={designStyle === 'classic'}
-              onClick={() => onSetDesignStyle('classic')}
-              className={`inline-flex items-center justify-center min-h-[42px] px-3 rounded-lg text-xs font-semibold transition-colors ${
-                designStyle === 'classic'
-                  ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg shadow-xs'
-                  : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
-              }`}
-            >
-              Classica
-            </button>
-            <button
-              type="button"
-              role="radio"
               aria-checked={designStyle === 'minimal'}
               onClick={() => onSetDesignStyle('minimal')}
-              className={`inline-flex items-center justify-center min-h-[42px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center justify-center min-h-[42px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                 designStyle === 'minimal'
                   ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg shadow-xs'
                   : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
               }`}
             >
-              Minimal editoriale
+              Minimal
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={designStyle === 'drawer'}
+              onClick={() => onSetDesignStyle('drawer')}
+              className={`inline-flex items-center justify-center min-h-[42px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                designStyle === 'drawer'
+                  ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg shadow-xs'
+                  : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
+              }`}
+            >
+              Menù a panino
             </button>
           </div>
         </div>
@@ -1967,7 +1969,7 @@ export function SettingsView({
             )
           }
           title="Aspetto"
-          subtitle={`${designStyle === 'minimal' ? 'Minimal' : 'Classica'} · ${themeLabel} · ${currentPaletteOption.name}`}
+          subtitle={`${designStyle === 'drawer' ? 'Menù a panino' : 'Minimal'} · ${themeLabel} · ${currentPaletteOption.name}`}
           onClick={() => setSubView('appearance')}
         />
 

@@ -5,6 +5,7 @@ import {
   Bookmark,
   Compass,
   Loader2,
+  Menu,
   Moon,
   Plus,
   RefreshCw,
@@ -19,9 +20,11 @@ import {
 import { AmazonView } from './components/AmazonView';
 import { SourceFavicon } from './components/ArticleImage';
 import { DiscoverCard } from './components/DiscoverCard';
+import { DrawerMenu } from './components/DrawerMenu';
 import { ReaderDrawer } from './components/ReaderDrawer';
 import { SettingsView } from './components/SettingsView';
 import { SitesView } from './components/SitesView';
+import { TelegramImportModal } from './components/TelegramImportModal';
 import { TelegramManagePanel } from './components/TelegramManagePanel';
 import { TelegramView } from './components/TelegramView';
 import { useFeedLibrary } from './hooks/useFeedLibrary';
@@ -109,6 +112,8 @@ export default function App() {
     subView: 'main' | 'sites' | 'telegram';
     nonce: number;
   }>({ subView: 'main', nonce: 0 });
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [settingsTelegramImportOpen, setSettingsTelegramImportOpen] = useState(false);
 
   const [articles, setArticles] = useState<Article[]>(() =>
     loadArchivedArticles().filter((a) => !isTelegramFeedId(a.feedId))
@@ -861,14 +866,17 @@ export default function App() {
   const handleOpenFeedView = useCallback(() => {
     setShowSavedOnly(false);
     setActiveView('feed');
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenTelegramView = useCallback(() => {
     setActiveView('telegram');
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenAmazonView = useCallback(() => {
     setActiveView('amazon');
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleSelectAmazonProduct = useCallback((productId: string | null) => {
@@ -1003,11 +1011,13 @@ export default function App() {
     setSelectedCategory('Tutti');
     setShowSavedOnly(true);
     setActiveView('feed');
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenSettingsView = useCallback(() => {
     setSettingsNav((prev) => ({ subView: 'main', nonce: prev.nonce + 1 }));
     setActiveView('settings');
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenSitesInSettings = useCallback(() => {
@@ -1603,22 +1613,163 @@ export default function App() {
     </div>
   );
 
-  const isMinimal = library.designStyle === 'minimal';
+  const isDrawerStyle = library.designStyle === 'drawer';
+  const isMinimal = true;
+
+  useEffect(() => {
+    if (!isDrawerStyle && drawerOpen) {
+      setDrawerOpen(false);
+    }
+  }, [isDrawerStyle, drawerOpen]);
+
+  const drawerTopTitle =
+    activeView === 'feed'
+      ? showSavedOnly
+        ? 'Salvati'
+        : APP_NAME
+      : activeView === 'telegram'
+        ? 'Telegram'
+        : activeView === 'amazon'
+          ? 'Amazon'
+          : 'Impostazioni';
+
+  const hasDrawerBadge =
+    unreadNotificationsCount > 0 || unreadAmazonDropsCount > 0;
+
+  const canRefreshActiveView =
+    (activeView === 'feed' && enabledFeeds.length > 0 && !loadingFeeds) ||
+    (activeView === 'telegram' &&
+      enabledTelegramChannels.length > 0 &&
+      !loadingTelegram) ||
+    (activeView === 'amazon' &&
+      amazonProducts.length > 0 &&
+      !checkingAmazonAll);
+
+  const isRefreshingActiveView =
+    (activeView === 'feed' && loadingFeeds) ||
+    (activeView === 'telegram' && loadingTelegram) ||
+    (activeView === 'amazon' && checkingAmazonAll);
+
+  const handleRefreshActiveView = () => {
+    if (activeView === 'feed') {
+      handleRefreshFeeds();
+    } else if (activeView === 'telegram') {
+      void fetchTelegramChannels(true);
+    } else if (activeView === 'amazon') {
+      void refreshAllAmazonProducts(true);
+    }
+  };
 
   return (
-    <div className="min-h-dvh bg-pal-mist dark:bg-pal-dark-bg text-pal-deep dark:text-pal-mist safe-main-pb safe-px">
-      {/* Signature 5-Color Ribbon (1px hairline in minimal mode) with top safe-area inset */}
-      <div
-        className="sticky top-0 z-40 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md safe-pt"
-        aria-hidden="true"
-      >
-        <div className="h-1.5 w-full pastel-ribbon" />
-      </div>
+    <div
+      className={`min-h-dvh bg-pal-mist dark:bg-pal-dark-bg text-pal-deep dark:text-pal-mist safe-px ${
+        isDrawerStyle ? 'drawer-main-pb' : 'safe-main-pb'
+      }`}
+    >
+      {isDrawerStyle ? (
+        /* Sticky Top Bar with Hamburger Menu (Menù a panino mode) */
+        <header className="sticky top-0 z-40 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md safe-pt">
+          <div className="max-w-[1360px] mx-auto h-14 px-2.5 sm:px-5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                aria-label="Apri menù di navigazione"
+                aria-expanded={drawerOpen}
+                className="relative inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-white/[0.07] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
+              >
+                <Menu className="w-5 h-5" />
+                {hasDrawerBadge && (
+                  <span
+                    aria-label="Nuove notifiche disponibili"
+                    className={`absolute top-2.5 right-2.5 h-2 w-2 rounded-full ring-2 ring-pal-mist dark:ring-pal-dark-bg ${
+                      unreadAmazonDropsCount > 0 && unreadNotificationsCount === 0
+                        ? 'bg-emerald-600'
+                        : 'bg-pal-royal dark:bg-pal-amethyst'
+                    }`}
+                  />
+                )}
+              </button>
 
-      {/* Tablet Left Navigation Rail (md+) */}
+              <button
+                type="button"
+                onClick={handleOpenFeedView}
+                className="flex items-center gap-2.5 min-w-0 rounded-xl px-1 py-1 text-left focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
+              >
+                <img
+                  src={APP_ICON_URL}
+                  alt={APP_NAME}
+                  width={28}
+                  height={28}
+                  className="h-7 w-7 rounded-lg shadow-xs shrink-0 select-none"
+                />
+                <span className="font-editorial text-lg font-semibold tracking-tight text-pal-deep dark:text-pal-mist truncate">
+                  {drawerTopTitle}
+                </span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              {activeView !== 'settings' && (
+                <button
+                  type="button"
+                  onClick={handleRefreshActiveView}
+                  disabled={!canRefreshActiveView && !isRefreshingActiveView}
+                  aria-label="Aggiorna"
+                  title="Aggiorna"
+                  className="inline-flex items-center justify-center min-h-[42px] min-w-[42px] rounded-xl text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-white/[0.07] disabled:opacity-45 transition-colors"
+                >
+                  <RefreshCw
+                    className={`w-[18px] h-[18px] ${
+                      isRefreshingActiveView ? 'animate-spin' : ''
+                    }`}
+                  />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  library.setTheme(
+                    library.resolvedTheme === 'dark' ? 'light' : 'dark'
+                  )
+                }
+                aria-label={
+                  library.resolvedTheme === 'dark'
+                    ? 'Passa al tema chiaro'
+                    : 'Passa al tema scuro'
+                }
+                title={
+                  library.resolvedTheme === 'dark' ? 'Tema chiaro' : 'Tema scuro'
+                }
+                className="inline-flex items-center justify-center min-h-[42px] min-w-[42px] rounded-xl text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-white/[0.07] transition-colors"
+              >
+                {library.resolvedTheme === 'dark' ? (
+                  <Sun className="w-[18px] h-[18px]" />
+                ) : (
+                  <Moon className="w-[18px] h-[18px]" />
+                )}
+              </button>
+            </div>
+          </div>
+          <div className="h-1.5 w-full pastel-ribbon" aria-hidden="true" />
+        </header>
+      ) : (
+        /* Signature 5-Color Ribbon (1px hairline in minimal mode) with top safe-area inset */
+        <div
+          className="sticky top-0 z-40 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md safe-pt"
+          aria-hidden="true"
+        >
+          <div className="h-1.5 w-full pastel-ribbon" />
+        </div>
+      )}
+
+      {/* Tablet Left Navigation Rail (md+) — hidden in Menù a panino mode */}
       <aside
         aria-label="Navigazione tablet"
-        className="hidden md:flex md:flex-col fixed inset-y-0 left-0 z-30 w-[84px] lg:w-[228px] bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-r border-pal-lilac/65 dark:border-pal-amethyst/25 safe-pt safe-pb safe-pl"
+        className={`${
+          isDrawerStyle ? 'hidden' : 'hidden md:flex md:flex-col'
+        } fixed inset-y-0 left-0 z-30 w-[84px] lg:w-[228px] bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-r border-pal-lilac/65 dark:border-pal-amethyst/25 safe-pt safe-pb safe-pl`}
       >
         <div className="flex flex-col h-full pt-7 pb-4 px-3 lg:px-4 gap-5">
           {/* Brand mark */}
@@ -1831,8 +1982,8 @@ export default function App() {
         </div>
       </aside>
 
-      <main className="md:pl-[84px] lg:pl-[228px]">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 md:px-7 lg:px-9 pt-5 sm:pt-7">
+      <main className={isDrawerStyle ? '' : 'md:pl-[84px] lg:pl-[228px]'}>
+        <div className={`max-w-[1360px] mx-auto px-4 sm:px-6 md:px-7 lg:px-9 ${isDrawerStyle ? 'pt-4 sm:pt-6' : 'pt-5 sm:pt-7'}`}>
         {/* Non-blocking In-App Tag Notification Banner */}
         {activeToast && (
           <div
@@ -1908,13 +2059,15 @@ export default function App() {
               {/* Utility Bar */}
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <img
-                    src={APP_ICON_URL}
-                    alt={APP_NAME}
-                    width={46}
-                    height={46}
-                    className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none md:hidden"
-                  />
+                  {!isDrawerStyle && (
+                    <img
+                      src={APP_ICON_URL}
+                      alt={APP_NAME}
+                      width={46}
+                      height={46}
+                      className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none md:hidden"
+                    />
+                  )}
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac truncate">
                       {todayFormatted}
@@ -1974,49 +2127,59 @@ export default function App() {
                     />
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleRefreshFeeds}
-                    disabled={loadingFeeds || enabledFeeds.length === 0}
-                    aria-label="Aggiorna feed RSS"
-                    title="Aggiorna feed"
-                    className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors"
-                  >
-                    <RefreshCw
-                      className={`w-4 h-4 ${loadingFeeds ? 'animate-spin' : ''}`}
-                    />
-                  </button>
+                  {!isDrawerStyle && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleRefreshFeeds}
+                        disabled={loadingFeeds || enabledFeeds.length === 0}
+                        aria-label="Aggiorna feed RSS"
+                        title="Aggiorna feed"
+                        className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors"
+                      >
+                        <RefreshCw
+                          className={`w-4 h-4 ${loadingFeeds ? 'animate-spin' : ''}`}
+                        />
+                      </button>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      library.setTheme(
-                        library.resolvedTheme === 'dark' ? 'light' : 'dark'
-                      )
-                    }
-                    aria-label={
-                      library.resolvedTheme === 'dark'
-                        ? 'Passa al tema chiaro'
-                        : 'Passa al tema scuro'
-                    }
-                    title={
-                      library.resolvedTheme === 'dark'
-                        ? 'Tema chiaro'
-                        : 'Tema scuro'
-                    }
-                    className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 transition-colors"
-                  >
-                    {library.resolvedTheme === 'dark' ? (
-                      <Sun className="w-4 h-4" />
-                    ) : (
-                      <Moon className="w-4 h-4" />
-                    )}
-                  </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          library.setTheme(
+                            library.resolvedTheme === 'dark' ? 'light' : 'dark'
+                          )
+                        }
+                        aria-label={
+                          library.resolvedTheme === 'dark'
+                            ? 'Passa al tema chiaro'
+                            : 'Passa al tema scuro'
+                        }
+                        title={
+                          library.resolvedTheme === 'dark'
+                            ? 'Tema chiaro'
+                            : 'Tema scuro'
+                        }
+                        className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 transition-colors"
+                      >
+                        {library.resolvedTheme === 'dark' ? (
+                          <Sun className="w-4 h-4" />
+                        ) : (
+                          <Moon className="w-4 h-4" />
+                        )}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
               {/* Category Filter Row + Salvati shortcut */}
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+              <div
+                className={`flex items-center overflow-x-auto no-scrollbar ${
+                  isMinimal
+                    ? 'gap-5 border-b border-black/[0.08] dark:border-white/[0.09]'
+                    : 'gap-2'
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -2024,11 +2187,19 @@ export default function App() {
                     setSelectedCategory('Tutti');
                     setSelectedSourceId(null);
                   }}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                    !showSavedOnly && selectedCategory === 'Tutti' && !selectedSourceId
-                      ? getSwatchForCategory('Tutti').activeTabClass
-                      : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
-                  }`}
+                  className={
+                    isMinimal
+                      ? `pb-2.5 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                          !showSavedOnly && selectedCategory === 'Tutti' && !selectedSourceId
+                            ? 'border-pal-royal text-pal-deep dark:border-pal-amethyst dark:text-pal-mist'
+                            : 'border-transparent text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
+                        }`
+                      : `px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                          !showSavedOnly && selectedCategory === 'Tutti' && !selectedSourceId
+                            ? getSwatchForCategory('Tutti').activeTabClass
+                            : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
+                        }`
+                  }
                 >
                   Tutti
                 </button>
@@ -2040,11 +2211,19 @@ export default function App() {
                     setSelectedCategory('Tutti');
                     setSelectedSourceId(null);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                    showSavedOnly
-                      ? 'bg-pal-royal text-pal-mist border border-pal-royal dark:bg-pal-amethyst dark:text-pal-dark-bg dark:border-pal-amethyst'
-                      : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
-                  }`}
+                  className={
+                    isMinimal
+                      ? `inline-flex items-center gap-1.5 pb-2.5 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                          showSavedOnly
+                            ? 'border-pal-royal text-pal-deep dark:border-pal-amethyst dark:text-pal-mist'
+                            : 'border-transparent text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
+                        }`
+                      : `inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                          showSavedOnly
+                            ? 'bg-pal-royal text-pal-mist border border-pal-royal dark:bg-pal-amethyst dark:text-pal-dark-bg dark:border-pal-amethyst'
+                            : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
+                        }`
+                  }
                 >
                   <Bookmark
                     className={`w-3.5 h-3.5 ${showSavedOnly ? 'fill-current' : ''}`}
@@ -2070,11 +2249,19 @@ export default function App() {
                         setSelectedCategory(cat);
                         setSelectedSourceId(null);
                       }}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                        active
-                          ? swatch.activeTabClass
-                          : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
-                      }`}
+                      className={
+                        isMinimal
+                          ? `pb-2.5 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                              active
+                                ? 'border-pal-royal text-pal-deep dark:border-pal-amethyst dark:text-pal-mist'
+                                : 'border-transparent text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
+                            }`
+                          : `px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                              active
+                                ? swatch.activeTabClass
+                                : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
+                            }`
+                      }
                     >
                       {cat}
                     </button>
@@ -2085,7 +2272,11 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setSelectedSourceId(null)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold whitespace-nowrap shrink-0"
+                    className={
+                      isMinimal
+                        ? 'inline-flex items-center gap-1 pb-2.5 -mb-px border-b-2 border-pal-royal dark:border-pal-amethyst text-xs font-semibold text-pal-royal dark:text-pal-amethyst whitespace-nowrap shrink-0'
+                        : 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold whitespace-nowrap shrink-0'
+                    }
                   >
                     <span>{selectedSourceObj.name}</span>
                     <X className="w-3.5 h-3.5" />
@@ -2388,6 +2579,7 @@ export default function App() {
                   onAddChannel={handleAddTelegramChannel}
                   onUpdateChannel={handleUpdateTelegramChannel}
                   onRemoveChannel={handleRemoveTelegramChannel}
+                  onOpenImport={() => setSettingsTelegramImportOpen(true)}
                 />
               </section>
             )}
@@ -2399,7 +2591,8 @@ export default function App() {
         </div>
       </main>
 
-      {/* Smartphone Bottom Navigation Bar (< md): Feed, Telegram, Amazon, Impostazioni */}
+      {/* Smartphone Bottom Navigation Bar (< md) — hidden in Menù a panino mode */}
+      {!isDrawerStyle && (
       <nav
         aria-label="Navigazione principale"
         className={`md:hidden fixed bottom-0 inset-x-0 z-30 border-t safe-pb safe-px ${
@@ -2514,6 +2707,41 @@ export default function App() {
           </button>
         </div>
       </nav>
+      )}
+
+      {/* Slide-out Hamburger Drawer Menu */}
+      {isDrawerStyle && (
+        <DrawerMenu
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          activeView={activeView}
+          showSavedOnly={showSavedOnly}
+          enabledFeedsCount={enabledFeeds.length}
+          savedCount={savedArticles.length}
+          telegramActiveCount={enabledTelegramChannels.length}
+          amazonCount={amazonProducts.length}
+          unreadAmazonDropsCount={unreadAmazonDropsCount}
+          unreadNotificationsCount={unreadNotificationsCount}
+          resolvedTheme={library.resolvedTheme}
+          onToggleTheme={() =>
+            library.setTheme(
+              library.resolvedTheme === 'dark' ? 'light' : 'dark'
+            )
+          }
+          onOpenFeed={handleOpenFeedView}
+          onOpenSaved={handleOpenSavedView}
+          onOpenTelegram={handleOpenTelegramView}
+          onOpenAmazon={handleOpenAmazonView}
+          onOpenSettings={handleOpenSettingsView}
+        />
+      )}
+
+      <TelegramImportModal
+        open={settingsTelegramImportOpen}
+        existingChannels={telegramChannels}
+        onClose={() => setSettingsTelegramImportOpen(false)}
+        onAddChannel={handleAddTelegramChannel}
+      />
 
       {/* Modals */}
       <ReaderDrawer

@@ -3,6 +3,7 @@ import {
   Bell,
   BellOff,
   Clock,
+  Download,
   ExternalLink,
   Loader2,
   Plus,
@@ -38,6 +39,7 @@ interface TelegramManagePanelProps {
   onUpdateChannel: (channelId: string, patch: Partial<TelegramChannel>) => void;
   onRemoveChannel: (channelId: string) => void;
   onOpenPostsAfterAdd?: () => void;
+  onOpenImport?: () => void;
 }
 
 const MAX_CHANNEL_TAGS = 20;
@@ -52,6 +54,7 @@ export function TelegramManagePanel({
   onUpdateChannel,
   onRemoveChannel,
   onOpenPostsAfterAdd,
+  onOpenImport,
 }: TelegramManagePanelProps) {
   const [channelInput, setChannelInput] = useState('');
   const [initialTagsInput, setInitialTagsInput] = useState('');
@@ -497,18 +500,30 @@ export function TelegramManagePanel({
           <p className="text-[11px] text-pal-muted dark:text-pal-lilac">
             Sono supportati solo i canali pubblici con anteprima web attiva.
           </p>
-          <button
-            type="submit"
-            disabled={adding || !channelInput.trim()}
-            className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac disabled:opacity-50 text-xs font-semibold text-pal-mist dark:text-pal-dark-bg transition-colors whitespace-nowrap shrink-0"
-          >
-            {adding ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Plus className="w-4 h-4" />
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenImport && (
+              <button
+                type="button"
+                onClick={onOpenImport}
+                className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/85 dark:border-pal-amethyst/35 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac transition-colors whitespace-nowrap shrink-0"
+              >
+                <Download className="w-4 h-4" />
+                <span>Importa da Telegram</span>
+              </button>
             )}
-            <span>{adding ? 'Verifica in corso…' : 'Aggiungi canale'}</span>
-          </button>
+            <button
+              type="submit"
+              disabled={adding || !channelInput.trim()}
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac disabled:opacity-50 text-xs font-semibold text-pal-mist dark:text-pal-dark-bg transition-colors whitespace-nowrap shrink-0"
+            >
+              {adding ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Plus className="w-4 h-4" />
+              )}
+              <span>{adding ? 'Verifica in corso…' : 'Aggiungi canale'}</span>
+            </button>
+          </div>
         </div>
 
         {addError && (

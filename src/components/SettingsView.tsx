@@ -34,12 +34,11 @@ import {
 import { useSpeechPlayer } from '../hooks/useSpeechPlayer';
 import {
   formatTtsRate,
-  getAiTtsUnavailableReason,
-  getTtsVoiceOption,
+  hasNativeAndroidTts,
+  listDeviceItalianVoices,
   listItalianBrowserVoices,
-  setAiTtsUnavailableReason,
+  openNativeTtsSettings,
   TTS_RATE_OPTIONS,
-  TTS_VOICE_OPTIONS,
   type DeviceVoiceOption,
   type TtsRate,
   type TtsVoiceId,
@@ -339,21 +338,26 @@ export function SettingsView({
   });
   const stopVoicePreviewRef = useRef(voicePreview.stop);
   stopVoicePreviewRef.current = voicePreview.stop;
-  const [aiUnavailableReason, setAiUnavailableReason] = useState<string | null>(() =>
-    getAiTtsUnavailableReason()
-  );
   const [deviceVoices, setDeviceVoices] = useState<DeviceVoiceOption[]>(() =>
     listItalianBrowserVoices()
   );
+  const [loadingVoices, setLoadingVoices] = useState(false);
+
+  const loadVoices = useRef(() => {});
+  loadVoices.current = () => {
+    setLoadingVoices(true);
+    void listDeviceItalianVoices()
+      .then((voices) => {
+        setDeviceVoices(voices);
+      })
+      .finally(() => setLoadingVoices(false));
+  };
 
   useEffect(() => {
-    setAiUnavailableReason(voicePreview.aiUnavailableReason);
-  }, [voicePreview.aiUnavailableReason]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    loadVoices.current();
+    if (hasNativeAndroidTts()) return undefined;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return undefined;
     const syncVoices = () => setDeviceVoices(listItalianBrowserVoices());
-    syncVoices();
     const synth = window.speechSynthesis;
     if (typeof synth.addEventListener === 'function') {
       synth.addEventListener('voiceschanged', syncVoices);
@@ -367,8 +371,7 @@ export function SettingsView({
     if (subView !== 'voice') {
       stopVoicePreviewRef.current();
     } else {
-      setAiUnavailableReason(getAiTtsUnavailableReason());
-      setDeviceVoices(listItalianBrowserVoices());
+      loadVoices.current();
     }
   }, [subView]);
 
@@ -411,7 +414,6 @@ export function SettingsView({
   const currentPaletteOption =
     COLOR_PALETTE_OPTIONS.find((opt) => opt.id === colorPalette) ??
     COLOR_PALETTE_OPTIONS[0];
-  const currentVoiceOption = getTtsVoiceOption(ttsVoice);
   const activeDeviceVoiceOption = useMemo(() => {
     if (deviceVoices.length === 0) {
       return { uri: '', name: 'Voce del dispositivo', lang: 'it-IT' };
@@ -1250,22 +1252,10 @@ export function SettingsView({
       deviceVoices.length > 0
         ? deviceVoices
         : [{ uri: '', name: 'Voce del dispositivo', lang: 'it-IT' }];
-    const isDeviceFallbackActive = Boolean(aiUnavailableReason);
     const selectedDeviceUri = displayedDeviceVoices.some((v) => v.uri === ttsDeviceVoiceUri)
       ? ttsDeviceVoiceUri
       : displayedDeviceVoices[0].uri;
-
-    const handleToggleSample = (voiceId: TtsVoiceId) => {
-      const target = getTtsVoiceOption(voiceId);
-      const isSameActive =
-        voicePreview.activeKey === voiceId &&
-        (voicePreview.status === 'playing' || voicePreview.status === 'loading');
-      if (isSameActive) {
-        voicePreview.stop();
-        return;
-      }
-      void voicePreview.play(target.sampleText, { voice: voiceId, key: voiceId });
-    };
+    const isAndroidNative = hasNativeAndroidTts();
 
     const handleToggleDeviceSample = (dv: DeviceVoiceOption) => {
       const sampleKey = dv.uri || 'device-default';
@@ -1276,8 +1266,8 @@ export function SettingsView({
         voicePreview.stop();
         return;
       }
-      void voicePreview.play(
-        'Ciao, questa è la voce italiana integrata sul tuo dispositivo per leggere gli articoli.',
+      voicePreview.play(
+        'Ciao, questa è la voce italiana gratuita del tuo dispositivo per leggere gli articoli.',
         {
           preferDevice: true,
           deviceVoiceUri: dv.uri,
@@ -1286,222 +1276,125 @@ export function SettingsView({
       );
     };
 
-    const handleRetryAiVoices = () => {
-      voicePreview.stop();
-      setAiTtsUnavailableReason(null);
-      setAiUnavailableReason(null);
-    };
-
     return (
       <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
         <SubViewHeader
           title="Voce di lettura"
-          subtitle={
-            isDeviceFallbackActive
-              ? 'Voci AI non disponibili al momento: è attiva la voce italiana del dispositivo.'
-              : 'Scegli la voce AI per ascoltare gli articoli di Feed e Telegram e imposta la velocità preferita.'
-          }
+          subtitle="Lettura gratuita con la voce italiana integrata del dispositivo, anche offline."
           onBack={() => {
             voicePreview.stop();
             setSubView('main');
           }}
         />
 
-        {isDeviceFallbackActive && (
-          <div
-            role="status"
-            className="rounded-2xl bg-pal-royal/8 dark:bg-pal-amethyst/16 border border-pal-royal/30 dark:border-pal-lilac/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-          >
-            <p className="text-xs leading-relaxed text-pal-deep dark:text-pal-mist">
-              {aiUnavailableReason} Per evitare voci identiche, qui sotto trovi solo{' '}
-              {displayedDeviceVoices.length === 1
-                ? 'l’unica voce italiana disponibile sul dispositivo.'
-                : `le ${displayedDeviceVoices.length} voci italiane distinte installate sul dispositivo.`}
-            </p>
-            <button
-              type="button"
-              onClick={handleRetryAiVoices}
-              className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/85 dark:border-pal-amethyst/35 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/25 dark:hover:bg-pal-deep transition-colors whitespace-nowrap shrink-0"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Riprova voci AI</span>
-            </button>
-          </div>
-        )}
-
-        {/* Selected Voice List with Inline Sample Preview */}
+        {/* Free Device Voices List with Inline Sample Preview */}
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3.5">
           <div className="flex items-start justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-                {isDeviceFallbackActive ? 'Voce del dispositivo' : 'Voce narrante AI'}
+                Voce del dispositivo
               </h2>
               <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac">
-                {isDeviceFallbackActive
-                  ? displayedDeviceVoices.length === 1
+                {loadingVoices
+                  ? 'Ricerca delle voci italiane installate…'
+                  : displayedDeviceVoices.length === 1
                     ? 'Premi play per ascoltare un’anteprima della voce disponibile.'
-                    : 'Tocca una voce per selezionarla o premi play per ascoltare un’anteprima.'
-                  : 'Tocca una voce per selezionarla o premi play per ascoltare un’anteprima.'}
+                    : `Sono disponibili ${displayedDeviceVoices.length} voci italiane sul dispositivo: scegli la tua preferita.`}
               </p>
             </div>
+            <button
+              type="button"
+              onClick={() => loadVoices.current()}
+              disabled={loadingVoices}
+              aria-label="Aggiorna elenco voci"
+              title="Aggiorna elenco voci"
+              className="inline-flex items-center justify-center h-9 w-9 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-deep disabled:opacity-50 transition-colors shrink-0"
+            >
+              <RefreshCw className={`w-4 h-4 ${loadingVoices ? 'animate-spin' : ''}`} />
+            </button>
           </div>
 
-          {isDeviceFallbackActive ? (
-            <div
-              role="radiogroup"
-              aria-label="Voce italiana del dispositivo"
-              className="space-y-2.5"
-            >
-              {displayedDeviceVoices.map((dv) => {
-                const sampleKey = dv.uri || 'device-default';
-                const active = selectedDeviceUri === dv.uri;
-                const isPlayingSample =
-                  voicePreview.activeKey === sampleKey && voicePreview.status === 'playing';
-                return (
-                  <div
-                    key={sampleKey}
-                    className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-colors ${
-                      active
-                        ? 'bg-pal-royal/10 dark:bg-pal-amethyst/22 border-pal-royal dark:border-pal-lilac'
-                        : 'bg-pal-mist/80 dark:bg-pal-dark-bg/55 border-pal-lilac/80 dark:border-pal-amethyst/28 hover:bg-pal-lilac/25 dark:hover:bg-pal-deep'
-                    }`}
+          <div
+            role="radiogroup"
+            aria-label="Voce italiana del dispositivo"
+            className="space-y-2.5"
+          >
+            {displayedDeviceVoices.map((dv) => {
+              const sampleKey = dv.uri || 'device-default';
+              const active = selectedDeviceUri === dv.uri;
+              const isLoadingSample =
+                voicePreview.activeKey === sampleKey && voicePreview.status === 'loading';
+              const isPlayingSample =
+                voicePreview.activeKey === sampleKey && voicePreview.status === 'playing';
+              return (
+                <div
+                  key={sampleKey}
+                  className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-colors ${
+                    active
+                      ? 'bg-pal-royal/10 dark:bg-pal-amethyst/22 border-pal-royal dark:border-pal-lilac'
+                      : 'bg-pal-mist/80 dark:bg-pal-dark-bg/55 border-pal-lilac/80 dark:border-pal-amethyst/28 hover:bg-pal-lilac/25 dark:hover:bg-pal-deep'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => onSetTtsDeviceVoiceUri(dv.uri)}
+                    className="flex items-center gap-3 min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac rounded-lg"
                   >
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => onSetTtsDeviceVoiceUri(dv.uri)}
-                      className="flex items-center gap-3 min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac rounded-lg"
-                    >
-                      <div
-                        className={`flex items-center justify-center h-6 w-6 rounded-full shrink-0 transition-colors ${
-                          active
-                            ? 'bg-pal-royal text-pal-mist dark:bg-pal-lilac dark:text-pal-dark-bg'
-                            : 'border border-pal-lilac dark:border-pal-amethyst/45'
-                        }`}
-                      >
-                        {active && <Check className="w-3.5 h-3.5" />}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
-                          {dv.name}
-                          <span className="ml-2 text-xs font-medium text-pal-muted dark:text-pal-lilac">
-                            {dv.lang}
-                          </span>
-                        </p>
-                        <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac line-clamp-2">
-                          Voce integrata del dispositivo, funziona anche offline.
-                        </p>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleToggleDeviceSample(dv)}
-                      aria-label={
-                        isPlayingSample
-                          ? `Ferma anteprima di ${dv.name}`
-                          : `Ascolta anteprima di ${dv.name}`
-                      }
-                      className={`inline-flex items-center justify-center h-9 px-3 rounded-xl text-xs font-semibold gap-1.5 shrink-0 transition-colors ${
-                        isPlayingSample
-                          ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg'
-                          : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
+                    <div
+                      className={`flex items-center justify-center h-6 w-6 rounded-full shrink-0 transition-colors ${
+                        active
+                          ? 'bg-pal-royal text-pal-mist dark:bg-pal-lilac dark:text-pal-dark-bg'
+                          : 'border border-pal-lilac dark:border-pal-amethyst/45'
                       }`}
                     >
-                      {isPlayingSample ? (
-                        <Square className="w-3 h-3 fill-current" />
-                      ) : (
-                        <Play className="w-3 h-3 fill-current" />
-                      )}
-                      <span className="hidden sm:inline">
-                        {isPlayingSample ? 'Ferma' : 'Prova'}
-                      </span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div
-              role="radiogroup"
-              aria-label="Voce di lettura AI"
-              className="space-y-2.5"
-            >
-              {TTS_VOICE_OPTIONS.map((opt) => {
-                const active = ttsVoice === opt.id;
-                const isLoadingSample =
-                  voicePreview.activeKey === opt.id && voicePreview.status === 'loading';
-                const isPlayingSample =
-                  voicePreview.activeKey === opt.id && voicePreview.status === 'playing';
-                return (
-                  <div
-                    key={opt.id}
-                    className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-colors ${
-                      active
-                        ? 'bg-pal-royal/10 dark:bg-pal-amethyst/22 border-pal-royal dark:border-pal-lilac'
-                        : 'bg-pal-mist/80 dark:bg-pal-dark-bg/55 border-pal-lilac/80 dark:border-pal-amethyst/28 hover:bg-pal-lilac/25 dark:hover:bg-pal-deep'
+                      {active && <Check className="w-3.5 h-3.5" />}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
+                        {dv.name}
+                        <span className="ml-2 text-xs font-medium text-pal-muted dark:text-pal-lilac">
+                          {dv.lang}
+                        </span>
+                      </p>
+                      <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac line-clamp-2">
+                        {dv.network
+                          ? 'Voce gratuita del dispositivo (richiede connessione).'
+                          : 'Voce gratuita integrata, funziona anche offline.'}
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleToggleDeviceSample(dv)}
+                    aria-label={
+                      isPlayingSample
+                        ? `Ferma anteprima di ${dv.name}`
+                        : `Ascolta anteprima di ${dv.name}`
+                    }
+                    className={`inline-flex items-center justify-center h-9 px-3 rounded-xl text-xs font-semibold gap-1.5 shrink-0 transition-colors ${
+                      isPlayingSample || isLoadingSample
+                        ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg'
+                        : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
                     }`}
                   >
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => onSetTtsVoice(opt.id)}
-                      className="flex items-center gap-3 min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac rounded-lg"
-                    >
-                      <div
-                        className={`flex items-center justify-center h-6 w-6 rounded-full shrink-0 transition-colors ${
-                          active
-                            ? 'bg-pal-royal text-pal-mist dark:bg-pal-lilac dark:text-pal-dark-bg'
-                            : 'border border-pal-lilac dark:border-pal-amethyst/45'
-                        }`}
-                      >
-                        {active && <Check className="w-3.5 h-3.5" />}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
-                          {opt.name}
-                          <span className="ml-2 text-xs font-medium text-pal-muted dark:text-pal-lilac">
-                            {opt.tone}
-                          </span>
-                        </p>
-                        <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac line-clamp-2">
-                          {opt.description}
-                        </p>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleToggleSample(opt.id)}
-                      aria-label={
-                        isPlayingSample
-                          ? `Ferma anteprima di ${opt.name}`
-                          : `Ascolta anteprima di ${opt.name}`
-                      }
-                      className={`inline-flex items-center justify-center h-9 px-3 rounded-xl text-xs font-semibold gap-1.5 shrink-0 transition-colors ${
-                        isPlayingSample || isLoadingSample
-                          ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg'
-                          : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
-                      }`}
-                    >
-                      {isLoadingSample ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : isPlayingSample ? (
-                        <Square className="w-3 h-3 fill-current" />
-                      ) : (
-                        <Play className="w-3 h-3 fill-current" />
-                      )}
-                      <span className="hidden sm:inline">
-                        {isLoadingSample ? 'Carico…' : isPlayingSample ? 'Ferma' : 'Prova'}
-                      </span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                    {isLoadingSample ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : isPlayingSample ? (
+                      <Square className="w-3 h-3 fill-current" />
+                    ) : (
+                      <Play className="w-3 h-3 fill-current" />
+                    )}
+                    <span className="hidden sm:inline">
+                      {isLoadingSample ? 'Avvio…' : isPlayingSample ? 'Ferma' : 'Prova'}
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
 
           {voicePreview.status === 'error' && voicePreview.errorMessage && (
             <p
@@ -1511,16 +1404,21 @@ export function SettingsView({
               {voicePreview.errorMessage}
             </p>
           )}
-          {!isDeviceFallbackActive &&
-            voicePreview.source === 'device' &&
-            voicePreview.status === 'playing' && (
-              <p
-                role="status"
-                className="rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 px-3.5 py-2.5 text-xs text-pal-muted dark:text-pal-lilac"
-              >
-                Voce AI non raggiungibile: anteprima riprodotta con la voce integrata del dispositivo.
+
+          {isAndroidNative && (
+            <div className="pt-2 border-t border-pal-lilac/50 dark:border-pal-amethyst/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <p className="text-xs text-pal-muted dark:text-pal-lilac">
+                Vuoi altre voci italiane gratuite? Puoi scaricarle dalle impostazioni vocali di Android.
               </p>
-            )}
+              <button
+                type="button"
+                onClick={() => openNativeTtsSettings()}
+                className="inline-flex items-center justify-center h-9 px-3.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/85 dark:border-pal-amethyst/35 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/25 dark:hover:bg-pal-deep transition-colors whitespace-nowrap shrink-0"
+              >
+                Impostazioni vocali Android
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Default Reading Speed */}
@@ -1567,9 +1465,7 @@ export function SettingsView({
         </div>
 
         <p className="px-1 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-          {isDeviceFallbackActive
-            ? 'Quando i crediti del servizio vocale AI torneranno attivi, potrai premere «Riprova voci AI» per riabilitare le 5 voci neurali.'
-            : 'La voce AI richiede una connessione internet attiva. Se sei offline o il servizio non è disponibile, l’app passa alla voce integrata del dispositivo.'}
+          La lettura utilizza gratuitamente il sintetizzatore vocale del dispositivo (nessun costo e funzionamento offline).
         </p>
       </section>
     );
@@ -2085,11 +1981,7 @@ export function SettingsView({
         <SettingsRow
           icon={<Volume2 className="w-5 h-5" />}
           title="Voce di lettura"
-          subtitle={
-            aiUnavailableReason
-              ? `${activeDeviceVoiceOption.name} · ${formatTtsRate(ttsRate)}`
-              : `${currentVoiceOption.name} · ${currentVoiceOption.tone} · ${formatTtsRate(ttsRate)}`
-          }
+          subtitle={`${activeDeviceVoiceOption.name} · ${formatTtsRate(ttsRate)}`}
           onClick={() => setSubView('voice')}
         />
 

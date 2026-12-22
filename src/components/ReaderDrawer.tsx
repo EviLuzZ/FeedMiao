@@ -25,10 +25,8 @@ import {
   buildArticleSpeechText,
   DEFAULT_TTS_RATE,
   DEFAULT_TTS_VOICE,
-  formatAudioTime,
   formatTtsRate,
-  getAiTtsUnavailableReason,
-  getTtsVoiceOption,
+  listDeviceItalianVoices,
   listItalianBrowserVoices,
   TTS_RATE_OPTIONS,
   type TtsRate,
@@ -145,16 +143,27 @@ export function ReaderDrawer({
   });
   const stopSpeechRef = useRef(speech.stop);
   stopSpeechRef.current = speech.stop;
-  const currentVoiceOption = getTtsVoiceOption(ttsVoice);
-  const aiUnavailable = Boolean(speech.aiUnavailableReason || getAiTtsUnavailableReason());
-  const deviceVoiceLabel = useMemo(() => {
-    if (!aiUnavailable && speech.source !== 'device') return 'Voce del dispositivo';
+  const [deviceVoiceLabel, setDeviceVoiceLabel] = useState<string>(() => {
     const voices = listItalianBrowserVoices();
     const chosen = ttsDeviceVoiceUri
       ? voices.find((v) => v.uri === ttsDeviceVoiceUri)
       : voices[0];
     return chosen ? chosen.name : 'Voce del dispositivo';
-  }, [aiUnavailable, speech.source, ttsDeviceVoiceUri]);
+  });
+
+  useEffect(() => {
+    let active = true;
+    void listDeviceItalianVoices().then((voices) => {
+      if (!active) return;
+      const chosen = ttsDeviceVoiceUri
+        ? voices.find((v) => v.uri === ttsDeviceVoiceUri)
+        : voices[0];
+      setDeviceVoiceLabel(chosen ? chosen.name : 'Voce del dispositivo');
+    });
+    return () => {
+      active = false;
+    };
+  }, [ttsDeviceVoiceUri]);
 
   useEffect(() => {
     setCopied(false);
@@ -353,10 +362,10 @@ export function ReaderDrawer({
     }
     const speechText = buildArticleSpeechText(article, fullContent);
     setAudioPanelOpen(true);
-    void speech.play(speechText, {
+    speech.play(speechText, {
       voice: ttsVoice,
       key: article.articleKey,
-      preferDevice: Boolean(getAiTtsUnavailableReason()),
+      preferDevice: true,
       deviceVoiceUri: ttsDeviceVoiceUri,
     });
   }, [article, fullContent, speech, ttsVoice, ttsDeviceVoiceUri]);
@@ -459,13 +468,7 @@ export function ReaderDrawer({
               onClick={handleToggleListen}
               aria-pressed={audioPanelOpen}
               aria-label={audioPanelOpen ? 'Ferma ascolto articolo' : 'Ascolta articolo'}
-              title={
-                audioPanelOpen
-                  ? 'Ferma ascolto'
-                  : aiUnavailable
-                    ? `Ascolta (${deviceVoiceLabel})`
-                    : `Ascolta (${currentVoiceOption.name})`
-              }
+              title={audioPanelOpen ? 'Ferma ascolto' : `Ascolta (${deviceVoiceLabel})`}
               className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl transition-colors ${
                 audioPanelOpen
                   ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
@@ -666,14 +669,14 @@ export function ReaderDrawer({
                       onClick={() => {
                         if (speech.status === 'idle' || speech.status === 'error') {
                           const speechText = buildArticleSpeechText(article, fullContent);
-                          void speech.play(speechText, {
+                          speech.play(speechText, {
                             voice: ttsVoice,
                             key: article.articleKey,
-                            preferDevice: Boolean(getAiTtsUnavailableReason()),
+                            preferDevice: true,
                             deviceVoiceUri: ttsDeviceVoiceUri,
                           });
                         } else {
-                          void speech.togglePlayPause();
+                          speech.togglePlayPause();
                         }
                       }}
                       aria-label={speech.status === 'playing' ? 'Metti in pausa' : 'Riproduci'}
@@ -690,24 +693,18 @@ export function ReaderDrawer({
 
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-pal-deep dark:text-pal-mist truncate">
-                        {speech.source === 'device' || aiUnavailable
-                          ? deviceVoiceLabel
-                          : `Voce AI · ${currentVoiceOption.name}`}
+                        {deviceVoiceLabel}
                       </p>
                       <p className="text-[11px] text-pal-muted dark:text-pal-lilac truncate">
                         {speech.status === 'loading'
-                          ? 'Generazione audio in corso…'
+                          ? 'Avvio voce…'
                           : speech.status === 'paused'
                             ? 'In pausa'
                             : speech.status === 'error'
                               ? speech.errorMessage || 'Errore audio'
-                              : speech.source === 'device'
-                                ? aiUnavailable
-                                  ? 'Voce del dispositivo (AI non disponibile)'
-                                  : 'Modalità offline attiva'
-                                : speech.status === 'playing'
-                                  ? 'Riproduzione in corso'
-                                  : 'Pronto all’ascolto'}
+                              : speech.totalChunks > 1
+                                ? `Lettura gratuita · parte ${speech.chunkIndex + 1} di ${speech.totalChunks}`
+                                : 'Lettura gratuita · voce del dispositivo'}
                       </p>
                     </div>
                   </div>
@@ -733,24 +730,16 @@ export function ReaderDrawer({
                   </div>
                 </div>
 
-                {speech.source === 'ai' && speech.duration > 0 && (
-                  <div className="flex items-center gap-2.5 pt-0.5">
-                    <span className="text-[11px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac w-9 shrink-0">
-                      {formatAudioTime(speech.currentTime)}
-                    </span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={speech.duration}
-                      step={0.5}
-                      value={Math.min(speech.currentTime, speech.duration)}
-                      onChange={(e) => speech.seek(Number(e.target.value))}
-                      aria-label="Avanzamento audio"
-                      className="w-full h-1.5 accent-pal-royal dark:accent-pal-amethyst cursor-pointer"
-                    />
-                    <span className="text-[11px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac w-9 text-right shrink-0">
-                      {formatAudioTime(speech.duration)}
-                    </span>
+                {speech.totalChunks > 1 && (speech.status === 'playing' || speech.status === 'paused' || speech.status === 'loading') && (
+                  <div className="pt-0.5">
+                    <div className="h-1.5 w-full rounded-full bg-pal-lilac/40 dark:bg-pal-deep overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-pal-royal dark:bg-pal-amethyst transition-all duration-300"
+                        style={{
+                          width: `${Math.min(100, Math.max(4, Math.round(((speech.chunkIndex + 1) / speech.totalChunks) * 100)))}%`,
+                        }}
+                      />
+                    </div>
                   </div>
                 )}
               </div>

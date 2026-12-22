@@ -1,5 +1,6 @@
 package app.sfoglia.rss;
 
+import android.annotation.SuppressLint;
 import android.app.Dialog;
 import android.Manifest;
 import android.app.NotificationChannel;
@@ -250,6 +251,9 @@ public class MainActivity extends BridgeActivity {
     }
 
     private boolean launchExternalAmazonBrowser(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) {
+            return false;
+        }
         try {
             URI uri = URI.create(rawUrl.trim());
             String scheme = uri.getScheme();
@@ -291,9 +295,21 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    @SuppressLint("SetJavaScriptEnabled")
     private void showAmazonVerificationDialog(String reqId, String rawUrl) {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            if (rawUrl == null || rawUrl.trim().isEmpty()) {
+                JSONObject err = new JSONObject();
+                try {
+                    err.put("ok", false);
+                    err.put("error", "Indirizzo Amazon non valido.");
+                } catch (Exception ignored) {
+                    // Ignore
+                }
+                deliverAmazonVerifyResult(reqId, err);
                 return;
             }
             String safeUrl;
@@ -461,17 +477,22 @@ public class MainActivity extends BridgeActivity {
             });
 
             webView.setWebViewClient(new WebViewClient() {
+                @SuppressWarnings("deprecation")
                 @Override
-                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                    Uri target = request.getUrl();
-                    if (target == null) return true;
-                    String scheme = target.getScheme();
-                    if (
-                        scheme != null &&
-                        (scheme.equalsIgnoreCase("https") || scheme.equalsIgnoreCase("http")) &&
-                        isAllowedAmazonHost(target.getHost())
-                    ) {
-                        return false;
+                public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                    if (url == null || url.trim().isEmpty()) return true;
+                    try {
+                        Uri target = Uri.parse(url);
+                        String scheme = target.getScheme();
+                        if (
+                            scheme != null &&
+                            (scheme.equalsIgnoreCase("https") || scheme.equalsIgnoreCase("http")) &&
+                            isAllowedAmazonHost(target.getHost())
+                        ) {
+                            return false;
+                        }
+                    } catch (Exception ignored) {
+                        // Block malformed URLs inside verification dialog
                     }
                     return true;
                 }

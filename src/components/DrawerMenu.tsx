@@ -1,5 +1,6 @@
 import { type TouchEvent, useEffect, useRef } from 'react';
 import {
+  Bell,
   Bookmark,
   Compass,
   Moon,
@@ -30,6 +31,7 @@ interface DrawerMenuProps {
   onOpenSaved: () => void;
   onOpenTelegram: () => void;
   onOpenAmazon: () => void;
+  onOpenAlerts: () => void;
   onOpenSettings: () => void;
 }
 
@@ -50,6 +52,7 @@ export function DrawerMenu({
   onOpenSaved,
   onOpenTelegram,
   onOpenAmazon,
+  onOpenAlerts,
   onOpenSettings,
 }: DrawerMenuProps) {
   const touchStartXRef = useRef<number | null>(null);
@@ -158,15 +161,23 @@ export function DrawerMenu({
       onClick: () => navigate(onOpenAmazon),
     },
     {
+      key: 'alerts',
+      label: 'Avvisi',
+      icon: Bell,
+      active: activeView === 'alerts',
+      count: unreadNotificationsCount > 0 ? unreadNotificationsCount : undefined,
+      dotColor: unreadNotificationsCount > 0 ? 'accent' : undefined,
+      dotLabel:
+        unreadNotificationsCount > 0
+          ? `${unreadNotificationsCount} nuovi avvisi`
+          : undefined,
+      onClick: () => navigate(onOpenAlerts),
+    },
+    {
       key: 'settings',
       label: 'Impostazioni',
       icon: SlidersHorizontal,
       active: activeView === 'settings',
-      dotColor: unreadNotificationsCount > 0 ? 'accent' : undefined,
-      dotLabel:
-        unreadNotificationsCount > 0
-          ? `${unreadNotificationsCount} nuove notifiche`
-          : undefined,
       onClick: () => navigate(onOpenSettings),
     },
   ];
@@ -244,6 +255,8 @@ export function DrawerMenu({
                 onClick={item.onClick}
                 aria-current={item.active ? 'page' : undefined}
                 className={`relative w-full flex items-center justify-between gap-3 min-h-[48px] px-3.5 rounded-xl text-sm transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst ${
+                  item.key === 'saved' ? 'md:hidden ' : ''
+                }${
                   item.active
                     ? 'bg-pal-royal/10 dark:bg-pal-amethyst/18 font-semibold text-pal-royal dark:text-pal-amethyst'
                     : 'font-medium text-pal-body dark:text-pal-dark-body hover:bg-pal-mist dark:hover:bg-white/[0.06] hover:text-pal-deep dark:hover:text-pal-mist'

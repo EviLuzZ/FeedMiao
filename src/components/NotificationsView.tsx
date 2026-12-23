@@ -8,6 +8,7 @@ import {
   Clock,
   Plus,
   RefreshCw,
+  SlidersHorizontal,
   Trash2,
   Wifi,
   X,
@@ -29,7 +30,9 @@ import {
 import { formatRelativeTimeIt } from '../types/feed';
 
 interface NotificationsViewProps {
-  onBack: () => void;
+  onBack?: () => void;
+  alertsOnly?: boolean;
+  onOpenNotificationSettings?: () => void;
   settings: NotificationSettings;
   onUpdateSettings: (next: NotificationSettings) => void;
   history: TagNotificationItem[];
@@ -44,6 +47,8 @@ interface NotificationsViewProps {
 
 export function NotificationsView({
   onBack,
+  alertsOnly = false,
+  onOpenNotificationSettings,
   settings,
   onUpdateSettings,
   history,
@@ -185,17 +190,165 @@ export function NotificationsView({
     setPermState(result);
   };
 
+  const historyCard = (
+    <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+          Avvisi recenti
+          {unreadCount > 0 && (
+            <span className="ml-2 font-mono text-xs font-semibold text-pal-royal dark:text-pal-lilac">
+              ({unreadCount} {unreadCount === 1 ? 'nuovo' : 'nuovi'})
+            </span>
+          )}
+        </h2>
+
+        {history.length > 0 && (
+          <div className="flex items-center gap-3">
+            {unreadCount > 0 && !confirmClear && (
+              <button
+                type="button"
+                onClick={onMarkAllRead}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline"
+              >
+                <CheckCheck className="w-3.5 h-3.5" />
+                <span>Segna letti</span>
+              </button>
+            )}
+            {confirmClear ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClearHistory();
+                    setConfirmClear(false);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
+                >
+                  Conferma
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(false)}
+                  className="px-2.5 py-1 rounded-lg bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-medium text-pal-muted dark:text-pal-lilac"
+                >
+                  Annulla
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClear(true)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Svuota</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {history.length > 0 ? (
+        <div className="divide-y divide-pal-lilac/50 dark:divide-pal-amethyst/20">
+          {history.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onOpenNotification(item)}
+              className="w-full py-3 text-left flex items-start gap-3 hover:opacity-85 transition-opacity"
+            >
+              <span
+                aria-hidden="true"
+                className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${
+                  item.read
+                    ? 'bg-pal-lilac/60 dark:bg-pal-amethyst/30'
+                    : 'bg-pal-royal dark:bg-pal-lilac'
+                }`}
+              />
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-[11px] font-semibold text-pal-royal dark:text-pal-lilac truncate">
+                  {item.matchedTags.map((t) => `#${t}`).join(' · ')}
+                  <span className="font-normal text-pal-muted dark:text-pal-lilac">
+                    {' '}
+                    · {item.sourceName} · {formatRelativeTimeIt(item.receivedAt)}
+                  </span>
+                </p>
+                <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist line-clamp-2 leading-snug">
+                  {item.title}
+                </p>
+              </div>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+            {alertsOnly && settings.tags.length === 0 && (settings.telegramGlobalTags?.length ?? 0) === 0
+              ? 'Non hai ancora impostato nessun tag. Aggiungili nelle opzioni per ricevere gli avvisi qui.'
+              : 'Quando usciranno nuovi articoli che corrispondono ai tuoi tag, li troverai elencati anche qui.'}
+          </p>
+          {alertsOnly &&
+            onOpenNotificationSettings &&
+            settings.tags.length === 0 &&
+            (settings.telegramGlobalTags?.length ?? 0) === 0 && (
+              <button
+                type="button"
+                onClick={onOpenNotificationSettings}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Imposta tag in Opzioni</span>
+              </button>
+            )}
+        </div>
+      )}
+    </div>
+  );
+
+  if (alertsOnly) {
+    return (
+      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
+              Avvisi
+            </h1>
+            <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
+              Notifiche dei tuoi tag seguiti.
+            </p>
+          </div>
+          {onOpenNotificationSettings && (
+            <button
+              type="button"
+              onClick={onOpenNotificationSettings}
+              aria-label="Gestisci tag e notifiche in Opzioni"
+              title="Gestisci tag e notifiche"
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-mist dark:hover:bg-pal-royal/40 shrink-0 transition-colors"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Imposta</span>
+            </button>
+          )}
+        </div>
+
+        {historyCard}
+      </section>
+    );
+  }
+
   return (
     <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
       <div className="space-y-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Torna alle impostazioni</span>
-        </button>
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Torna alle impostazioni</span>
+          </button>
+        )}
 
         <div>
           <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
@@ -537,102 +690,7 @@ export function NotificationsView({
         )}
       </div>
 
-      {/* Recent Tag Notifications History */}
-      <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-            Avvisi recenti
-            {unreadCount > 0 && (
-              <span className="ml-2 font-mono text-xs font-semibold text-pal-royal dark:text-pal-lilac">
-                ({unreadCount} {unreadCount === 1 ? 'nuovo' : 'nuovi'})
-              </span>
-            )}
-          </h2>
-
-          {history.length > 0 && (
-            <div className="flex items-center gap-3">
-              {unreadCount > 0 && !confirmClear && (
-                <button
-                  type="button"
-                  onClick={onMarkAllRead}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline"
-                >
-                  <CheckCheck className="w-3.5 h-3.5" />
-                  <span>Segna letti</span>
-                </button>
-              )}
-              {confirmClear ? (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClearHistory();
-                      setConfirmClear(false);
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
-                  >
-                    Conferma
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClear(false)}
-                    className="px-2.5 py-1 rounded-lg bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-medium text-pal-muted dark:text-pal-lilac"
-                  >
-                    Annulla
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmClear(true)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Svuota</span>
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {history.length > 0 ? (
-          <div className="divide-y divide-pal-lilac/50 dark:divide-pal-amethyst/20">
-            {history.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onOpenNotification(item)}
-                className="w-full py-3 text-left flex items-start gap-3 hover:opacity-85 transition-opacity"
-              >
-                <span
-                  aria-hidden="true"
-                  className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${
-                    item.read
-                      ? 'bg-pal-lilac/60 dark:bg-pal-amethyst/30'
-                      : 'bg-pal-royal dark:bg-pal-lilac'
-                  }`}
-                />
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <p className="text-[11px] font-semibold text-pal-royal dark:text-pal-lilac truncate">
-                    {item.matchedTags.map((t) => `#${t}`).join(' · ')}
-                    <span className="font-normal text-pal-muted dark:text-pal-lilac">
-                      {' '}
-                      · {item.sourceName} · {formatRelativeTimeIt(item.receivedAt)}
-                    </span>
-                  </p>
-                  <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist line-clamp-2 leading-snug">
-                    {item.title}
-                  </p>
-                </div>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-            Quando usciranno nuovi articoli che corrispondono ai tuoi tag, li troverai elencati anche qui.
-          </p>
-        )}
-      </div>
+      {historyCard}
     </section>
   );
 }

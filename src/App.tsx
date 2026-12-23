@@ -21,6 +21,7 @@ import { AmazonView } from './components/AmazonView';
 import { SourceFavicon } from './components/ArticleImage';
 import { DiscoverCard } from './components/DiscoverCard';
 import { DrawerMenu } from './components/DrawerMenu';
+import { NotificationsView } from './components/NotificationsView';
 import { ReaderDrawer } from './components/ReaderDrawer';
 import { SettingsView } from './components/SettingsView';
 import { SitesView } from './components/SitesView';
@@ -111,7 +112,7 @@ export default function App() {
   const readingStats = useReadingStats();
   const [activeView, setActiveView] = useState<ActiveView>('feed');
   const [settingsNav, setSettingsNav] = useState<{
-    subView: 'main' | 'sites' | 'telegram';
+    subView: 'main' | 'sites' | 'telegram' | 'notifications';
     nonce: number;
   }>({ subView: 'main', nonce: 0 });
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -1157,9 +1158,22 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
+  const handleOpenAlertsView = useCallback(() => {
+    setShowSavedOnly(false);
+    setActiveView('alerts');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
   const handleOpenSettingsView = useCallback(() => {
     setShowSavedOnly(false);
     setSettingsNav((prev) => ({ subView: 'main', nonce: prev.nonce + 1 }));
+    setActiveView('settings');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const handleOpenNotificationSettings = useCallback(() => {
+    setShowSavedOnly(false);
+    setSettingsNav((prev) => ({ subView: 'notifications', nonce: prev.nonce + 1 }));
     setActiveView('settings');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
@@ -1324,7 +1338,7 @@ export default function App() {
       setActiveView('feed');
       return true;
     }
-    if (activeView === 'telegram' || activeView === 'amazon') {
+    if (activeView === 'telegram' || activeView === 'amazon' || activeView === 'alerts') {
       setActiveView('feed');
       return true;
     }
@@ -1469,9 +1483,14 @@ export default function App() {
     });
   }, []);
 
-  const unreadNotificationsCount = useMemo(
-    () => notificationHistory.filter((n) => !n.read).length,
+  const tagNotificationHistory = useMemo(
+    () => notificationHistory.filter((n) => n.kind !== 'amazon_price'),
     [notificationHistory]
+  );
+
+  const unreadNotificationsCount = useMemo(
+    () => tagNotificationHistory.filter((n) => !n.read).length,
+    [tagNotificationHistory]
   );
 
   const unreadAmazonDropsCount = useMemo(
@@ -1775,7 +1794,9 @@ export default function App() {
         ? 'Telegram'
         : activeView === 'amazon'
           ? 'Amazon'
-          : 'Impostazioni';
+          : activeView === 'alerts'
+            ? 'Avvisi'
+            : 'Impostazioni';
 
   const hasDrawerBadge =
     unreadNotificationsCount > 0 || unreadAmazonDropsCount > 0;
@@ -2064,6 +2085,48 @@ export default function App() {
 
             <button
               type="button"
+              onClick={handleOpenAlertsView}
+              aria-current={activeView === 'alerts' ? 'page' : undefined}
+              title="Avvisi"
+              className={`relative flex items-center justify-center lg:justify-between gap-3 min-h-[48px] px-3 rounded-xl text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
+                activeView === 'alerts'
+                  ? isMinimal
+                    ? 'font-semibold text-pal-royal dark:text-pal-amethyst'
+                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
+                  : 'font-medium text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
+              }`}
+            >
+              {isMinimal && activeView === 'alerts' && (
+                <span
+                  aria-hidden="true"
+                  className="hidden lg:block absolute left-1 h-1.5 w-1.5 rounded-full bg-pal-royal dark:bg-pal-amethyst"
+                />
+              )}
+              <span className="flex items-center gap-3">
+                <div className="relative shrink-0">
+                  <Bell
+                    className={`w-5 h-5 ${activeView === 'alerts' ? 'fill-current' : ''}`}
+                  />
+                  {unreadNotificationsCount > 0 && (
+                    <span
+                      aria-label={`${unreadNotificationsCount} nuovi avvisi`}
+                      className="lg:hidden absolute -top-1 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-pal-royal dark:bg-pal-amethyst text-pal-mist dark:text-pal-dark-bg text-[9.5px] font-bold leading-none flex items-center justify-center ring-2 ring-pal-mist dark:ring-pal-dark-bg"
+                    >
+                      {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+                    </span>
+                  )}
+                </div>
+                <span className="hidden lg:inline">Avvisi</span>
+              </span>
+              {unreadNotificationsCount > 0 && (
+                <span className="hidden lg:inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-pal-royal dark:bg-pal-amethyst text-pal-mist dark:text-pal-dark-bg font-mono tabular-nums text-[10.5px] font-bold leading-none">
+                  {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={handleOpenSettingsView}
               aria-current={activeView === 'settings' ? 'page' : undefined}
               title="Impostazioni"
@@ -2081,15 +2144,7 @@ export default function App() {
                   className="hidden lg:block absolute left-1 h-1.5 w-1.5 rounded-full bg-pal-royal dark:bg-pal-amethyst"
                 />
               )}
-              <div className="relative shrink-0">
-                <SlidersHorizontal className="w-5 h-5" />
-                {unreadNotificationsCount > 0 && (
-                  <span
-                    aria-label={`${unreadNotificationsCount} nuove notifiche`}
-                    className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-pal-royal dark:bg-pal-lilac ring-2 ring-pal-mist dark:ring-pal-dark-bg"
-                  />
-                )}
-              </div>
+              <SlidersHorizontal className="w-5 h-5 shrink-0" />
               <span className="hidden lg:inline">Impostazioni</span>
             </button>
           </div>
@@ -2318,10 +2373,11 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Category Filter Row + Salvati shortcut (hidden on Salvati in drawer mode) */}
-              {!(isDrawerStyle && showSavedOnly) && (
+              {/* Category Filter Row + Salvati shortcut (on phones in drawer mode Salvati lives inside the drawer) */}
               <div
-                className={`flex items-center overflow-x-auto no-scrollbar ${
+                className={`${
+                  isDrawerStyle && showSavedOnly ? 'hidden md:flex' : 'flex'
+                } items-center overflow-x-auto no-scrollbar ${
                   isMinimal
                     ? 'gap-5 border-b border-black/[0.08] dark:border-white/[0.09]'
                     : 'gap-2'
@@ -2351,7 +2407,6 @@ export default function App() {
                   Tutti
                 </button>
 
-                {!isDrawerStyle && (
                 <button
                   type="button"
                   onClick={() => {
@@ -2361,12 +2416,12 @@ export default function App() {
                   }}
                   className={
                     isMinimal
-                      ? `inline-flex items-center gap-1.5 pb-2.5 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                      ? `${isDrawerStyle ? 'hidden md:inline-flex' : 'inline-flex'} items-center gap-1.5 pb-2.5 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                           showSavedOnly
                             ? 'border-pal-royal text-pal-deep dark:border-pal-amethyst dark:text-pal-mist'
                             : 'border-transparent text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
                         }`
-                      : `inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                      : `${isDrawerStyle ? 'hidden md:inline-flex' : 'inline-flex'} items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                           showSavedOnly
                             ? 'bg-pal-royal text-pal-mist border border-pal-royal dark:bg-pal-amethyst dark:text-pal-dark-bg dark:border-pal-amethyst'
                             : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
@@ -2383,7 +2438,6 @@ export default function App() {
                     </span>
                   )}
                 </button>
-                )}
 
                 {availableCategories.map((cat) => {
                   const active =
@@ -2432,7 +2486,6 @@ export default function App() {
                   </button>
                 )}
               </div>
-              )}
 
               {/* Fetch Error */}
               {fetchError && (
@@ -2641,6 +2694,23 @@ export default function App() {
           />
         )}
 
+        {activeView === 'alerts' && (
+          <NotificationsView
+            alertsOnly
+            onOpenNotificationSettings={handleOpenNotificationSettings}
+            settings={notificationSettings}
+            onUpdateSettings={handleUpdateNotificationSettings}
+            history={tagNotificationHistory}
+            onMarkAllRead={handleMarkAllNotificationsRead}
+            onClearHistory={handleClearNotificationHistory}
+            onOpenNotification={handleOpenNotificationItem}
+            availableCategories={availableCategories}
+            lastUpdated={lastUpdated}
+            loadingFeeds={loadingFeeds}
+            onRefreshNow={handleRefreshFeeds}
+          />
+        )}
+
         {activeView === 'settings' && (
           <SettingsView
             sessions={readingStats.sessions}
@@ -2751,7 +2821,7 @@ export default function App() {
             : 'bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-pal-lilac/65 dark:border-pal-amethyst/25'
         }`}
       >
-        <div className="max-w-lg mx-auto grid grid-cols-4 h-16 px-2 items-center gap-1">
+        <div className="max-w-lg mx-auto grid grid-cols-5 h-16 px-1.5 items-center gap-0.5">
           <button
             type="button"
             onClick={handleOpenFeedView}
@@ -2828,7 +2898,42 @@ export default function App() {
 
           <button
             type="button"
+            onClick={handleOpenAlertsView}
+            aria-current={activeView === 'alerts' ? 'page' : undefined}
+            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] whitespace-nowrap transition-colors ${
+              activeView === 'alerts'
+                ? isMinimal
+                  ? 'font-bold text-pal-royal dark:text-pal-amethyst'
+                  : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
+                : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
+            }`}
+          >
+            <div className="relative">
+              <Bell
+                className={`w-5 h-5 ${activeView === 'alerts' ? 'fill-current' : ''}`}
+              />
+              {unreadNotificationsCount > 0 && (
+                <span
+                  aria-label={`${unreadNotificationsCount} nuovi avvisi`}
+                  className="absolute -top-1 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-pal-royal dark:bg-pal-amethyst text-pal-mist dark:text-pal-dark-bg text-[9.5px] font-bold leading-none flex items-center justify-center ring-2 ring-pal-mist dark:ring-pal-dark-bg"
+                >
+                  {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+                </span>
+              )}
+            </div>
+            <span>Avvisi</span>
+            {isMinimal && activeView === 'alerts' && (
+              <span
+                aria-hidden="true"
+                className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
+              />
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={handleOpenSettingsView}
+            aria-label="Impostazioni"
             aria-current={activeView === 'settings' ? 'page' : undefined}
             className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] whitespace-nowrap transition-colors ${
               activeView === 'settings'
@@ -2838,16 +2943,8 @@ export default function App() {
                 : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
             }`}
           >
-            <div className="relative">
-              <SlidersHorizontal className="w-5 h-5" />
-              {unreadNotificationsCount > 0 && (
-                <span
-                  aria-label={`${unreadNotificationsCount} nuove notifiche`}
-                  className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-pal-royal dark:bg-pal-lilac ring-2 ring-pal-mist dark:ring-pal-dark-bg"
-                />
-              )}
-            </div>
-            <span>Impostazioni</span>
+            <SlidersHorizontal className="w-5 h-5" />
+            <span>Opzioni</span>
             {isMinimal && activeView === 'settings' && (
               <span
                 aria-hidden="true"
@@ -2882,6 +2979,7 @@ export default function App() {
           onOpenSaved={handleOpenSavedView}
           onOpenTelegram={handleOpenTelegramView}
           onOpenAmazon={handleOpenAmazonView}
+          onOpenAlerts={handleOpenAlertsView}
           onOpenSettings={handleOpenSettingsView}
         />
       )}

@@ -140,7 +140,7 @@ interface SettingsViewProps {
   telegramChannelCount: number;
   telegramActiveCount: number;
   telegramTagCount: number;
-  initialSubView?: 'main' | 'sites' | 'telegram';
+  initialSubView?: 'main' | 'sites' | 'telegram' | 'notifications';
   navigationNonce?: number;
 }
 

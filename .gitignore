@@ -11,3 +11,4 @@ coverage/
 *.p12
 *.aab
 android/key.properties
+android/app/src/main/assets/public/

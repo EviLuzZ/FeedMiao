@@ -149,12 +149,19 @@ interface SettingsViewProps {
   cloudSync?: {
     authReady: boolean;
     user: User | null;
+    emailVerified: boolean;
     status: CloudSyncStatus;
     errorMessage: string | null;
+    infoMessage: string | null;
     lastSyncedAt: string | null;
     autoSyncEnabled: boolean;
     onToggleAutoSync: (enabled: boolean) => void;
-    onSignIn: () => void;
+    onSignInGoogle: () => void;
+    onSignInEmail: (email: string, password: string) => Promise<boolean>;
+    onRegisterEmail: (email: string, password: string) => Promise<boolean>;
+    onResendVerification: () => void;
+    onCheckEmailVerified: () => void;
+    onSendPasswordReset: (email: string) => Promise<boolean>;
     onSignOut: () => void;
     onSyncNow: () => void;
     counts: {
@@ -1891,12 +1898,19 @@ export function SettingsView({
         onBack={() => setSubView('main')}
         authReady={cloudSync.authReady}
         user={cloudSync.user}
+        emailVerified={cloudSync.emailVerified}
         status={cloudSync.status}
         errorMessage={cloudSync.errorMessage}
+        infoMessage={cloudSync.infoMessage}
         lastSyncedAt={cloudSync.lastSyncedAt}
         autoSyncEnabled={cloudSync.autoSyncEnabled}
         onToggleAutoSync={cloudSync.onToggleAutoSync}
-        onSignIn={cloudSync.onSignIn}
+        onSignInGoogle={cloudSync.onSignInGoogle}
+        onSignInEmail={cloudSync.onSignInEmail}
+        onRegisterEmail={cloudSync.onRegisterEmail}
+        onResendVerification={cloudSync.onResendVerification}
+        onCheckEmailVerified={cloudSync.onCheckEmailVerified}
+        onSendPasswordReset={cloudSync.onSendPasswordReset}
         onSignOut={cloudSync.onSignOut}
         onSyncNow={cloudSync.onSyncNow}
         counts={cloudSync.counts}
@@ -2094,14 +2108,16 @@ export function SettingsView({
             highlightSubtitle={cloudSync.status === 'error'}
             subtitle={
               cloudSync.user
-                ? cloudSync.status === 'error'
-                  ? 'Errore di sincronizzazione · Tocca per verificare'
-                  : cloudSync.status === 'syncing' || cloudSync.status === 'connecting'
-                    ? `Sincronizzazione in corso · ${cloudSync.user.email || 'Google'}`
-                    : !cloudSync.autoSyncEnabled
-                      ? `In pausa · ${cloudSync.user.email || 'Account Google'}`
-                      : `Collegato · ${cloudSync.user.email || 'Account Google'}`
-                : 'Sincronizza smartphone e tablet con Google'
+                ? !cloudSync.emailVerified
+                  ? 'Conferma email richiesta · Tocca per completare'
+                  : cloudSync.status === 'error'
+                    ? 'Errore di sincronizzazione · Tocca per verificare'
+                    : cloudSync.status === 'syncing' || cloudSync.status === 'connecting'
+                      ? `Sincronizzazione in corso · ${cloudSync.user.email || 'Account cloud'}`
+                      : !cloudSync.autoSyncEnabled
+                        ? `In pausa · ${cloudSync.user.email || 'Account cloud'}`
+                        : `Collegato · ${cloudSync.user.email || 'Account cloud'}`
+                : 'Sincronizza smartphone, tablet e browser'
             }
             onClick={() => setSubView('cloud')}
           />

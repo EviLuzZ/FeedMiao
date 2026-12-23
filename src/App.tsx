@@ -2854,14 +2854,25 @@ export default function App() {
             cloudSync={{
               authReady: cloudSync.authReady,
               user: cloudSync.user,
+              emailVerified: cloudSync.emailVerified,
               status: cloudSync.status,
               errorMessage: cloudSync.errorMessage,
+              infoMessage: cloudSync.infoMessage,
               lastSyncedAt: cloudSync.lastSyncedAt,
               autoSyncEnabled: cloudSync.autoSyncEnabled,
               onToggleAutoSync: cloudSync.setAutoSyncEnabled,
-              onSignIn: () => {
+              onSignInGoogle: () => {
                 void cloudSync.signInWithGoogle();
               },
+              onSignInEmail: cloudSync.signInWithEmail,
+              onRegisterEmail: cloudSync.registerWithEmail,
+              onResendVerification: () => {
+                void cloudSync.resendVerificationEmail();
+              },
+              onCheckEmailVerified: () => {
+                void cloudSync.checkEmailVerified();
+              },
+              onSendPasswordReset: cloudSync.sendPasswordReset,
               onSignOut: () => {
                 void cloudSync.signOutCloud();
               },

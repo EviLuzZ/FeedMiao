@@ -1,11 +1,15 @@
+import { useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
   Cloud,
   CloudOff,
+  Eye,
+  EyeOff,
   Loader2,
   LogOut,
+  Mail,
   RefreshCw,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
@@ -16,12 +20,19 @@ interface CloudSyncViewProps {
   onBack: () => void;
   authReady: boolean;
   user: User | null;
+  emailVerified: boolean;
   status: CloudSyncStatus;
   errorMessage: string | null;
+  infoMessage: string | null;
   lastSyncedAt: string | null;
   autoSyncEnabled: boolean;
   onToggleAutoSync: (enabled: boolean) => void;
-  onSignIn: () => void;
+  onSignInGoogle: () => void;
+  onSignInEmail: (email: string, password: string) => Promise<boolean>;
+  onRegisterEmail: (email: string, password: string) => Promise<boolean>;
+  onResendVerification: () => void;
+  onCheckEmailVerified: () => void;
+  onSendPasswordReset: (email: string) => Promise<boolean>;
   onSignOut: () => void;
   onSyncNow: () => void;
   counts: {
@@ -37,21 +48,39 @@ export function CloudSyncView({
   onBack,
   authReady,
   user,
+  emailVerified,
   status,
   errorMessage,
+  infoMessage,
   lastSyncedAt,
   autoSyncEnabled,
   onToggleAutoSync,
-  onSignIn,
+  onSignInGoogle,
+  onSignInEmail,
+  onRegisterEmail,
+  onResendVerification,
+  onCheckEmailVerified,
+  onSendPasswordReset,
   onSignOut,
   onSyncNow,
   counts,
 }: CloudSyncViewProps) {
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
   const isBusy = status === 'connecting' || status === 'syncing';
+  const isAndroidWebView =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1' ||
+      'SfogliaNative' in window);
 
   const statusLabel = (() => {
     if (!authReady) return 'Verifica accesso in corso…';
     if (!user) return 'Non collegato';
+    if (!emailVerified) return 'Email da confermare';
     if (!autoSyncEnabled) return 'Sincronizzazione in pausa';
     if (status === 'connecting') return 'Collegamento al cloud…';
     if (status === 'syncing') return 'Sincronizzazione in corso…';
@@ -60,6 +89,23 @@ export function CloudSyncView({
       ? `Sincronizzato · ${formatRelativeTimeIt(lastSyncedAt)}`
       : 'Collegato e pronto';
   })();
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) return;
+    if (authMode === 'login') {
+      const ok = await onSignInEmail(trimmedEmail, password);
+      if (ok) setPassword('');
+    } else {
+      const ok = await onRegisterEmail(trimmedEmail, password);
+      if (ok) setPassword('');
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    await onSendPasswordReset(email.trim());
+  };
 
   return (
     <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
@@ -78,7 +124,7 @@ export function CloudSyncView({
             Sincronizzazione cloud
           </h1>
           <p className="mt-1 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-            Mantieni automaticamente allineati smartphone e tablet con il tuo account Google.
+            Mantieni automaticamente allineati smartphone, tablet e browser con un unico account.
           </p>
         </div>
       </div>
@@ -93,27 +139,219 @@ export function CloudSyncView({
               </div>
               <div className="min-w-0">
                 <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-                  Collega il tuo account Google
+                  Accedi o crea il tuo account cloud
                 </h2>
                 <p className="mt-0.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-                  I tuoi dati restano sempre disponibili offline su questo dispositivo. Accedendo con lo stesso account su tablet e smartphone si sincronizzano automaticamente in tempo reale.
+                  I dati restano sempre disponibili offline. Usando email e password la sincronizzazione funziona sia nell’app Android sia dal browser.
                 </p>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onSignIn}
-              disabled={!authReady || isBusy}
-              className="w-full inline-flex items-center justify-center gap-2.5 min-h-[46px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold transition-colors disabled:opacity-60"
+            {/* Mode Switcher */}
+            <div
+              role="tablist"
+              aria-label="Modalità di accesso"
+              className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-pal-mist/90 dark:bg-pal-dark-bg/80 border border-pal-lilac/70 dark:border-pal-amethyst/25"
             >
-              {isBusy ? (
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-              ) : (
-                <Cloud className="w-4 h-4 shrink-0" />
-              )}
-              <span>{isBusy ? 'Accesso in corso…' : 'Accedi con Google'}</span>
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={authMode === 'login'}
+                onClick={() => setAuthMode('login')}
+                className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
+                  authMode === 'login'
+                    ? 'bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist shadow-sm'
+                    : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
+                }`}
+              >
+                Accedi
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={authMode === 'register'}
+                onClick={() => setAuthMode('register')}
+                className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
+                  authMode === 'register'
+                    ? 'bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist shadow-sm'
+                    : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
+                }`}
+              >
+                Crea account
+              </button>
+            </div>
+
+            {/* Email + Password Form */}
+            <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
+              <div className="space-y-1">
+                <label
+                  htmlFor="cloud-sync-email"
+                  className="block text-xs font-medium text-pal-deep dark:text-pal-mist"
+                >
+                  Email
+                </label>
+                <input
+                  id="cloud-sync-email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="nome@esempio.it"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-pal-mist/65 dark:bg-pal-dark-bg/70 border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm text-pal-deep dark:text-pal-mist placeholder:text-pal-muted/70 dark:placeholder:text-pal-lilac/50 focus:outline-none focus:ring-2 focus:ring-pal-royal/40 dark:focus:ring-pal-lilac/40"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="cloud-sync-password"
+                    className="block text-xs font-medium text-pal-deep dark:text-pal-mist"
+                  >
+                    Password
+                  </label>
+                  {authMode === 'login' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleForgotPassword()}
+                      disabled={!authReady || isBusy}
+                      className="text-[11px] font-semibold text-pal-royal dark:text-pal-lilac hover:underline disabled:opacity-50"
+                    >
+                      Password dimenticata?
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <input
+                    id="cloud-sync-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                    required
+                    minLength={authMode === 'register' ? 6 : 1}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={authMode === 'register' ? 'Almeno 6 caratteri' : 'La tua password'}
+                    className="w-full min-h-[44px] pl-3.5 pr-11 rounded-xl bg-pal-mist/65 dark:bg-pal-dark-bg/70 border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm text-pal-deep dark:text-pal-mist placeholder:text-pal-muted/70 dark:placeholder:text-pal-lilac/50 focus:outline-none focus:ring-2 focus:ring-pal-royal/40 dark:focus:ring-pal-lilac/40"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Nascondi password' : 'Mostra password'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 inline-flex items-center justify-center rounded-lg text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={!authReady || isBusy || !email.trim() || !password}
+                className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold transition-colors disabled:opacity-60"
+              >
+                {isBusy ? (
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                ) : (
+                  <Mail className="w-4 h-4 shrink-0" />
+                )}
+                <span>
+                  {isBusy
+                    ? 'Attendere…'
+                    : authMode === 'login'
+                      ? 'Accedi e sincronizza'
+                      : 'Crea account e sincronizza'}
+                </span>
+              </button>
+            </form>
+
+            {/* Google option (secondary; WebView notice if on Android APK) */}
+            {!isAndroidWebView && (
+              <>
+                <div className="flex items-center gap-3">
+                  <div className="h-px flex-1 bg-pal-lilac/60 dark:bg-pal-amethyst/25" />
+                  <span className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac">
+                    oppure
+                  </span>
+                  <div className="h-px flex-1 bg-pal-lilac/60 dark:bg-pal-amethyst/25" />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onSignInGoogle}
+                  disabled={!authReady || isBusy}
+                  className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-deep transition-colors disabled:opacity-60"
+                >
+                  <Cloud className="w-4 h-4 shrink-0 text-pal-royal dark:text-pal-lilac" />
+                  <span>Accedi con Google</span>
+                </button>
+              </>
+            )}
+
+            {isAndroidWebView && (
+              <p className="rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 px-3.5 py-2.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+                Nell’app Android usa{' '}
+                <span className="font-semibold text-pal-deep dark:text-pal-mist">
+                  email e password
+                </span>
+                : funziona direttamente su smartphone, tablet e browser senza blocchi popup di Google.
+              </p>
+            )}
+          </div>
+        ) : !emailVerified ? (
+          <div className="space-y-4">
+            <div className="flex items-start gap-3.5">
+              <div className="h-11 w-11 rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
+                <Mail className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+                  Conferma la tua email
+                </h2>
+                <p className="mt-0.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+                  Abbiamo inviato un link di verifica a{' '}
+                  <span className="font-semibold text-pal-deep dark:text-pal-mist">
+                    {user.email}
+                  </span>
+                  . Aprilo (controlla anche Spam/Promozioni), poi premi il pulsante qui sotto per attivare la sincronizzazione.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <button
+                type="button"
+                onClick={onCheckEmailVerified}
+                disabled={isBusy}
+                className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold transition-colors disabled:opacity-60"
+              >
+                {isBusy ? (
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                )}
+                <span>Ho verificato, attiva</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onResendVerification}
+                disabled={isBusy}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-deep transition-colors disabled:opacity-60"
+              >
+                <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                <span>Reinvia email</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-deep transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5 shrink-0" />
+                <span>Esci</span>
+              </button>
+            </div>
           </div>
         ) : (
           <div className="space-y-4">
@@ -122,7 +360,7 @@ export function CloudSyncView({
                 {user.photoURL ? (
                   <img
                     src={user.photoURL}
-                    alt={user.displayName || 'Account Google'}
+                    alt={user.displayName || 'Account cloud'}
                     referrerPolicy="no-referrer"
                     className="h-11 w-11 rounded-full object-cover border border-pal-lilac/80 dark:border-pal-amethyst/35 shrink-0"
                   />
@@ -133,7 +371,7 @@ export function CloudSyncView({
                 )}
                 <div className="min-w-0">
                   <p className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist truncate">
-                    {user.displayName || 'Account Google'}
+                    {user.displayName || 'Account cloud'}
                   </p>
                   {user.email && (
                     <p className="text-xs text-pal-muted dark:text-pal-lilac truncate">
@@ -206,6 +444,15 @@ export function CloudSyncView({
                 />
               </button>
             </div>
+          </div>
+        )}
+
+        {infoMessage && (
+          <div
+            role="status"
+            className="rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-royal/25 dark:border-pal-amethyst/35 px-3.5 py-2.5 text-xs leading-relaxed text-pal-deep dark:text-pal-mist"
+          >
+            {infoMessage}
           </div>
         )}
 

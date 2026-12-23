@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  browserPopupRedirectResolver,
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   type User,
@@ -25,7 +30,13 @@ import { auth, googleProvider } from '../lib/firebase';
 import type { SavedArticle } from '../lib/savedArticles';
 import type { TelegramChannel } from '../lib/telegram';
 
-export type CloudSyncStatus = 'signed_out' | 'connecting' | 'syncing' | 'synced' | 'error';
+export type CloudSyncStatus =
+  | 'signed_out'
+  | 'unverified_email'
+  | 'connecting'
+  | 'syncing'
+  | 'synced'
+  | 'error';
 
 export interface CloudSyncLocalState {
   preferences: CloudPreferencesPayload;
@@ -149,11 +160,13 @@ export function useCloudSync(
 ) {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [emailVerified, setEmailVerified] = useState(false);
   const [autoSyncEnabled, setAutoSyncEnabledState] = useState<boolean>(() =>
     readCloudEnabledPref()
   );
   const [status, setStatus] = useState<CloudSyncStatus>('signed_out');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
   const localStateRef = useRef(localState);
@@ -181,12 +194,67 @@ export function useCloudSync(
   }, []);
 
   const formatUserError = (err: unknown): string => {
+    const code =
+      err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+        ? err.code
+        : '';
     const raw = err instanceof Error ? err.message : String(err);
-    if (raw.includes('popup-closed-by-user')) {
+
+    if (code === 'auth/popup-closed-by-user' || raw.includes('popup-closed-by-user')) {
       return 'Accesso annullato prima del completamento.';
     }
-    if (raw.includes('popup-blocked')) {
+    if (code === 'auth/cancelled-popup-request' || raw.includes('cancelled-popup-request')) {
+      return 'Un’altra finestra di accesso è già aperta. Chiudila e riprova.';
+    }
+    if (code === 'auth/popup-blocked' || raw.includes('popup-blocked')) {
       return 'Il browser ha bloccato la finestra di accesso Google. Consenti i popup e riprova.';
+    }
+    if (code === 'auth/unauthorized-domain' || raw.includes('unauthorized-domain')) {
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+      return host
+        ? `Dominio non autorizzato in Firebase Authentication (${host}). Aggiungilo in Firebase Console → Authentication → Settings → Authorized domains.`
+        : 'Dominio non autorizzato in Firebase Authentication. Aggiungilo in Authorized domains su Firebase Console.';
+    }
+    if (code === 'auth/invalid-email' || raw.includes('invalid-email')) {
+      return 'Inserisci un indirizzo email valido.';
+    }
+    if (
+      code === 'auth/invalid-credential' ||
+      code === 'auth/wrong-password' ||
+      code === 'auth/user-not-found' ||
+      raw.includes('INVALID_LOGIN_CREDENTIALS')
+    ) {
+      return 'Email o password non corretti. Se non hai ancora un account, vai su «Crea account».';
+    }
+    if (code === 'auth/email-already-in-use' || raw.includes('email-already-in-use')) {
+      return 'Questa email è già registrata. Passa su «Accedi» oppure usa «Password dimenticata?».';
+    }
+    if (code === 'auth/weak-password' || raw.includes('weak-password')) {
+      return 'Scegli una password di almeno 6 caratteri.';
+    }
+    if (code === 'auth/too-many-requests' || raw.includes('too-many-requests')) {
+      return 'Troppi tentativi ravvicinati. Attendi qualche minuto e riprova.';
+    }
+    if (code === 'auth/user-disabled' || raw.includes('user-disabled')) {
+      return 'Questo account risulta disabilitato in Firebase.';
+    }
+    if (code === 'auth/operation-not-allowed' || raw.includes('operation-not-allowed')) {
+      return 'Questo metodo di accesso non è attivo in Firebase Console → Authentication → Sign-in method.';
+    }
+    if (
+      code === 'auth/web-storage-unsupported' ||
+      code === 'auth/bad-request' ||
+      raw.includes('web-storage-unsupported') ||
+      raw.includes('The requested action is invalid')
+    ) {
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+      const isLocal = host === 'localhost' || host === '127.0.0.1';
+      if (isLocal) {
+        return `Dominio "${host}" non autorizzato in Firebase Authentication (e Google blocca i popup nelle WebView Android). Aggiungi "${host}" in Authorized domains su Firebase Console oppure apri FeedMiao direttamente in Chrome dal link web.`;
+      }
+      return host
+        ? `Accesso Google rifiutato da Firebase (${host}). Verifica che il dominio sia in Authorized domains e apri l’app in Chrome senza blocco popup/cookie.`
+        : 'Accesso Google bloccato dal browser o dalla WebView. Apri l’app in Chrome/browser principale e riprova.';
     }
     if (raw.includes('Quota exceeded') || raw.includes('Free daily')) {
       return 'Quota giornaliera gratuita raggiunta. La sincronizzazione riprenderà domani.';
@@ -197,7 +265,9 @@ export function useCloudSync(
     if (raw.includes('Missing or insufficient permissions') || raw.includes('PERMISSION_DENIED')) {
       return 'Permessi insufficienti per la sincronizzazione cloud. Riprova ad accedere.';
     }
-    return 'Si è verificato un errore durante la sincronizzazione cloud.';
+    return code
+      ? `Errore di sincronizzazione cloud (${code}). Riprova tra poco.`
+      : 'Si è verificato un errore durante la sincronizzazione cloud.';
   };
 
   const pushChangesNow = useCallback(async (uid: string) => {
@@ -259,7 +329,9 @@ export function useCloudSync(
   // Auth state listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (nextUser) => {
+      const verified = nextUser?.emailVerified === true;
       setUser(nextUser);
+      setEmailVerified(verified);
       setAuthReady(true);
       if (!nextUser) {
         readyToPushRef.current = false;
@@ -271,17 +343,23 @@ export function useCloudSync(
         lastAmazonSigsRef.current = new Map();
         setStatus('signed_out');
         setErrorMessage(null);
+        setInfoMessage(null);
+      } else if (!verified) {
+        readyToPushRef.current = false;
+        setStatus('unverified_email');
       }
     });
     return unsub;
   }, []);
 
-  // Initial merge + live onSnapshot listeners (strictly gated on authReady && user && autoSyncEnabled)
+  // Initial merge + live onSnapshot listeners (strictly gated on authReady && user && emailVerified && autoSyncEnabled)
   const uid = user?.uid ?? null;
   useEffect(() => {
-    if (!authReady || !uid || !user || !autoSyncEnabled) {
+    if (!authReady || !uid || !user || !emailVerified || !autoSyncEnabled) {
       readyToPushRef.current = false;
-      if (authReady && uid && !autoSyncEnabled) {
+      if (authReady && uid && !emailVerified) {
+        setStatus('unverified_email');
+      } else if (authReady && uid && !autoSyncEnabled) {
         setStatus('synced');
       }
       return;
@@ -465,11 +543,11 @@ export function useCloudSync(
       }
       if (unsubSnapshots) unsubSnapshots();
     };
-  }, [authReady, uid, user, autoSyncEnabled, pushChangesNow]);
+  }, [authReady, uid, user, emailVerified, autoSyncEnabled, pushChangesNow]);
 
   // Debounced outgoing diff sync when local state changes
   useEffect(() => {
-    if (!authReady || !uid || !autoSyncEnabled || !readyToPushRef.current) {
+    if (!authReady || !uid || !emailVerified || !autoSyncEnabled || !readyToPushRef.current) {
       return;
     }
     if (pushTimerRef.current !== null) {
@@ -491,6 +569,7 @@ export function useCloudSync(
   }, [
     authReady,
     uid,
+    emailVerified,
     autoSyncEnabled,
     localState.preferences,
     localState.feeds,
@@ -502,20 +581,138 @@ export function useCloudSync(
 
   const signInWithGoogle = useCallback(async () => {
     setErrorMessage(null);
+    setInfoMessage(null);
     setStatus('connecting');
     try {
-      await signInWithPopup(auth, googleProvider);
+      await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
     } catch (err) {
+      console.error('Google Sign-In error:', err);
       setErrorMessage(formatUserError(err));
-      setStatus(auth.currentUser ? 'error' : 'signed_out');
+      setStatus(auth.currentUser ? (auth.currentUser.emailVerified ? 'error' : 'unverified_email') : 'signed_out');
+    }
+  }, []);
+
+  const signInWithEmail = useCallback(async (email: string, password: string): Promise<boolean> => {
+    setErrorMessage(null);
+    setInfoMessage(null);
+    setStatus('connecting');
+    try {
+      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      if (!cred.user.emailVerified) {
+        setEmailVerified(false);
+        setStatus('unverified_email');
+        setInfoMessage('Conferma prima la tua email dal link ricevuto nella casella di posta.');
+      }
+      return true;
+    } catch (err) {
+      console.error('Email Sign-In error:', err);
+      setErrorMessage(formatUserError(err));
+      setStatus('signed_out');
+      return false;
+    }
+  }, []);
+
+  const registerWithEmail = useCallback(async (email: string, password: string): Promise<boolean> => {
+    setErrorMessage(null);
+    setInfoMessage(null);
+    setStatus('connecting');
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      setEmailVerified(cred.user.emailVerified);
+      try {
+        await sendEmailVerification(cred.user);
+        setInfoMessage(
+          'Account creato! Ti abbiamo inviato un’email con il link di verifica (controlla anche Spam/Promozioni).'
+        );
+      } catch (verifyErr) {
+        console.error('Verification email error:', verifyErr);
+        setInfoMessage(
+          'Account creato, ma non sono riuscito a inviare subito l’email di verifica. Premi «Reinvia email» tra un attimo.'
+        );
+      }
+      setStatus(cred.user.emailVerified ? 'connecting' : 'unverified_email');
+      return true;
+    } catch (err) {
+      console.error('Email Sign-Up error:', err);
+      setErrorMessage(formatUserError(err));
+      setStatus('signed_out');
+      return false;
+    }
+  }, []);
+
+  const resendVerificationEmail = useCallback(async () => {
+    const current = auth.currentUser;
+    if (!current) return;
+    setErrorMessage(null);
+    setInfoMessage(null);
+    setStatus('connecting');
+    try {
+      await sendEmailVerification(current);
+      setInfoMessage('Email di verifica reinviata. Apri il link ricevuto e poi premi «Ho verificato, attiva».');
+    } catch (err) {
+      console.error('Resend verification error:', err);
+      setErrorMessage(formatUserError(err));
+    } finally {
+      setStatus(current.emailVerified ? 'synced' : 'unverified_email');
+    }
+  }, []);
+
+  const checkEmailVerified = useCallback(async () => {
+    const current = auth.currentUser;
+    if (!current) return;
+    setErrorMessage(null);
+    setInfoMessage(null);
+    setStatus('connecting');
+    try {
+      await current.reload();
+      await current.getIdToken(true);
+      const refreshed = auth.currentUser;
+      const verified = refreshed?.emailVerified === true;
+      setUser(refreshed);
+      setEmailVerified(verified);
+      if (verified) {
+        setInfoMessage('Email confermata! Sincronizzazione cloud attivata.');
+        setStatus('connecting');
+      } else {
+        setStatus('unverified_email');
+        setInfoMessage('Email non ancora confermata. Apri il link nella tua casella di posta e riprova.');
+      }
+    } catch (err) {
+      console.error('Reload verification error:', err);
+      setErrorMessage(formatUserError(err));
+      setStatus('unverified_email');
+    }
+  }, []);
+
+  const sendPasswordReset = useCallback(async (email: string): Promise<boolean> => {
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setErrorMessage('Inserisci prima il tuo indirizzo email nel campo qui sopra.');
+      return false;
+    }
+    setErrorMessage(null);
+    setInfoMessage(null);
+    setStatus('connecting');
+    try {
+      await sendPasswordResetEmail(auth, trimmed);
+      setInfoMessage(`Ti abbiamo inviato un’email a ${trimmed} per reimpostare la password.`);
+      setStatus('signed_out');
+      return true;
+    } catch (err) {
+      console.error('Password reset error:', err);
+      setErrorMessage(formatUserError(err));
+      setStatus('signed_out');
+      return false;
     }
   }, []);
 
   const signOutCloud = useCallback(async () => {
     readyToPushRef.current = false;
     setErrorMessage(null);
+    setInfoMessage(null);
     try {
       await signOut(auth);
+      setEmailVerified(false);
       setStatus('signed_out');
       setLastSyncedAt(null);
     } catch (err) {
@@ -524,19 +721,26 @@ export function useCloudSync(
   }, []);
 
   const syncNow = useCallback(async () => {
-    if (!uid) return;
+    if (!uid || !emailVerified) return;
     await pushChangesNow(uid);
-  }, [uid, pushChangesNow]);
+  }, [uid, emailVerified, pushChangesNow]);
 
   return {
     authReady,
     user,
+    emailVerified,
     status,
     errorMessage,
+    infoMessage,
     lastSyncedAt,
     autoSyncEnabled,
     setAutoSyncEnabled,
     signInWithGoogle,
+    signInWithEmail,
+    registerWithEmail,
+    resendVerificationEmail,
+    checkEmailVerified,
+    sendPasswordReset,
     signOutCloud,
     syncNow,
   };

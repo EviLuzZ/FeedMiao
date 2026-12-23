@@ -586,6 +586,15 @@ export function useCloudSync(
     try {
       await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
     } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+          ? err.code
+          : '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setStatus(auth.currentUser ? (auth.currentUser.emailVerified ? 'synced' : 'unverified_email') : 'signed_out');
+        setInfoMessage('Accesso Google annullato.');
+        return;
+      }
       console.error('Google Sign-In error:', err);
       setErrorMessage(formatUserError(err));
       setStatus(auth.currentUser ? (auth.currentUser.emailVerified ? 'error' : 'unverified_email') : 'signed_out');
@@ -605,7 +614,19 @@ export function useCloudSync(
       }
       return true;
     } catch (err) {
-      console.error('Email Sign-In error:', err);
+      const code =
+        err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+          ? err.code
+          : '';
+      const expected =
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found' ||
+        code === 'auth/invalid-email' ||
+        code === 'auth/too-many-requests';
+      if (!expected) {
+        console.error('Email Sign-In error:', err);
+      }
       setErrorMessage(formatUserError(err));
       setStatus('signed_out');
       return false;
@@ -633,7 +654,18 @@ export function useCloudSync(
       setStatus(cred.user.emailVerified ? 'connecting' : 'unverified_email');
       return true;
     } catch (err) {
-      console.error('Email Sign-Up error:', err);
+      const code =
+        err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+          ? err.code
+          : '';
+      const expected =
+        code === 'auth/email-already-in-use' ||
+        code === 'auth/invalid-email' ||
+        code === 'auth/weak-password' ||
+        code === 'auth/too-many-requests';
+      if (!expected) {
+        console.error('Email Sign-Up error:', err);
+      }
       setErrorMessage(formatUserError(err));
       setStatus('signed_out');
       return false;

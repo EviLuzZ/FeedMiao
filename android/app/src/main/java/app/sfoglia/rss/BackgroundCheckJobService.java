@@ -1,0 +1,1191 @@
+package app.sfoglia.rss;
+
+import android.app.job.JobInfo;
+import android.app.job.JobParameters;
+import android.app.job.JobScheduler;
+import android.app.job.JobService;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.PowerManager;
+import android.text.Html;
+import android.util.Xml;
+import java.io.StringReader;
+import java.text.Normalizer;
+import java.text.NumberFormat;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Currency;
+import java.util.Date;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TimeZone;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.xmlpull.v1.XmlPullParser;
+
+/**
+ * Battery-optimized background checker for FeedMiao RSS, Telegram public channels,
+ * and Amazon price drops. Runs natively via JobScheduler without launching the WebView.
+ */
+public class BackgroundCheckJobService extends JobService {
+    public static final int JOB_ID = 4107;
+    private static final String PREFS_NAME = "feedmiao_bg_sync_prefs";
+    private static final String KEY_CONFIG_JSON = "config_json";
+    private static final String KEY_SCHEDULE_SIG = "schedule_sig";
+    private static final String KEY_NOTIFIED_KEYS = "notified_keys_json";
+    private static final String KEY_ETAGS_JSON = "http_cache_headers_json";
+    private static final String KEY_PENDING_NOTIFS = "pending_notifications_json";
+    private static final String KEY_PENDING_AMAZON = "pending_amazon_updates_json";
+    private static final String KEY_LAST_AMAZON_CHECK_MS = "last_amazon_check_ms";
+    private static final String KEY_LAST_BG_RUN_MS = "last_bg_run_ms";
+    private static final String KEY_AMAZON_PRICES_JSON = "amazon_last_prices_json";
+
+    private static final int MAX_RSS_FEEDS = 20;
+    private static final int MAX_TG_CHANNELS = 15;
+    private static final int MAX_AMAZON_PRODUCTS = 15;
+    private static final int MAX_NOTIFIED_KEYS = 350;
+    private static final int MAX_PENDING_EVENTS = 40;
+    private static final int MAX_ALERTS_PER_RUN = 3;
+    private static final int MAX_ITEMS_PER_SOURCE = 20;
+    private static final int MAX_ETAG_ENTRIES = 60;
+    private static final long AMAZON_MIN_COOLDOWN_MS = 3L * 60L * 60L * 1000L; // 3 hours
+    private static final long MIN_RUN_GAP_MS = 4L * 60L * 1000L; // Guard against duplicate wake-ups
+    private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
+    private static final Pattern WHITESPACE_RE = Pattern.compile("\\s+");
+
+    // Telegram public preview HTML extraction patterns (t.me/s/<username>)
+    private static final Pattern TG_TITLE_RE = Pattern.compile(
+        "class=\"tgme_channel_info_header_title\"[^>]*>.*?<span[^>]*>(.*?)</span>",
+        Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+    );
+    private static final Pattern TG_MESSAGE_SPLIT_RE = Pattern.compile(
+        "data-post=\"([A-Za-z0-9_]+/\\d+)\"",
+        Pattern.CASE_INSENSITIVE
+    );
+    private static final Pattern TG_TEXT_RE = Pattern.compile(
+        "class=\"tgme_widget_message_text[^\"]*\"[^>]*>(.*?)</div>",
+        Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+    );
+    private static final Pattern TG_PREVIEW_TITLE_RE = Pattern.compile(
+        "class=\"link_preview_title\"[^>]*>(.*?)</div>",
+        Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+    );
+    private static final Pattern TG_DATETIME_RE = Pattern.compile(
+        "<time[^>]+datetime=\"([^\"]+)\"",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    // Amazon mobile/desktop HTML price extraction patterns
+    private static final Pattern AMZ_PRICE_OFFSCREEN_RE = Pattern.compile(
+        "(?:corePriceDisplay_desktop_feature_div|corePrice_feature_div|corePrice_mobile_feature_div|apex_offerDisplay_desktop)[^>]*>.*?priceToPay.*?a-offscreen\"[^>]*>([^<]+)<",
+        Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+    );
+    private static final Pattern AMZ_PRICE_FALLBACK_RE = Pattern.compile(
+        "id=\"(?:priceblock_dealprice|priceblock_ourprice|priceblock_saleprice|price_inside_buybox|newBuyBoxPrice)\"[^>]*>([^<]+)<",
+        Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+    );
+    private static final Pattern AMZ_PRICE_WHOLE_FRAC_RE = Pattern.compile(
+        "class=\"a-price-whole\"[^>]*>([0-9.,]+)(?:<span[^>]*>.*?</span>)?</span>\\s*<span class=\"a-price-fraction\"[^>]*>([0-9]{1,2})<",
+        Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+    );
+    private static final Pattern AMZ_TITLE_RE = Pattern.compile(
+        "id=\"productTitle\"[^>]*>(.*?)</span>",
+        Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+    );
+
+    private static volatile boolean sForegroundActive = false;
+    private static final AtomicBoolean sJobRunning = new AtomicBoolean(false);
+    private final AtomicBoolean mCancelled = new AtomicBoolean(false);
+
+    public static void setForegroundActive(boolean active) {
+        sForegroundActive = active;
+    }
+
+    public static void saveConfigAndSchedule(Context context, String configJson) {
+        if (context == null || configJson == null || configJson.trim().isEmpty()) return;
+        final Context appContext = context.getApplicationContext();
+        try {
+            JSONObject incoming = new JSONObject(configJson);
+            SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+
+            // Merge notifiedKeys (union) so native background detections are never clobbered
+            LinkedHashSet<String> mergedKeys = new LinkedHashSet<>();
+            JSONArray existingArr = readJsonArray(prefs.getString(KEY_NOTIFIED_KEYS, "[]"));
+            for (int i = 0; i < existingArr.length(); i++) {
+                String k = existingArr.optString(i, "").trim();
+                if (!k.isEmpty()) mergedKeys.add(k);
+            }
+            JSONArray incomingKeys = incoming.optJSONArray("notifiedKeys");
+            if (incomingKeys != null) {
+                for (int i = 0; i < incomingKeys.length(); i++) {
+                    String k = incomingKeys.optString(i, "").trim();
+                    if (!k.isEmpty()) mergedKeys.add(k);
+                }
+            }
+            List<String> keyList = new ArrayList<>(mergedKeys);
+            if (keyList.size() > MAX_NOTIFIED_KEYS) {
+                keyList = keyList.subList(keyList.size() - MAX_NOTIFIED_KEYS, keyList.size());
+            }
+            JSONArray mergedKeysJson = new JSONArray();
+            for (String k : keyList) mergedKeysJson.put(k);
+
+            // Strip notifiedKeys from stored config to keep config compact
+            incoming.remove("notifiedKeys");
+
+            prefs.edit()
+                .putString(KEY_CONFIG_JSON, incoming.toString())
+                .putString(KEY_NOTIFIED_KEYS, mergedKeysJson.toString())
+                .apply();
+
+            syncJobSchedule(appContext, incoming);
+        } catch (Exception ignored) {
+            // Ignore malformed sync config
+        }
+    }
+
+    public static void syncJobSchedule(Context context) {
+        if (context == null) return;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        try {
+            JSONObject cfg = new JSONObject(prefs.getString(KEY_CONFIG_JSON, "{}"));
+            syncJobSchedule(context.getApplicationContext(), cfg);
+        } catch (Exception ignored) {
+            // Ignore
+        }
+    }
+
+    private static void syncJobSchedule(Context context, JSONObject cfg) {
+        JobScheduler scheduler = (JobScheduler) context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+        if (scheduler == null) return;
+
+        boolean bgEnabled = cfg.optBoolean("backgroundEnabled", true);
+        boolean hasRssWork =
+            cfg.optBoolean("tagsEnabled", true)
+                && hasNonEmptyArray(cfg, "tags")
+                && hasNonEmptyArray(cfg, "feeds");
+        boolean hasTgWork =
+            cfg.optBoolean("telegramPushEnabled", true)
+                && hasNonEmptyArray(cfg, "telegramChannels")
+                && (hasNonEmptyArray(cfg, "telegramGlobalTags")
+                    || (cfg.optBoolean("tagsEnabled", true) && hasNonEmptyArray(cfg, "tags"))
+                    || anyTelegramChannelHasTags(cfg.optJSONArray("telegramChannels")));
+        boolean hasAmazonWork = hasNonEmptyArray(cfg, "amazonProducts");
+        boolean hasAnyWork = hasRssWork || hasTgWork || hasAmazonWork;
+
+        if (!bgEnabled || !hasAnyWork) {
+            scheduler.cancel(JOB_ID);
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit().putString(KEY_SCHEDULE_SIG, "off").apply();
+            return;
+        }
+
+        int rawInterval = cfg.optInt("backgroundIntervalMinutes", 30);
+        int intervalMin;
+        if (rawInterval <= 15) intervalMin = 15;
+        else if (rawInterval <= 30) intervalMin = 30;
+        else intervalMin = 60;
+        boolean wifiOnly = cfg.optBoolean("backgroundWifiOnly", false);
+
+        String sig = "on|" + intervalMin + "|" + (wifiOnly ? "wifi" : "any");
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String prevSig = prefs.getString(KEY_SCHEDULE_SIG, "");
+
+        boolean alreadyScheduled = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            alreadyScheduled = scheduler.getPendingJob(JOB_ID) != null;
+        } else {
+            for (JobInfo info : scheduler.getAllPendingJobs()) {
+                if (info.getId() == JOB_ID) {
+                    alreadyScheduled = true;
+                    break;
+                }
+            }
+        }
+
+        if (sig.equals(prevSig) && alreadyScheduled) {
+            return; // Avoid resetting periodic timer unnecessarily
+        }
+
+        long intervalMs = intervalMin * 60L * 1000L;
+        long flexMs = Math.max(5L * 60L * 1000L, intervalMs / 3L);
+
+        ComponentName component = new ComponentName(context, BackgroundCheckJobService.class);
+        JobInfo.Builder builder = new JobInfo.Builder(JOB_ID, component)
+            .setRequiredNetworkType(wifiOnly ? JobInfo.NETWORK_TYPE_UNMETERED : JobInfo.NETWORK_TYPE_ANY)
+            .setPersisted(true);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            builder.setPeriodic(intervalMs, flexMs);
+        } else {
+            builder.setPeriodic(intervalMs);
+        }
+
+        // Extra battery hint on Android 9+ (API 28+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            builder.setPrefetch(false);
+        }
+
+        try {
+            int result = scheduler.schedule(builder.build());
+            if (result == JobScheduler.RESULT_SUCCESS) {
+                prefs.edit().putString(KEY_SCHEDULE_SIG, sig).apply();
+            }
+        } catch (Exception ignored) {
+            // Ignore scheduling restriction errors on heavily customized ROMs
+        }
+    }
+
+    public static String drainPendingEventsJson(Context context) {
+        JSONObject out = new JSONObject();
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            JSONArray notifs = readJsonArray(prefs.getString(KEY_PENDING_NOTIFS, "[]"));
+            JSONArray amazonUpdates = readJsonArray(prefs.getString(KEY_PENDING_AMAZON, "[]"));
+            JSONArray notifiedKeys = readJsonArray(prefs.getString(KEY_NOTIFIED_KEYS, "[]"));
+            long lastBgRunMs = prefs.getLong(KEY_LAST_BG_RUN_MS, 0L);
+
+            if (notifs.length() > 0 || amazonUpdates.length() > 0) {
+                prefs.edit()
+                    .putString(KEY_PENDING_NOTIFS, "[]")
+                    .putString(KEY_PENDING_AMAZON, "[]")
+                    .apply();
+            }
+
+            out.put("notifications", notifs);
+            out.put("amazonUpdates", amazonUpdates);
+            out.put("notifiedKeys", notifiedKeys);
+            out.put("lastBgRunMs", lastBgRunMs);
+        } catch (Exception ignored) {
+            // Return empty structure
+        }
+        return out.toString();
+    }
+
+    @Override
+    public boolean onStartJob(final JobParameters params) {
+        mCancelled.set(false);
+        if (sForegroundActive) {
+            return false; // Foreground auto-refresh is already handling checks
+        }
+        if (!sJobRunning.compareAndSet(false, true)) {
+            return false;
+        }
+        final Context appContext = getApplicationContext();
+        Thread worker = new Thread(() -> {
+            try {
+                runCheckCycle(appContext, mCancelled);
+            } catch (Exception ignored) {
+                // Swallow unexpected errors cleanly to protect battery
+            } finally {
+                sJobRunning.set(false);
+                try {
+                    jobFinished(params, false);
+                } catch (Exception ignored) {
+                    // Ignore
+                }
+            }
+        }, "feedmiao-bg-check");
+        worker.setPriority(Thread.MIN_PRIORITY);
+        worker.setDaemon(true);
+        worker.start();
+        return true;
+    }
+
+    @Override
+    public boolean onStopJob(JobParameters params) {
+        mCancelled.set(true);
+        return false; // Wait for next battery-friendly scheduled window
+    }
+
+    private static void runCheckCycle(Context context, AtomicBoolean cancelled) {
+        if (!MainActivity.hasNotificationPermission(context)) {
+            return; // Zero network/battery use if user blocked OS notifications
+        }
+        if (isPowerSaveActive(context)) {
+            return; // Respect Android Battery Saver mode automatically
+        }
+
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        long nowMs = System.currentTimeMillis();
+        long lastRunMs = prefs.getLong(KEY_LAST_BG_RUN_MS, 0L);
+        if (lastRunMs > 0L && (nowMs - lastRunMs) < MIN_RUN_GAP_MS) {
+            return;
+        }
+
+        JSONObject cfg;
+        try {
+            cfg = new JSONObject(prefs.getString(KEY_CONFIG_JSON, "{}"));
+        } catch (Exception ex) {
+            return;
+        }
+        if (!cfg.optBoolean("backgroundEnabled", true)) {
+            return;
+        }
+        if (cfg.optBoolean("backgroundWifiOnly", false) && MainActivity.isNetworkMetered(context)) {
+            return;
+        }
+
+        boolean respectBatterySaver = cfg.optBoolean("respectBatterySaver", true);
+        if (respectBatterySaver && isPowerSaveActive(context)) {
+            return;
+        }
+
+        boolean tagsEnabled = cfg.optBoolean("tagsEnabled", true);
+        boolean tgPushEnabled = cfg.optBoolean("telegramPushEnabled", true);
+        List<String> globalTags = tagsEnabled ? readStringList(cfg.optJSONArray("tags"), 30) : Collections.emptyList();
+        List<String> tgGlobalTags = tgPushEnabled ? readStringList(cfg.optJSONArray("telegramGlobalTags"), 30) : Collections.emptyList();
+
+        JSONArray feeds = cfg.optJSONArray("feeds");
+        JSONArray tgChannels = cfg.optJSONArray("telegramChannels");
+        JSONArray amazonProducts = cfg.optJSONArray("amazonProducts");
+
+        boolean checkRss = !globalTags.isEmpty() && feeds != null && feeds.length() > 0;
+        boolean checkTg =
+            tgPushEnabled
+                && tgChannels != null
+                && tgChannels.length() > 0
+                && (!tgGlobalTags.isEmpty() || !globalTags.isEmpty() || anyTelegramChannelHasTags(tgChannels));
+        long lastAmazonMs = prefs.getLong(KEY_LAST_AMAZON_CHECK_MS, 0L);
+        boolean checkAmazon =
+            amazonProducts != null
+                && amazonProducts.length() > 0
+                && (nowMs - lastAmazonMs) >= AMAZON_MIN_COOLDOWN_MS;
+
+        if (!checkRss && !checkTg && !checkAmazon) {
+            return;
+        }
+
+        // Record run timestamp early
+        prefs.edit().putLong(KEY_LAST_BG_RUN_MS, nowMs).apply();
+
+        // Load seen keys & HTTP cache headers (ETag / Last-Modified)
+        JSONArray seenArr = readJsonArray(prefs.getString(KEY_NOTIFIED_KEYS, "[]"));
+        LinkedHashSet<String> seenSet = new LinkedHashSet<>();
+        for (int i = 0; i < seenArr.length(); i++) {
+            String k = seenArr.optString(i, "").trim();
+            if (!k.isEmpty()) seenSet.add(k);
+        }
+        boolean wasSeeded = !seenSet.isEmpty();
+
+        JSONObject cacheHeaders = readJsonObject(prefs.getString(KEY_ETAGS_JSON, "{}"));
+        JSONArray pendingNotifs = readJsonArray(prefs.getString(KEY_PENDING_NOTIFS, "[]"));
+        JSONArray pendingAmazon = readJsonArray(prefs.getString(KEY_PENDING_AMAZON, "[]"));
+        JSONObject lastAmazonPrices = readJsonObject(prefs.getString(KEY_AMAZON_PRICES_JSON, "{}"));
+
+        List<JSONObject> newAlerts = new ArrayList<>();
+        String nowIso = formatIsoUtc(nowMs);
+        boolean dirtySeen = false;
+        boolean dirtyCache = false;
+        boolean dirtyAmazonPrices = false;
+
+        // --- 1. RSS Feeds (with ETag / Last-Modified conditional GET) ---
+        if (checkRss && !cancelled.get()) {
+            int limit = Math.min(feeds.length(), MAX_RSS_FEEDS);
+            for (int i = 0; i < limit && !cancelled.get() && !sForegroundActive; i++) {
+                JSONObject feed = feeds.optJSONObject(i);
+                if (feed == null) continue;
+                String url = feed.optString("url", "").trim();
+                String feedName = feed.optString("name", "").trim();
+                String feedCat = feed.optString("category", "").trim();
+                if (!FeedWidgetStore.isSafeHttpUrl(url)) continue;
+
+                JSONObject cond = cacheHeaders.optJSONObject(url);
+                String etag = cond != null ? cond.optString("etag", "") : "";
+                String lastMod = cond != null ? cond.optString("lastModified", "") : "";
+
+                JSONObject res = MainActivity.performConditionalFetch(
+                    url,
+                    "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5",
+                    etag,
+                    lastMod
+                );
+                if (res.optBoolean("notModified", false)) {
+                    continue; // 304 Not Modified -> 0 bytes downloaded, skip parsing!
+                }
+                if (!res.optBoolean("ok", false)) continue;
+
+                String newEtag = res.optString("etag", "");
+                String newLastMod = res.optString("lastModified", "");
+                if (!newEtag.isEmpty() || !newLastMod.isEmpty()) {
+                    putCacheHeader(cacheHeaders, url, newEtag, newLastMod);
+                    dirtyCache = true;
+                }
+
+                String xml = res.optString("text", "");
+                if (xml.isEmpty()) continue;
+
+                List<CandidateItem> items = parseRssXml(xml, feedName, feedCat);
+                for (CandidateItem art : items) {
+                    if (seenSet.contains(art.articleKey)) continue;
+                    seenSet.add(art.articleKey);
+                    dirtySeen = true;
+                    if (!wasSeeded) continue; // Silent baseline seeding on first run
+
+                    List<String> matched = matchTags(art, globalTags);
+                    if (matched.isEmpty()) continue;
+
+                    JSONObject notif = buildNotificationJson(art, matched, nowIso, "tag", "");
+                    if (notif != null) {
+                        newAlerts.add(notif);
+                    }
+                }
+            }
+        }
+
+        // --- 2. Public Telegram Channels (t.me/s/<username> with conditional GET) ---
+        if (checkTg && !cancelled.get()) {
+            int limit = Math.min(tgChannels.length(), MAX_TG_CHANNELS);
+            for (int i = 0; i < limit && !cancelled.get() && !sForegroundActive; i++) {
+                JSONObject ch = tgChannels.optJSONObject(i);
+                if (ch == null) continue;
+                String username = ch.optString("username", "").trim().toLowerCase(Locale.ROOT);
+                if (!username.matches("^[a-z][a-z0-9_]{3,31}$")) continue;
+                String chName = ch.optString("name", "@" + username).trim();
+                String chCat = ch.optString("category", "Telegram").trim();
+                List<String> chTags = readStringList(ch.optJSONArray("tags"), 20);
+
+                Set<String> effectiveSet = new LinkedHashSet<>();
+                effectiveSet.addAll(tgGlobalTags);
+                effectiveSet.addAll(globalTags);
+                effectiveSet.addAll(chTags);
+                if (effectiveSet.isEmpty()) continue;
+                List<String> effectiveTags = new ArrayList<>(effectiveSet);
+
+                String url = "https://t.me/s/" + username;
+                JSONObject cond = cacheHeaders.optJSONObject(url);
+                String etag = cond != null ? cond.optString("etag", "") : "";
+                String lastMod = cond != null ? cond.optString("lastModified", "") : "";
+
+                JSONObject res = MainActivity.performConditionalFetch(
+                    url,
+                    "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
+                    etag,
+                    lastMod
+                );
+                if (res.optBoolean("notModified", false)) {
+                    continue;
+                }
+                if (!res.optBoolean("ok", false)) continue;
+
+                String newEtag = res.optString("etag", "");
+                String newLastMod = res.optString("lastModified", "");
+                if (!newEtag.isEmpty() || !newLastMod.isEmpty()) {
+                    putCacheHeader(cacheHeaders, url, newEtag, newLastMod);
+                    dirtyCache = true;
+                }
+
+                String html = res.optString("text", "");
+                if (html.isEmpty()) continue;
+
+                List<CandidateItem> posts = parseTelegramHtml(html, username, chName, chCat);
+                for (CandidateItem post : posts) {
+                    if (seenSet.contains(post.articleKey)) continue;
+                    seenSet.add(post.articleKey);
+                    dirtySeen = true;
+                    if (!wasSeeded) continue;
+
+                    List<String> matched = matchTags(post, effectiveTags);
+                    if (matched.isEmpty()) continue;
+
+                    JSONObject notif = buildNotificationJson(post, matched, nowIso, "tag", "");
+                    if (notif != null) {
+                        newAlerts.add(notif);
+                    }
+                }
+            }
+        }
+
+        // --- 3. Amazon Price Drop Check (conservative 3h cooldown + stop on CAPTCHA) ---
+        if (checkAmazon && !cancelled.get()) {
+            prefs.edit().putLong(KEY_LAST_AMAZON_CHECK_MS, nowMs).apply();
+            int limit = Math.min(amazonProducts.length(), MAX_AMAZON_PRODUCTS);
+            for (int i = 0; i < limit && !cancelled.get() && !sForegroundActive; i++) {
+                JSONObject prod = amazonProducts.optJSONObject(i);
+                if (prod == null) continue;
+                String prodId = prod.optString("id", "").trim();
+                String url = prod.optString("url", "").trim();
+                String currency = prod.optString("currency", "EUR").trim();
+                String title = prod.optString("title", "Prodotto Amazon").trim();
+                boolean notifyAnyDrop = prod.optBoolean("notifyOnAnyDrop", true);
+                double targetPrice = prod.has("targetPrice") && !prod.isNull("targetPrice")
+                    ? prod.optDouble("targetPrice", -1.0)
+                    : -1.0;
+                double cfgPrevPrice = prod.has("currentPrice") && !prod.isNull("currentPrice")
+                    ? prod.optDouble("currentPrice", -1.0)
+                    : -1.0;
+                double storedPrevPrice = lastAmazonPrices.has(prodId)
+                    ? lastAmazonPrices.optDouble(prodId, -1.0)
+                    : -1.0;
+                double prevPrice = storedPrevPrice > 0 ? storedPrevPrice : cfgPrevPrice;
+
+                if (prodId.isEmpty() || !FeedWidgetStore.isSafeHttpUrl(url)) continue;
+
+                JSONObject res = MainActivity.performConditionalFetch(
+                    url,
+                    "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "",
+                    ""
+                );
+                if (!res.optBoolean("ok", false)) continue;
+                String html = res.optString("text", "");
+                if (html.isEmpty()) continue;
+
+                String lowerHead = html.substring(0, Math.min(html.length(), 40000)).toLowerCase(Locale.ROOT);
+                if (
+                    (lowerHead.contains("validatecaptcha")
+                        || lowerHead.contains("type the characters you see in this image")
+                        || lowerHead.contains("digita i caratteri che vedi in questa immagine"))
+                        && !html.contains("productTitle")
+                        && !html.contains("corePrice")
+                ) {
+                    break; // Stop immediately on anti-bot challenge to avoid draining battery or escalating blocks
+                }
+
+                double newPrice = extractAmazonPrice(html);
+                if (newPrice <= 0) continue;
+
+                String parsedTitle = extractAmazonTitle(html);
+                String safeTitle = !parsedTitle.isEmpty() ? parsedTitle : title;
+
+                boolean priceChanged = prevPrice <= 0 || Math.abs(newPrice - prevPrice) >= 0.01;
+                boolean hitTarget = targetPrice > 0 && newPrice <= targetPrice && (prevPrice <= 0 || prevPrice > targetPrice);
+                boolean dropped = prevPrice > 0 && newPrice < prevPrice - 0.009;
+
+                try {
+                    lastAmazonPrices.put(prodId, newPrice);
+                    dirtyAmazonPrices = true;
+                } catch (Exception ignored) {
+                    // Ignore
+                }
+
+                if (priceChanged) {
+                    try {
+                        JSONObject update = new JSONObject();
+                        update.put("productId", prodId);
+                        update.put("price", newPrice);
+                        update.put("recordedAt", nowIso);
+                        update.put("isDrop", hitTarget || (notifyAnyDrop && dropped));
+                        appendCapped(pendingAmazon, update, MAX_PENDING_EVENTS);
+                    } catch (Exception ignored) {
+                        // Ignore
+                    }
+                }
+
+                if (hitTarget || (notifyAnyDrop && dropped)) {
+                    int pctDrop = prevPrice > 0
+                        ? (int) Math.max(1, Math.round(((prevPrice - newPrice) / prevPrice) * 100.0))
+                        : 0;
+                    String formattedCurr = formatPrice(newPrice, currency);
+                    String formattedPrev = prevPrice > 0 ? formatPrice(prevPrice, currency) : "—";
+                    String tagLabel = hitTarget ? "Obiettivo raggiunto" : "Ribasso -" + pctDrop + "%";
+                    String notifTitle = hitTarget
+                        ? "Prezzo obiettivo raggiunto · " + formattedCurr
+                        : "Prezzo in calo (-" + pctDrop + "%) · " + formattedCurr;
+                    String notifBody = prevPrice > 0
+                        ? safeTitle + " (prima " + formattedPrev + ")"
+                        : safeTitle;
+
+                    try {
+                        JSONObject notif = new JSONObject();
+                        notif.put("id", "notif_amz_" + prodId + "_" + Long.toString(nowMs, 36));
+                        notif.put("articleKey", "amz_" + prodId + "_" + Double.toString(newPrice));
+                        JSONArray tagsArr = new JSONArray();
+                        tagsArr.put(tagLabel);
+                        notif.put("matchedTags", tagsArr);
+                        notif.put("title", notifTitle);
+                        notif.put("sourceName", "Amazon");
+                        notif.put("category", "Offerte");
+                        notif.put("link", url);
+                        notif.put("publishedAt", nowIso);
+                        notif.put("receivedAt", nowIso);
+                        notif.put("read", false);
+                        notif.put("kind", "amazon_price");
+                        notif.put("amazonProductId", prodId);
+                        notif.put("_displayTitle", notifTitle);
+                        notif.put("_displayBody", notifBody);
+                        notif.put("_tagLabel", tagLabel);
+                        newAlerts.add(notif);
+                    } catch (Exception ignored) {
+                        // Ignore
+                    }
+                }
+            }
+        }
+
+        // Persist updated seen keys & HTTP cache headers
+        SharedPreferences.Editor editor = prefs.edit();
+        if (dirtySeen || !wasSeeded) {
+            List<String> keys = new ArrayList<>(seenSet);
+            if (keys.size() > MAX_NOTIFIED_KEYS) {
+                keys = keys.subList(keys.size() - MAX_NOTIFIED_KEYS, keys.size());
+            }
+            JSONArray outKeys = new JSONArray();
+            for (String k : keys) outKeys.put(k);
+            editor.putString(KEY_NOTIFIED_KEYS, outKeys.toString());
+        }
+        if (dirtyCache) {
+            trimCacheHeaders(cacheHeaders);
+            editor.putString(KEY_ETAGS_JSON, cacheHeaders.toString());
+        }
+        if (dirtyAmazonPrices) {
+            editor.putString(KEY_AMAZON_PRICES_JSON, lastAmazonPrices.toString());
+        }
+
+        if (!newAlerts.isEmpty()) {
+            // Queue all alerts for in-app bell history
+            for (JSONObject alert : newAlerts) {
+                JSONObject clean = copyCleanNotification(alert);
+                appendCapped(pendingNotifs, clean, MAX_PENDING_EVENTS);
+            }
+            editor.putString(KEY_PENDING_NOTIFS, pendingNotifs.toString());
+        }
+        editor.apply();
+
+        // Dispatch up to 3 watch-friendly notifications per cycle
+        if (!newAlerts.isEmpty() && !sForegroundActive && MainActivity.hasNotificationPermission(context)) {
+            int toNotify = Math.min(newAlerts.size(), MAX_ALERTS_PER_RUN);
+            for (int i = 0; i < toNotify; i++) {
+                JSONObject alert = newAlerts.get(i);
+                String displayTitle = alert.optString("_displayTitle", alert.optString("title", "FeedMiao"));
+                String displayBody = alert.optString("_displayBody", alert.optString("title", ""));
+                String tagLabel = alert.optString("_tagLabel", "");
+                String link = alert.optString("link", "");
+                boolean isPromo = "amazon_price".equals(alert.optString("kind", ""));
+                int notifId = 5000 + Math.abs((alert.optString("articleKey", "") + i).hashCode() % 40000);
+                MainActivity.postWatchFriendlyNotification(
+                    context,
+                    notifId,
+                    displayTitle,
+                    displayBody,
+                    tagLabel,
+                    link,
+                    isPromo,
+                    toNotify > 1
+                );
+            }
+            if (newAlerts.size() > 1) {
+                String summaryText = newAlerts.size() == 1
+                    ? "1 nuovo avviso"
+                    : newAlerts.size() + " nuovi avvisi su FeedMiao";
+                MainActivity.postGroupSummaryNotification(context, summaryText);
+            }
+        }
+    }
+
+    private static boolean isPowerSaveActive(Context context) {
+        try {
+            PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+            return pm != null && pm.isPowerSaveMode();
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    private static boolean hasNonEmptyArray(JSONObject obj, String key) {
+        JSONArray arr = obj.optJSONArray(key);
+        return arr != null && arr.length() > 0;
+    }
+
+    private static boolean anyTelegramChannelHasTags(JSONArray channels) {
+        if (channels == null) return false;
+        for (int i = 0; i < channels.length(); i++) {
+            JSONObject ch = channels.optJSONObject(i);
+            if (ch != null && hasNonEmptyArray(ch, "tags")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<String> readStringList(JSONArray arr, int maxItems) {
+        if (arr == null || arr.length() == 0) return Collections.emptyList();
+        List<String> out = new ArrayList<>();
+        int limit = Math.min(arr.length(), maxItems);
+        for (int i = 0; i < limit; i++) {
+            String s = arr.optString(i, "").trim();
+            if (!s.isEmpty()) out.add(s);
+        }
+        return out;
+    }
+
+    private static JSONArray readJsonArray(String raw) {
+        try {
+            return new JSONArray(raw != null ? raw : "[]");
+        } catch (Exception ex) {
+            return new JSONArray();
+        }
+    }
+
+    private static JSONObject readJsonObject(String raw) {
+        try {
+            return new JSONObject(raw != null ? raw : "{}");
+        } catch (Exception ex) {
+            return new JSONObject();
+        }
+    }
+
+    private static void appendCapped(JSONArray arr, JSONObject item, int max) {
+        arr.put(item);
+        while (arr.length() > max) {
+            arr.remove(0);
+        }
+    }
+
+    private static void putCacheHeader(JSONObject cache, String url, String etag, String lastMod) {
+        try {
+            JSONObject entry = new JSONObject();
+            if (!etag.isEmpty()) entry.put("etag", etag.length() > 200 ? etag.substring(0, 200) : etag);
+            if (!lastMod.isEmpty()) entry.put("lastModified", lastMod.length() > 120 ? lastMod.substring(0, 120) : lastMod);
+            entry.put("ts", System.currentTimeMillis());
+            cache.put(url, entry);
+        } catch (Exception ignored) {
+            // Ignore
+        }
+    }
+
+    private static void trimCacheHeaders(JSONObject cache) {
+        if (cache.length() <= MAX_ETAG_ENTRIES) return;
+        List<String> keys = new ArrayList<>();
+        java.util.Iterator<String> it = cache.keys();
+        while (it.hasNext()) keys.add(it.next());
+        Collections.sort(keys, (a, b) -> {
+            long ta = cache.optJSONObject(a) != null ? cache.optJSONObject(a).optLong("ts", 0L) : 0L;
+            long tb = cache.optJSONObject(b) != null ? cache.optJSONObject(b).optLong("ts", 0L) : 0L;
+            return Long.compare(ta, tb);
+        });
+        int toRemove = keys.size() - MAX_ETAG_ENTRIES;
+        for (int i = 0; i < toRemove; i++) {
+            cache.remove(keys.get(i));
+        }
+    }
+
+    private static JSONObject copyCleanNotification(JSONObject src) {
+        JSONObject out = new JSONObject();
+        try {
+            java.util.Iterator<String> it = src.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                if (k.startsWith("_")) continue;
+                out.put(k, src.get(k));
+            }
+        } catch (Exception ignored) {
+            // Ignore
+        }
+        return out;
+    }
+
+    private static JSONObject buildNotificationJson(
+        CandidateItem art,
+        List<String> matchedTags,
+        String nowIso,
+        String kind,
+        String amazonProductId
+    ) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("id", "notif_" + art.articleKey + "_" + Long.toString(System.currentTimeMillis(), 36));
+            obj.put("articleKey", art.articleKey);
+            JSONArray tagsArr = new JSONArray();
+            for (int i = 0; i < Math.min(matchedTags.size(), 6); i++) {
+                tagsArr.put(matchedTags.get(i));
+            }
+            obj.put("matchedTags", tagsArr);
+            obj.put("title", art.title);
+            obj.put("sourceName", art.sourceName);
+            obj.put("category", art.category.isEmpty() ? "Generale" : art.category);
+            obj.put("link", art.link);
+            obj.put("publishedAt", art.publishedAt);
+            obj.put("receivedAt", nowIso);
+            obj.put("read", false);
+            if ("amazon_price".equals(kind)) {
+                obj.put("kind", kind);
+                obj.put("amazonProductId", amazonProductId);
+            }
+
+            String tagLabel = matchedTags.size() >= 2
+                ? matchedTags.get(0) + ", " + matchedTags.get(1)
+                : matchedTags.get(0);
+            obj.put("_displayTitle", "#" + tagLabel + " · " + art.sourceName);
+            obj.put("_displayBody", art.title);
+            obj.put("_tagLabel", tagLabel);
+            return obj;
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    /**
+     * Exact Java port of hashKey() from src/lib/clientRss.ts so background and foreground
+     * deduplicate identically without double-notifying the same article.
+     */
+    static String hashArticleKey(String link, String title) {
+        String input = (link != null ? link.toLowerCase(Locale.ROOT) : "")
+            + "::"
+            + (title != null ? title.toLowerCase(Locale.ROOT) : "");
+        int h1 = 0xdeadbeef;
+        int h2 = 0x41c6ce57;
+        for (int i = 0; i < input.length(); i++) {
+            int ch = input.charAt(i);
+            h1 = (h1 ^ ch) * 0x9e3779b1;
+            h2 = (h2 ^ ch) * 0x5f356495;
+        }
+        h1 = ((h1 ^ (h1 >>> 16)) * 0x85ebca6b) ^ ((h2 ^ (h2 >>> 13)) * 0xc2b2ae35);
+        h2 = ((h2 ^ (h2 >>> 16)) * 0x85ebca6b) ^ ((h1 ^ (h1 >>> 13)) * 0xc2b2ae35);
+        return String.format(Locale.US, "a_%08x%08x", h2, h1);
+    }
+
+    private static String normalizeForMatch(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        String lower = raw.toLowerCase(Locale.ROOT);
+        String nfd = Normalizer.normalize(lower, Normalizer.Form.NFD);
+        String stripped = COMBINING_MARKS.matcher(nfd).replaceAll("");
+        return WHITESPACE_RE.matcher(stripped).replaceAll(" ").trim();
+    }
+
+    private static List<String> matchTags(CandidateItem art, List<String> tags) {
+        List<String> matched = new ArrayList<>();
+        if (tags == null || tags.isEmpty()) return matched;
+        String haystack = normalizeForMatch(
+            art.title + " " + art.excerpt + " " + art.category + " " + art.sourceName
+        );
+        if (haystack.isEmpty()) return matched;
+        for (String tag : tags) {
+            String norm = normalizeForMatch(tag);
+            if (norm.isEmpty()) continue;
+            if (norm.length() <= 3) {
+                Pattern re = Pattern.compile(
+                    "(?:^|[^a-z0-9])" + Pattern.quote(norm) + "(?:$|[^a-z0-9])",
+                    Pattern.CASE_INSENSITIVE
+                );
+                if (re.matcher(haystack).find()) {
+                    matched.add(tag);
+                }
+            } else if (haystack.contains(norm)) {
+                matched.add(tag);
+            }
+        }
+        return matched;
+    }
+
+    private static List<CandidateItem> parseRssXml(
+        String xmlText,
+        String fallbackSourceName,
+        String fallbackCategory
+    ) {
+        List<CandidateItem> items = new ArrayList<>();
+        try {
+            XmlPullParser parser = Xml.newPullParser();
+            parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false);
+            parser.setInput(new StringReader(xmlText));
+
+            boolean inEntry = false;
+            String feedTitle = fallbackSourceName != null ? fallbackSourceName.trim() : "";
+            String defaultCat = fallbackCategory != null ? cleanText(fallbackCategory, 40) : "";
+            String title = "";
+            String link = "";
+            String category = "";
+            String pubDate = "";
+            String description = "";
+            String currentTag = "";
+
+            int eventType = parser.getEventType();
+            while (eventType != XmlPullParser.END_DOCUMENT && items.size() < MAX_ITEMS_PER_SOURCE) {
+                if (eventType == XmlPullParser.START_TAG) {
+                    String tag = parser.getName() != null ? parser.getName().toLowerCase(Locale.ROOT) : "";
+                    currentTag = tag;
+                    if (tag.equals("item") || tag.equals("entry")) {
+                        inEntry = true;
+                        title = "";
+                        link = "";
+                        category = "";
+                        pubDate = "";
+                        description = "";
+                    } else if (inEntry && tag.equals("link")) {
+                        String href = parser.getAttributeValue(null, "href");
+                        String rel = parser.getAttributeValue(null, "rel");
+                        if (href != null && FeedWidgetStore.isSafeHttpUrl(href)
+                            && (rel == null || rel.equalsIgnoreCase("alternate") || link.isEmpty())) {
+                            link = href.trim();
+                        }
+                    }
+                } else if (eventType == XmlPullParser.TEXT) {
+                    String text = parser.getText();
+                    if (text != null && !text.trim().isEmpty()) {
+                        if (!inEntry) {
+                            if (currentTag.equals("title") && feedTitle.isEmpty()) {
+                                feedTitle = cleanText(text, 80);
+                            }
+                        } else {
+                            if (currentTag.equals("title") && title.isEmpty()) {
+                                title = stripHtml(text, 220);
+                            } else if ((currentTag.equals("link") || currentTag.equals("guid")) && link.isEmpty()) {
+                                String cand = text.trim();
+                                if (FeedWidgetStore.isSafeHttpUrl(cand)) link = cand;
+                            } else if (currentTag.equals("category") && category.isEmpty()) {
+                                category = cleanText(text, 40);
+                            } else if (
+                                (currentTag.equals("pubdate")
+                                    || currentTag.equals("published")
+                                    || currentTag.equals("updated")
+                                    || currentTag.equals("dc:date"))
+                                    && pubDate.isEmpty()
+                            ) {
+                                pubDate = text.trim();
+                            } else if (
+                                (currentTag.equals("description")
+                                    || currentTag.equals("summary")
+                                    || currentTag.equals("content")
+                                    || currentTag.equals("content:encoded"))
+                                    && description.isEmpty()
+                            ) {
+                                description = stripHtml(text, 220);
+                            }
+                        }
+                    }
+                } else if (eventType == XmlPullParser.END_TAG) {
+                    String tag = parser.getName() != null ? parser.getName().toLowerCase(Locale.ROOT) : "";
+                    if (tag.equals("item") || tag.equals("entry")) {
+                        if (!title.isEmpty() && FeedWidgetStore.isSafeHttpUrl(link)) {
+                            String resolvedCat = !defaultCat.isEmpty() ? defaultCat : category;
+                            String srcName = feedTitle.isEmpty() ? "FeedMiao" : feedTitle;
+                            items.add(
+                                new CandidateItem(
+                                    hashArticleKey(link, title),
+                                    title,
+                                    link,
+                                    srcName,
+                                    resolvedCat,
+                                    description,
+                                    pubDate
+                                )
+                            );
+                        }
+                        inEntry = false;
+                    }
+                    currentTag = "";
+                }
+                eventType = parser.next();
+            }
+        } catch (Exception ignored) {
+            // Return parsed items so far
+        }
+        return items;
+    }
+
+    private static List<CandidateItem> parseTelegramHtml(
+        String html,
+        String username,
+        String fallbackName,
+        String category
+    ) {
+        List<CandidateItem> items = new ArrayList<>();
+        String channelTitle = fallbackName;
+        Matcher titleMatcher = TG_TITLE_RE.matcher(html);
+        if (titleMatcher.find()) {
+            String extracted = stripHtml(titleMatcher.group(1), 80);
+            if (!extracted.isEmpty()) channelTitle = extracted;
+        }
+
+        Matcher postMatcher = TG_MESSAGE_SPLIT_RE.matcher(html);
+        List<int[]> spans = new ArrayList<>();
+        List<String> postRefs = new ArrayList<>();
+        while (postMatcher.find()) {
+            spans.add(new int[] { postMatcher.start(), postMatcher.end() });
+            postRefs.add(postMatcher.group(1));
+        }
+
+        int startIdx = Math.max(0, spans.size() - MAX_ITEMS_PER_SOURCE);
+        for (int i = spans.size() - 1; i >= startIdx; i--) {
+            String postRef = postRefs.get(i);
+            String postId = postRef.contains("/")
+                ? postRef.substring(postRef.indexOf('/') + 1)
+                : "";
+            if (postId.isEmpty()) continue;
+            int chunkStart = spans.get(i)[0];
+            int chunkEnd = (i + 1 < spans.size())
+                ? spans.get(i + 1)[0]
+                : Math.min(html.length(), chunkStart + 12000);
+            String chunk = html.substring(chunkStart, Math.min(chunkEnd, chunkStart + 12000));
+
+            String rawText = "";
+            Matcher tm = TG_TEXT_RE.matcher(chunk);
+            if (tm.find()) {
+                rawText = stripHtml(tm.group(1), 240);
+            }
+            String previewTitle = "";
+            Matcher pm = TG_PREVIEW_TITLE_RE.matcher(chunk);
+            if (pm.find()) {
+                previewTitle = stripHtml(pm.group(1), 150);
+            }
+            if (rawText.isEmpty() && previewTitle.isEmpty()) continue;
+
+            String postTitle = !previewTitle.isEmpty() ? previewTitle : rawText;
+            if (postTitle.length() > 150) {
+                postTitle = postTitle.substring(0, 147).trim() + "…";
+            }
+            String dt = "";
+            Matcher dm = TG_DATETIME_RE.matcher(chunk);
+            if (dm.find()) {
+                dt = dm.group(1).trim();
+            }
+
+            String postLink = "https://t.me/" + username + "/" + postId;
+            String articleKey = "tg_" + username + "_" + postId;
+            items.add(
+                new CandidateItem(
+                    articleKey,
+                    postTitle,
+                    postLink,
+                    channelTitle.isEmpty() ? "@" + username : channelTitle,
+                    category.isEmpty() ? "Telegram" : category,
+                    rawText,
+                    dt
+                )
+            );
+        }
+        return items;
+    }
+
+    private static double extractAmazonPrice(String html) {
+        Matcher m1 = AMZ_PRICE_OFFSCREEN_RE.matcher(html);
+        if (m1.find()) {
+            double p = parseLocalizedPrice(m1.group(1));
+            if (p > 0) return p;
+        }
+        Matcher m2 = AMZ_PRICE_FALLBACK_RE.matcher(html);
+        if (m2.find()) {
+            double p = parseLocalizedPrice(m2.group(1));
+            if (p > 0) return p;
+        }
+        Matcher m3 = AMZ_PRICE_WHOLE_FRAC_RE.matcher(html);
+        if (m3.find()) {
+            String whole = m3.group(1).replaceAll("[^0-9]", "");
+            String frac = m3.group(2).replaceAll("[^0-9]", "");
+            if (!whole.isEmpty()) {
+                double p = parseLocalizedPrice(whole + "," + (frac.isEmpty() ? "00" : frac));
+                if (p > 0) return p;
+            }
+        }
+        return -1.0;
+    }
+
+    private static String extractAmazonTitle(String html) {
+        Matcher m = AMZ_TITLE_RE.matcher(html);
+        if (m.find()) {
+            return stripHtml(m.group(1), 160);
+        }
+        return "";
+    }
+
+    private static double parseLocalizedPrice(String raw) {
+        if (raw == null) return -1.0;
+        String cleaned = raw.replace('\u00a0', ' ').replaceAll("[^0-9.,]", "").trim();
+        if (cleaned.isEmpty()) return -1.0;
+
+        String normalized = cleaned;
+        int lastComma = cleaned.lastIndexOf(',');
+        int lastDot = cleaned.lastIndexOf('.');
+        if (lastComma > -1 && lastDot > -1) {
+            if (lastComma > lastDot) {
+                normalized = cleaned.replace(".", "").replace(",", ".");
+            } else {
+                normalized = cleaned.replace(",", "");
+            }
+        } else if (lastComma > -1) {
+            int after = cleaned.length() - lastComma - 1;
+            if (after == 1 || after == 2) {
+                normalized = cleaned.replace(",", ".");
+            } else {
+                normalized = cleaned.replace(",", "");
+            }
+        } else if (lastDot > -1) {
+            int after = cleaned.length() - lastDot - 1;
+            if (after == 3 && cleaned.length() >= 5) {
+                normalized = cleaned.replace(".", "");
+            }
+        }
+        try {
+            double val = Double.parseDouble(normalized);
+            if (Double.isNaN(val) || Double.isInfinite(val) || val <= 0 || val > 250000) return -1.0;
+            return Math.round(val * 100.0) / 100.0;
+        } catch (Exception ex) {
+            return -1.0;
+        }
+    }
+
+    private static String formatPrice(double value, String currencyCode) {
+        try {
+            NumberFormat fmt = NumberFormat.getCurrencyInstance(Locale.ITALY);
+            if (currencyCode != null && currencyCode.matches("^[A-Z]{3}$")) {
+                fmt.setCurrency(Currency.getInstance(currencyCode));
+            }
+            return fmt.format(value);
+        } catch (Exception ex) {
+            return String.format(Locale.ITALY, "%.2f €", value);
+        }
+    }
+
+    private static String cleanText(String raw, int maxLen) {
+        if (raw == null) return "";
+        String norm = WHITESPACE_RE.matcher(raw).replaceAll(" ").trim();
+        if (norm.length() > maxLen) {
+            return norm.substring(0, maxLen - 1).trim() + "…";
+        }
+        return norm;
+    }
+
+    @SuppressWarnings("deprecation")
+    private static String stripHtml(String raw, int maxLen) {
+        if (raw == null || raw.trim().isEmpty()) return "";
+        try {
+            CharSequence spanned = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                ? Html.fromHtml(raw, Html.FROM_HTML_MODE_COMPACT)
+                : Html.fromHtml(raw);
+            return cleanText(spanned.toString(), maxLen);
+        } catch (Exception ex) {
+            return cleanText(raw.replaceAll("<[^>]*>", " "), maxLen);
+        }
+    }
+
+    private static String formatIsoUtc(long ms) {
+        SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
+        fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return fmt.format(new Date(ms));
+    }
+
+    private static final class CandidateItem {
+        final String articleKey;
+        final String title;
+        final String link;
+        final String sourceName;
+        final String category;
+        final String excerpt;
+        final String publishedAt;
+
+        CandidateItem(
+            String articleKey,
+            String title,
+            String link,
+            String sourceName,
+            String category,
+            String excerpt,
+            String publishedAt
+        ) {
+            this.articleKey = articleKey;
+            this.title = title;
+            this.link = link;
+            this.sourceName = sourceName;
+            this.category = category;
+            this.excerpt = excerpt;
+            this.publishedAt = publishedAt;
+        }
+    }
+}

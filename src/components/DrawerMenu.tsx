@@ -54,21 +54,26 @@ export function DrawerMenu({
 }: DrawerMenuProps) {
   const touchStartXRef = useRef<number | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useBackHandler(open, 80, () => {
-    onClose();
+    onCloseRef.current();
     return true;
   });
 
   // Escape key close + body scroll lock + focus close button on open
   useEffect(() => {
     if (!open) return;
-    const prevOverflow = document.body.style.overflow;
+    const prevOverflow =
+      document.body.style.overflow === 'hidden'
+        ? ''
+        : document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -81,7 +86,7 @@ export function DrawerMenu({
       window.removeEventListener('keydown', handleKeyDown);
       window.clearTimeout(focusTimer);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   const handleTouchStart = (e: TouchEvent<HTMLElement>) => {
     touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -119,14 +124,18 @@ export function DrawerMenu({
       active: activeView === 'feed' && !showSavedOnly,
       onClick: () => navigate(onOpenFeed),
     },
-    {
-      key: 'saved',
-      label: 'Salvati',
-      icon: Bookmark,
-      active: activeView === 'feed' && showSavedOnly,
-      count: savedCount > 0 ? savedCount : undefined,
-      onClick: () => navigate(onOpenSaved),
-    },
+    ...(activeView === 'feed'
+      ? [
+          {
+            key: 'saved',
+            label: 'Salvati',
+            icon: Bookmark,
+            active: showSavedOnly,
+            count: savedCount > 0 ? savedCount : undefined,
+            onClick: () => navigate(onOpenSaved),
+          },
+        ]
+      : []),
     {
       key: 'telegram',
       label: 'Telegram',

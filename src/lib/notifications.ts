@@ -1,11 +1,15 @@
 import type { Article } from '../types/feed';
 
 export type AutoRefreshMinutes = 5 | 10 | 0;
+export type BackgroundIntervalMinutes = 15 | 30 | 60;
 
 export interface NotificationSettings {
   enabled: boolean;
   telegramPushEnabled: boolean;
   autoRefreshMinutes: AutoRefreshMinutes;
+  backgroundEnabled?: boolean;
+  backgroundIntervalMinutes?: BackgroundIntervalMinutes;
+  backgroundWifiOnly?: boolean;
   tags: string[];
   telegramGlobalTags: string[];
 }
@@ -25,6 +29,48 @@ export interface TagNotificationItem {
   amazonProductId?: string;
 }
 
+export interface BackgroundSyncConfigPayload {
+  backgroundEnabled: boolean;
+  backgroundIntervalMinutes: BackgroundIntervalMinutes;
+  backgroundWifiOnly: boolean;
+  respectBatterySaver: boolean;
+  tagsEnabled: boolean;
+  telegramPushEnabled: boolean;
+  tags: string[];
+  telegramGlobalTags: string[];
+  feeds: Array<{ name: string; url: string; category: string }>;
+  telegramChannels: Array<{
+    username: string;
+    name: string;
+    category: string;
+    tags: string[];
+  }>;
+  amazonProducts: Array<{
+    id: string;
+    url: string;
+    title: string;
+    currency: string;
+    currentPrice: number | null;
+    targetPrice: number | null;
+    notifyOnAnyDrop: boolean;
+  }>;
+  notifiedKeys: string[];
+}
+
+export interface BackgroundAmazonUpdate {
+  productId: string;
+  price: number;
+  recordedAt: string;
+  isDrop: boolean;
+}
+
+export interface BackgroundDrainedEvents {
+  notifications: TagNotificationItem[];
+  amazonUpdates: BackgroundAmazonUpdate[];
+  notifiedKeys: string[];
+  lastBgRunMs: number;
+}
+
 interface SfogliaNotificationBridgeGlobal {
   SfogliaNative?: {
     canShowNotifications?: () => boolean;
@@ -35,6 +81,17 @@ interface SfogliaNotificationBridgeGlobal {
       body: string,
       tagLabel: string
     ) => boolean;
+    showTagNotificationWithUrl?: (
+      notifId: number,
+      title: string,
+      body: string,
+      tagLabel: string,
+      linkUrl: string,
+      isPromo: boolean
+    ) => boolean;
+    syncBackgroundConfig?: (configJson: string) => void;
+    drainBackgroundEvents?: () => string;
+    openBatterySettings?: () => boolean;
   };
 }
 
@@ -46,11 +103,15 @@ const MAX_TAGS = 30;
 const MAX_NOTIFIED_KEYS = 350;
 const MAX_HISTORY_ITEMS = 40;
 const VALID_INTERVALS: readonly AutoRefreshMinutes[] = [5, 10, 0];
+const VALID_BG_INTERVALS: readonly BackgroundIntervalMinutes[] = [15, 30, 60];
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   enabled: true,
   telegramPushEnabled: true,
   autoRefreshMinutes: 5,
+  backgroundEnabled: true,
+  backgroundIntervalMinutes: 30,
+  backgroundWifiOnly: false,
   tags: [],
   telegramGlobalTags: [],
 };
@@ -63,6 +124,16 @@ export const AUTO_REFRESH_OPTIONS: Array<{
   { id: 5, label: 'Ogni 5 minuti', shortLabel: 'Auto 5 min' },
   { id: 10, label: 'Ogni 10 minuti', shortLabel: 'Auto 10 min' },
   { id: 0, label: 'Solo manuale', shortLabel: 'Manuale' },
+];
+
+export const BACKGROUND_INTERVAL_OPTIONS: Array<{
+  id: BackgroundIntervalMinutes;
+  label: string;
+  hint: string;
+}> = [
+  { id: 15, label: '15 min', hint: 'Più rapido' },
+  { id: 30, label: '30 min', hint: 'Bilanciato' },
+  { id: 60, label: '60 min', hint: 'Risparmio' },
 ];
 
 export const SUGGESTED_NOTIFICATION_TAGS = [
@@ -160,10 +231,18 @@ export function readNotificationSettings(): NotificationSettings {
           )
         ).slice(0, MAX_TAGS)
       : [];
+    const bgInterval = VALID_BG_INTERVALS.includes(
+      parsed.backgroundIntervalMinutes as BackgroundIntervalMinutes
+    )
+      ? (parsed.backgroundIntervalMinutes as BackgroundIntervalMinutes)
+      : 30;
     return {
       enabled: parsed.enabled !== false,
       telegramPushEnabled: parsed.telegramPushEnabled !== false,
       autoRefreshMinutes: interval,
+      backgroundEnabled: parsed.backgroundEnabled !== false,
+      backgroundIntervalMinutes: bgInterval,
+      backgroundWifiOnly: parsed.backgroundWifiOnly === true,
       tags,
       telegramGlobalTags,
     };
@@ -183,6 +262,13 @@ export function writeNotificationSettings(settings: NotificationSettings): void 
         autoRefreshMinutes: VALID_INTERVALS.includes(settings.autoRefreshMinutes)
           ? settings.autoRefreshMinutes
           : 5,
+        backgroundEnabled: settings.backgroundEnabled !== false,
+        backgroundIntervalMinutes: VALID_BG_INTERVALS.includes(
+          settings.backgroundIntervalMinutes as BackgroundIntervalMinutes
+        )
+          ? settings.backgroundIntervalMinutes
+          : 30,
+        backgroundWifiOnly: settings.backgroundWifiOnly === true,
         tags: settings.tags.slice(0, MAX_TAGS),
         telegramGlobalTags: (settings.telegramGlobalTags ?? []).slice(0, MAX_TAGS),
       })
@@ -293,11 +379,20 @@ export function sanitizeNotificationSettingsInput(raw: unknown): NotificationSet
         )
       ).slice(0, MAX_TAGS)
     : [];
+  const bgInterval = VALID_BG_INTERVALS.includes(
+    rec.backgroundIntervalMinutes as BackgroundIntervalMinutes
+  )
+    ? (rec.backgroundIntervalMinutes as BackgroundIntervalMinutes)
+    : 30;
   return {
     enabled: typeof rec.enabled === 'boolean' ? rec.enabled : true,
     telegramPushEnabled:
       typeof rec.telegramPushEnabled === 'boolean' ? rec.telegramPushEnabled : true,
     autoRefreshMinutes: interval,
+    backgroundEnabled:
+      typeof rec.backgroundEnabled === 'boolean' ? rec.backgroundEnabled : true,
+    backgroundIntervalMinutes: bgInterval,
+    backgroundWifiOnly: rec.backgroundWifiOnly === true,
     tags,
     telegramGlobalTags,
   };
@@ -309,6 +404,75 @@ export function hasNativeNotifications(): boolean {
   if (typeof window === 'undefined') return false;
   const win = window as unknown as SfogliaNotificationBridgeGlobal;
   return typeof win.SfogliaNative?.showTagNotification === 'function';
+}
+
+export function hasNativeBackgroundSync(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as unknown as SfogliaNotificationBridgeGlobal;
+  return typeof win.SfogliaNative?.syncBackgroundConfig === 'function';
+}
+
+export function syncNativeBackgroundConfig(payload: BackgroundSyncConfigPayload): void {
+  if (typeof window === 'undefined') return;
+  const win = window as unknown as SfogliaNotificationBridgeGlobal;
+  if (typeof win.SfogliaNative?.syncBackgroundConfig !== 'function') return;
+  try {
+    win.SfogliaNative.syncBackgroundConfig(JSON.stringify(payload));
+  } catch {
+    // Ignore sync errors
+  }
+}
+
+export function drainNativeBackgroundEvents(): BackgroundDrainedEvents | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as SfogliaNotificationBridgeGlobal;
+  if (typeof win.SfogliaNative?.drainBackgroundEvents !== 'function') return null;
+  try {
+    const raw = win.SfogliaNative.drainBackgroundEvents();
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<BackgroundDrainedEvents>;
+    const notifications = Array.isArray(parsed.notifications)
+      ? parsed.notifications.filter(
+          (n): n is TagNotificationItem =>
+            Boolean(n && typeof n === 'object' && typeof n.id === 'string' && typeof n.title === 'string')
+        )
+      : [];
+    const amazonUpdates = Array.isArray(parsed.amazonUpdates)
+      ? parsed.amazonUpdates.filter(
+          (u): u is BackgroundAmazonUpdate =>
+            Boolean(
+              u &&
+                typeof u === 'object' &&
+                typeof u.productId === 'string' &&
+                typeof u.price === 'number' &&
+                Number.isFinite(u.price) &&
+                u.price > 0
+            )
+        )
+      : [];
+    const notifiedKeys = Array.isArray(parsed.notifiedKeys)
+      ? parsed.notifiedKeys.filter((k): k is string => typeof k === 'string' && Boolean(k.trim()))
+      : [];
+    return {
+      notifications,
+      amazonUpdates,
+      notifiedKeys,
+      lastBgRunMs: typeof parsed.lastBgRunMs === 'number' ? parsed.lastBgRunMs : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function openNativeBatterySettings(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as unknown as SfogliaNotificationBridgeGlobal;
+  if (typeof win.SfogliaNative?.openBatterySettings !== 'function') return false;
+  try {
+    return Boolean(win.SfogliaNative.openBatterySettings());
+  } catch {
+    return false;
+  }
 }
 
 export function getNotificationPermissionState(): 'granted' | 'denied' | 'default' | 'unsupported' {
@@ -353,6 +517,23 @@ export function dispatchSystemTagNotification(item: TagNotificationItem): boolea
   const notifBody = item.title;
 
   const win = window as unknown as SfogliaNotificationBridgeGlobal;
+  if (typeof win.SfogliaNative?.showTagNotificationWithUrl === 'function') {
+    try {
+      notifIdSeq = (notifIdSeq + 1) % 100000;
+      return Boolean(
+        win.SfogliaNative.showTagNotificationWithUrl(
+          notifIdSeq,
+          notifTitle,
+          notifBody,
+          tagLabel,
+          item.link || '',
+          item.kind === 'amazon_price'
+        )
+      );
+    } catch {
+      return false;
+    }
+  }
   if (typeof win.SfogliaNative?.showTagNotification === 'function') {
     try {
       notifIdSeq = (notifIdSeq + 1) % 100000;
@@ -398,6 +579,7 @@ export function dispatchSystemPriceDropNotification(params: {
   formattedCurr: string;
   percentDrop: number;
   hitTarget: boolean;
+  linkUrl?: string;
 }): boolean {
   if (typeof window === 'undefined') return false;
   const tagLabel = params.hitTarget
@@ -409,6 +591,23 @@ export function dispatchSystemPriceDropNotification(params: {
   const notifBody = `${params.productTitle} (prima ${params.formattedPrev})`;
 
   const win = window as unknown as SfogliaNotificationBridgeGlobal;
+  if (typeof win.SfogliaNative?.showTagNotificationWithUrl === 'function') {
+    try {
+      notifIdSeq = (notifIdSeq + 1) % 100000;
+      return Boolean(
+        win.SfogliaNative.showTagNotificationWithUrl(
+          notifIdSeq,
+          notifTitle,
+          notifBody,
+          tagLabel,
+          params.linkUrl || '',
+          true
+        )
+      );
+    } catch {
+      return false;
+    }
+  }
   if (typeof win.SfogliaNative?.showTagNotification === 'function') {
     try {
       notifIdSeq = (notifIdSeq + 1) % 100000;

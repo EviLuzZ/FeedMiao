@@ -82,10 +82,12 @@ import {
   AUTO_REFRESH_OPTIONS,
   dispatchSystemPriceDropNotification,
   dispatchSystemTagNotification,
+  drainNativeBackgroundEvents,
   matchArticleAgainstTags,
   readNotificationHistory,
   readNotificationSettings,
   readNotifiedArticleKeys,
+  syncNativeBackgroundConfig,
   writeNotificationHistory,
   writeNotificationSettings,
   writeNotifiedArticleKeys,
@@ -573,6 +575,7 @@ export default function App() {
         formattedCurr,
         percentDrop,
         hitTarget,
+        linkUrl: product.url,
       });
 
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -820,6 +823,140 @@ export default function App() {
     }
   }, [articles, enabledFeeds.length, library.feeds]);
 
+  // Drain notifications & Amazon price updates discovered by Android background checker
+  useEffect(() => {
+    const drain = () => {
+      const drained = drainNativeBackgroundEvents();
+      if (!drained) return;
+
+      if (drained.notifiedKeys.length > 0) {
+        const merged = Array.from(
+          new Set([...notifiedKeysRef.current, ...drained.notifiedKeys])
+        ).slice(-350);
+        notifiedKeysRef.current = merged;
+        hasSeededKeysRef.current = merged.length > 0;
+        writeNotifiedArticleKeys(merged);
+      }
+
+      if (drained.notifications.length > 0) {
+        setNotificationHistory((prev) => {
+          const existingIds = new Set(prev.map((n) => n.id));
+          const fresh = drained.notifications.filter((n) => !existingIds.has(n.id));
+          if (fresh.length === 0) return prev;
+          const next = [...fresh.reverse(), ...prev].slice(0, 40);
+          writeNotificationHistory(next);
+          return next;
+        });
+      }
+
+      if (drained.amazonUpdates.length > 0) {
+        const updatesById = new Map<
+          string,
+          Array<{ price: number; recordedAt: string; isDrop: boolean }>
+        >();
+        for (const u of drained.amazonUpdates) {
+          const list = updatesById.get(u.productId) ?? [];
+          list.push(u);
+          updatesById.set(u.productId, list);
+        }
+        setAmazonProducts((prev) => {
+          let changed = false;
+          const next = prev.map((p) => {
+            const ups = updatesById.get(p.id);
+            if (!ups || ups.length === 0) return p;
+            changed = true;
+            let history = p.priceHistory;
+            let currentPrice = p.currentPrice;
+            let lastCheckedAt = p.lastCheckedAt;
+            let hasUnreadDrop = p.hasUnreadDrop;
+            for (const u of ups) {
+              history = appendPricePoint(history, u.price, 'auto', u.recordedAt);
+              currentPrice = u.price;
+              lastCheckedAt = u.recordedAt;
+              if (u.isDrop) hasUnreadDrop = true;
+            }
+            return {
+              ...p,
+              priceHistory: history,
+              currentPrice,
+              lastCheckedAt,
+              hasUnreadDrop,
+            };
+          });
+          if (changed) {
+            saveAmazonProducts(next);
+            return next;
+          }
+          return prev;
+        });
+      }
+    };
+
+    drain();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        drain();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  // Keep Android battery-optimized background check config in sync with user settings & sources
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const bgInterval =
+        notificationSettings.backgroundIntervalMinutes === 15 ||
+        notificationSettings.backgroundIntervalMinutes === 60
+          ? notificationSettings.backgroundIntervalMinutes
+          : 30;
+      syncNativeBackgroundConfig({
+        backgroundEnabled: notificationSettings.backgroundEnabled !== false,
+        backgroundIntervalMinutes: bgInterval,
+        backgroundWifiOnly: notificationSettings.backgroundWifiOnly === true,
+        respectBatterySaver: true,
+        tagsEnabled: notificationSettings.enabled,
+        telegramPushEnabled: notificationSettings.telegramPushEnabled !== false,
+        tags: notificationSettings.tags,
+        telegramGlobalTags: notificationSettings.telegramGlobalTags ?? [],
+        feeds: enabledFeeds.slice(0, 20).map((f) => ({
+          name: f.name,
+          url: f.url,
+          category: f.category || '',
+        })),
+        telegramChannels: enabledTelegramChannels.slice(0, 15).map((ch) => ({
+          username: ch.username,
+          name: ch.name,
+          category: ch.category || 'Telegram',
+          tags: ch.tags ?? [],
+        })),
+        amazonProducts: amazonProducts
+          .filter((p) => p.enabled)
+          .slice(0, 15)
+          .map((p) => ({
+            id: p.id,
+            url: p.url,
+            title: p.title,
+            currency: p.currency,
+            currentPrice: p.currentPrice,
+            targetPrice: p.targetPrice,
+            notifyOnAnyDrop: p.notifyOnAnyDrop,
+          })),
+        notifiedKeys: notifiedKeysRef.current.slice(-350),
+      });
+    }, 800);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    notificationSettings,
+    enabledFeeds,
+    enabledTelegramChannels,
+    amazonProducts,
+  ]);
+
   const availableCategories = useMemo(() => {
     const set = new Set<string>();
     for (const f of enabledFeeds) {
@@ -870,13 +1007,19 @@ export default function App() {
   }, []);
 
   const handleOpenTelegramView = useCallback(() => {
+    setShowSavedOnly(false);
     setActiveView('telegram');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenAmazonView = useCallback(() => {
+    setShowSavedOnly(false);
     setActiveView('amazon');
     window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const handleCloseDrawer = useCallback(() => {
+    setDrawerOpen(false);
   }, []);
 
   const handleSelectAmazonProduct = useCallback((productId: string | null) => {
@@ -1015,6 +1158,7 @@ export default function App() {
   }, []);
 
   const handleOpenSettingsView = useCallback(() => {
+    setShowSavedOnly(false);
     setSettingsNav((prev) => ({ subView: 'main', nonce: prev.nonce + 1 }));
     setActiveView('settings');
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -2069,38 +2213,40 @@ export default function App() {
                     />
                   )}
                   <div className="min-w-0">
-                    <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac truncate">
-                      {todayFormatted}
-                      <span aria-hidden="true" className="mx-2">
-                        ·
-                      </span>
-                      <span className="font-mono tabular-nums">
-                        {enabledFeeds.length}{' '}
-                        {enabledFeeds.length === 1 ? 'sito attivo' : 'siti attivi'}
-                      </span>
-                      {notificationSettings.autoRefreshMinutes > 0 && (
-                        <>
-                          <span aria-hidden="true" className="mx-2">
-                            ·
-                          </span>
-                          <span>
-                            {
-                              AUTO_REFRESH_OPTIONS.find(
-                                (o) => o.id === notificationSettings.autoRefreshMinutes
-                              )?.shortLabel
-                            }
-                          </span>
-                        </>
-                      )}
-                      {lastUpdated && (
-                        <>
-                          <span aria-hidden="true" className="mx-2">
-                            ·
-                          </span>
-                          <span>Aggiornato {formatRelativeTimeIt(lastUpdated)}</span>
-                        </>
-                      )}
-                    </p>
+                    {!(isDrawerStyle && showSavedOnly) && (
+                      <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac truncate">
+                        {todayFormatted}
+                        <span aria-hidden="true" className="mx-2">
+                          ·
+                        </span>
+                        <span className="font-mono tabular-nums">
+                          {enabledFeeds.length}{' '}
+                          {enabledFeeds.length === 1 ? 'sito attivo' : 'siti attivi'}
+                        </span>
+                        {notificationSettings.autoRefreshMinutes > 0 && (
+                          <>
+                            <span aria-hidden="true" className="mx-2">
+                              ·
+                            </span>
+                            <span>
+                              {
+                                AUTO_REFRESH_OPTIONS.find(
+                                  (o) => o.id === notificationSettings.autoRefreshMinutes
+                                )?.shortLabel
+                              }
+                            </span>
+                          </>
+                        )}
+                        {lastUpdated && (
+                          <>
+                            <span aria-hidden="true" className="mx-2">
+                              ·
+                            </span>
+                            <span>Aggiornato {formatRelativeTimeIt(lastUpdated)}</span>
+                          </>
+                        )}
+                      </p>
+                    )}
                     <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist truncate">
                       {showSavedOnly
                         ? 'Articoli salvati'
@@ -2172,7 +2318,8 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Category Filter Row + Salvati shortcut */}
+              {/* Category Filter Row + Salvati shortcut (hidden on Salvati in drawer mode) */}
+              {!(isDrawerStyle && showSavedOnly) && (
               <div
                 className={`flex items-center overflow-x-auto no-scrollbar ${
                   isMinimal
@@ -2204,6 +2351,7 @@ export default function App() {
                   Tutti
                 </button>
 
+                {!isDrawerStyle && (
                 <button
                   type="button"
                   onClick={() => {
@@ -2235,6 +2383,7 @@ export default function App() {
                     </span>
                   )}
                 </button>
+                )}
 
                 {availableCategories.map((cat) => {
                   const active =
@@ -2283,6 +2432,7 @@ export default function App() {
                   </button>
                 )}
               </div>
+              )}
 
               {/* Fetch Error */}
               {fetchError && (
@@ -2713,7 +2863,7 @@ export default function App() {
       {isDrawerStyle && (
         <DrawerMenu
           open={drawerOpen}
-          onClose={() => setDrawerOpen(false)}
+          onClose={handleCloseDrawer}
           activeView={activeView}
           showSavedOnly={showSavedOnly}
           enabledFeedsCount={enabledFeeds.length}

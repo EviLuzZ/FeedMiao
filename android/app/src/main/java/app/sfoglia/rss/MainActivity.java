@@ -9,6 +9,7 @@ import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.content.ClipData;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -17,6 +18,7 @@ import android.content.pm.SigningInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -93,7 +95,9 @@ public class MainActivity extends BridgeActivity {
     private static final int MAX_UPDATE_REDIRECTS = 5;
     private static final String USER_AGENT =
         "SfogliaRSSReader/1.0 (+https://sfoglia.app; RSS/Atom Feed Fetcher)";
-    private static final String NOTIFICATION_CHANNEL_ID = "feedmiao_tag_alerts";
+    static final String NOTIFICATION_CHANNEL_ID = "feedmiao_tag_alerts";
+    static final String NOTIFICATION_GROUP_KEY = "feedmiao_alerts_group";
+    private static final int GROUP_SUMMARY_ID = 4999;
     private static final int REQUEST_POST_NOTIFICATIONS_CODE = 2041;
     private static final Pattern REQ_ID_PATTERN = Pattern.compile("^[a-zA-Z0-9_-]{1,64}$");
     private static final Pattern SAFE_APK_NAME_PATTERN = Pattern.compile("^[a-zA-Z0-9._-]{1,80}\\.apk$");
@@ -174,17 +178,28 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        BackgroundCheckJobService.setForegroundActive(true);
         if (backPressedCallback != null) {
             backPressedCallback.setEnabled(true);
         }
     }
 
+    @Override
+    public void onPause() {
+        BackgroundCheckJobService.setForegroundActive(false);
+        super.onPause();
+    }
+
     private void ensureNotificationChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+        ensureNotificationChannel(this);
+    }
+
+    static void ensureNotificationChannel(Context context) {
+        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return;
         }
         try {
-            NotificationManager manager = getSystemService(NotificationManager.class);
+            NotificationManager manager = context.getSystemService(NotificationManager.class);
             if (manager == null) return;
             NotificationChannel existing = manager.getNotificationChannel(NOTIFICATION_CHANNEL_ID);
             if (existing != null) return;
@@ -193,7 +208,8 @@ public class MainActivity extends BridgeActivity {
                 "Notifiche per argomenti",
                 NotificationManager.IMPORTANCE_DEFAULT
             );
-            channel.setDescription("Avvisi quando esce un nuovo articolo che corrisponde ai tuoi tag su FeedMiao.");
+            channel.setDescription("Avvisi quando esce un nuovo articolo che corrisponde ai tuoi tag o un ribasso Amazon su FeedMiao.");
+            channel.enableVibration(true);
             manager.createNotificationChannel(channel);
         } catch (Exception ignored) {
             // Ignore notification channel setup errors
@@ -201,19 +217,147 @@ public class MainActivity extends BridgeActivity {
     }
 
     private boolean hasNotificationPermission() {
+        return hasNotificationPermission(this);
+    }
+
+    static boolean hasNotificationPermission(Context context) {
+        if (context == null) return false;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (
-                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
                     != PackageManager.PERMISSION_GRANTED
             ) {
                 return false;
             }
         }
-        return NotificationManagerCompat.from(this).areNotificationsEnabled();
+        return NotificationManagerCompat.from(context).areNotificationsEnabled();
+    }
+
+    static boolean isNetworkMetered(Context context) {
+        if (context == null) return false;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            return cm != null && cm.isActiveNetworkMetered();
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    static boolean postWatchFriendlyNotification(
+        Context context,
+        int notifId,
+        String title,
+        String body,
+        String tagLabel,
+        String linkUrl,
+        boolean isPromo,
+        boolean grouped
+    ) {
+        if (!hasNotificationPermission(context)) {
+            return false;
+        }
+        String safeTitle = (title != null && !title.trim().isEmpty())
+            ? title.trim().substring(0, Math.min(title.trim().length(), 140))
+            : "FeedMiao";
+        String safeBody = (body != null && !body.trim().isEmpty())
+            ? body.trim().substring(0, Math.min(body.trim().length(), 280))
+            : "Nuovo articolo per i tuoi tag.";
+
+        try {
+            Context appCtx = context.getApplicationContext();
+            ensureNotificationChannel(appCtx);
+            int safeId = Math.abs(notifId);
+            int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+
+            Intent openIntent = new Intent(appCtx, MainActivity.class);
+            openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent contentPending = PendingIntent.getActivity(
+                appCtx,
+                safeId + 3000,
+                openIntent,
+                pendingFlags
+            );
+
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(
+                appCtx,
+                NOTIFICATION_CHANNEL_ID
+            )
+                .setSmallIcon(R.drawable.ic_stat_notification)
+                .setContentTitle(safeTitle)
+                .setContentText(safeBody)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(safeBody))
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setCategory(isPromo ? NotificationCompat.CATEGORY_PROMO : NotificationCompat.CATEGORY_RECOMMENDATION)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(contentPending);
+
+            if (grouped) {
+                builder.setGroup(NOTIFICATION_GROUP_KEY);
+            }
+
+            if (tagLabel != null && !tagLabel.trim().isEmpty()) {
+                builder.setSubText(tagLabel.trim().substring(0, Math.min(tagLabel.trim().length(), 32)));
+            }
+
+            // Quick action button visible on phone shade & Samsung Galaxy Watch 7 (Wear OS)
+            if (FeedWidgetStore.isSafeHttpUrl(linkUrl)) {
+                Intent viewIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(linkUrl.trim()));
+                viewIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                PendingIntent openLinkPending = PendingIntent.getActivity(
+                    appCtx,
+                    safeId + 70000,
+                    viewIntent,
+                    pendingFlags
+                );
+                builder.addAction(
+                    R.drawable.ic_stat_notification,
+                    isPromo ? "Apri offerta" : "Apri articolo",
+                    openLinkPending
+                );
+            }
+
+            NotificationManagerCompat.from(appCtx).notify(safeId, builder.build());
+            return true;
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    static void postGroupSummaryNotification(Context context, String summaryText) {
+        if (!hasNotificationPermission(context)) return;
+        try {
+            Context appCtx = context.getApplicationContext();
+            ensureNotificationChannel(appCtx);
+            Intent openIntent = new Intent(appCtx, MainActivity.class);
+            openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent contentPending = PendingIntent.getActivity(
+                appCtx,
+                GROUP_SUMMARY_ID,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            );
+            NotificationCompat.Builder summary = new NotificationCompat.Builder(
+                appCtx,
+                NOTIFICATION_CHANNEL_ID
+            )
+                .setSmallIcon(R.drawable.ic_stat_notification)
+                .setContentTitle("FeedMiao")
+                .setContentText(summaryText)
+                .setGroup(NOTIFICATION_GROUP_KEY)
+                .setGroupSummary(true)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(contentPending);
+            NotificationManagerCompat.from(appCtx).notify(GROUP_SUMMARY_ID, summary.build());
+        } catch (Exception ignored) {
+            // Ignore summary notification errors
+        }
     }
 
     @Override
     public void onDestroy() {
+        BackgroundCheckJobService.setForegroundActive(false);
         dismissAmazonVerifyDialog();
         shutdownTextToSpeech();
         if (fetchExecutor != null) {
@@ -1043,6 +1187,15 @@ public class MainActivity extends BridgeActivity {
     }
 
     static JSONObject performSafeFetch(String initialUrl, String acceptHeader) {
+        return performConditionalFetch(initialUrl, acceptHeader, null, null);
+    }
+
+    static JSONObject performConditionalFetch(
+        String initialUrl,
+        String acceptHeader,
+        String ifNoneMatch,
+        String ifModifiedSince
+    ) {
         JSONObject result = new JSONObject();
         try {
             URL currentUrl = validateExternalUrl(initialUrl);
@@ -1057,8 +1210,11 @@ public class MainActivity extends BridgeActivity {
                     conn = (HttpURLConnection) currentUrl.openConnection();
                     conn.setRequestMethod("GET");
                     conn.setInstanceFollowRedirects(false);
-                    conn.setConnectTimeout(FETCH_TIMEOUT_MS);
-                    conn.setReadTimeout(FETCH_TIMEOUT_MS);
+                    boolean isCond =
+                        (ifNoneMatch != null && !ifNoneMatch.isEmpty())
+                            || (ifModifiedSince != null && !ifModifiedSince.isEmpty());
+                    conn.setConnectTimeout(isCond ? 6000 : FETCH_TIMEOUT_MS);
+                    conn.setReadTimeout(isCond ? 7000 : FETCH_TIMEOUT_MS);
                     if (isAllowedAmazonHost(currentUrl.getHost())) {
                         conn.setRequestProperty("User-Agent", AMAZON_MOBILE_UA);
                         try {
@@ -1074,8 +1230,22 @@ public class MainActivity extends BridgeActivity {
                     }
                     conn.setRequestProperty("Accept", safeAccept);
                     conn.setRequestProperty("Accept-Language", "it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7");
+                    if (hop == 0) {
+                        if (ifNoneMatch != null && !ifNoneMatch.isEmpty()) {
+                            conn.setRequestProperty("If-None-Match", ifNoneMatch);
+                        }
+                        if (ifModifiedSince != null && !ifModifiedSince.isEmpty()) {
+                            conn.setRequestProperty("If-Modified-Since", ifModifiedSince);
+                        }
+                    }
 
                     int status = conn.getResponseCode();
+                    if (status == HttpURLConnection.HTTP_NOT_MODIFIED) {
+                        result.put("ok", true);
+                        result.put("notModified", true);
+                        result.put("status", status);
+                        return result;
+                    }
                     if (status >= 300 && status < 400) {
                         String location = conn.getHeaderField("Location");
                         if (location == null || location.trim().isEmpty()) {
@@ -1097,6 +1267,8 @@ public class MainActivity extends BridgeActivity {
                     }
 
                     String contentType = conn.getContentType() != null ? conn.getContentType() : "";
+                    String etag = conn.getHeaderField("ETag");
+                    String lastModified = conn.getHeaderField("Last-Modified");
                     byte[] bytes;
                     try (InputStream in = conn.getInputStream()) {
                         bytes = readBoundedBytes(in, MAX_RESPONSE_BYTES);
@@ -1108,6 +1280,12 @@ public class MainActivity extends BridgeActivity {
                     result.put("status", status);
                     result.put("finalUrl", currentUrl.toString());
                     result.put("contentType", contentType);
+                    if (etag != null && !etag.trim().isEmpty()) {
+                        result.put("etag", etag.trim());
+                    }
+                    if (lastModified != null && !lastModified.trim().isEmpty()) {
+                        result.put("lastModified", lastModified.trim());
+                    }
                     result.put("text", text);
                     return result;
                 } finally {
@@ -1894,46 +2072,76 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public boolean showTagNotification(int notifId, String title, String body, String tagLabel) {
-            if (!hasNotificationPermission()) {
-                return false;
-            }
-            String safeTitle = (title != null && !title.trim().isEmpty())
-                ? title.trim().substring(0, Math.min(title.trim().length(), 140))
-                : "FeedMiao";
-            String safeBody = (body != null && !body.trim().isEmpty())
-                ? body.trim().substring(0, Math.min(body.trim().length(), 280))
-                : "Nuovo articolo per i tuoi tag.";
+            return postWatchFriendlyNotification(
+                getApplicationContext(),
+                notifId,
+                title,
+                body,
+                tagLabel,
+                "",
+                false,
+                false
+            );
+        }
 
+        @JavascriptInterface
+        public boolean showTagNotificationWithUrl(
+            int notifId,
+            String title,
+            String body,
+            String tagLabel,
+            String linkUrl,
+            boolean isPromo
+        ) {
+            return postWatchFriendlyNotification(
+                getApplicationContext(),
+                notifId,
+                title,
+                body,
+                tagLabel,
+                linkUrl,
+                isPromo,
+                false
+            );
+        }
+
+        @JavascriptInterface
+        public void syncBackgroundConfig(String configJson) {
+            BackgroundCheckJobService.saveConfigAndSchedule(getApplicationContext(), configJson);
+        }
+
+        @JavascriptInterface
+        public String drainBackgroundEvents() {
+            return BackgroundCheckJobService.drainPendingEventsJson(getApplicationContext());
+        }
+
+        @JavascriptInterface
+        public boolean openBatterySettings() {
             try {
-                ensureNotificationChannel();
-                Intent openIntent = new Intent(getApplicationContext(), MainActivity.class);
-                openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
-                PendingIntent contentPending = PendingIntent.getActivity(
-                    getApplicationContext(),
-                    Math.abs(notifId) + 3000,
-                    openIntent,
-                    pendingFlags
-                );
-
-                NotificationCompat.Builder builder = new NotificationCompat.Builder(
-                    getApplicationContext(),
-                    NOTIFICATION_CHANNEL_ID
-                )
-                    .setSmallIcon(R.drawable.ic_stat_notification)
-                    .setContentTitle(safeTitle)
-                    .setContentText(safeBody)
-                    .setStyle(new NotificationCompat.BigTextStyle().bigText(safeBody))
-                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-                    .setAutoCancel(true)
-                    .setContentIntent(contentPending);
-
-                if (tagLabel != null && !tagLabel.trim().isEmpty()) {
-                    builder.setSubText(tagLabel.trim().substring(0, Math.min(tagLabel.trim().length(), 32)));
+                Intent intent;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                } else {
+                    intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    intent.setData(Uri.fromParts("package", getPackageName(), null));
                 }
-
-                NotificationManagerCompat.from(getApplicationContext())
-                    .notify(Math.abs(notifId), builder.build());
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        try {
+                            startActivity(intent);
+                        } catch (Exception fallbackEx) {
+                            try {
+                                Intent appDetails = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                                appDetails.setData(Uri.fromParts("package", getPackageName(), null));
+                                appDetails.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                startActivity(appDetails);
+                            } catch (Exception ignored) {
+                                // Ignore
+                            }
+                        }
+                    }
+                });
                 return true;
             } catch (Exception ex) {
                 return false;

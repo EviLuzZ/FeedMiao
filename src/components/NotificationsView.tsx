@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  BatteryCharging,
   Bell,
   BellOff,
   CheckCheck,
@@ -8,15 +9,20 @@ import {
   Plus,
   RefreshCw,
   Trash2,
+  Wifi,
   X,
 } from 'lucide-react';
 import {
   AUTO_REFRESH_OPTIONS,
+  BACKGROUND_INTERVAL_OPTIONS,
   getNotificationPermissionState,
+  hasNativeBackgroundSync,
   normalizeTagLabel,
+  openNativeBatterySettings,
   requestNotificationPermission,
   SUGGESTED_NOTIFICATION_TAGS,
   type AutoRefreshMinutes,
+  type BackgroundIntervalMinutes,
   type NotificationSettings,
   type TagNotificationItem,
 } from '../lib/notifications';
@@ -127,6 +133,41 @@ export function NotificationsView({
     });
   };
 
+  const backgroundEnabled = settings.backgroundEnabled !== false;
+  const backgroundInterval: BackgroundIntervalMinutes =
+    settings.backgroundIntervalMinutes === 15 ||
+    settings.backgroundIntervalMinutes === 60
+      ? settings.backgroundIntervalMinutes
+      : 30;
+  const backgroundWifiOnly = settings.backgroundWifiOnly === true;
+  const nativeBgAvailable = hasNativeBackgroundSync();
+
+  const handleToggleBackground = async () => {
+    const nextEnabled = !backgroundEnabled;
+    onUpdateSettings({
+      ...settings,
+      backgroundEnabled: nextEnabled,
+    });
+    if (nextEnabled && permState === 'default') {
+      const result = await requestNotificationPermission();
+      setPermState(result);
+    }
+  };
+
+  const handleSetBgInterval = (minutes: BackgroundIntervalMinutes) => {
+    onUpdateSettings({
+      ...settings,
+      backgroundIntervalMinutes: minutes,
+    });
+  };
+
+  const handleToggleWifiOnly = () => {
+    onUpdateSettings({
+      ...settings,
+      backgroundWifiOnly: !backgroundWifiOnly,
+    });
+  };
+
   const handleToggleEnabled = async () => {
     const nextEnabled = !settings.enabled;
     onUpdateSettings({
@@ -221,6 +262,128 @@ export function NotificationsView({
             );
           })}
         </div>
+      </div>
+
+      {/* Battery-optimized Background Notifications */}
+      <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="h-10 w-10 rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
+              <BatteryCharging className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+                Controllo ad app chiusa
+              </h2>
+              <p className="mt-0.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+                Ricevi notifiche anche sul Galaxy Watch 7 quando FeedMiao è chiusa. Ottimizzato per la batteria: usa poche risorse, salta le fonti non cambiate e si ferma automaticamente in risparmio energetico.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={backgroundEnabled}
+            aria-label="Attiva notifiche in background"
+            onClick={() => void handleToggleBackground()}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors mt-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
+              backgroundEnabled
+                ? 'bg-pal-royal dark:bg-pal-amethyst'
+                : 'bg-pal-lilac/70 dark:bg-pal-deep'
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 rounded-full bg-white dark:bg-pal-dark-bg transition-transform ${
+                backgroundEnabled ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        {backgroundEnabled && (
+          <div className="space-y-3">
+            <div
+              role="radiogroup"
+              aria-label="Frequenza controlli in background"
+              className="grid grid-cols-3 gap-2 p-1.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25"
+            >
+              {BACKGROUND_INTERVAL_OPTIONS.map((opt) => {
+                const active = backgroundInterval === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => handleSetBgInterval(opt.id)}
+                    className={`min-h-[46px] px-2 rounded-lg flex flex-col items-center justify-center transition-colors ${
+                      active
+                        ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg shadow-xs'
+                        : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
+                    }`}
+                  >
+                    <span className="text-xs font-semibold leading-tight">{opt.label}</span>
+                    <span
+                      className={`text-[10px] leading-tight mt-0.5 ${
+                        active ? 'opacity-90' : 'text-pal-subtle dark:text-pal-lilac/75'
+                      }`}
+                    >
+                      {opt.hint}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Wifi className="w-4 h-4 text-pal-royal dark:text-pal-lilac shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-pal-deep dark:text-pal-mist">
+                    Solo sotto Wi-Fi
+                  </p>
+                  <p className="text-[11px] text-pal-muted dark:text-pal-lilac">
+                    Riduce consumo dati e batteria fuori casa.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={backgroundWifiOnly}
+                aria-label="Controlla in background solo sotto Wi-Fi"
+                onClick={handleToggleWifiOnly}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
+                  backgroundWifiOnly
+                    ? 'bg-pal-royal dark:bg-pal-amethyst'
+                    : 'bg-pal-lilac/70 dark:bg-pal-deep'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 rounded-full bg-white dark:bg-pal-dark-bg transition-transform ${
+                    backgroundWifiOnly ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <p className="text-[11px] leading-relaxed text-pal-muted dark:text-pal-lilac pt-2 border-t border-pal-lilac/50 dark:border-pal-amethyst/20">
+              I prezzi Amazon vengono controllati al massimo ogni 3 ore in background per risparmiare batteria ed evitare verifiche anti-bot.
+            </p>
+
+            {nativeBgAvailable && (
+              <button
+                type="button"
+                onClick={() => openNativeBatterySettings()}
+                className="w-full min-h-[42px] px-3.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/45 transition-colors flex items-center justify-center gap-2"
+              >
+                <BatteryCharging className="w-4 h-4 shrink-0" />
+                <span>Apri impostazioni batteria Android</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Topic Tags & Notification Toggle */}

@@ -1024,6 +1024,30 @@ export function useFeedLibrary() {
     [feeds, customCategories, dismissedSiteIds]
   );
 
+  const replaceFeeds = useCallback((nextFeeds: FeedSource[]) => {
+    setFeeds(nextFeeds.slice(0, 100).map((f) => normalizeFeed(f)));
+  }, []);
+
+  const replaceCustomCategories = useCallback((nextCats: string[]) => {
+    setCustomCategories(
+      nextCats
+        .filter((item): item is string => typeof item === 'string')
+        .map((s) => s.trim().slice(0, 40))
+        .filter(Boolean)
+        .slice(0, 30)
+    );
+  }, []);
+
+  const replaceDismissedSiteIds = useCallback((nextIds: string[]) => {
+    setDismissedSiteIds(
+      nextIds
+        .filter((item): item is string => typeof item === 'string')
+        .map((s) => s.trim().slice(0, 64))
+        .filter(Boolean)
+        .slice(0, 120)
+    );
+  }, []);
+
   return {
     feeds,
     customCategories,
@@ -1034,6 +1058,9 @@ export function useFeedLibrary() {
     dismissSuggestedSite,
     undismissSuggestedSite,
     resetDismissedSites,
+    replaceFeeds,
+    replaceCustomCategories,
+    replaceDismissedSiteIds,
     theme,
     resolvedTheme,
     setTheme: setThemeState,

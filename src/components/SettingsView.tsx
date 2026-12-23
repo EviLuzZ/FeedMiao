@@ -7,6 +7,7 @@ import {
   Bug,
   Check,
   ChevronRight,
+  Cloud,
   Download,
   HardDriveDownload,
   LayoutGrid,
@@ -25,6 +26,8 @@ import {
   Upload,
   Volume2,
 } from 'lucide-react';
+import type { User } from 'firebase/auth';
+import type { CloudSyncStatus } from '../hooks/useCloudSync';
 import {
   computeReadingStats,
   type ComputedReadingStats,
@@ -94,6 +97,7 @@ import {
 import { AppUpdateView } from './AppUpdateView';
 import { SourceFavicon } from './ArticleImage';
 import { BugReportView } from './BugReportView';
+import { CloudSyncView } from './CloudSyncView';
 import { NotificationsView } from './NotificationsView';
 
 interface SettingsViewProps {
@@ -140,8 +144,27 @@ interface SettingsViewProps {
   telegramChannelCount: number;
   telegramActiveCount: number;
   telegramTagCount: number;
-  initialSubView?: 'main' | 'sites' | 'telegram' | 'notifications';
+  initialSubView?: 'main' | 'sites' | 'telegram' | 'notifications' | 'cloud';
   navigationNonce?: number;
+  cloudSync?: {
+    authReady: boolean;
+    user: User | null;
+    status: CloudSyncStatus;
+    errorMessage: string | null;
+    lastSyncedAt: string | null;
+    autoSyncEnabled: boolean;
+    onToggleAutoSync: (enabled: boolean) => void;
+    onSignIn: () => void;
+    onSignOut: () => void;
+    onSyncNow: () => void;
+    counts: {
+      feeds: number;
+      saved: number;
+      telegram: number;
+      amazon: number;
+      tags: number;
+    };
+  };
 }
 
 const RANGE_OPTIONS: Array<{ id: StatsRange; label: string }> = [
@@ -293,6 +316,7 @@ export function SettingsView({
   telegramTagCount,
   initialSubView = 'main',
   navigationNonce = 0,
+  cloudSync,
 }: SettingsViewProps) {
   const [subView, setSubView] = useState<
     | 'main'
@@ -304,6 +328,7 @@ export function SettingsView({
     | 'voice'
     | 'widget'
     | 'notifications'
+    | 'cloud'
     | 'backup'
     | 'updates'
     | 'bugReport'
@@ -1860,6 +1885,25 @@ export function SettingsView({
     );
   }
 
+  if (subView === 'cloud' && cloudSync) {
+    return (
+      <CloudSyncView
+        onBack={() => setSubView('main')}
+        authReady={cloudSync.authReady}
+        user={cloudSync.user}
+        status={cloudSync.status}
+        errorMessage={cloudSync.errorMessage}
+        lastSyncedAt={cloudSync.lastSyncedAt}
+        autoSyncEnabled={cloudSync.autoSyncEnabled}
+        onToggleAutoSync={cloudSync.onToggleAutoSync}
+        onSignIn={cloudSync.onSignIn}
+        onSignOut={cloudSync.onSignOut}
+        onSyncNow={cloudSync.onSyncNow}
+        counts={cloudSync.counts}
+      />
+    );
+  }
+
   if (subView === 'updates') {
     return (
       <AppUpdateView
@@ -2042,6 +2086,26 @@ export function SettingsView({
           }
           onClick={() => setSubView('stats')}
         />
+
+        {cloudSync && (
+          <SettingsRow
+            icon={<Cloud className="w-5 h-5" />}
+            title="Sincronizzazione cloud"
+            highlightSubtitle={cloudSync.status === 'error'}
+            subtitle={
+              cloudSync.user
+                ? cloudSync.status === 'error'
+                  ? 'Errore di sincronizzazione · Tocca per verificare'
+                  : cloudSync.status === 'syncing' || cloudSync.status === 'connecting'
+                    ? `Sincronizzazione in corso · ${cloudSync.user.email || 'Google'}`
+                    : !cloudSync.autoSyncEnabled
+                      ? `In pausa · ${cloudSync.user.email || 'Account Google'}`
+                      : `Collegato · ${cloudSync.user.email || 'Account Google'}`
+                : 'Sincronizza smartphone e tablet con Google'
+            }
+            onClick={() => setSubView('cloud')}
+          />
+        )}
 
         <SettingsRow
           icon={<HardDriveDownload className="w-5 h-5" />}

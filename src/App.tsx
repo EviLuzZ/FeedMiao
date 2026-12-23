@@ -28,6 +28,7 @@ import { SitesView } from './components/SitesView';
 import { TelegramImportModal } from './components/TelegramImportModal';
 import { TelegramManagePanel } from './components/TelegramManagePanel';
 import { TelegramView } from './components/TelegramView';
+import { useCloudSync } from './hooks/useCloudSync';
 import { useFeedLibrary } from './hooks/useFeedLibrary';
 import { usePullToRefresh } from './hooks/usePullToRefresh';
 import { useReadingStats } from './hooks/useReadingStats';
@@ -67,7 +68,7 @@ import {
   syncNativeWidget,
   syncNativeWidgetTextSize,
 } from './lib/clientRss';
-import { readWidgetTextSize } from './lib/widgetSettings';
+import { readWidgetTextSize, writeWidgetTextSize } from './lib/widgetSettings';
 import { logAppError } from './lib/errorLogger';
 import {
   appendPricePoint,
@@ -103,6 +104,7 @@ import {
   type ActiveView,
   type Article,
   type FeedFetchStatus,
+  type FeedSource,
 } from './types/feed';
 
 const INFINITE_PAGE_SIZE = 12;
@@ -112,7 +114,7 @@ export default function App() {
   const readingStats = useReadingStats();
   const [activeView, setActiveView] = useState<ActiveView>('feed');
   const [settingsNav, setSettingsNav] = useState<{
-    subView: 'main' | 'sites' | 'telegram' | 'notifications';
+    subView: 'main' | 'sites' | 'telegram' | 'notifications' | 'cloud';
     nonce: number;
   }>({ subView: 'main', nonce: 0 });
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -189,6 +191,102 @@ export default function App() {
   const lastUpdatedMsRef = useRef<number>(0);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cloudPreferences = useMemo(
+    () => ({
+      theme: library.theme,
+      designStyle: library.designStyle,
+      colorPalette: library.colorPalette,
+      textSize: library.textSize,
+      fontPreset: library.fontPreset,
+      ttsVoice: library.ttsVoice,
+      ttsDeviceVoiceUri: library.ttsDeviceVoiceUri,
+      ttsRate: library.ttsRate,
+      widgetTextSize: readWidgetTextSize(),
+      customCategories: library.customCategories,
+      dismissedSiteIds: library.dismissedSiteIds,
+      notificationSettings,
+      trackingEnabled: readingStats.trackingEnabled,
+    }),
+    [
+      library.theme,
+      library.designStyle,
+      library.colorPalette,
+      library.textSize,
+      library.fontPreset,
+      library.ttsVoice,
+      library.ttsDeviceVoiceUri,
+      library.ttsRate,
+      library.customCategories,
+      library.dismissedSiteIds,
+      notificationSettings,
+      readingStats.trackingEnabled,
+    ]
+  );
+
+  const cloudSyncLocalState = useMemo(
+    () => ({
+      preferences: cloudPreferences,
+      feeds: library.feeds,
+      savedArticles,
+      telegramChannels,
+      amazonProducts,
+    }),
+    [cloudPreferences, library.feeds, savedArticles, telegramChannels, amazonProducts]
+  );
+
+  const cloudSyncHandlers = useMemo(
+    () => ({
+      applyPreferences: (prefs: typeof cloudPreferences) => {
+        library.setTheme(prefs.theme);
+        library.setDesignStyle(prefs.designStyle);
+        library.setColorPalette(prefs.colorPalette);
+        library.setTextSize(prefs.textSize);
+        library.setFontPreset(prefs.fontPreset);
+        library.setTtsVoice(prefs.ttsVoice);
+        library.setTtsDeviceVoiceUri(prefs.ttsDeviceVoiceUri);
+        library.setTtsRate(prefs.ttsRate);
+        writeWidgetTextSize(prefs.widgetTextSize);
+        syncNativeWidgetTextSize(prefs.widgetTextSize);
+        library.replaceCustomCategories(prefs.customCategories);
+        library.replaceDismissedSiteIds(prefs.dismissedSiteIds);
+        setNotificationSettings(prefs.notificationSettings);
+        writeNotificationSettings(prefs.notificationSettings);
+        readingStats.setTrackingEnabled(prefs.trackingEnabled);
+      },
+      applyFeeds: (feeds: FeedSource[]) => {
+        library.replaceFeeds(feeds);
+      },
+      applySavedArticles: (items: SavedArticle[]) => {
+        setSavedArticles(items);
+        saveSavedArticles(items);
+      },
+      applyTelegramChannels: (channels: TelegramChannel[]) => {
+        setTelegramChannels(channels);
+        saveTelegramChannels(channels);
+      },
+      applyAmazonProducts: (products: AmazonProduct[]) => {
+        setAmazonProducts(products);
+        saveAmazonProducts(products);
+      },
+    }),
+    [
+      library.setTheme,
+      library.setDesignStyle,
+      library.setColorPalette,
+      library.setTextSize,
+      library.setFontPreset,
+      library.setTtsVoice,
+      library.setTtsDeviceVoiceUri,
+      library.setTtsRate,
+      library.replaceCustomCategories,
+      library.replaceDismissedSiteIds,
+      library.replaceFeeds,
+      readingStats.setTrackingEnabled,
+    ]
+  );
+
+  const cloudSync = useCloudSync(cloudSyncLocalState, cloudSyncHandlers);
 
   const recommendedProposals = useMemo(
     () =>
@@ -2753,6 +2851,33 @@ export default function App() {
             onClearArchive={handleClearArchive}
             initialSubView={settingsNav.subView}
             navigationNonce={settingsNav.nonce}
+            cloudSync={{
+              authReady: cloudSync.authReady,
+              user: cloudSync.user,
+              status: cloudSync.status,
+              errorMessage: cloudSync.errorMessage,
+              lastSyncedAt: cloudSync.lastSyncedAt,
+              autoSyncEnabled: cloudSync.autoSyncEnabled,
+              onToggleAutoSync: cloudSync.setAutoSyncEnabled,
+              onSignIn: () => {
+                void cloudSync.signInWithGoogle();
+              },
+              onSignOut: () => {
+                void cloudSync.signOutCloud();
+              },
+              onSyncNow: () => {
+                void cloudSync.syncNow();
+              },
+              counts: {
+                feeds: library.feeds.length,
+                saved: savedArticles.length,
+                telegram: telegramChannels.length,
+                amazon: amazonProducts.length,
+                tags:
+                  notificationSettings.tags.length +
+                  (notificationSettings.telegramGlobalTags ?? []).length,
+              },
+            }}
             renderSites={(onBack) => (
               <SitesView
                 feeds={library.feeds}

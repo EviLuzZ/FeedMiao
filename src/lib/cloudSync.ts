@@ -1,0 +1,900 @@
+import type { User } from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import {
+  isSafeHttpUrl,
+  type ColorPalette,
+  type DesignStyle,
+  type FeedSource,
+  type FontPreset,
+  type TextSize,
+  type ThemeMode,
+} from '../types/feed';
+import type { AmazonPricePoint, AmazonProduct } from './amazon';
+import { OperationType, db, handleFirestoreError } from './firebase';
+import {
+  normalizeTagLabel,
+  type AutoRefreshMinutes,
+  type BackgroundIntervalMinutes,
+  type NotificationSettings,
+} from './notifications';
+import type { SavedArticle } from './savedArticles';
+import type { TelegramChannel } from './telegram';
+import {
+  DEFAULT_TTS_RATE,
+  DEFAULT_TTS_VOICE,
+  TTS_RATE_OPTIONS,
+  VALID_TTS_VOICES,
+  type TtsRate,
+  type TtsVoiceId,
+} from './tts';
+import type { WidgetTextSize } from './widgetSettings';
+
+// Volumetric bounds matching firebase-blueprint.json & firestore.rules verbatim
+const LIMITS = {
+  maxFeeds: 100,
+  maxSaved: 200,
+  maxTelegram: 25,
+  maxAmazon: 40,
+  maxCustomCategories: 30,
+  maxDismissedSites: 120,
+  maxTags: 30,
+  maxTelegramTags: 20,
+  maxPriceHistory: 60,
+  idMax: 128,
+} as const;
+
+const SAFE_ID_RE = /^[a-zA-Z0-9_-]+$/;
+const VALID_THEMES: readonly ThemeMode[] = ['light', 'dark', 'auto'];
+const VALID_DESIGNS: readonly DesignStyle[] = ['minimal', 'drawer'];
+const VALID_PALETTES: readonly ColorPalette[] = [
+  'violet',
+  'sage',
+  'ocean',
+  'terracotta',
+  'graphite',
+  'magenta',
+  'coral',
+  'crimson',
+  'amber',
+  'lime',
+  'cyan',
+  'cobalt',
+];
+const VALID_TEXT_SIZES: readonly TextSize[] = ['sm', 'md', 'lg', 'xl'];
+const VALID_FONT_PRESETS: readonly FontPreset[] = [
+  'space',
+  'playfair',
+  'sora',
+  'instrument',
+  'outfit',
+  'jakarta',
+  'manrope',
+  'lora',
+];
+const VALID_AUTO_REFRESH: readonly AutoRefreshMinutes[] = [0, 5, 10];
+const VALID_BG_INTERVALS: readonly BackgroundIntervalMinutes[] = [15, 30, 60];
+const VALID_AVAIL = ['available', 'out_of_stock', 'unknown'] as const;
+
+export interface CloudPreferencesPayload {
+  theme: ThemeMode;
+  designStyle: DesignStyle;
+  colorPalette: ColorPalette;
+  textSize: TextSize;
+  fontPreset: FontPreset;
+  ttsVoice: TtsVoiceId;
+  ttsDeviceVoiceUri: string;
+  ttsRate: TtsRate;
+  widgetTextSize: WidgetTextSize;
+  customCategories: string[];
+  dismissedSiteIds: string[];
+  notificationSettings: NotificationSettings;
+  trackingEnabled: boolean;
+}
+
+export interface CloudSnapshotData {
+  preferences: CloudPreferencesPayload | null;
+  feeds: FeedSource[];
+  savedArticles: SavedArticle[];
+  telegramChannels: TelegramChannel[];
+  amazonProducts: AmazonProduct[];
+}
+
+function stableHash32(input: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+export function toSafeDocId(prefix: string, rawKey: string): string {
+  const clean = rawKey.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+  if (clean && `${prefix}${clean}`.length <= LIMITS.idMax && SAFE_ID_RE.test(`${prefix}${clean}`)) {
+    if (clean === rawKey) return `${prefix}${clean}`;
+  }
+  const slug = clean.slice(0, 48);
+  const hash = stableHash32(rawKey);
+  const combined = slug ? `${prefix}${slug}_${hash}` : `${prefix}${hash}`;
+  return combined.slice(0, LIMITS.idMax);
+}
+
+export function feedDocId(feed: FeedSource): string {
+  if (feed.id && feed.id.length <= LIMITS.idMax && SAFE_ID_RE.test(feed.id)) {
+    return feed.id;
+  }
+  return toSafeDocId('feed_', feed.url || feed.id);
+}
+
+export function savedDocId(articleKey: string): string {
+  return toSafeDocId('sav_', articleKey);
+}
+
+export function telegramDocId(channel: TelegramChannel): string {
+  if (channel.id && channel.id.length <= 64 && SAFE_ID_RE.test(channel.id)) {
+    return channel.id;
+  }
+  return toSafeDocId('tg_', channel.username);
+}
+
+export function amazonDocId(productId: string): string {
+  return toSafeDocId('amz_', productId);
+}
+
+function clampStr(val: unknown, maxLen: number, fallback = ''): string {
+  if (typeof val !== 'string') return fallback;
+  return val.trim().slice(0, maxLen);
+}
+
+function clampSafeUrl(val: unknown, maxLen: number, fallback = ''): string {
+  if (typeof val !== 'string') return fallback;
+  const trimmed = val.trim().slice(0, maxLen);
+  return isSafeHttpUrl(trimmed) ? trimmed : fallback;
+}
+
+function clampStringList(raw: unknown, maxItems: number, maxLen: number, tagMode = false): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const clean = tagMode ? normalizeTagLabel(item).slice(0, maxLen) : item.trim().slice(0, maxLen);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+function sanitizeOptionalPrice(val: unknown): number | null {
+  if (typeof val !== 'number' || !Number.isFinite(val) || val < 0) return null;
+  if (val > 1000000) return 1000000;
+  return Math.round(val * 100) / 100;
+}
+
+// --- Serializers matching firestore.rules field sets verbatim ---
+
+export function serializePreferences(uid: string, prefs: CloudPreferencesPayload) {
+  const safeTheme = VALID_THEMES.includes(prefs.theme) ? prefs.theme : 'light';
+  const safeDesign = VALID_DESIGNS.includes(prefs.designStyle) ? prefs.designStyle : 'minimal';
+  const safePalette = VALID_PALETTES.includes(prefs.colorPalette) ? prefs.colorPalette : 'violet';
+  const safeTextSize = VALID_TEXT_SIZES.includes(prefs.textSize) ? prefs.textSize : 'md';
+  const safeFont = VALID_FONT_PRESETS.includes(prefs.fontPreset) ? prefs.fontPreset : 'outfit';
+  const safeTtsVoice = VALID_TTS_VOICES.includes(prefs.ttsVoice)
+    ? prefs.ttsVoice
+    : DEFAULT_TTS_VOICE;
+  const safeTtsRate = TTS_RATE_OPTIONS.includes(prefs.ttsRate)
+    ? prefs.ttsRate
+    : DEFAULT_TTS_RATE;
+  const safeWidgetSize = VALID_TEXT_SIZES.includes(prefs.widgetTextSize)
+    ? prefs.widgetTextSize
+    : 'md';
+  const ns = prefs.notificationSettings;
+  const safeRefresh = VALID_AUTO_REFRESH.includes(ns.autoRefreshMinutes)
+    ? ns.autoRefreshMinutes
+    : 5;
+  const safeBgInterval = VALID_BG_INTERVALS.includes(
+    ns.backgroundIntervalMinutes as BackgroundIntervalMinutes
+  )
+    ? (ns.backgroundIntervalMinutes as BackgroundIntervalMinutes)
+    : 30;
+
+  return {
+    ownerId: uid,
+    theme: safeTheme,
+    designStyle: safeDesign,
+    colorPalette: safePalette,
+    textSize: safeTextSize,
+    fontPreset: safeFont,
+    ttsVoice: clampStr(safeTtsVoice, 40, DEFAULT_TTS_VOICE),
+    ttsDeviceVoiceUri: clampStr(prefs.ttsDeviceVoiceUri, 240, ''),
+    ttsRate: safeTtsRate,
+    widgetTextSize: safeWidgetSize,
+    customCategories: clampStringList(prefs.customCategories, LIMITS.maxCustomCategories, 40),
+    dismissedSiteIds: clampStringList(prefs.dismissedSiteIds, LIMITS.maxDismissedSites, 64),
+    notifEnabled: ns.enabled !== false,
+    notifTelegramPush: ns.telegramPushEnabled !== false,
+    notifAutoRefreshMinutes: safeRefresh,
+    notifBgEnabled: ns.backgroundEnabled !== false,
+    notifBgIntervalMinutes: safeBgInterval,
+    notifBgWifiOnly: ns.backgroundWifiOnly === true,
+    notifTags: clampStringList(ns.tags, LIMITS.maxTags, 36, true),
+    notifTelegramGlobalTags: clampStringList(
+      ns.telegramGlobalTags,
+      LIMITS.maxTags,
+      36,
+      true
+    ),
+    trackingEnabled: prefs.trackingEnabled !== false,
+  };
+}
+
+export function deserializePreferences(raw: Record<string, unknown>): CloudPreferencesPayload {
+  const theme = VALID_THEMES.includes(raw.theme as ThemeMode)
+    ? (raw.theme as ThemeMode)
+    : 'light';
+  const designStyle = VALID_DESIGNS.includes(raw.designStyle as DesignStyle)
+    ? (raw.designStyle as DesignStyle)
+    : 'minimal';
+  const colorPalette = VALID_PALETTES.includes(raw.colorPalette as ColorPalette)
+    ? (raw.colorPalette as ColorPalette)
+    : 'violet';
+  const textSize = VALID_TEXT_SIZES.includes(raw.textSize as TextSize)
+    ? (raw.textSize as TextSize)
+    : 'md';
+  const fontPreset = VALID_FONT_PRESETS.includes(raw.fontPreset as FontPreset)
+    ? (raw.fontPreset as FontPreset)
+    : 'outfit';
+  const ttsVoice = VALID_TTS_VOICES.includes(raw.ttsVoice as TtsVoiceId)
+    ? (raw.ttsVoice as TtsVoiceId)
+    : DEFAULT_TTS_VOICE;
+  const ttsRate = TTS_RATE_OPTIONS.includes(raw.ttsRate as TtsRate)
+    ? (raw.ttsRate as TtsRate)
+    : DEFAULT_TTS_RATE;
+  const widgetTextSize = VALID_TEXT_SIZES.includes(raw.widgetTextSize as WidgetTextSize)
+    ? (raw.widgetTextSize as WidgetTextSize)
+    : 'md';
+  const autoRefreshMinutes = VALID_AUTO_REFRESH.includes(
+    raw.notifAutoRefreshMinutes as AutoRefreshMinutes
+  )
+    ? (raw.notifAutoRefreshMinutes as AutoRefreshMinutes)
+    : 5;
+  const backgroundIntervalMinutes = VALID_BG_INTERVALS.includes(
+    raw.notifBgIntervalMinutes as BackgroundIntervalMinutes
+  )
+    ? (raw.notifBgIntervalMinutes as BackgroundIntervalMinutes)
+    : 30;
+
+  return {
+    theme,
+    designStyle,
+    colorPalette,
+    textSize,
+    fontPreset,
+    ttsVoice,
+    ttsDeviceVoiceUri: clampStr(raw.ttsDeviceVoiceUri, 240, ''),
+    ttsRate,
+    widgetTextSize,
+    customCategories: clampStringList(raw.customCategories, LIMITS.maxCustomCategories, 40),
+    dismissedSiteIds: clampStringList(raw.dismissedSiteIds, LIMITS.maxDismissedSites, 64),
+    notificationSettings: {
+      enabled: raw.notifEnabled !== false,
+      telegramPushEnabled: raw.notifTelegramPush !== false,
+      autoRefreshMinutes,
+      backgroundEnabled: raw.notifBgEnabled !== false,
+      backgroundIntervalMinutes,
+      backgroundWifiOnly: raw.notifBgWifiOnly === true,
+      tags: clampStringList(raw.notifTags, LIMITS.maxTags, 36, true),
+      telegramGlobalTags: clampStringList(
+        raw.notifTelegramGlobalTags,
+        LIMITS.maxTags,
+        36,
+        true
+      ),
+    },
+    trackingEnabled: raw.trackingEnabled !== false,
+  };
+}
+
+export function serializeFeed(uid: string, feed: FeedSource) {
+  const safeId = feedDocId(feed);
+  const safeUrl = clampSafeUrl(feed.url, 1000, 'https://example.com/feed');
+  const safeSiteUrl = clampSafeUrl(feed.siteUrl, 1000, safeUrl);
+  return {
+    docId: safeId,
+    data: {
+      ownerId: uid,
+      feedId: safeId,
+      name: clampStr(feed.name, 120, 'Sito RSS') || 'Sito RSS',
+      url: safeUrl,
+      siteUrl: safeSiteUrl,
+      category: clampStr(feed.category, 40, 'Notizie') || 'Notizie',
+      faviconUrl: clampSafeUrl(feed.faviconUrl, 1000, ''),
+      enabled: feed.enabled !== false,
+    },
+  };
+}
+
+export function deserializeFeed(raw: Record<string, unknown>, fallbackId: string): FeedSource | null {
+  const url = clampSafeUrl(raw.url, 1000, '');
+  if (!url) return null;
+  return {
+    id: clampStr(raw.feedId, 128, fallbackId) || fallbackId,
+    name: clampStr(raw.name, 120, 'Sito RSS') || 'Sito RSS',
+    url,
+    siteUrl: clampSafeUrl(raw.siteUrl, 1000, url) || url,
+    category: clampStr(raw.category, 40, 'Notizie') || 'Notizie',
+    faviconUrl: clampSafeUrl(raw.faviconUrl, 1000, ''),
+    enabled: raw.enabled !== false,
+  };
+}
+
+export function serializeSavedArticle(uid: string, art: SavedArticle) {
+  const docId = savedDocId(art.articleKey);
+  const safeLink = clampSafeUrl(art.link, 1200, '');
+  if (!safeLink) return null;
+  const safeReadMinutes =
+    typeof art.readMinutes === 'number' && Number.isFinite(art.readMinutes)
+      ? Math.max(1, Math.min(60, Math.round(art.readMinutes)))
+      : 1;
+  return {
+    docId,
+    data: {
+      ownerId: uid,
+      articleKey: clampStr(art.articleKey, 220, docId) || docId,
+      feedId: clampStr(art.feedId, 128, ''),
+      title: clampStr(art.title, 300, 'Articolo') || 'Articolo',
+      link: safeLink,
+      sourceName: clampStr(art.sourceName, 120, 'FeedMiao'),
+      sourceUrl: clampSafeUrl(art.sourceUrl, 1200, safeLink),
+      faviconUrl: clampSafeUrl(art.faviconUrl, 1000, ''),
+      category: clampStr(art.category, 40, 'Generale'),
+      author: clampStr(art.author, 80, ''),
+      publishedAt: clampStr(art.publishedAt, 64, ''),
+      excerpt: clampStr(art.excerpt, 320, ''),
+      imageUrl: clampSafeUrl(art.imageUrl, 1000, ''),
+      readMinutes: safeReadMinutes,
+      savedAt: clampStr(art.savedAt, 64, new Date().toISOString()) || new Date().toISOString(),
+    },
+  };
+}
+
+export function deserializeSavedArticle(raw: Record<string, unknown>): SavedArticle | null {
+  const link = clampSafeUrl(raw.link, 1200, '');
+  const articleKey = clampStr(raw.articleKey, 220, '');
+  const title = clampStr(raw.title, 300, '');
+  if (!link || !articleKey || !title) return null;
+  const readMinutes =
+    typeof raw.readMinutes === 'number' && Number.isFinite(raw.readMinutes)
+      ? Math.max(1, Math.min(60, Math.round(raw.readMinutes)))
+      : 1;
+  return {
+    id: articleKey,
+    articleKey,
+    feedId: clampStr(raw.feedId, 128, ''),
+    title,
+    link,
+    sourceName: clampStr(raw.sourceName, 120, 'FeedMiao'),
+    sourceUrl: clampSafeUrl(raw.sourceUrl, 1200, link),
+    faviconUrl: clampSafeUrl(raw.faviconUrl, 1000, ''),
+    category: clampStr(raw.category, 40, 'Generale'),
+    author: clampStr(raw.author, 80, ''),
+    publishedAt: clampStr(raw.publishedAt, 64, ''),
+    excerpt: clampStr(raw.excerpt, 320, ''),
+    paragraphs: [],
+    imageUrl: clampSafeUrl(raw.imageUrl, 1000, ''),
+    readMinutes,
+    savedAt: clampStr(raw.savedAt, 64, new Date().toISOString()) || new Date().toISOString(),
+  };
+}
+
+export function serializeTelegramChannel(uid: string, ch: TelegramChannel) {
+  const safeId = telegramDocId(ch).slice(0, 64);
+  const username = clampStr(ch.username, 32, '').toLowerCase();
+  if (username.length < 4) return null;
+  return {
+    docId: safeId,
+    data: {
+      ownerId: uid,
+      channelId: safeId,
+      username,
+      name: clampStr(ch.name, 120, `@${username}`) || `@${username}`,
+      description: clampStr(ch.description, 300, ''),
+      avatarUrl: clampSafeUrl(ch.avatarUrl, 1000, ''),
+      channelUrl: clampSafeUrl(ch.channelUrl, 200, `https://t.me/${username}`),
+      category: clampStr(ch.category, 40, 'Telegram') || 'Telegram',
+      tags: clampStringList(ch.tags, LIMITS.maxTelegramTags, 36, true),
+      enabled: ch.enabled !== false,
+      showInFeed: ch.showInFeed !== false,
+      addedAt: clampStr(ch.addedAt, 64, new Date().toISOString()) || new Date().toISOString(),
+    },
+  };
+}
+
+export function deserializeTelegramChannel(raw: Record<string, unknown>): TelegramChannel | null {
+  const username = clampStr(raw.username, 32, '').toLowerCase();
+  if (username.length < 4) return null;
+  return {
+    id: `tg_${username}`,
+    username,
+    name: clampStr(raw.name, 120, `@${username}`) || `@${username}`,
+    description: clampStr(raw.description, 300, ''),
+    avatarUrl: clampSafeUrl(raw.avatarUrl, 1000, ''),
+    channelUrl: clampSafeUrl(raw.channelUrl, 200, `https://t.me/${username}`),
+    category: clampStr(raw.category, 40, 'Telegram') || 'Telegram',
+    tags: clampStringList(raw.tags, LIMITS.maxTelegramTags, 36, true),
+    enabled: raw.enabled !== false,
+    showInFeed: raw.showInFeed !== false,
+    addedAt: clampStr(raw.addedAt, 64, new Date().toISOString()) || new Date().toISOString(),
+  };
+}
+
+function serializeHistoryPoints(history: AmazonPricePoint[]): Array<{
+  price: number;
+  recordedAt: string;
+  source: 'auto' | 'manual';
+}> {
+  if (!Array.isArray(history)) return [];
+  const out: Array<{ price: number; recordedAt: string; source: 'auto' | 'manual' }> = [];
+  for (const pt of history.slice(-LIMITS.maxPriceHistory)) {
+    const price = sanitizeOptionalPrice(pt?.price);
+    if (price === null || price <= 0) continue;
+    out.push({
+      price,
+      recordedAt: clampStr(pt?.recordedAt, 64, new Date().toISOString()),
+      source: pt?.source === 'manual' ? 'manual' : 'auto',
+    });
+  }
+  return out;
+}
+
+export function serializeAmazonProduct(uid: string, p: AmazonProduct) {
+  const docId = amazonDocId(p.id);
+  const safeUrl = clampSafeUrl(p.url, 1000, '');
+  if (!safeUrl) return null;
+  const currency = /^[A-Z]{3}$/.test(p.currency) ? p.currency : 'EUR';
+  const availability = VALID_AVAIL.includes(p.availability) ? p.availability : 'unknown';
+  return {
+    docId,
+    data: {
+      ownerId: uid,
+      productId: clampStr(p.id, 80, docId) || docId,
+      asin: clampStr(p.asin, 16, ''),
+      url: safeUrl,
+      domain: clampStr(p.domain, 40, 'amazon.it') || 'amazon.it',
+      title: clampStr(p.title, 260, 'Prodotto Amazon') || 'Prodotto Amazon',
+      imageUrl: clampSafeUrl(p.imageUrl, 1000, ''),
+      currency,
+      currentPrice: sanitizeOptionalPrice(p.currentPrice),
+      listPrice: sanitizeOptionalPrice(p.listPrice),
+      targetPrice: sanitizeOptionalPrice(p.targetPrice),
+      availability,
+      notifyOnAnyDrop: p.notifyOnAnyDrop !== false,
+      enabled: p.enabled !== false,
+      hasUnreadDrop: Boolean(p.hasUnreadDrop),
+      priceHistory: serializeHistoryPoints(p.priceHistory),
+      addedAt: clampStr(p.addedAt, 64, new Date().toISOString()) || new Date().toISOString(),
+      lastCheckedAt: p.lastCheckedAt ? clampStr(p.lastCheckedAt, 64, '') || null : null,
+    },
+  };
+}
+
+export function deserializeAmazonProduct(raw: Record<string, unknown>): AmazonProduct | null {
+  const url = clampSafeUrl(raw.url, 1000, '');
+  const productId = clampStr(raw.productId, 80, '');
+  if (!url || !productId) return null;
+  const currency =
+    typeof raw.currency === 'string' && /^[A-Z]{3}$/.test(raw.currency)
+      ? raw.currency
+      : 'EUR';
+  const availability = VALID_AVAIL.includes(raw.availability as (typeof VALID_AVAIL)[number])
+    ? (raw.availability as AmazonProduct['availability'])
+    : 'unknown';
+  const rawHistory = Array.isArray(raw.priceHistory) ? raw.priceHistory : [];
+  const priceHistory: AmazonPricePoint[] = [];
+  for (const item of rawHistory.slice(-LIMITS.maxPriceHistory)) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Partial<AmazonPricePoint>;
+    const price = sanitizeOptionalPrice(rec.price);
+    if (price === null || price <= 0) continue;
+    priceHistory.push({
+      price,
+      recordedAt: clampStr(rec.recordedAt, 64, new Date().toISOString()),
+      source: rec.source === 'manual' ? 'manual' : 'auto',
+    });
+  }
+  return {
+    id: productId,
+    asin: clampStr(raw.asin, 16, ''),
+    url,
+    domain: clampStr(raw.domain, 40, 'amazon.it') || 'amazon.it',
+    title: clampStr(raw.title, 260, 'Prodotto Amazon') || 'Prodotto Amazon',
+    imageUrl: clampSafeUrl(raw.imageUrl, 1000, ''),
+    currency,
+    currentPrice: sanitizeOptionalPrice(raw.currentPrice),
+    listPrice: sanitizeOptionalPrice(raw.listPrice),
+    targetPrice: sanitizeOptionalPrice(raw.targetPrice),
+    availability,
+    notifyOnAnyDrop: raw.notifyOnAnyDrop !== false,
+    enabled: raw.enabled !== false,
+    hasUnreadDrop: Boolean(raw.hasUnreadDrop),
+    priceHistory,
+    addedAt: clampStr(raw.addedAt, 64, new Date().toISOString()) || new Date().toISOString(),
+    lastCheckedAt:
+      typeof raw.lastCheckedAt === 'string' && raw.lastCheckedAt
+        ? raw.lastCheckedAt.slice(0, 64)
+        : null,
+    lastError: null,
+  };
+}
+
+// --- Firestore Operations (all strictly wrapped with handleFirestoreError) ---
+
+export async function ensureUserProfileDoc(user: User): Promise<void> {
+  const path = `users/${user.uid}`;
+  const ref = doc(db, 'users', user.uid);
+  const displayName = clampStr(user.displayName, 120, '');
+  const photoUrl = clampSafeUrl(user.photoURL, 1000, '');
+
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        ownerId: user.uid,
+        displayName,
+        photoUrl,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const existing = snap.data();
+      if (existing.displayName !== displayName || existing.photoUrl !== photoUrl) {
+        await updateDoc(ref, {
+          displayName,
+          photoUrl,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchAllCloudData(uid: string): Promise<CloudSnapshotData> {
+  const prefsPath = `users/${uid}/sync/preferences`;
+  const feedsPath = `users/${uid}/feeds`;
+  const savedPath = `users/${uid}/saved`;
+  const telegramPath = `users/${uid}/telegram`;
+  const amazonPath = `users/${uid}/amazon`;
+
+  let preferences: CloudPreferencesPayload | null = null;
+  const feeds: FeedSource[] = [];
+  const savedArticles: SavedArticle[] = [];
+  const telegramChannels: TelegramChannel[] = [];
+  const amazonProducts: AmazonProduct[] = [];
+
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'sync', 'preferences'));
+    if (snap.exists()) {
+      preferences = deserializePreferences(snap.data() as Record<string, unknown>);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, prefsPath);
+  }
+
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'feeds'),
+      where('ownerId', '==', uid),
+      limit(LIMITS.maxFeeds)
+    );
+    const snap = await getDocs(q);
+    snap.forEach((d) => {
+      const item = deserializeFeed(d.data() as Record<string, unknown>, d.id);
+      if (item) feeds.push(item);
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, feedsPath);
+  }
+
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'saved'),
+      where('ownerId', '==', uid),
+      limit(LIMITS.maxSaved)
+    );
+    const snap = await getDocs(q);
+    snap.forEach((d) => {
+      const item = deserializeSavedArticle(d.data() as Record<string, unknown>);
+      if (item) savedArticles.push(item);
+    });
+    savedArticles.sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, savedPath);
+  }
+
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'telegram'),
+      where('ownerId', '==', uid),
+      limit(LIMITS.maxTelegram)
+    );
+    const snap = await getDocs(q);
+    snap.forEach((d) => {
+      const item = deserializeTelegramChannel(d.data() as Record<string, unknown>);
+      if (item) telegramChannels.push(item);
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, telegramPath);
+  }
+
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'amazon'),
+      where('ownerId', '==', uid),
+      limit(LIMITS.maxAmazon)
+    );
+    const snap = await getDocs(q);
+    snap.forEach((d) => {
+      const item = deserializeAmazonProduct(d.data() as Record<string, unknown>);
+      if (item) amazonProducts.push(item);
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, amazonPath);
+  }
+
+  return { preferences, feeds, savedArticles, telegramChannels, amazonProducts };
+}
+
+export async function writePreferencesToCloud(
+  uid: string,
+  prefs: CloudPreferencesPayload,
+  existsAlready: boolean
+): Promise<void> {
+  const path = `users/${uid}/sync/preferences`;
+  const ref = doc(db, 'users', uid, 'sync', 'preferences');
+  const serialized = serializePreferences(uid, prefs);
+  try {
+    if (existsAlready) {
+      const { ownerId: _ignored, ...mutableFields } = serialized;
+      await updateDoc(ref, { ...mutableFields, updatedAt: serverTimestamp() });
+    } else {
+      await setDoc(ref, { ...serialized, updatedAt: serverTimestamp() });
+    }
+  } catch (error) {
+    handleFirestoreError(error, existsAlready ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function syncCollectionDiff(
+  uid: string,
+  collectionName: 'feeds' | 'saved' | 'telegram' | 'amazon',
+  nextDocs: Map<string, { sig: string; data: Record<string, unknown>; immutableKeys: string[] }>,
+  prevSigs: Map<string, string>
+): Promise<Map<string, string>> {
+  const basePath = `users/${uid}/${collectionName}`;
+  const upserts: Array<{
+    docId: string;
+    isUpdate: boolean;
+    data: Record<string, unknown>;
+    immutableKeys: string[];
+  }> = [];
+  const deletes: string[] = [];
+
+  for (const [docId, entry] of nextDocs.entries()) {
+    const prev = prevSigs.get(docId);
+    if (prev === entry.sig) continue;
+    upserts.push({
+      docId,
+      isUpdate: prev !== undefined,
+      data: entry.data,
+      immutableKeys: entry.immutableKeys,
+    });
+  }
+
+  for (const docId of prevSigs.keys()) {
+    if (!nextDocs.has(docId)) {
+      deletes.push(docId);
+    }
+  }
+
+  if (upserts.length === 0 && deletes.length === 0) {
+    return new Map(prevSigs);
+  }
+
+  // Commit in safe batches (Firestore max 500 ops/batch; use 150)
+  const allOps: Array<
+    | { kind: 'upsert'; item: (typeof upserts)[number] }
+    | { kind: 'delete'; docId: string }
+  > = [
+    ...upserts.map((item) => ({ kind: 'upsert' as const, item })),
+    ...deletes.map((docId) => ({ kind: 'delete' as const, docId })),
+  ];
+
+  const CHUNK_SIZE = 150;
+  for (let i = 0; i < allOps.length; i += CHUNK_SIZE) {
+    const chunk = allOps.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const op of chunk) {
+      if (op.kind === 'delete') {
+        batch.delete(doc(db, 'users', uid, collectionName, op.docId));
+      } else if (op.item.isUpdate) {
+        const updateData: Record<string, unknown> = { ...op.item.data };
+        for (const k of op.item.immutableKeys) {
+          delete updateData[k];
+        }
+        batch.update(doc(db, 'users', uid, collectionName, op.item.docId), {
+          ...updateData,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(doc(db, 'users', uid, collectionName, op.item.docId), {
+          ...op.item.data,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+    try {
+      await batch.commit();
+    } catch (error) {
+      // Fallback single-doc delete retry isn't needed; report rich context directly.
+      handleFirestoreError(error, OperationType.WRITE, basePath);
+    }
+  }
+
+  const nextSigs = new Map<string, string>();
+  for (const [docId, entry] of nextDocs.entries()) {
+    nextSigs.set(docId, entry.sig);
+  }
+  return nextSigs;
+}
+
+export async function deleteSingleCloudDoc(
+  uid: string,
+  collectionName: 'feeds' | 'saved' | 'telegram' | 'amazon',
+  docId: string
+): Promise<void> {
+  const path = `users/${uid}/${collectionName}/${docId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, collectionName, docId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function subscribeCloudSync(
+  uid: string,
+  callbacks: {
+    onPreferences: (prefs: CloudPreferencesPayload | null) => void;
+    onFeeds: (feeds: FeedSource[]) => void;
+    onSaved: (items: SavedArticle[]) => void;
+    onTelegram: (channels: TelegramChannel[]) => void;
+    onAmazon: (products: AmazonProduct[]) => void;
+    onError: (error: Error) => void;
+  }
+): () => void {
+  const unsubs: Array<() => void> = [];
+
+  const handleErr = (op: OperationType, path: string) => (err: unknown) => {
+    try {
+      handleFirestoreError(err, op, path);
+    } catch (wrapped) {
+      callbacks.onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+    }
+  };
+
+  unsubs.push(
+    onSnapshot(
+      doc(db, 'users', uid, 'sync', 'preferences'),
+      (snap) => {
+        if (!snap.exists()) {
+          callbacks.onPreferences(null);
+          return;
+        }
+        callbacks.onPreferences(deserializePreferences(snap.data() as Record<string, unknown>));
+      },
+      handleErr(OperationType.GET, `users/${uid}/sync/preferences`)
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(
+        collection(db, 'users', uid, 'feeds'),
+        where('ownerId', '==', uid),
+        limit(LIMITS.maxFeeds)
+      ),
+      (snap) => {
+        const list: FeedSource[] = [];
+        snap.forEach((d) => {
+          const item = deserializeFeed(d.data() as Record<string, unknown>, d.id);
+          if (item) list.push(item);
+        });
+        callbacks.onFeeds(list);
+      },
+      handleErr(OperationType.LIST, `users/${uid}/feeds`)
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(
+        collection(db, 'users', uid, 'saved'),
+        where('ownerId', '==', uid),
+        limit(LIMITS.maxSaved)
+      ),
+      (snap) => {
+        const list: SavedArticle[] = [];
+        snap.forEach((d) => {
+          const item = deserializeSavedArticle(d.data() as Record<string, unknown>);
+          if (item) list.push(item);
+        });
+        list.sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt));
+        callbacks.onSaved(list);
+      },
+      handleErr(OperationType.LIST, `users/${uid}/saved`)
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(
+        collection(db, 'users', uid, 'telegram'),
+        where('ownerId', '==', uid),
+        limit(LIMITS.maxTelegram)
+      ),
+      (snap) => {
+        const list: TelegramChannel[] = [];
+        snap.forEach((d) => {
+          const item = deserializeTelegramChannel(d.data() as Record<string, unknown>);
+          if (item) list.push(item);
+        });
+        callbacks.onTelegram(list);
+      },
+      handleErr(OperationType.LIST, `users/${uid}/telegram`)
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(
+        collection(db, 'users', uid, 'amazon'),
+        where('ownerId', '==', uid),
+        limit(LIMITS.maxAmazon)
+      ),
+      (snap) => {
+        const list: AmazonProduct[] = [];
+        snap.forEach((d) => {
+          const item = deserializeAmazonProduct(d.data() as Record<string, unknown>);
+          if (item) list.push(item);
+        });
+        callbacks.onAmazon(list);
+      },
+      handleErr(OperationType.LIST, `users/${uid}/amazon`)
+    )
+  );
+
+  return () => {
+    for (const unsub of unsubs) {
+      unsub();
+    }
+  };
+}

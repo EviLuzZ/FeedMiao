@@ -1,0 +1,415 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isStringBounded(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalStringBounded(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    function isOptionalNonNegativeNumber(val) {
+      return val == null || (val is number && val >= 0 && val <= 1000000);
+    }
+
+    function isBoundedStringList(val, maxLen) {
+      return val is list && val.size() <= maxLen && (val.size() == 0 || val[0] is string);
+    }
+
+    function isBoundedPriceHistory(val, maxLen) {
+      return val is list && val.size() <= maxLen && (val.size() == 0 || val[0] is map);
+    }
+
+    function hasUserProfile(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // --- Validation Blueprints (exact match with firebase-blueprint.json) ---
+    function isValidUserProfile(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isStringBounded(data.displayName, 0, 120)
+        && isStringBounded(data.photoUrl, 0, 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncPreferences(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.theme in ['light', 'dark', 'auto']
+        && data.designStyle in ['minimal', 'drawer']
+        && data.colorPalette in [
+          'violet', 'sage', 'ocean', 'terracotta', 'graphite', 'magenta',
+          'coral', 'crimson', 'amber', 'lime', 'cyan', 'cobalt'
+        ]
+        && data.textSize in ['sm', 'md', 'lg', 'xl']
+        && data.fontPreset in [
+          'space', 'playfair', 'sora', 'instrument', 'outfit', 'jakarta', 'manrope', 'lora'
+        ]
+        && isStringBounded(data.ttsVoice, 1, 40)
+        && isStringBounded(data.ttsDeviceVoiceUri, 0, 240)
+        && data.ttsRate is number && data.ttsRate >= 0.5 && data.ttsRate <= 2.5
+        && data.widgetTextSize in ['sm', 'md', 'lg', 'xl']
+        && isBoundedStringList(data.customCategories, 30)
+        && isBoundedStringList(data.dismissedSiteIds, 120)
+        && data.notifEnabled is bool
+        && data.notifTelegramPush is bool
+        && data.notifAutoRefreshMinutes is number && data.notifAutoRefreshMinutes in [0, 5, 10]
+        && data.notifBgEnabled is bool
+        && data.notifBgIntervalMinutes is number && data.notifBgIntervalMinutes in [15, 30, 60]
+        && data.notifBgWifiOnly is bool
+        && isBoundedStringList(data.notifTags, 30)
+        && isBoundedStringList(data.notifTelegramGlobalTags, 30)
+        && data.trackingEnabled is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncedFeed(data, userId, feedId) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidId(data.feedId)
+        && data.feedId == feedId
+        && isStringBounded(data.name, 1, 120)
+        && isStringBounded(data.url, 1, 1000)
+        && isStringBounded(data.siteUrl, 1, 1000)
+        && isStringBounded(data.category, 1, 40)
+        && isStringBounded(data.faviconUrl, 0, 1000)
+        && data.enabled is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncedSavedArticle(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isStringBounded(data.articleKey, 1, 220)
+        && isStringBounded(data.feedId, 0, 128)
+        && isStringBounded(data.title, 1, 300)
+        && isStringBounded(data.link, 1, 1200)
+        && isStringBounded(data.sourceName, 0, 120)
+        && isStringBounded(data.sourceUrl, 0, 1200)
+        && isStringBounded(data.faviconUrl, 0, 1000)
+        && isStringBounded(data.category, 0, 40)
+        && isStringBounded(data.author, 0, 80)
+        && isStringBounded(data.publishedAt, 0, 64)
+        && isStringBounded(data.excerpt, 0, 320)
+        && isStringBounded(data.imageUrl, 0, 1000)
+        && data.readMinutes is int && data.readMinutes >= 1 && data.readMinutes <= 60
+        && isStringBounded(data.savedAt, 1, 64)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncedTelegramChannel(data, userId, channelId) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidId(data.channelId)
+        && data.channelId == channelId
+        && isStringBounded(data.username, 4, 32)
+        && isStringBounded(data.name, 1, 120)
+        && isStringBounded(data.description, 0, 300)
+        && isStringBounded(data.avatarUrl, 0, 1000)
+        && isStringBounded(data.channelUrl, 1, 200)
+        && isStringBounded(data.category, 1, 40)
+        && isBoundedStringList(data.tags, 20)
+        && data.enabled is bool
+        && data.showInFeed is bool
+        && isStringBounded(data.addedAt, 1, 64)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncedAmazonProduct(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isStringBounded(data.productId, 1, 80)
+        && isStringBounded(data.asin, 0, 16)
+        && isStringBounded(data.url, 1, 1000)
+        && isStringBounded(data.domain, 1, 40)
+        && isStringBounded(data.title, 1, 260)
+        && isStringBounded(data.imageUrl, 0, 1000)
+        && isStringBounded(data.currency, 3, 3)
+        && isOptionalNonNegativeNumber(data.currentPrice)
+        && isOptionalNonNegativeNumber(data.listPrice)
+        && isOptionalNonNegativeNumber(data.targetPrice)
+        && data.availability in ['available', 'out_of_stock', 'unknown']
+        && data.notifyOnAnyDrop is bool
+        && data.enabled is bool
+        && data.hasUnreadDrop is bool
+        && isBoundedPriceHistory(data.priceHistory, 60)
+        && isStringBounded(data.addedAt, 1, 64)
+        && isOptionalStringBounded(data.lastCheckedAt, 64)
+        && data.updatedAt is timestamp;
+    }
+
+    // --- 1. User Profile Root (owner-only, never listed) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().keys().hasAll(['ownerId', 'displayName', 'photoUrl', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'displayName', 'photoUrl', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']);
+
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+
+      // --- 2. Global Preferences & Tags (docId: 'preferences') ---
+      match /sync/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'preferences'
+          && isOwner(userId)
+          && isValidSyncPreferences(incoming(), userId)
+          && incoming().keys().hasAll([
+            'ownerId', 'theme', 'designStyle', 'colorPalette', 'textSize', 'fontPreset',
+            'ttsVoice', 'ttsDeviceVoiceUri', 'ttsRate', 'widgetTextSize',
+            'customCategories', 'dismissedSiteIds',
+            'notifEnabled', 'notifTelegramPush', 'notifAutoRefreshMinutes',
+            'notifBgEnabled', 'notifBgIntervalMinutes', 'notifBgWifiOnly',
+            'notifTags', 'notifTelegramGlobalTags', 'trackingEnabled', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'theme', 'designStyle', 'colorPalette', 'textSize', 'fontPreset',
+            'ttsVoice', 'ttsDeviceVoiceUri', 'ttsRate', 'widgetTextSize',
+            'customCategories', 'dismissedSiteIds',
+            'notifEnabled', 'notifTelegramPush', 'notifAutoRefreshMinutes',
+            'notifBgEnabled', 'notifBgIntervalMinutes', 'notifBgWifiOnly',
+            'notifTags', 'notifTelegramGlobalTags', 'trackingEnabled', 'updatedAt'
+          ])
+          && incoming().updatedAt == request.time
+          && hasUserProfile(userId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'preferences'
+          && isOwner(userId)
+          && isValidSyncPreferences(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'theme', 'designStyle', 'colorPalette', 'textSize', 'fontPreset',
+            'ttsVoice', 'ttsDeviceVoiceUri', 'ttsRate', 'widgetTextSize',
+            'customCategories', 'dismissedSiteIds',
+            'notifEnabled', 'notifTelegramPush', 'notifAutoRefreshMinutes',
+            'notifBgEnabled', 'notifBgIntervalMinutes', 'notifBgWifiOnly',
+            'notifTags', 'notifTelegramGlobalTags', 'trackingEnabled', 'updatedAt'
+          ])
+          && hasUserProfile(userId);
+
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && isOwner(userId);
+      }
+
+      // --- 3. RSS Feeds Subcollection ---
+      match /feeds/{feedId} {
+        allow get: if isValidId(userId) && isValidId(feedId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(feedId)
+          && isOwner(userId)
+          && isValidSyncedFeed(incoming(), userId, feedId)
+          && incoming().keys().hasAll(['ownerId', 'feedId', 'name', 'url', 'siteUrl', 'category', 'faviconUrl', 'enabled', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'feedId', 'name', 'url', 'siteUrl', 'category', 'faviconUrl', 'enabled', 'updatedAt'])
+          && incoming().updatedAt == request.time
+          && hasUserProfile(userId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(feedId)
+          && isOwner(userId)
+          && isValidSyncedFeed(incoming(), userId, feedId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().feedId == existing().feedId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'url', 'siteUrl', 'category', 'faviconUrl', 'enabled', 'updatedAt'])
+          && hasUserProfile(userId);
+
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(feedId) && isOwner(userId);
+      }
+
+      // --- 4. Saved Articles Subcollection ---
+      match /saved/{articleDocId} {
+        allow get: if isValidId(userId) && isValidId(articleDocId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(articleDocId)
+          && isOwner(userId)
+          && isValidSyncedSavedArticle(incoming(), userId)
+          && incoming().keys().hasAll([
+            'ownerId', 'articleKey', 'feedId', 'title', 'link', 'sourceName', 'sourceUrl',
+            'faviconUrl', 'category', 'author', 'publishedAt', 'excerpt', 'imageUrl',
+            'readMinutes', 'savedAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'articleKey', 'feedId', 'title', 'link', 'sourceName', 'sourceUrl',
+            'faviconUrl', 'category', 'author', 'publishedAt', 'excerpt', 'imageUrl',
+            'readMinutes', 'savedAt', 'updatedAt'
+          ])
+          && incoming().updatedAt == request.time
+          && hasUserProfile(userId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(articleDocId)
+          && isOwner(userId)
+          && isValidSyncedSavedArticle(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().articleKey == existing().articleKey
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'feedId', 'title', 'link', 'sourceName', 'sourceUrl', 'faviconUrl',
+            'category', 'author', 'publishedAt', 'excerpt', 'imageUrl',
+            'readMinutes', 'savedAt', 'updatedAt'
+          ])
+          && hasUserProfile(userId);
+
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(articleDocId) && isOwner(userId);
+      }
+
+      // --- 5. Telegram Channels Subcollection ---
+      match /telegram/{channelId} {
+        allow get: if isValidId(userId) && isValidId(channelId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(channelId)
+          && isOwner(userId)
+          && isValidSyncedTelegramChannel(incoming(), userId, channelId)
+          && incoming().keys().hasAll([
+            'ownerId', 'channelId', 'username', 'name', 'description', 'avatarUrl',
+            'channelUrl', 'category', 'tags', 'enabled', 'showInFeed', 'addedAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'channelId', 'username', 'name', 'description', 'avatarUrl',
+            'channelUrl', 'category', 'tags', 'enabled', 'showInFeed', 'addedAt', 'updatedAt'
+          ])
+          && incoming().updatedAt == request.time
+          && hasUserProfile(userId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(channelId)
+          && isOwner(userId)
+          && isValidSyncedTelegramChannel(incoming(), userId, channelId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().channelId == existing().channelId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'username', 'name', 'description', 'avatarUrl', 'channelUrl',
+            'category', 'tags', 'enabled', 'showInFeed', 'addedAt', 'updatedAt'
+          ])
+          && hasUserProfile(userId);
+
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(channelId) && isOwner(userId);
+      }
+
+      // --- 6. Amazon Products Subcollection ---
+      match /amazon/{productDocId} {
+        allow get: if isValidId(userId) && isValidId(productDocId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(productDocId)
+          && isOwner(userId)
+          && isValidSyncedAmazonProduct(incoming(), userId)
+          && incoming().keys().hasAll([
+            'ownerId', 'productId', 'asin', 'url', 'domain', 'title', 'imageUrl',
+            'currency', 'currentPrice', 'listPrice', 'targetPrice', 'availability',
+            'notifyOnAnyDrop', 'enabled', 'hasUnreadDrop', 'priceHistory',
+            'addedAt', 'lastCheckedAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'productId', 'asin', 'url', 'domain', 'title', 'imageUrl',
+            'currency', 'currentPrice', 'listPrice', 'targetPrice', 'availability',
+            'notifyOnAnyDrop', 'enabled', 'hasUnreadDrop', 'priceHistory',
+            'addedAt', 'lastCheckedAt', 'updatedAt'
+          ])
+          && incoming().updatedAt == request.time
+          && hasUserProfile(userId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(productDocId)
+          && isOwner(userId)
+          && isValidSyncedAmazonProduct(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().productId == existing().productId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'asin', 'url', 'domain', 'title', 'imageUrl', 'currency',
+            'currentPrice', 'listPrice', 'targetPrice', 'availability',
+            'notifyOnAnyDrop', 'enabled', 'hasUnreadDrop', 'priceHistory',
+            'addedAt', 'lastCheckedAt', 'updatedAt'
+          ])
+          && hasUserProfile(userId);
+
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(productDocId) && isOwner(userId);
+      }
+    }
+  }
+}

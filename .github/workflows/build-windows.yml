@@ -6,7 +6,34 @@ on:
   workflow_dispatch:
 
 jobs:
+  build-web:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Install web dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Build web assets
+        env:
+          VITE_GITHUB_REPO: ${{ github.repository }}
+        run: npm run build
+
+      - name: Upload built web assets
+        uses: actions/upload-artifact@v6
+        with:
+          name: feedmiao-web-dist
+          path: dist/
+          retention-days: 1
+
   build-windows:
+    needs: build-web
     runs-on: windows-latest
     permissions:
       contents: write
@@ -20,13 +47,11 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install web dependencies
-        run: npm install --legacy-peer-deps
-
-      - name: Build web assets
-        env:
-          VITE_GITHUB_REPO: ${{ github.repository }}
-        run: npm run build
+      - name: Download built web assets
+        uses: actions/download-artifact@v6
+        with:
+          name: feedmiao-web-dist
+          path: dist
 
       - name: Prepare desktop assets and version
         run: node desktop/prepare.mjs

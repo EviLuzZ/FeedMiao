@@ -119,6 +119,13 @@ jobs:
           "artifact_name=FeedMiao-Windows-v$env:APP_VERSION" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           Get-ChildItem "win-out" | Format-Table Name, Length
 
+      - name: Upload Windows build artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.win_meta.outputs.artifact_name }}
+          path: win-out/*.exe
+          retention-days: 30
+
       - name: Publish Windows executables to GitHub Release
         shell: pwsh
         env:
@@ -126,25 +133,27 @@ jobs:
           TAG: ${{ steps.win_meta.outputs.release_tag }}
           APP_VERSION: ${{ env.APP_VERSION }}
         run: |
+          $tag = "$env:TAG".Trim()
+          $ver = "$env:APP_VERSION".Trim()
+          if (-not $tag) {
+            throw "Tag di release vuoto."
+          }
           $files = @(Get-ChildItem "win-out" -Filter "*.exe" | ForEach-Object { $_.FullName })
           if ($files.Count -eq 0) {
             throw "Nessun eseguibile .exe trovato in win-out/"
           }
-          $notes = "FeedMiao v$APP_VERSION — Include il widget desktop per Windows (versione Portable senza installazione e Setup con collegamento su desktop/menu Start)."
-          gh release view $TAG *> $null
+          Write-Host "Pubblicazione su release $tag ($($files.Count) file)..."
+          $notes = "FeedMiao v$ver — Include il widget desktop per Windows (versione Portable senza installazione e Setup con collegamento su desktop/menu Start)."
+          gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $TAG @files --clobber
+            gh release upload $tag @files --clobber
           } else {
-            gh release create $TAG @files --title "FeedMiao v$APP_VERSION" --notes $notes --latest
+            gh release create $tag @files --title "FeedMiao v$ver" --notes $notes --latest
             if ($LASTEXITCODE -ne 0) {
               # Retry upload in case the Android workflow created the release concurrently
-              gh release upload $TAG @files --clobber
+              gh release upload $tag @files --clobber
             }
           }
-
-      - name: Upload Windows build artifacts
-        uses: actions/upload-artifact@v6
-        with:
-          name: ${{ steps.win_meta.outputs.artifact_name }}
-          path: win-out/*.exe
-          retention-days: 30
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }

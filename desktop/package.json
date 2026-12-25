@@ -1,10 +1,11 @@
 {
   "name": "feedmiao-desktop",
   "private": true,
-  "version": "1.6.14",
+  "version": "1.6.15",
   "description": "FeedMiao — Widget desktop per Windows sincronizzato con smartphone e tablet",
   "main": "main.cjs",
   "scripts": {
+    "prepare-assets": "node prepare.mjs",
     "start": "electron .",
     "dist:win": "electron-builder --win --x64"
   },
@@ -24,19 +25,22 @@
       "preload.cjs",
       "web/**/*",
       "icon.png",
-      "icon.ico",
       "package.json"
     ],
     "win": {
-      "icon": "icon.ico",
+      "icon": "icon.png",
       "target": [
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ]
     },

@@ -82,7 +82,7 @@ const VALID_FONT_PRESETS: readonly FontPreset[] = [
 ];
 
 const MINIMAL_BAR_COLORS: Record<ColorPalette, { light: string; dark: string }> = {
-  violet: { light: '#F8F7FC', dark: '#110F16' },
+  violet: { light: '#F9F8FC', dark: '#0E0A18' },
   sage: { light: '#F7F9F8', dark: '#101211' },
   ocean: { light: '#F7F9FC', dark: '#0F1218' },
   terracotta: { light: '#FAF9F8', dark: '#12100F' },

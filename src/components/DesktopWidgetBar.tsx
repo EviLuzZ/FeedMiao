@@ -14,9 +14,12 @@ export function DesktopWidgetBar() {
   useEffect(() => {
     if (!bridge) return;
     let active = true;
-    void bridge.getState().then((initial) => {
-      if (active && initial) setState(initial);
-    });
+    void bridge
+      .getState()
+      .then((initial) => {
+        if (active && initial) setState(initial);
+      })
+      .catch(() => {});
     const unsubscribe = bridge.onStateChanged((next) => {
       if (active && next) setState(next);
     });
@@ -50,7 +53,12 @@ export function DesktopWidgetBar() {
       <div className="desktop-no-drag flex items-center gap-0.5 shrink-0">
         <button
           type="button"
-          onClick={() => void bridge.togglePin().then(setState)}
+          onClick={() =>
+            void bridge
+              .togglePin()
+              .then(setState)
+              .catch(() => {})
+          }
           aria-pressed={state.alwaysOnTop}
           aria-label={
             state.alwaysOnTop
@@ -77,7 +85,12 @@ export function DesktopWidgetBar() {
 
         <button
           type="button"
-          onClick={() => void bridge.toggleExpand().then(setState)}
+          onClick={() =>
+            void bridge
+              .toggleExpand()
+              .then(setState)
+              .catch(() => {})
+          }
           aria-pressed={state.expanded}
           aria-label={
             state.expanded ? 'Torna a modalità widget' : 'Espandi finestra'
@@ -94,7 +107,7 @@ export function DesktopWidgetBar() {
 
         <button
           type="button"
-          onClick={() => void bridge.minimize()}
+          onClick={() => void bridge.minimize().catch(() => {})}
           aria-label="Riduci a icona"
           title="Riduci a icona"
           className="inline-flex items-center justify-center h-[26px] w-[26px] rounded-md text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-white/[0.08] hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
@@ -104,7 +117,7 @@ export function DesktopWidgetBar() {
 
         <button
           type="button"
-          onClick={() => void bridge.hide()}
+          onClick={() => void bridge.hide().catch(() => {})}
           aria-label="Nascondi nella barra di sistema"
           title="Nascondi vicino all'orologio"
           className="inline-flex items-center justify-center h-[26px] w-[26px] rounded-md text-pal-muted dark:text-pal-lilac hover:bg-rose-500/15 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"

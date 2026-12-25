@@ -27,6 +27,7 @@ import {
   type NotificationSettings,
   type TagNotificationItem,
 } from '../lib/notifications';
+import { APP_ICON_URL, APP_NAME } from '../lib/appInfo';
 import { formatRelativeTimeIt } from '../types/feed';
 
 interface NotificationsViewProps {
@@ -43,6 +44,7 @@ interface NotificationsViewProps {
   lastUpdated: string | null;
   loadingFeeds: boolean;
   onRefreshNow: () => void;
+  showAppIcon?: boolean;
 }
 
 export function NotificationsView({
@@ -59,6 +61,7 @@ export function NotificationsView({
   lastUpdated,
   loadingFeeds,
   onRefreshNow,
+  showAppIcon = true,
 }: NotificationsViewProps) {
   const [tagInput, setTagInput] = useState('');
   const [tagFeedback, setTagFeedback] = useState<string | null>(null);
@@ -307,15 +310,26 @@ export function NotificationsView({
 
   if (alertsOnly) {
     return (
-      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
-              Avvisi
-            </h1>
-            <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
-              Notifiche dei tuoi tag seguiti.
-            </p>
+      <section className="max-w-3xl mx-auto space-y-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
+            {showAppIcon && (
+              <img
+                src={APP_ICON_URL}
+                alt={APP_NAME}
+                width={46}
+                height={46}
+                className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"
+              />
+            )}
+            <div className="min-w-0">
+              <p className="text-xs font-medium leading-4 text-pal-muted dark:text-pal-lilac truncate">
+                Notifiche dei tuoi tag seguiti
+              </p>
+              <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
+                Avvisi
+              </h1>
+            </div>
           </div>
           {onOpenNotificationSettings && (
             <button
@@ -346,7 +360,7 @@ export function NotificationsView({
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Torna alle impostazioni</span>
+            <span>Torna alle opzioni</span>
           </button>
         )}
 

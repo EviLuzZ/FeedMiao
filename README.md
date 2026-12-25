@@ -1,0 +1,70 @@
+<div align="center">
+  <img src="public/feature-graphic.png" alt="FeedMiao — News, Telegram, Prezzi Amazon" width="100%" />
+
+  <br /><br />
+
+  <h1>FeedMiao</h1>
+  <p><strong>Tutto ciò che segui in un'unica app: notizie, canali Telegram e cali di prezzo Amazon.<br />Gratuita, senza pubblicità e senza algoritmi.</strong></p>
+
+  <p>
+    <a href="https://github.com/EviLuzZ/FeedMiao/releases">Scarica ultima release (Android APK &amp; Windows Widget)</a>
+  </p>
+</div>
+
+---
+
+## Perché FeedMiao
+
+- **Le tue notizie, zero pubblicità** — Aggiungi i siti RSS che preferisci o parti subito con i pacchetti consigliati. Niente feed pilotati da algoritmi, niente banner invasivi.
+- **Canali Telegram integrati** — Leggi i canali pubblici Telegram insieme alle tue notizie, con ricerca rapida e notifiche sui tag che segui.
+- **Monitoraggio prezzi Amazon** — Salva i prodotti che ti interessano, controlla lo storico e ricevi un avviso appena scende il prezzo.
+- **Solo gli avvisi che contano** — Imposta parole chiave e tag personalizzati per ricevere notifiche mirate in tempo reale.
+- **Android, Tablet e Widget Windows** — Sempre sincronizzata con un account opzionale (email o Google) e utilizzabile anche come comodo widget desktop su Windows.
+- **Personalizzabile e leggera** — Modalità chiara e scura ad alto contrasto, 12 palette colori, font regolabili, lettura vocale e archivio offline locale.
+
+---
+
+## Download
+
+Trovi sempre le build più recenti nella sezione [Releases](https://github.com/EviLuzZ/FeedMiao/releases):
+
+- **Android (Smartphone & Tablet)**: file `.apk` installabile direttamente
+- **Windows (Desktop Widget)**: versione **Portable** (senza installazione) o **Setup**
+
+> **Privacy e fiducia:** FeedMiao è gratuita e priva di pubblicità o tracciamento. L'account è **opzionale** e serve solo se desideri sincronizzare i tuoi dati tra più dispositivi.
+
+---
+
+## Testi pronti per Google Play Store
+
+- **Titolo (max 30 caratteri)**  
+  `FeedMiao: News, TG e Prezzi` *(27 caratteri)*
+
+- **Descrizione breve (max 80 caratteri)**  
+  `News, canali Telegram e prezzi Amazon in un'unica app senza pubblicità.` *(71 caratteri)*
+
+- **Descrizione completa**
+  > Segui solo ciò che ti interessa davvero, senza algoritmi, senza pubblicità e in un unico posto.
+  >
+  > **FeedMiao** unisce in un'app veloce e pulita:
+  > - **Feed RSS**: aggiungi i tuoi siti preferiti o scegli i pacchetti pronti al primo avvio (Notizie, Tecnologia, Scienza, Design) e leggi gli articoli con comoda modalità lettura e voce narrante.
+  > - **Canali Telegram**: segui i canali pubblici insieme alle tue news, con ricerca e filtri per tag.
+  > - **Tracker prezzi Amazon**: controlla l'andamento dei prezzi nel tempo e ricevi una notifica appena un prodotto scende di prezzo o raggiunge la tua soglia.
+  > - **Avvisi intelligenti**: scegli parole chiave e tag per ricevere solo le notifiche che contano davvero.
+  > - **Sempre sincronizzata**: collega un account opzionale per mantenere allineati smartphone, tablet e widget desktop Windows.
+  > - **Su misura per te**: modalità chiara e scura, 12 palette colori, dimensione del testo e font personalizzabili, articoli salvati offline.
+  >
+  > Gratis, pulita, senza banner né abbonamenti.
+
+- **Banner Play Store incluso**  
+  File pronto in formato ufficiale `1024×500` RGB senza trasparenza: `public/feature-graphic.png`.
+
+---
+
+## Screenshot consigliati per lo Store (in Dark Mode)
+
+1. **«Le tue notizie, zero pubblicità»** — Schermata *Feed* con 2–3 articoli con foto.
+2. **«I canali Telegram in un posto solo»** — Schermata *Telegram*.
+3. **«Ti avvisa quando cala il prezzo»** — Scheda *Amazon* con grafico e calo in verde smeraldo.
+4. **«Solo gli avvisi che contano»** — Schermata *Avvisi* con notifiche per tag.
+5. **«Anche come widget su Windows»** — Smartphone e widget Windows affiancati (*«Sempre sincronizzati»*).

@@ -96,9 +96,9 @@ export const COLOR_PALETTE_OPTIONS: Array<{
 }> = [
   {
     id: 'violet',
-    name: 'Lavanda',
-    subtitle: 'Palette standard',
-    swatches: ['#F5F0FB', '#2F194C', '#532D89', '#9B73D0', '#C8B2E5'],
+    name: 'FeedMiao',
+    subtitle: 'Viola profondo predefinito',
+    swatches: ['#F9F8FC', '#230D56', '#4F1FA6', '#7540D6', '#E6E2F0'],
   },
   {
     id: 'sage',

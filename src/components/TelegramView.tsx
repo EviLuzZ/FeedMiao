@@ -24,6 +24,7 @@ import {
   isSafeHttpUrl,
   type Article,
 } from '../types/feed';
+import { APP_ICON_URL, APP_NAME } from '../lib/appInfo';
 import { SourceFavicon } from './ArticleImage';
 import { DiscoverCard } from './DiscoverCard';
 import { TelegramImportModal } from './TelegramImportModal';
@@ -47,6 +48,7 @@ interface TelegramViewProps {
   onRemoveChannel: (channelId: string) => void;
   onOpenPost: (article: Article) => void;
   minimal?: boolean;
+  showAppIcon?: boolean;
 }
 
 function sortPostsNewestFirst(list: Article[] | undefined): Article[] {
@@ -77,6 +79,7 @@ export function TelegramView({
   onRemoveChannel,
   onOpenPost,
   minimal = false,
+  showAppIcon = true,
 }: TelegramViewProps) {
   const [section, setSection] = useState<'channels' | 'tags'>('channels');
   const [mode, setMode] = useState<'browse' | 'manage'>('browse');
@@ -262,15 +265,37 @@ export function TelegramView({
             </button>
           )}
 
-          <div>
-            <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
-              {channels.length === 0 ? 'Telegram' : 'Gestisci canali'}
-            </h1>
-            <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
-              {channels.length === 0
-                ? 'Collega un canale pubblico Telegram per vedere qui la lista e ricevere avvisi sui tag.'
-                : 'Aggiungi o rimuovi canali pubblici, tag di avviso e notifiche push.'}
-            </p>
+          <div className="flex items-center gap-3.5 min-w-0">
+            {showAppIcon && channels.length === 0 && (
+              <img
+                src={APP_ICON_URL}
+                alt={APP_NAME}
+                width={46}
+                height={46}
+                className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"
+              />
+            )}
+            <div className="min-w-0">
+              {channels.length === 0 ? (
+                <>
+                  <p className="text-xs font-medium leading-4 text-pal-muted dark:text-pal-lilac truncate">
+                    Canali pubblici e avvisi sui tag
+                  </p>
+                  <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
+                    Telegram
+                  </h1>
+                </>
+              ) : (
+                <>
+                  <h1 className="font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist">
+                    Gestisci canali
+                  </h1>
+                  <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
+                    Aggiungi o rimuovi canali pubblici, tag di avviso e notifiche push.
+                  </p>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
@@ -484,7 +509,7 @@ export function TelegramView({
               {postSearch.trim()
                 ? 'Prova a modificare o rimuovere la ricerca.'
                 : !openedChannel.enabled
-                  ? 'Questo canale è in pausa. Riattivalo dalle Impostazioni per scaricare nuovi post.'
+                  ? 'Questo canale è in pausa. Riattivalo dalle Opzioni per scaricare nuovi post.'
                   : 'Tocca Aggiorna per scaricare gli ultimi post pubblicati dal canale.'}
             </p>
             {postSearch.trim() && (
@@ -529,35 +554,46 @@ export function TelegramView({
   // Main Telegram view: switcher between Canali list & Risultati tag
   return (
     <section className="space-y-5 max-w-3xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac truncate">
-            <span className="font-mono tabular-nums">
-              {activeChannels.length}{' '}
-              {activeChannels.length === 1 ? 'canale attivo' : 'canali attivi'}
-            </span>
-            {channels.length > activeChannels.length && (
-              <>
-                <span aria-hidden="true" className="mx-1.5">
-                  su
-                </span>
-                <span className="font-mono tabular-nums">{channels.length}</span>
-              </>
-            )}
-            {allConfiguredTags.length > 0 && (
-              <>
-                <span aria-hidden="true" className="mx-2">
-                  ·
-                </span>
-                <span className="font-mono tabular-nums">
-                  {allConfiguredTags.length} tag
-                </span>
-              </>
-            )}
-          </p>
-          <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
-            Telegram
-          </h1>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
+          {showAppIcon && (
+            <img
+              src={APP_ICON_URL}
+              alt={APP_NAME}
+              width={46}
+              height={46}
+              className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"
+            />
+          )}
+          <div className="min-w-0">
+            <p className="text-xs font-medium leading-4 text-pal-muted dark:text-pal-lilac truncate">
+              <span className="font-mono tabular-nums">
+                {activeChannels.length}{' '}
+                {activeChannels.length === 1 ? 'canale attivo' : 'canali attivi'}
+              </span>
+              {channels.length > activeChannels.length && (
+                <>
+                  <span aria-hidden="true" className="mx-1.5">
+                    su
+                  </span>
+                  <span className="font-mono tabular-nums">{channels.length}</span>
+                </>
+              )}
+              {allConfiguredTags.length > 0 && (
+                <>
+                  <span aria-hidden="true" className="mx-2">
+                    ·
+                  </span>
+                  <span className="font-mono tabular-nums">
+                    {allConfiguredTags.length} tag
+                  </span>
+                </>
+              )}
+            </p>
+            <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
+              Telegram
+            </h1>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">

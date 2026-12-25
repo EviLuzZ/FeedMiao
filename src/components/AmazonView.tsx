@@ -37,6 +37,7 @@ import {
   type AmazonProduct,
   type AmazonProductStatus,
 } from '../lib/amazon';
+import { APP_ICON_URL, APP_NAME } from '../lib/appInfo';
 import { useBackHandler } from '../lib/backNavigation';
 import { formatRelativeTimeIt, isSafeHttpUrl } from '../types/feed';
 import { AmazonMiniSparkline, AmazonPriceChart } from './AmazonPriceChart';
@@ -56,6 +57,7 @@ interface AmazonViewProps {
   onApplyResolvedResult: (productId: string, result: AmazonFetchResult) => void;
   onRefreshAll: () => Promise<void>;
   minimal?: boolean;
+  showAppIcon?: boolean;
 }
 
 const HISTORY_DATE_FMT = new Intl.DateTimeFormat('it-IT', {
@@ -143,6 +145,7 @@ export function AmazonView({
   onApplyResolvedResult,
   onRefreshAll,
   minimal = false,
+  showAppIcon = true,
 }: AmazonViewProps) {
   const [showAddForm, setShowAddForm] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -1502,27 +1505,38 @@ export function AmazonView({
   // --- Main Amazon List View ---
   return (
     <section className="space-y-5 max-w-3xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac truncate">
-            <span className="font-mono tabular-nums">
-              {products.length}{' '}
-              {products.length === 1 ? 'articolo seguito' : 'articoli seguiti'}
-            </span>
-            {droppedCount > 0 && (
-              <>
-                <span aria-hidden="true" className="mx-2">
-                  ·
-                </span>
-                <span className="text-emerald-700 dark:text-emerald-400 font-semibold font-mono tabular-nums">
-                  {droppedCount} in calo
-                </span>
-              </>
-            )}
-          </p>
-          <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
-            Amazon
-          </h1>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
+          {showAppIcon && (
+            <img
+              src={APP_ICON_URL}
+              alt={APP_NAME}
+              width={46}
+              height={46}
+              className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"
+            />
+          )}
+          <div className="min-w-0">
+            <p className="text-xs font-medium leading-4 text-pal-muted dark:text-pal-lilac truncate">
+              <span className="font-mono tabular-nums">
+                {products.length}{' '}
+                {products.length === 1 ? 'articolo seguito' : 'articoli seguiti'}
+              </span>
+              {droppedCount > 0 && (
+                <>
+                  <span aria-hidden="true" className="mx-2">
+                    ·
+                  </span>
+                  <span className="text-emerald-700 dark:text-emerald-400 font-semibold font-mono tabular-nums">
+                    {droppedCount} in calo
+                  </span>
+                </>
+              )}
+            </p>
+            <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
+              Amazon
+            </h1>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">

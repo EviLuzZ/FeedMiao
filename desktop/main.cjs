@@ -264,7 +264,7 @@ function storeSetCookies(hostname, setCookieHeaders) {
     if (eq <= 0) continue;
     const name = firstPart.slice(0, eq).trim();
     const val = firstPart.slice(eq + 1).trim();
-    if (name && jar.size < 40) {
+    if (name && (jar.has(name) || jar.size < 40)) {
       jar.set(name, val);
     }
   }
@@ -320,14 +320,13 @@ function singleHttpRequest(parsedUrl, acceptHeader) {
           total += chunk.length;
           if (total > MAX_FETCH_BYTES) {
             overflowed = true;
-            req.destroy();
+            req.destroy(new Error('Risposta troppo grande.'));
             return;
           }
           chunks.push(chunk);
         });
         res.on('end', () => {
           if (overflowed) {
-            reject(new Error('Risposta troppo grande.'));
             return;
           }
           const buffer = Buffer.concat(chunks);
@@ -809,6 +808,18 @@ if (!gotLock) {
 
   app.on('before-quit', () => {
     isQuitting = true;
+    if (saveBoundsTimer) {
+      clearTimeout(saveBoundsTimer);
+      saveBoundsTimer = null;
+      if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized()) {
+        const b = mainWindow.getBounds();
+        widgetState.x = b.x;
+        widgetState.y = b.y;
+        widgetState.width = b.width;
+        widgetState.height = b.height;
+      }
+      saveWidgetState();
+    }
     if (staticServer) {
       try {
         staticServer.close();

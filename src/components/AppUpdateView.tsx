@@ -169,7 +169,7 @@ export function AppUpdateView({
           : '';
       setInstallNotice({
         tone: 'info',
-        text: `Questo APK ha una firma diversa dalla versione installata${fpDetail}, quindi Android non può aggiornarlo direttamente. Esporta un backup dalle Impostazioni, scarica l’APK dal pulsante qui sotto, disinstalla l’app attuale e installa il nuovo file.`,
+        text: `Questo APK ha una firma diversa dalla versione installata${fpDetail}, quindi Android non può aggiornarlo direttamente. Esporta un backup dalle Opzioni, scarica l’APK dal pulsante qui sotto, disinstalla l’app attuale e installa il nuovo file.`,
       });
       return;
     }
@@ -208,7 +208,7 @@ export function AppUpdateView({
           : '';
       setInstallNotice({
         tone: 'info',
-        text: `Questo APK ha una firma diversa dalla versione installata${fpDetail}, quindi Android non può aggiornarlo direttamente. Esporta un backup dalle Impostazioni, scarica l’APK dal pulsante qui sotto, disinstalla l’app attuale e installa il nuovo file.`,
+        text: `Questo APK ha una firma diversa dalla versione installata${fpDetail}, quindi Android non può aggiornarlo direttamente. Esporta un backup dalle Opzioni, scarica l’APK dal pulsante qui sotto, disinstalla l’app attuale e installa il nuovo file.`,
       });
       return;
     }
@@ -242,7 +242,7 @@ export function AppUpdateView({
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Torna alle impostazioni</span>
+          <span>Torna alle opzioni</span>
         </button>
 
         <div>

@@ -172,6 +172,7 @@ interface SettingsViewProps {
       tags: number;
     };
   };
+  showAppIcon?: boolean;
 }
 
 const RANGE_OPTIONS: Array<{ id: StatsRange; label: string }> = [
@@ -259,7 +260,7 @@ function SubViewHeader({
         className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
       >
         <ArrowLeft className="w-4 h-4" />
-        <span>Torna alle impostazioni</span>
+        <span>Torna alle opzioni</span>
       </button>
 
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -324,6 +325,7 @@ export function SettingsView({
   initialSubView = 'main',
   navigationNonce = 0,
   cloudSync,
+  showAppIcon = true,
 }: SettingsViewProps) {
   const [subView, setSubView] = useState<
     | 'main'
@@ -1963,14 +1965,25 @@ export function SettingsView({
     updateCheck?.status === 'update-available' && Boolean(updateCheck.release);
 
   return (
-    <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
-      <div>
-        <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
-          Impostazioni
-        </h1>
-        <p className="mt-1 text-sm text-pal-muted dark:text-pal-lilac">
-          Gestisci i tuoi siti e personalizza lettura, notifiche, backup e aggiornamenti.
-        </p>
+    <section className="max-w-3xl mx-auto space-y-6">
+      <div className="flex items-center gap-3.5 min-w-0">
+        {showAppIcon && (
+          <img
+            src={APP_ICON_URL}
+            alt={APP_NAME}
+            width={46}
+            height={46}
+            className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"
+          />
+        )}
+        <div className="min-w-0">
+          <p className="text-xs font-medium leading-4 text-pal-muted dark:text-pal-lilac truncate">
+            Siti, lettura, notifiche e backup
+          </p>
+          <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
+            Opzioni
+          </h1>
+        </div>
       </div>
 
       {/* Prominent top section: I miei siti & Telegram */}

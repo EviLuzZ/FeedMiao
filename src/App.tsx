@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
@@ -17,18 +17,33 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import { AmazonView } from './components/AmazonView';
 import { SourceFavicon } from './components/ArticleImage';
 import { DesktopWidgetBar } from './components/DesktopWidgetBar';
 import { DiscoverCard } from './components/DiscoverCard';
 import { DrawerMenu } from './components/DrawerMenu';
-import { NotificationsView } from './components/NotificationsView';
 import { ReaderDrawer } from './components/ReaderDrawer';
-import { SettingsView } from './components/SettingsView';
 import { SitesView } from './components/SitesView';
 import { TelegramImportModal } from './components/TelegramImportModal';
 import { TelegramManagePanel } from './components/TelegramManagePanel';
-import { TelegramView } from './components/TelegramView';
+
+const AmazonView = lazy(() =>
+  import('./components/AmazonView').then((m) => ({ default: m.AmazonView }))
+);
+const NotificationsView = lazy(() =>
+  import('./components/NotificationsView').then((m) => ({
+    default: m.NotificationsView,
+  }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const TelegramView = lazy(() =>
+  import('./components/TelegramView').then((m) => ({ default: m.TelegramView }))
+);
+import {
+  WelcomeOnboarding,
+  type StarterFeedInput,
+} from './components/WelcomeOnboarding';
 import { useCloudSync } from './hooks/useCloudSync';
 import { useFeedLibrary } from './hooks/useFeedLibrary';
 import { usePullToRefresh } from './hooks/usePullToRefresh';
@@ -1295,6 +1310,16 @@ export default function App() {
     setActiveView('settings');
   }, []);
 
+  const handleAddStarterFeeds = useCallback(
+    (starterFeeds: StarterFeedInput[]) => {
+      for (const feed of starterFeeds) {
+        library.requestAddFeed(feed);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [library.requestAddFeed]
+  );
+
   const handleReadingComplete = useCallback(
     (art: Article, sec: number) => readingStats.recordSession(art, sec, 'drawer'),
     [readingStats.recordSession]
@@ -1689,6 +1714,14 @@ export default function App() {
       ogQueueRef.current.push({ articleKey: art.articleKey, link: art.link });
     }
 
+    const markOgDone = (key: string) => {
+      if (ogDoneRef.current.size >= 1000) {
+        const oldest = ogDoneRef.current.values().next().value;
+        if (oldest !== undefined) ogDoneRef.current.delete(oldest);
+      }
+      ogDoneRef.current.add(key);
+    };
+
     const drainNext = async () => {
       ogWorkersRef.current += 1;
       try {
@@ -1697,12 +1730,12 @@ export default function App() {
           if (!item) break;
           try {
             const found = await fetchArticleOgImage(item.link);
-            ogDoneRef.current.add(item.articleKey);
+            markOgDone(item.articleKey);
             if (ogMountedRef.current && found) {
               handleArticleImageResolved(item.articleKey, found);
             }
           } catch {
-            ogDoneRef.current.add(item.articleKey);
+            markOgDone(item.articleKey);
           } finally {
             ogInFlightRef.current.delete(item.articleKey);
           }
@@ -1725,7 +1758,7 @@ export default function App() {
       month: 'long',
     }).format(new Date());
     return raw.charAt(0).toUpperCase() + raw.slice(1);
-  }, []);
+  }, [lastUpdated]);
 
   const selectedSourceObj = selectedSourceId
     ? library.feeds.find((f) => f.id === selectedSourceId) || null
@@ -1908,7 +1941,7 @@ export default function App() {
           ? 'Amazon'
           : activeView === 'alerts'
             ? 'Avvisi'
-            : 'Impostazioni';
+            : 'Opzioni';
 
   const hasDrawerBadge =
     unreadNotificationsCount > 0 || unreadAmazonDropsCount > 0;
@@ -2132,7 +2165,7 @@ export default function App() {
             {/* Main Discover RSS Feed Stream */}
             <div className="min-w-0 space-y-5">
               {/* Utility Bar */}
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-3.5 min-w-0">
                   {!isDrawerStyle && (
                     <img
@@ -2145,7 +2178,7 @@ export default function App() {
                   )}
                   <div className="min-w-0">
                     {!(isDrawerStyle && showSavedOnly) && (
-                      <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac truncate">
+                      <p className="text-xs font-medium leading-4 text-pal-muted dark:text-pal-lilac truncate">
                         {todayFormatted}
                         <span aria-hidden="true" className="mx-2">
                           ·
@@ -2178,7 +2211,7 @@ export default function App() {
                         )}
                       </p>
                     )}
-                    <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist truncate">
+                    <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
                       {showSavedOnly
                         ? 'Articoli salvati'
                         : selectedSourceObj
@@ -2400,21 +2433,12 @@ export default function App() {
                   ))}
                 </div>
               ) : !showSavedOnly && library.feeds.length === 0 ? (
-                <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 p-10 text-center">
-                  <h2 className="font-editorial text-xl font-semibold text-pal-deep dark:text-pal-mist">
-                    Nessun sito aggiunto
-                  </h2>
-                  <p className="mt-2 text-sm text-pal-muted dark:text-pal-lilac">
-                    Apri I miei siti nelle Impostazioni per iniziare.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleOpenSitesInSettings}
-                    className="mt-4 px-4 py-2 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-sm font-medium text-pal-mist dark:text-pal-dark-bg transition-colors"
-                  >
-                    Vai a I miei siti
-                  </button>
-                </div>
+                <WelcomeOnboarding
+                  onAddStarterFeeds={handleAddStarterFeeds}
+                  onOpenSites={handleOpenSitesInSettings}
+                  onOpenTelegram={handleOpenTelegramView}
+                  onOpenAmazon={handleOpenAmazonView}
+                />
               ) : filteredArticles.length === 0 ? (
                 <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 p-10 text-center">
                   <h2 className="font-editorial text-xl font-semibold text-pal-deep dark:text-pal-mist">
@@ -2508,6 +2532,13 @@ export default function App() {
           </div>
         )}
 
+        <Suspense
+          fallback={
+            <div className="flex items-center justify-center py-20 text-pal-muted dark:text-pal-lilac">
+              <Loader2 className="w-6 h-6 animate-spin" aria-label="Caricamento sezione" />
+            </div>
+          }
+        >
         {activeView === 'telegram' && (
           <TelegramView
             channels={telegramChannels}
@@ -2532,6 +2563,7 @@ export default function App() {
             onRemoveChannel={handleRemoveTelegramChannel}
             onOpenPost={handleOpenReader}
             minimal={isMinimal}
+            showAppIcon={!isDrawerStyle}
           />
         )}
 
@@ -2551,6 +2583,7 @@ export default function App() {
             onApplyResolvedResult={applyAmazonFetchResult}
             onRefreshAll={() => refreshAllAmazonProducts(true)}
             minimal={isMinimal}
+            showAppIcon={!isDrawerStyle}
           />
         )}
 
@@ -2568,6 +2601,7 @@ export default function App() {
             lastUpdated={lastUpdated}
             loadingFeeds={loadingFeeds}
             onRefreshNow={handleRefreshFeeds}
+            showAppIcon={!isDrawerStyle}
           />
         )}
 
@@ -2613,6 +2647,7 @@ export default function App() {
             onClearArchive={handleClearArchive}
             initialSubView={settingsNav.subView}
             navigationNonce={settingsNav.nonce}
+            showAppIcon={!isDrawerStyle}
             cloudSync={{
               authReady: cloudSync.authReady,
               user: cloudSync.user,
@@ -2676,7 +2711,7 @@ export default function App() {
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
                   >
                     <ArrowLeft className="w-4 h-4" />
-                    <span>Torna alle impostazioni</span>
+                    <span>Torna alle opzioni</span>
                   </button>
 
                   <div>
@@ -2706,6 +2741,7 @@ export default function App() {
             telegramTagCount={totalTelegramTags}
           />
         )}
+        </Suspense>
         </div>
       </main>
 
@@ -2831,7 +2867,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleOpenSettingsView}
-            aria-label="Impostazioni"
+            aria-label="Opzioni"
             aria-current={activeView === 'settings' ? 'page' : undefined}
             className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] whitespace-nowrap transition-colors ${
               activeView === 'settings'

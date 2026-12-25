@@ -175,7 +175,7 @@ export function DrawerMenu({
     },
     {
       key: 'settings',
-      label: 'Impostazioni',
+      label: 'Opzioni',
       icon: SlidersHorizontal,
       active: activeView === 'settings',
       onClick: () => navigate(onOpenSettings),

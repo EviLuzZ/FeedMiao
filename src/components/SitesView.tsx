@@ -342,7 +342,7 @@ export function SitesView({
       (/[a-z0-9-]+\.[a-z]{2,}/i.test(trimmedQuery) && !/\s/.test(trimmedQuery)));
 
   return (
-    <section className="space-y-6 max-w-3xl mx-auto md:max-w-none">
+    <section className="space-y-6 max-w-3xl mx-auto">
       {/* Header */}
       <div className="space-y-4">
         {onBack && (
@@ -752,7 +752,7 @@ export function SitesView({
                 </span>
               </div>
 
-              <div className="space-y-2.5 md:space-y-0 md:grid md:grid-cols-2 md:gap-3.5">
+              <div className="space-y-2.5">
                 {group.items.map((feed, itemIdx) => {
                   const status = feedStatuses[feed.id];
                   const safeSite = isSafeHttpUrl(feed.siteUrl)
@@ -763,7 +763,7 @@ export function SitesView({
                   return (
                     <div
                       key={feed.id}
-                      className={`rounded-2xl border flex flex-col sm:flex-row sm:items-center md:flex-col md:items-stretch xl:flex-row xl:items-center justify-between gap-4 p-4 sm:p-5 transition-colors ${swatch.cardClass}`}
+                      className={`rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 transition-colors ${swatch.cardClass}`}
                     >
                       <div className="flex items-start gap-3.5 min-w-0 flex-1">
                         <div className="mt-0.5">

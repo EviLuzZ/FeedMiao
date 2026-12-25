@@ -305,22 +305,40 @@ export function appendPricePoint(
   history: AmazonPricePoint[],
   newPrice: number,
   source: 'auto' | 'manual',
-  recordedAt = new Date().toISOString()
+  recordedAt: string | number = new Date().toISOString()
 ): AmazonPricePoint[] {
   const rounded = Math.round(newPrice * 100) / 100;
   if (!Number.isFinite(rounded) || rounded <= 0) return history;
 
-  const last = history[history.length - 1];
+  const parsedMs =
+    typeof recordedAt === 'number' && Number.isFinite(recordedAt)
+      ? recordedAt
+      : typeof recordedAt === 'string'
+        ? Date.parse(recordedAt)
+        : NaN;
+  const iso = Number.isFinite(parsedMs) ? new Date(parsedMs).toISOString() : new Date().toISOString();
+  const ts = Date.parse(iso);
+
+  const sorted = [...history].sort(
+    (a, b) => (Date.parse(a.recordedAt) || 0) - (Date.parse(b.recordedAt) || 0)
+  );
+  const last = sorted[sorted.length - 1];
   if (last) {
     const samePrice = Math.abs(last.price - rounded) < 0.005;
-    const elapsedMs = Date.parse(recordedAt) - Date.parse(last.recordedAt);
+    const elapsedMs = ts - (Date.parse(last.recordedAt) || 0);
     // Avoid flooding identical readings within 15 minutes during frequent checks
     if (samePrice && source === 'auto' && elapsedMs >= 0 && elapsedMs < 15 * 60 * 1000) {
-      return history;
+      return sorted;
+    }
+    // Deduplicate exact same timestamp + price
+    if (samePrice && Math.abs(elapsedMs) < 1000) {
+      return sorted;
     }
   }
 
-  return [...history, { price: rounded, recordedAt, source }].slice(-MAX_HISTORY_POINTS);
+  return [...sorted, { price: rounded, recordedAt: iso, source }]
+    .sort((a, b) => (Date.parse(a.recordedAt) || 0) - (Date.parse(b.recordedAt) || 0))
+    .slice(-MAX_HISTORY_POINTS);
 }
 
 function sanitizeHistoryPoint(raw: unknown): AmazonPricePoint | null {

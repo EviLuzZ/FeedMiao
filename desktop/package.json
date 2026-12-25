@@ -1,0 +1,56 @@
+{
+  "name": "feedmiao-desktop",
+  "private": true,
+  "version": "1.6.14",
+  "description": "FeedMiao — Widget desktop per Windows sincronizzato con smartphone e tablet",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "app.sfoglia.rss.desktop",
+    "productName": "FeedMiao",
+    "copyright": "FeedMiao",
+    "directories": {
+      "output": "out"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "web/**/*",
+      "icon.png",
+      "icon.ico",
+      "package.json"
+    ],
+    "win": {
+      "icon": "icon.ico",
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        },
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "FeedMiao-Widget-v${version}-Portable.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "FeedMiao Widget",
+      "artifactName": "FeedMiao-Widget-v${version}-Setup.exe"
+    }
+  }
+}

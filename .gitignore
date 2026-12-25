@@ -12,3 +12,9 @@ coverage/
 *.aab
 android/key.properties
 android/app/src/main/assets/public/
+desktop/node_modules/
+desktop/out/
+desktop/web/
+desktop/icon.png
+desktop/icon.ico
+win-out/

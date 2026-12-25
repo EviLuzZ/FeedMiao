@@ -670,11 +670,6 @@
 .drawer-main-pb {
   padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px));
 }
-@media (min-width: 768px) {
-  .safe-main-pb {
-    padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px));
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -682,4 +677,12 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Windows desktop widget draggable title bar helpers */
+.desktop-drag {
+  -webkit-app-region: drag;
+}
+.desktop-no-drag {
+  -webkit-app-region: no-drag;
 }

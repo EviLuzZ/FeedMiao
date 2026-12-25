@@ -87,6 +87,7 @@ function ensureNativeCallbackInstalled() {
 
 export function hasNativeAndroidFetcher(): boolean {
   if (typeof window === 'undefined') return false;
+  if (typeof window.FeedMiaoDesktop?.fetchUrl === 'function') return true;
   const win = window as unknown as SfogliaNativeGlobal;
   return typeof win.SfogliaNative?.fetchUrl === 'function';
 }
@@ -95,6 +96,19 @@ export function nativeFetchText(
   url: string,
   acceptHeader: string
 ): Promise<{ text: string; finalUrl: string; contentType: string }> {
+  if (typeof window !== 'undefined' && typeof window.FeedMiaoDesktop?.fetchUrl === 'function') {
+    return window.FeedMiaoDesktop.fetchUrl(url, acceptHeader).then((res) => {
+      if (!res || !res.ok || typeof res.text !== 'string') {
+        throw new Error(res?.error || 'Impossibile caricare il sito.');
+      }
+      return {
+        text: res.text,
+        finalUrl: res.finalUrl || url,
+        contentType: res.contentType || '',
+      };
+    });
+  }
+
   return new Promise((resolve, reject) => {
     const win = window as unknown as SfogliaNativeGlobal;
     const bridge = win.SfogliaNative;

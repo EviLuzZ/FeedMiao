@@ -104,6 +104,7 @@ export function useBackHandler(
 
 function isNativeAndroidBridgePresent(): boolean {
   if (typeof window === 'undefined') return false;
+  if (window.FeedMiaoDesktop?.isDesktop) return false;
   return Boolean((window as unknown as { SfogliaNative?: unknown }).SfogliaNative);
 }
 

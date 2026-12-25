@@ -145,6 +145,72 @@ function mergeByKey<T>(
   return Array.from(map.values()).slice(0, maxItems);
 }
 
+function mergeAmazonHistory(
+  a: AmazonProduct['priceHistory'],
+  b: AmazonProduct['priceHistory']
+): AmazonProduct['priceHistory'] {
+  const combined = [...a, ...b].filter(
+    (pt) => pt && typeof pt.price === 'number' && Number.isFinite(pt.price) && pt.price > 0
+  );
+  combined.sort((x, y) => (Date.parse(x.recordedAt) || 0) - (Date.parse(y.recordedAt) || 0));
+  const out: AmazonProduct['priceHistory'] = [];
+  for (const pt of combined) {
+    const prev = out[out.length - 1];
+    if (prev) {
+      const samePrice = Math.abs(prev.price - pt.price) < 0.005;
+      const dt = Math.abs((Date.parse(pt.recordedAt) || 0) - (Date.parse(prev.recordedAt) || 0));
+      if (samePrice && dt < 60 * 1000) {
+        continue;
+      }
+    }
+    out.push(pt);
+  }
+  return out.slice(-240);
+}
+
+function mergeAmazonProductPair(remote: AmazonProduct, local: AmazonProduct): AmazonProduct {
+  const remoteMs = remote.lastCheckedAt ? Date.parse(remote.lastCheckedAt) || 0 : 0;
+  const localMs = local.lastCheckedAt ? Date.parse(local.lastCheckedAt) || 0 : 0;
+  const localIsNewer = localMs > remoteMs;
+  const primary = localIsNewer ? local : remote;
+  const secondary = localIsNewer ? remote : local;
+  const priceHistory = mergeAmazonHistory(remote.priceHistory, local.priceHistory);
+  const latestHistoryPrice =
+    priceHistory.length > 0 ? priceHistory[priceHistory.length - 1].price : null;
+  return {
+    ...primary,
+    title: primary.title || secondary.title,
+    imageUrl: primary.imageUrl || secondary.imageUrl,
+    currentPrice: primary.currentPrice ?? secondary.currentPrice ?? latestHistoryPrice,
+    listPrice: primary.listPrice ?? secondary.listPrice,
+    hasUnreadDrop: remote.hasUnreadDrop || local.hasUnreadDrop,
+    priceHistory,
+    lastCheckedAt:
+      remoteMs === 0 && localMs === 0
+        ? primary.lastCheckedAt
+        : new Date(Math.max(remoteMs, localMs)).toISOString(),
+  };
+}
+
+function mergeAmazonLists(
+  remoteList: AmazonProduct[],
+  localList: AmazonProduct[],
+  includeLocalOnly: boolean
+): AmazonProduct[] {
+  const map = new Map<string, AmazonProduct>();
+  const localById = new Map(localList.map((p) => [p.id, p]));
+  if (includeLocalOnly) {
+    for (const lp of localList) {
+      map.set(lp.id, lp);
+    }
+  }
+  for (const rp of remoteList) {
+    const lp = localById.get(rp.id);
+    map.set(rp.id, lp ? mergeAmazonProductPair(rp, lp) : rp);
+  }
+  return Array.from(map.values()).slice(0, 40);
+}
+
 function readCloudEnabledPref(): boolean {
   if (typeof window === 'undefined') return true;
   try {
@@ -430,13 +496,8 @@ export function useCloudSync(
         lastAmazonSigsRef.current = new Map(
           Array.from(remoteAmzMap.entries()).map(([k, v]) => [k, v.sig])
         );
-        const mergedAmz = mergeByKey(
-          remote.amazonProducts,
-          local.amazonProducts,
-          (p) => p.id,
-          40
-        );
-        if (remote.amazonProducts.length > 0) {
+        const mergedAmz = mergeAmazonLists(remote.amazonProducts, local.amazonProducts, true);
+        if (remote.amazonProducts.length > 0 || local.amazonProducts.length > 0) {
           handlersRef.current.applyAmazonProducts(mergedAmz);
         }
 
@@ -514,10 +575,15 @@ export function useCloudSync(
                 ([k, v]) => lastAmazonSigsRef.current.get(k) === v.sig
               );
             if (sigsMatch) return;
+            const merged = mergeAmazonLists(
+              products,
+              localStateRef.current.amazonProducts,
+              false
+            );
             lastAmazonSigsRef.current = new Map(
               Array.from(nextMap.entries()).map(([k, v]) => [k, v.sig])
             );
-            handlersRef.current.applyAmazonProducts(products);
+            handlersRef.current.applyAmazonProducts(merged);
             setLastSyncedAt(new Date().toISOString());
           },
           onError: (err) => {

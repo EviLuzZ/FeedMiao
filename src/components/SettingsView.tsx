@@ -524,7 +524,7 @@ export function SettingsView({
 
   if (subView === 'stats') {
     return (
-      <section className="max-w-3xl md:max-w-5xl mx-auto space-y-6">
+      <section className="max-w-3xl mx-auto space-y-6">
         <SubViewHeader
           title="Statistiche di lettura"
           subtitle="Cosa leggi e quanto tempo dedichi ai tuoi siti"
@@ -603,7 +603,7 @@ export function SettingsView({
         </div>
 
         {/* Visual Charts: Always visible (clean zero baseline before first read) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 gap-6">
           {/* Chart 1: 7-Day Reading Duration Bar + Trend Line Chart */}
           <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 p-5 sm:p-6">
             <div className="flex items-baseline justify-between gap-2">
@@ -1963,7 +1963,7 @@ export function SettingsView({
     updateCheck?.status === 'update-available' && Boolean(updateCheck.release);
 
   return (
-    <section className="max-w-2xl md:max-w-5xl mx-auto space-y-6">
+    <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
       <div>
         <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
           Impostazioni
@@ -1978,7 +1978,7 @@ export function SettingsView({
         <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-pal-muted dark:text-pal-lilac">
           Fonti e contenuti
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3">
           <SettingsRow
             icon={<Rss className="w-5 h-5" />}
             title="I miei siti"
@@ -2009,7 +2009,7 @@ export function SettingsView({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+      <div className="grid grid-cols-1 gap-6 items-start">
       {/* Group 1: Lettura e aspetto */}
       <div className="space-y-2.5">
         <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-pal-muted dark:text-pal-lilac">

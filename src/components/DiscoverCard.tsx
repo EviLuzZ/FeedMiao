@@ -74,11 +74,10 @@ export const DiscoverCard = memo(function DiscoverCard({
             onOpen(article);
           }
         }}
-        className="group cursor-pointer py-4 border-b border-pal-lilac/70 dark:border-white/[0.08] md:border-0 md:py-0 md:h-full md:flex md:flex-col md:rounded-2xl md:bg-white md:dark:bg-pal-dark-card md:overflow-hidden md:ring-1 md:ring-pal-lilac/60 md:dark:ring-white/[0.07] transition-all duration-150 md:hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
+        className="group cursor-pointer py-4 border-b border-pal-lilac/70 dark:border-white/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
       >
-        <div className="flex items-start justify-between gap-4 md:flex-col md:h-full md:gap-0">
-          {/* Mobile image goes right, desktop image goes top */}
-          <div className="order-2 md:order-1 w-24 h-24 sm:w-28 sm:h-28 md:w-full md:h-auto md:aspect-[16/10] shrink-0 overflow-hidden rounded-xl md:rounded-none bg-pal-lilac/30 dark:bg-white/[0.04]">
+        <div className="flex items-start justify-between gap-4">
+          <div className="order-2 w-24 h-24 sm:w-28 sm:h-28 shrink-0 overflow-hidden rounded-xl bg-pal-lilac/30 dark:bg-white/[0.04]">
             <ArticleImage
               src={article.imageUrl}
               alt={article.title}
@@ -88,7 +87,7 @@ export const DiscoverCard = memo(function DiscoverCard({
             />
           </div>
 
-          <div className="order-1 md:order-2 flex-1 min-w-0 flex flex-col justify-between gap-2 md:p-5 md:w-full">
+          <div className="order-1 flex-1 min-w-0 flex flex-col justify-between gap-2">
             <div className="space-y-1.5">
               <div className="flex items-center gap-1.5 text-[11px] text-pal-muted dark:text-pal-dark-body/70 min-w-0">
                 {onFilterSource ? (
@@ -123,7 +122,7 @@ export const DiscoverCard = memo(function DiscoverCard({
                 )}
               </div>
 
-              <h2 className="font-editorial text-[17px] md:text-[1.1rem] font-semibold leading-[1.3] text-pal-deep dark:text-pal-mist group-hover:text-pal-royal dark:group-hover:text-pal-amethyst transition-colors line-clamp-3">
+              <h2 className="font-editorial text-[17px] font-semibold leading-[1.3] text-pal-deep dark:text-pal-mist group-hover:text-pal-royal dark:group-hover:text-pal-amethyst transition-colors line-clamp-3">
                 {article.title}
               </h2>
               {matchedTags && matchedTags.length > 0 && (
@@ -141,7 +140,7 @@ export const DiscoverCard = memo(function DiscoverCard({
             </div>
 
             {(onSummarize || onToggleSave || safeHref) && (
-              <div className="flex items-center justify-between gap-2 pt-0.5 md:pt-2 md:mt-auto">
+              <div className="flex items-center justify-between gap-2 pt-0.5">
                 <span className="text-[11px] text-pal-subtle dark:text-pal-dark-body/55 truncate">
                   {article.category}
                 </span>
@@ -241,22 +240,12 @@ export const DiscoverCard = memo(function DiscoverCard({
         }
       }}
       className={`group cursor-pointer overflow-hidden rounded-2xl transition-all duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
-        isLead
-          ? 'md:col-span-2 xl:col-span-3 md:grid md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] md:items-stretch'
-          : 'md:h-full md:flex md:flex-col'
-      } ${
         minimal
           ? 'bg-white dark:bg-pal-dark-card ring-1 ring-pal-lilac/65 dark:ring-white/[0.07]'
           : `border ${swatch.cardClass}`
       }`}
     >
-      <div
-        className={`relative w-full overflow-hidden bg-pal-mist dark:bg-pal-deep ${
-          isLead
-            ? 'aspect-[16/9] md:aspect-auto md:h-full md:min-h-[270px] lg:min-h-[320px]'
-            : 'aspect-[16/9] md:aspect-[16/10] shrink-0'
-        }`}
-      >
+      <div className="relative w-full overflow-hidden bg-pal-mist dark:bg-pal-deep aspect-[16/9]">
         <ArticleImage
           src={article.imageUrl}
           alt={article.title}
@@ -266,18 +255,8 @@ export const DiscoverCard = memo(function DiscoverCard({
         />
       </div>
 
-      <div
-        className={
-          isLead
-            ? 'p-4 sm:p-5 md:p-7 lg:p-8 md:flex md:flex-col md:justify-between'
-            : 'p-4 sm:p-5 md:flex-1 md:flex md:flex-col'
-        }
-      >
-        <div
-          className={`flex items-center justify-between gap-3 ${
-            isLead ? 'md:order-1' : ''
-          }`}
-        >
+      <div className="p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs text-pal-muted dark:text-pal-lilac min-w-0">
             {onFilterSource ? (
               <button
@@ -416,8 +395,8 @@ export const DiscoverCard = memo(function DiscoverCard({
               : 'group-hover:text-pal-royal dark:group-hover:text-pal-lilac'
           } ${
             isLead
-              ? 'text-xl sm:text-2xl md:mt-0 md:my-auto md:py-5 md:text-[1.85rem] lg:text-[2.1rem] md:leading-[1.18] line-clamp-3 md:line-clamp-4'
-              : 'text-[18px] sm:text-xl md:text-[1.08rem] lg:text-[1.15rem] line-clamp-3'
+              ? 'text-xl sm:text-2xl line-clamp-3'
+              : 'text-[18px] sm:text-xl line-clamp-3'
           }`}
         >
           {article.title}

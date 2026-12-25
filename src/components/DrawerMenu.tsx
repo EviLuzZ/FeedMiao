@@ -255,8 +255,6 @@ export function DrawerMenu({
                 onClick={item.onClick}
                 aria-current={item.active ? 'page' : undefined}
                 className={`relative w-full flex items-center justify-between gap-3 min-h-[48px] px-3.5 rounded-xl text-sm transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst ${
-                  item.key === 'saved' ? 'md:hidden ' : ''
-                }${
                   item.active
                     ? 'bg-pal-royal/10 dark:bg-pal-amethyst/18 font-semibold text-pal-royal dark:text-pal-amethyst'
                     : 'font-medium text-pal-body dark:text-pal-dark-body hover:bg-pal-mist dark:hover:bg-white/[0.06] hover:text-pal-deep dark:hover:text-pal-mist'

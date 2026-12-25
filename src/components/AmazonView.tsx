@@ -871,7 +871,7 @@ export function AmazonView({
     );
 
     return (
-      <section className="space-y-5 max-w-3xl mx-auto md:max-w-none">
+      <section className="space-y-5 max-w-3xl mx-auto">
         <button
           type="button"
           onClick={() => {
@@ -1501,7 +1501,7 @@ export function AmazonView({
 
   // --- Main Amazon List View ---
   return (
-    <section className="space-y-5 max-w-3xl mx-auto md:max-w-none">
+    <section className="space-y-5 max-w-3xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac truncate">
@@ -1634,7 +1634,7 @@ export function AmazonView({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-1 gap-3.5">
           {filteredProducts.map((product) => {
             const stats = computePriceStats(product);
             const st = statuses[product.id];

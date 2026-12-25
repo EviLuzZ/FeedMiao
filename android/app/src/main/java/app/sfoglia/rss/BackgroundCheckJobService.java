@@ -84,17 +84,29 @@ public class BackgroundCheckJobService extends JobService {
     );
 
     // Amazon mobile/desktop HTML price extraction patterns
-    private static final Pattern AMZ_PRICE_OFFSCREEN_RE = Pattern.compile(
-        "(?:corePriceDisplay_desktop_feature_div|corePrice_feature_div|corePrice_mobile_feature_div|apex_offerDisplay_desktop)[^>]*>.*?priceToPay.*?a-offscreen\"[^>]*>([^<]+)<",
-        Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+    private static final Pattern AMZ_CORE_PRICE_BLOCK_RE = Pattern.compile(
+        "id=\"(?:corePriceDisplay_desktop_feature_div|corePrice_feature_div|corePrice_mobile_feature_div|apex_offerDisplay_desktop)\"[^>]*>([\\s\\S]{0,18000})",
+        Pattern.CASE_INSENSITIVE
+    );
+    private static final Pattern AMZ_PRICE_PAY_OFFSCREEN_RE = Pattern.compile(
+        "priceToPay[\\s\\S]{0,1800}?class=\"a-offscreen\"[^>]*>([^<]+)<",
+        Pattern.CASE_INSENSITIVE
+    );
+    private static final Pattern AMZ_PRICE_NON_STRIKE_OFFSCREEN_RE = Pattern.compile(
+        "class=\"a-price(?!\\s+a-text-price)[^\"]*\"[^>]*>[\\s\\S]{0,400}?class=\"a-offscreen\"[^>]*>([^<]+)<",
+        Pattern.CASE_INSENSITIVE
     );
     private static final Pattern AMZ_PRICE_FALLBACK_RE = Pattern.compile(
         "id=\"(?:priceblock_dealprice|priceblock_ourprice|priceblock_saleprice|price_inside_buybox|newBuyBoxPrice)\"[^>]*>([^<]+)<",
-        Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+        Pattern.CASE_INSENSITIVE
+    );
+    private static final Pattern AMZ_TWISTER_PRICE_RE = Pattern.compile(
+        "id=\"twister-plus-price-data-price\"[^>]*value=\"([0-9.,]+)\"",
+        Pattern.CASE_INSENSITIVE
     );
     private static final Pattern AMZ_PRICE_WHOLE_FRAC_RE = Pattern.compile(
-        "class=\"a-price-whole\"[^>]*>([0-9.,]+)(?:<span[^>]*>.*?</span>)?</span>\\s*<span class=\"a-price-fraction\"[^>]*>([0-9]{1,2})<",
-        Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+        "class=\"a-price-whole\"[^>]*>([0-9.,]+)(?:<span[^>]*>[\\s\\S]{0,40}?</span>)?</span>\\s*<span class=\"a-price-fraction\"[^>]*>([0-9]{1,2})<",
+        Pattern.CASE_INSENSITIVE
     );
     private static final Pattern AMZ_TITLE_RE = Pattern.compile(
         "id=\"productTitle\"[^>]*>(.*?)</span>",
@@ -140,10 +152,50 @@ public class BackgroundCheckJobService extends JobService {
             // Strip notifiedKeys from stored config to keep config compact
             incoming.remove("notifiedKeys");
 
-            prefs.edit()
+            // Keep cached Amazon last prices pruned & aligned when there are no undrained background updates
+            SharedPreferences.Editor cfgEditor = prefs.edit()
                 .putString(KEY_CONFIG_JSON, incoming.toString())
-                .putString(KEY_NOTIFIED_KEYS, mergedKeysJson.toString())
-                .apply();
+                .putString(KEY_NOTIFIED_KEYS, mergedKeysJson.toString());
+
+            JSONArray pendingAmazon = readJsonArray(prefs.getString(KEY_PENDING_AMAZON, "[]"));
+            JSONArray cfgAmazon = incoming.optJSONArray("amazonProducts");
+            if (cfgAmazon != null) {
+                LinkedHashSet<String> activeIds = new LinkedHashSet<>();
+                LinkedHashSet<String> pendingIds = new LinkedHashSet<>();
+                for (int i = 0; i < pendingAmazon.length(); i++) {
+                    JSONObject pu = pendingAmazon.optJSONObject(i);
+                    if (pu != null) {
+                        String pid = pu.optString("productId", "").trim();
+                        if (!pid.isEmpty()) pendingIds.add(pid);
+                    }
+                }
+                JSONObject lastPrices = readJsonObject(prefs.getString(KEY_AMAZON_PRICES_JSON, "{}"));
+                JSONObject nextPrices = new JSONObject();
+                for (int i = 0; i < cfgAmazon.length(); i++) {
+                    JSONObject prod = cfgAmazon.optJSONObject(i);
+                    if (prod == null) continue;
+                    String pid = prod.optString("id", "").trim();
+                    if (pid.isEmpty()) continue;
+                    activeIds.add(pid);
+                    double cfgPrice = prod.has("currentPrice") && !prod.isNull("currentPrice")
+                        ? prod.optDouble("currentPrice", -1.0)
+                        : -1.0;
+                    if (pendingIds.contains(pid) && lastPrices.has(pid)) {
+                        nextPrices.put(pid, lastPrices.optDouble(pid, cfgPrice));
+                    } else if (cfgPrice > 0) {
+                        nextPrices.put(pid, cfgPrice);
+                    } else if (lastPrices.has(pid)) {
+                        nextPrices.put(pid, lastPrices.optDouble(pid, -1.0));
+                    }
+                }
+                if (activeIds.isEmpty() && lastPrices.length() > 0) {
+                    cfgEditor.putString(KEY_AMAZON_PRICES_JSON, "{}");
+                } else {
+                    cfgEditor.putString(KEY_AMAZON_PRICES_JSON, nextPrices.toString());
+                }
+            }
+
+            cfgEditor.apply();
 
             syncJobSchedule(appContext, incoming);
         } catch (Exception ignored) {
@@ -385,6 +437,7 @@ public class BackgroundCheckJobService extends JobService {
         boolean dirtySeen = false;
         boolean dirtyCache = false;
         boolean dirtyAmazonPrices = false;
+        boolean dirtyPendingAmazon = false;
 
         // --- 1. RSS Feeds (with ETag / Last-Modified conditional GET) ---
         if (checkRss && !cancelled.get()) {
@@ -555,9 +608,9 @@ public class BackgroundCheckJobService extends JobService {
                 String parsedTitle = extractAmazonTitle(html);
                 String safeTitle = !parsedTitle.isEmpty() ? parsedTitle : title;
 
-                boolean priceChanged = prevPrice <= 0 || Math.abs(newPrice - prevPrice) >= 0.01;
                 boolean hitTarget = targetPrice > 0 && newPrice <= targetPrice && (prevPrice <= 0 || prevPrice > targetPrice);
                 boolean dropped = prevPrice > 0 && newPrice < prevPrice - 0.009;
+                boolean isDropAlert = hitTarget || (notifyAnyDrop && dropped);
 
                 try {
                     lastAmazonPrices.put(prodId, newPrice);
@@ -566,20 +619,20 @@ public class BackgroundCheckJobService extends JobService {
                     // Ignore
                 }
 
-                if (priceChanged) {
-                    try {
-                        JSONObject update = new JSONObject();
-                        update.put("productId", prodId);
-                        update.put("price", newPrice);
-                        update.put("recordedAt", nowIso);
-                        update.put("isDrop", hitTarget || (notifyAnyDrop && dropped));
-                        appendCapped(pendingAmazon, update, MAX_PENDING_EVENTS);
-                    } catch (Exception ignored) {
-                        // Ignore
-                    }
+                // Always enqueue valid readings so both currentPrice and priceHistory chart stay up to date
+                try {
+                    JSONObject update = new JSONObject();
+                    update.put("productId", prodId);
+                    update.put("price", newPrice);
+                    update.put("recordedAt", nowIso);
+                    update.put("isDrop", isDropAlert);
+                    appendCapped(pendingAmazon, update, MAX_PENDING_EVENTS);
+                    dirtyPendingAmazon = true;
+                } catch (Exception ignored) {
+                    // Ignore
                 }
 
-                if (hitTarget || (notifyAnyDrop && dropped)) {
+                if (isDropAlert) {
                     int pctDrop = prevPrice > 0
                         ? (int) Math.max(1, Math.round(((prevPrice - newPrice) / prevPrice) * 100.0))
                         : 0;
@@ -637,6 +690,9 @@ public class BackgroundCheckJobService extends JobService {
         }
         if (dirtyAmazonPrices) {
             editor.putString(KEY_AMAZON_PRICES_JSON, lastAmazonPrices.toString());
+        }
+        if (dirtyPendingAmazon) {
+            editor.putString(KEY_PENDING_AMAZON, pendingAmazon.toString());
         }
 
         if (!newAlerts.isEmpty()) {
@@ -1055,17 +1111,52 @@ public class BackgroundCheckJobService extends JobService {
     }
 
     private static double extractAmazonPrice(String html) {
-        Matcher m1 = AMZ_PRICE_OFFSCREEN_RE.matcher(html);
-        if (m1.find()) {
-            double p = parseLocalizedPrice(m1.group(1));
-            if (p > 0) return p;
+        if (html == null || html.isEmpty()) return -1.0;
+
+        // 1. Scoped core price block (prevents matching unrelated accessory/upsell prices elsewhere)
+        Matcher blockMatcher = AMZ_CORE_PRICE_BLOCK_RE.matcher(html);
+        if (blockMatcher.find()) {
+            String block = blockMatcher.group(1);
+            if (block != null && !block.isEmpty()) {
+                Matcher payOff = AMZ_PRICE_PAY_OFFSCREEN_RE.matcher(block);
+                if (payOff.find()) {
+                    double p = parseLocalizedPrice(payOff.group(1));
+                    if (p > 0) return p;
+                }
+                Matcher nonStrike = AMZ_PRICE_NON_STRIKE_OFFSCREEN_RE.matcher(block);
+                if (nonStrike.find()) {
+                    double p = parseLocalizedPrice(nonStrike.group(1));
+                    if (p > 0) return p;
+                }
+                Matcher wf = AMZ_PRICE_WHOLE_FRAC_RE.matcher(block);
+                if (wf.find()) {
+                    String whole = wf.group(1).replaceAll("[^0-9]", "");
+                    String frac = wf.group(2).replaceAll("[^0-9]", "");
+                    if (!whole.isEmpty()) {
+                        double p = parseLocalizedPrice(whole + "," + (frac.isEmpty() ? "00" : frac));
+                        if (p > 0) return p;
+                    }
+                }
+            }
         }
+
+        // 2. Classic buybox price IDs
         Matcher m2 = AMZ_PRICE_FALLBACK_RE.matcher(html);
         if (m2.find()) {
             double p = parseLocalizedPrice(m2.group(1));
             if (p > 0) return p;
         }
-        Matcher m3 = AMZ_PRICE_WHOLE_FRAC_RE.matcher(html);
+
+        // 3. Hidden twister price field
+        Matcher twister = AMZ_TWISTER_PRICE_RE.matcher(html);
+        if (twister.find()) {
+            double p = parseLocalizedPrice(twister.group(1));
+            if (p > 0) return p;
+        }
+
+        // 4. Whole + fraction fallback anywhere near top buy box
+        String head = html.length() > 160000 ? html.substring(0, 160000) : html;
+        Matcher m3 = AMZ_PRICE_WHOLE_FRAC_RE.matcher(head);
         if (m3.find()) {
             String whole = m3.group(1).replaceAll("[^0-9]", "");
             String frac = m3.group(2).replaceAll("[^0-9]", "");

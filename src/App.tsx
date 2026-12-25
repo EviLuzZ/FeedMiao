@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { AmazonView } from './components/AmazonView';
 import { SourceFavicon } from './components/ArticleImage';
+import { DesktopWidgetBar } from './components/DesktopWidgetBar';
 import { DiscoverCard } from './components/DiscoverCard';
 import { DrawerMenu } from './components/DrawerMenu';
 import { NotificationsView } from './components/NotificationsView';
@@ -184,6 +185,7 @@ export default function App() {
   telegramPostsRef.current = telegramPostsByChannel;
   const amazonProductsRef = useRef<AmazonProduct[]>(amazonProducts);
   amazonProductsRef.current = amazonProducts;
+  const lastAmazonRefreshMsRef = useRef<number>(0);
   const notifSettingsRef = useRef<NotificationSettings>(notificationSettings);
   notifSettingsRef.current = notificationSettings;
   const notifiedKeysRef = useRef<string[]>(readNotifiedArticleKeys());
@@ -840,6 +842,7 @@ export default function App() {
     async (forceRefresh = true) => {
       const targets = amazonProductsRef.current.filter((p) => p.enabled);
       if (targets.length === 0) return;
+      lastAmazonRefreshMsRef.current = Date.now();
       setCheckingAmazonAll(true);
       try {
         // Sequential checks with small spacing reduce bot challenges on Amazon
@@ -877,18 +880,21 @@ export default function App() {
     }, intervalMs);
 
     const handleVisibility = () => {
-      if (
-        document.visibilityState === 'visible' &&
-        lastUpdatedMsRef.current > 0 &&
-        Date.now() - lastUpdatedMsRef.current >= intervalMs
-      ) {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (lastUpdatedMsRef.current > 0 && now - lastUpdatedMsRef.current >= intervalMs) {
         void fetchAllFeeds(true, true);
         if (telegramChannelsRef.current.some((c) => c.enabled)) {
           void fetchTelegramChannels(true);
         }
-        if (amazonProductsRef.current.some((p) => p.enabled)) {
-          void refreshAllAmazonProducts(true);
-        }
+      }
+      const amazonCooldownMs = Math.max(intervalMs, 30 * 60 * 1000);
+      if (
+        amazonProductsRef.current.some((p) => p.enabled) &&
+        (lastAmazonRefreshMsRef.current === 0 ||
+          now - lastAmazonRefreshMsRef.current >= amazonCooldownMs)
+      ) {
+        void refreshAllAmazonProducts(true);
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
@@ -964,14 +970,21 @@ export default function App() {
             const ups = updatesById.get(p.id);
             if (!ups || ups.length === 0) return p;
             changed = true;
+            const ordered = [...ups].sort(
+              (a, b) => (Date.parse(a.recordedAt) || 0) - (Date.parse(b.recordedAt) || 0)
+            );
             let history = p.priceHistory;
             let currentPrice = p.currentPrice;
             let lastCheckedAt = p.lastCheckedAt;
             let hasUnreadDrop = p.hasUnreadDrop;
-            for (const u of ups) {
+            for (const u of ordered) {
               history = appendPricePoint(history, u.price, 'auto', u.recordedAt);
-              currentPrice = u.price;
-              lastCheckedAt = u.recordedAt;
+              const uMs = Date.parse(u.recordedAt) || 0;
+              const prevMs = lastCheckedAt ? Date.parse(lastCheckedAt) || 0 : 0;
+              if (uMs >= prevMs) {
+                currentPrice = u.price;
+                lastCheckedAt = new Date(uMs || Date.now()).toISOString();
+              }
               if (u.isDrop) hasUnreadDrop = true;
             }
             return {
@@ -980,6 +993,7 @@ export default function App() {
               currentPrice,
               lastCheckedAt,
               hasUnreadDrop,
+              lastError: null,
             };
           });
           if (changed) {
@@ -1782,7 +1796,7 @@ export default function App() {
       )}
 
       {recommendedProposals.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3">
           {visibleProposals.map((rec, idx) => (
             <div
               key={rec.site.id}
@@ -1923,16 +1937,30 @@ export default function App() {
     }
   };
 
+  const isDesktopWidget =
+    typeof window !== 'undefined' && Boolean(window.FeedMiaoDesktop?.isDesktop);
+
+  useEffect(() => {
+    if (!isDesktopWidget) return;
+    void window.FeedMiaoDesktop?.syncTheme(library.resolvedTheme);
+  }, [isDesktopWidget, library.resolvedTheme]);
+
   return (
     <div
       className={`min-h-dvh bg-pal-mist dark:bg-pal-dark-bg text-pal-deep dark:text-pal-mist safe-px ${
         isDrawerStyle ? 'drawer-main-pb' : 'safe-main-pb'
       }`}
     >
+      {isDesktopWidget && <DesktopWidgetBar />}
+
       {isDrawerStyle ? (
         /* Sticky Top Bar with Hamburger Menu (Menù a panino mode) */
-        <header className="sticky top-0 z-40 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md safe-pt">
-          <div className="max-w-[1360px] mx-auto h-14 px-2.5 sm:px-5 flex items-center justify-between gap-2">
+        <header
+          className={`sticky z-40 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md safe-pt ${
+            isDesktopWidget ? 'top-[34px]' : 'top-0'
+          }`}
+        >
+          <div className="max-w-3xl mx-auto h-14 px-2.5 sm:px-5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
@@ -2020,267 +2048,17 @@ export default function App() {
       ) : (
         /* Signature 5-Color Ribbon (1px hairline in minimal mode) with top safe-area inset */
         <div
-          className="sticky top-0 z-40 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md safe-pt"
+          className={`sticky z-40 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md safe-pt ${
+            isDesktopWidget ? 'top-[34px]' : 'top-0'
+          }`}
           aria-hidden="true"
         >
           <div className="h-1.5 w-full pastel-ribbon" />
         </div>
       )}
 
-      {/* Tablet Left Navigation Rail (md+) — hidden in Menù a panino mode */}
-      <aside
-        aria-label="Navigazione tablet"
-        className={`${
-          isDrawerStyle ? 'hidden' : 'hidden md:flex md:flex-col'
-        } fixed inset-y-0 left-0 z-30 w-[84px] lg:w-[228px] bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-r border-pal-lilac/65 dark:border-pal-amethyst/25 safe-pt safe-pb safe-pl`}
-      >
-        <div className="flex flex-col h-full pt-7 pb-4 px-3 lg:px-4 gap-5">
-          {/* Brand mark */}
-          <button
-            type="button"
-            onClick={handleOpenFeedView}
-            className="flex items-center justify-center lg:justify-start gap-3 px-1 lg:px-2 py-1 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
-            aria-label={APP_NAME}
-          >
-            <img
-              src={APP_ICON_URL}
-              alt={APP_NAME}
-              width={40}
-              height={40}
-              className="h-10 w-10 rounded-xl shadow-xs shrink-0 select-none"
-            />
-            <span className="hidden lg:block font-editorial text-xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist truncate">
-              {APP_NAME}
-            </span>
-          </button>
-
-          {/* Primary destinations */}
-          <div className="flex flex-col gap-1.5">
-            <button
-              type="button"
-              onClick={handleOpenFeedView}
-              aria-current={activeView === 'feed' && !showSavedOnly ? 'page' : undefined}
-              title="Feed"
-              className={`relative flex items-center justify-center lg:justify-start gap-3 min-h-[48px] px-3 rounded-xl text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
-                activeView === 'feed' && !showSavedOnly
-                  ? isMinimal
-                    ? 'font-semibold text-pal-royal dark:text-pal-amethyst'
-                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
-                  : 'font-medium text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
-              }`}
-            >
-              {isMinimal && activeView === 'feed' && !showSavedOnly && (
-                <span
-                  aria-hidden="true"
-                  className="hidden lg:block absolute left-1 h-1.5 w-1.5 rounded-full bg-pal-royal dark:bg-pal-amethyst"
-                />
-              )}
-              <Compass className="w-5 h-5 shrink-0" />
-              <span className="hidden lg:inline">Feed</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleOpenTelegramView}
-              aria-current={activeView === 'telegram' ? 'page' : undefined}
-              title="Telegram"
-              className={`relative flex items-center justify-center lg:justify-between gap-3 min-h-[48px] px-3 rounded-xl text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
-                activeView === 'telegram'
-                  ? isMinimal
-                    ? 'font-semibold text-pal-royal dark:text-pal-amethyst'
-                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
-                  : 'font-medium text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
-              }`}
-            >
-              {isMinimal && activeView === 'telegram' && (
-                <span
-                  aria-hidden="true"
-                  className="hidden lg:block absolute left-1 h-1.5 w-1.5 rounded-full bg-pal-royal dark:bg-pal-amethyst"
-                />
-              )}
-              <span className="flex items-center gap-3">
-                <Send className="w-5 h-5 shrink-0" />
-                <span className="hidden lg:inline">Telegram</span>
-              </span>
-              {enabledTelegramChannels.length > 0 && (
-                <span className="hidden lg:inline font-mono tabular-nums text-xs opacity-75">
-                  {enabledTelegramChannels.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleOpenAmazonView}
-              aria-current={activeView === 'amazon' ? 'page' : undefined}
-              title="Amazon"
-              className={`relative flex items-center justify-center lg:justify-between gap-3 min-h-[48px] px-3 rounded-xl text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
-                activeView === 'amazon'
-                  ? isMinimal
-                    ? 'font-semibold text-pal-royal dark:text-pal-amethyst'
-                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
-                  : 'font-medium text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
-              }`}
-            >
-              {isMinimal && activeView === 'amazon' && (
-                <span
-                  aria-hidden="true"
-                  className="hidden lg:block absolute left-1 h-1.5 w-1.5 rounded-full bg-pal-royal dark:bg-pal-amethyst"
-                />
-              )}
-              <span className="flex items-center gap-3">
-                <div className="relative shrink-0">
-                  <ShoppingBag className="w-5 h-5" />
-                  {unreadAmazonDropsCount > 0 && (
-                    <span
-                      aria-label={`${unreadAmazonDropsCount} prezzi in calo`}
-                      className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-emerald-600 ring-2 ring-pal-mist dark:ring-pal-dark-bg"
-                    />
-                  )}
-                </div>
-                <span className="hidden lg:inline">Amazon</span>
-              </span>
-              {amazonProducts.length > 0 && (
-                <span className="hidden lg:inline font-mono tabular-nums text-xs opacity-75">
-                  {amazonProducts.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleOpenSavedView}
-              aria-current={activeView === 'feed' && showSavedOnly ? 'page' : undefined}
-              title="Articoli salvati"
-              className={`relative flex items-center justify-center lg:justify-between gap-3 min-h-[48px] px-3 rounded-xl text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
-                activeView === 'feed' && showSavedOnly
-                  ? isMinimal
-                    ? 'font-semibold text-pal-royal dark:text-pal-amethyst'
-                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
-                  : 'font-medium text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
-              }`}
-            >
-              {isMinimal && activeView === 'feed' && showSavedOnly && (
-                <span
-                  aria-hidden="true"
-                  className="hidden lg:block absolute left-1 h-1.5 w-1.5 rounded-full bg-pal-royal dark:bg-pal-amethyst"
-                />
-              )}
-              <span className="flex items-center gap-3">
-                <Bookmark
-                  className={`w-5 h-5 shrink-0 ${
-                    activeView === 'feed' && showSavedOnly ? 'fill-current' : ''
-                  }`}
-                />
-                <span className="hidden lg:inline">Salvati</span>
-              </span>
-              {savedArticles.length > 0 && (
-                <span className="hidden lg:inline font-mono tabular-nums text-xs opacity-75">
-                  {savedArticles.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleOpenAlertsView}
-              aria-current={activeView === 'alerts' ? 'page' : undefined}
-              title="Avvisi"
-              className={`relative flex items-center justify-center lg:justify-between gap-3 min-h-[48px] px-3 rounded-xl text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
-                activeView === 'alerts'
-                  ? isMinimal
-                    ? 'font-semibold text-pal-royal dark:text-pal-amethyst'
-                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
-                  : 'font-medium text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
-              }`}
-            >
-              {isMinimal && activeView === 'alerts' && (
-                <span
-                  aria-hidden="true"
-                  className="hidden lg:block absolute left-1 h-1.5 w-1.5 rounded-full bg-pal-royal dark:bg-pal-amethyst"
-                />
-              )}
-              <span className="flex items-center gap-3">
-                <div className="relative shrink-0">
-                  <Bell
-                    className={`w-5 h-5 ${activeView === 'alerts' ? 'fill-current' : ''}`}
-                  />
-                  {unreadNotificationsCount > 0 && (
-                    <span
-                      aria-label={`${unreadNotificationsCount} nuovi avvisi`}
-                      className="lg:hidden absolute -top-1 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-pal-royal dark:bg-pal-amethyst text-pal-mist dark:text-pal-dark-bg text-[9.5px] font-bold leading-none flex items-center justify-center ring-2 ring-pal-mist dark:ring-pal-dark-bg"
-                    >
-                      {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
-                    </span>
-                  )}
-                </div>
-                <span className="hidden lg:inline">Avvisi</span>
-              </span>
-              {unreadNotificationsCount > 0 && (
-                <span className="hidden lg:inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-pal-royal dark:bg-pal-amethyst text-pal-mist dark:text-pal-dark-bg font-mono tabular-nums text-[10.5px] font-bold leading-none">
-                  {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleOpenSettingsView}
-              aria-current={activeView === 'settings' ? 'page' : undefined}
-              title="Impostazioni"
-              className={`relative flex items-center justify-center lg:justify-start gap-3 min-h-[48px] px-3 rounded-xl text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
-                activeView === 'settings'
-                  ? isMinimal
-                    ? 'font-semibold text-pal-royal dark:text-pal-amethyst'
-                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/45 dark:bg-pal-royal/55'
-                  : 'font-medium text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30'
-              }`}
-            >
-              {isMinimal && activeView === 'settings' && (
-                <span
-                  aria-hidden="true"
-                  className="hidden lg:block absolute left-1 h-1.5 w-1.5 rounded-full bg-pal-royal dark:bg-pal-amethyst"
-                />
-              )}
-              <SlidersHorizontal className="w-5 h-5 shrink-0" />
-              <span className="hidden lg:inline">Impostazioni</span>
-            </button>
-          </div>
-
-          {/* Bottom utilities */}
-          <div className="mt-auto pt-3 border-t border-pal-lilac/55 dark:border-pal-amethyst/20 flex flex-col gap-1.5">
-            <button
-              type="button"
-              onClick={() =>
-                library.setTheme(
-                  library.resolvedTheme === 'dark' ? 'light' : 'dark'
-                )
-              }
-              aria-label={
-                library.resolvedTheme === 'dark'
-                  ? 'Passa al tema chiaro'
-                  : 'Passa al tema scuro'
-              }
-              title={
-                library.resolvedTheme === 'dark' ? 'Tema chiaro' : 'Tema scuro'
-              }
-              className="flex items-center justify-center lg:justify-start gap-3 min-h-[44px] px-3 rounded-xl text-sm font-medium text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-royal/30 transition-colors whitespace-nowrap"
-            >
-              {library.resolvedTheme === 'dark' ? (
-                <Sun className="w-5 h-5 shrink-0" />
-              ) : (
-                <Moon className="w-5 h-5 shrink-0" />
-              )}
-              <span className="hidden lg:inline">
-                {library.resolvedTheme === 'dark' ? 'Tema chiaro' : 'Tema scuro'}
-              </span>
-            </button>
-          </div>
-        </div>
-      </aside>
-
-      <main className={isDrawerStyle ? '' : 'md:pl-[84px] lg:pl-[228px]'}>
-        <div className={`max-w-[1360px] mx-auto px-4 sm:px-6 md:px-7 lg:px-9 ${isDrawerStyle ? 'pt-4 sm:pt-6' : 'pt-5 sm:pt-7'}`}>
+      <main>
+        <div className={`max-w-3xl mx-auto px-4 sm:px-6 ${isDrawerStyle ? 'pt-4 sm:pt-6' : 'pt-5 sm:pt-7'}`}>
         {/* Non-blocking In-App Tag Notification Banner */}
         {activeToast && (
           <div
@@ -2317,7 +2095,7 @@ export default function App() {
         )}
 
         {activeView === 'feed' && (
-          <div className="max-w-3xl mx-auto md:max-w-none">
+          <div className="max-w-3xl mx-auto">
             {/* Pull-to-refresh indicator */}
             <div
               aria-live="polite"
@@ -2362,7 +2140,7 @@ export default function App() {
                       alt={APP_NAME}
                       width={46}
                       height={46}
-                      className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none md:hidden"
+                      className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"
                     />
                   )}
                   <div className="min-w-0">
@@ -2474,7 +2252,7 @@ export default function App() {
               {/* Category Filter Row + Salvati shortcut (on phones in drawer mode Salvati lives inside the drawer) */}
               <div
                 className={`${
-                  isDrawerStyle && showSavedOnly ? 'hidden md:flex' : 'flex'
+                  isDrawerStyle && showSavedOnly ? 'hidden' : 'flex'
                 } items-center overflow-x-auto no-scrollbar ${
                   isMinimal
                     ? 'gap-5 border-b border-black/[0.08] dark:border-white/[0.09]'
@@ -2514,12 +2292,12 @@ export default function App() {
                   }}
                   className={
                     isMinimal
-                      ? `${isDrawerStyle ? 'hidden md:inline-flex' : 'inline-flex'} items-center gap-1.5 pb-2.5 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                      ? `${isDrawerStyle ? 'hidden' : 'inline-flex'} items-center gap-1.5 pb-2.5 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                           showSavedOnly
                             ? 'border-pal-royal text-pal-deep dark:border-pal-amethyst dark:text-pal-mist'
                             : 'border-transparent text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
                         }`
-                      : `${isDrawerStyle ? 'hidden md:inline-flex' : 'inline-flex'} items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                      : `${isDrawerStyle ? 'hidden' : 'inline-flex'} items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                           showSavedOnly
                             ? 'bg-pal-royal text-pal-mist border border-pal-royal dark:bg-pal-amethyst dark:text-pal-dark-bg dark:border-pal-amethyst'
                             : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
@@ -2606,24 +2384,14 @@ export default function App() {
 
               {/* Loading Skeletons or Article Stream */}
               {loadingFeeds && articles.length === 0 ? (
-                <div className="space-y-4 md:space-y-0 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3">
+                <div className="space-y-4">
                   {[0, 1, 2, 3].map((n) => (
                     <div
                       key={n}
-                      className={`rounded-2xl border overflow-hidden animate-pulse ${
-                        n === 0
-                          ? 'md:col-span-2 xl:col-span-3 md:grid md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]'
-                          : ''
-                      } ${getSwatchByIndex(n).cardClass}`}
+                      className={`rounded-2xl border overflow-hidden animate-pulse ${getSwatchByIndex(n).cardClass}`}
                     >
-                      <div
-                        className={`bg-pal-lilac/35 dark:bg-pal-deep ${
-                          n === 0
-                            ? 'aspect-[16/9] md:aspect-auto md:min-h-[270px]'
-                            : 'aspect-[16/9] md:aspect-[16/10]'
-                        }`}
-                      />
-                      <div className={`space-y-2.5 ${n === 0 ? 'p-5 md:p-7' : 'p-5'}`}>
+                      <div className="bg-pal-lilac/35 dark:bg-pal-deep aspect-[16/9]" />
+                      <div className="space-y-2.5 p-5">
                         <div className="h-3 w-36 rounded bg-pal-lilac/55 dark:bg-pal-amethyst/25" />
                         <div className="h-5 w-11/12 rounded bg-pal-lilac/55 dark:bg-pal-amethyst/25" />
                         <div className="h-5 w-2/3 rounded bg-pal-lilac/40 dark:bg-pal-amethyst/20" />
@@ -2685,14 +2453,8 @@ export default function App() {
                   </button>
                 </div>
               ) : (
-                /* Google Discover Infinite Stream on mobile, Editorial Magazine Grid on tablet */
-                <div
-                  className={
-                    isMinimal
-                      ? 'space-y-0 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3'
-                      : 'space-y-4 md:space-y-0 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3'
-                  }
-                >
+                /* Unified Discover Infinite Stream (same layout on smartphone and tablet) */
+                <div className={isMinimal ? 'space-y-0' : 'space-y-4'}>
                   {visibleArticles.map((article, idx) => (
                     <DiscoverCard
                       key={article.articleKey}
@@ -2712,7 +2474,7 @@ export default function App() {
                   {hasMoreArticles ? (
                     <div
                       ref={sentinelRef}
-                      className="pt-2 pb-4 md:col-span-2 xl:col-span-3 flex flex-col items-center justify-center gap-2"
+                      className="pt-2 pb-4 flex flex-col items-center justify-center gap-2"
                     >
                       <div className="inline-flex items-center gap-2 text-xs font-medium text-pal-muted dark:text-pal-lilac">
                         <Loader2 className="w-4 h-4 animate-spin text-pal-royal dark:text-pal-lilac" />
@@ -2734,7 +2496,7 @@ export default function App() {
                       </button>
                     </div>
                   ) : (
-                    <p className="pt-2 pb-4 md:col-span-2 xl:col-span-3 text-center text-xs text-pal-muted dark:text-pal-lilac">
+                    <p className="pt-2 pb-4 text-center text-xs text-pal-muted dark:text-pal-lilac">
                       {showSavedOnly
                         ? `Hai visto tutti gli articoli salvati (${filteredArticles.length}).`
                         : `Hai visto tutti gli articoli in archivio (${filteredArticles.length}).`}
@@ -2947,17 +2709,17 @@ export default function App() {
         </div>
       </main>
 
-      {/* Smartphone Bottom Navigation Bar (< md) — hidden in Menù a panino mode */}
+      {/* Bottom Navigation Bar (smartphone & tablet) — hidden in Menù a panino mode */}
       {!isDrawerStyle && (
       <nav
         aria-label="Navigazione principale"
-        className={`md:hidden fixed bottom-0 inset-x-0 z-30 border-t safe-pb safe-px ${
+        className={`fixed bottom-0 inset-x-0 z-30 border-t safe-pb safe-px ${
           isMinimal
             ? 'bg-pal-mist/92 dark:bg-pal-dark-bg/92 backdrop-blur-lg border-pal-lilac/60 dark:border-white/[0.08]'
             : 'bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-pal-lilac/65 dark:border-pal-amethyst/25'
         }`}
       >
-        <div className="max-w-lg mx-auto grid grid-cols-5 h-16 px-1.5 items-center gap-0.5">
+        <div className="max-w-xl mx-auto grid grid-cols-5 h-16 px-1.5 items-center gap-0.5">
           <button
             type="button"
             onClick={handleOpenFeedView}

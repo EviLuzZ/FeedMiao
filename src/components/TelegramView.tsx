@@ -249,7 +249,7 @@ export function TelegramView({
   // First-time empty state or explicit management mode
   if (channels.length === 0 || mode === 'manage') {
     return (
-      <section className="space-y-5 max-w-3xl mx-auto md:max-w-none">
+      <section className="space-y-5 max-w-3xl mx-auto">
         <div className="space-y-3">
           {channels.length > 0 && (
             <button
@@ -317,7 +317,7 @@ export function TelegramView({
       : `https://t.me/${openedChannel.username}`;
 
     return (
-      <section className="space-y-5 max-w-3xl mx-auto md:max-w-none">
+      <section className="space-y-5 max-w-3xl mx-auto">
         <div className="space-y-4">
           <button
             type="button"
@@ -460,7 +460,7 @@ export function TelegramView({
         )}
 
         {loading && allChannelPosts.length === 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 gap-4">
             {[0, 1, 2].map((n) => (
               <div
                 key={n}
@@ -498,13 +498,7 @@ export function TelegramView({
             )}
           </div>
         ) : (
-          <div
-            className={
-              minimal
-                ? 'space-y-0 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3'
-                : 'space-y-4 md:space-y-0 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3'
-            }
-          >
+          <div className={minimal ? 'space-y-0' : 'space-y-4'}>
             {openedChannelPosts.map((post, idx) => {
               const matched =
                 combinedTags.length > 0
@@ -534,7 +528,7 @@ export function TelegramView({
 
   // Main Telegram view: switcher between Canali list & Risultati tag
   return (
-    <section className="space-y-5 max-w-3xl mx-auto md:max-w-none">
+    <section className="space-y-5 max-w-3xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac truncate">
@@ -712,7 +706,7 @@ export function TelegramView({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 gap-3.5">
             {filteredChannels.map((ch) => {
               const channelPosts = sortPostsNewestFirst(postsByChannel[ch.id]);
               const latestPost = channelPosts[0];
@@ -927,13 +921,7 @@ export function TelegramView({
                   )}
                 </div>
               ) : (
-                <div
-                  className={
-                    minimal
-                      ? 'space-y-0 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3'
-                      : 'space-y-4 md:space-y-0 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3'
-                  }
-                >
+                <div className={minimal ? 'space-y-0' : 'space-y-4'}>
                   {filteredTagEntries.map(({ post, matchedTags }, idx) => (
                     <DiscoverCard
                       key={post.articleKey}

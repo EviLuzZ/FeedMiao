@@ -1,11 +1,16 @@
 import React, { type ReactNode, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   Check,
+  ChevronDown,
+  ChevronRight,
   ExternalLink,
   FolderPlus,
   Globe,
   Loader2,
+  Pause,
+  Play,
   Plus,
   Search,
   Trash2,
@@ -16,7 +21,6 @@ import { logAppError } from '../lib/errorLogger';
 import { DISCOVERY_CATALOG, type CatalogPublication } from '../lib/recommendations';
 import {
   CATEGORIES,
-  getSwatchByIndex,
   getSwatchForCategory,
   isSafeHttpUrl,
   type DiscoveredFeed,
@@ -89,6 +93,9 @@ export function SitesView({
   const [discoveredName, setDiscoveredName] = useState('');
   const [discoveredCategory, setDiscoveredCategory] = useState('Notizie');
   const [addedFeedback, setAddedFeedback] = useState<string | null>(null);
+  const [listFilter, setListFilter] = useState('');
+  const [expandedFeedId, setExpandedFeedId] = useState<string | null>(null);
+  const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
 
   const existingUrlSet = useMemo(
     () => new Set(feeds.map((f) => f.url.toLowerCase().trim())),
@@ -175,7 +182,12 @@ export function SitesView({
       ? activeCategory
       : 'Tutte';
 
-  // Group sites by category for clear visual separation
+  // Group sites by category for clear visual separation (supports quick local filter)
+  const normalizedListFilter = useMemo(
+    () => normalizeSearchText(listFilter),
+    [listFilter]
+  );
+
   const groupedFeeds = useMemo(() => {
     const groups = new Map<string, FeedSource[]>();
 
@@ -186,6 +198,12 @@ export function SitesView({
         cat.toLowerCase() !== effectiveCategory.toLowerCase()
       ) {
         continue;
+      }
+      if (normalizedListFilter) {
+        const hay = `${normalizeSearchText(feed.name)} ${normalizeSearchText(feed.url)} ${normalizeSearchText(cat)}`;
+        if (!hay.includes(normalizedListFilter)) {
+          continue;
+        }
       }
       const list = groups.get(cat) || [];
       list.push(feed);
@@ -205,7 +223,30 @@ export function SitesView({
       ordered.push({ category, items });
     }
     return ordered;
-  }, [feeds, effectiveCategory, allCategories]);
+  }, [feeds, effectiveCategory, allCategories, normalizedListFilter]);
+
+  const allGroupsCollapsed =
+    groupedFeeds.length > 0 &&
+    groupedFeeds.every((g) => Boolean(collapsedCategories[g.category]));
+
+  const toggleGroupCollapsed = (category: string) => {
+    setCollapsedCategories((prev) => ({
+      ...prev,
+      [category]: !prev[category],
+    }));
+  };
+
+  const toggleCollapseAll = () => {
+    if (allGroupsCollapsed) {
+      setCollapsedCategories({});
+    } else {
+      const next: Record<string, boolean> = {};
+      for (const g of groupedFeeds) {
+        next[g.category] = true;
+      }
+      setCollapsedCategories(next);
+    }
+  };
 
   const handleCreateCategory = (e: React.FormEvent) => {
     e.preventDefault();
@@ -721,7 +762,47 @@ export function SitesView({
         </div>
       )}
 
-      {/* Sites Grouped by Category */}
+      {/* Quick Filter & Collapse Controls for large site lists */}
+      {feeds.length > 8 && (
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 min-w-0">
+            <Search
+              className="w-3.5 h-3.5 text-pal-muted dark:text-pal-lilac absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={listFilter}
+              onChange={(e) => setListFilter(e.target.value)}
+              placeholder={`Filtra tra i tuoi ${feeds.length} siti…`}
+              aria-label="Filtra tra i tuoi siti salvati"
+              className="w-full h-9 pl-8 pr-8 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 text-xs text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
+            />
+            {listFilter && (
+              <button
+                type="button"
+                onClick={() => setListFilter('')}
+                aria-label="Cancella filtro"
+                className="inline-flex items-center justify-center h-6 w-6 rounded-md text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-white/[0.08] absolute right-1.5 top-1/2 -translate-y-1/2"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+
+          {groupedFeeds.length > 1 && !normalizedListFilter && (
+            <button
+              type="button"
+              onClick={toggleCollapseAll}
+              className="h-9 px-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 text-[11px] font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-mist dark:hover:bg-white/[0.06] whitespace-nowrap shrink-0 transition-colors"
+            >
+              {allGroupsCollapsed ? 'Espandi tutte' : 'Comprimi tutte'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Sites Grouped by Category (Compact Rows) */}
       {feeds.length === 0 ? (
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-6">
           <p className="text-sm text-pal-muted dark:text-pal-lilac">
@@ -731,128 +812,257 @@ export function SitesView({
       ) : groupedFeeds.length === 0 ? (
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-6 space-y-2">
           <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist">
-            Nessun sito in «{effectiveCategory}»
+            {normalizedListFilter
+              ? `Nessun sito trovato per «${listFilter.trim()}»`
+              : `Nessun sito in «${effectiveCategory}»`}
           </p>
           <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-            Torna su «Tutte» per spostare un sito esistente in questa categoria, oppure aggiungine uno nuovo con il tasto «+ Aggiungi sito» qui sopra.
+            {normalizedListFilter
+              ? 'Prova a cambiare o rimuovere il filtro qui sopra.'
+              : 'Torna su «Tutte» per spostare un sito esistente in questa categoria, oppure aggiungine uno nuovo con il tasto «+ Aggiungi sito» qui sopra.'}
           </p>
         </div>
       ) : (
-        <div className="space-y-6">
-          {groupedFeeds.map((group, groupIdx) => (
-            <div key={group.category} className="space-y-3">
-              {/* Category Group Heading */}
-              <div className="flex items-baseline justify-between gap-2 pb-1.5 border-b border-pal-lilac/55 dark:border-pal-amethyst/20">
-                <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-                  {group.category}
-                </h2>
-                <span className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac">
-                  {group.items.length}{' '}
-                  {group.items.length === 1 ? 'sito' : 'siti'}
-                </span>
-              </div>
+        <div className="space-y-3.5">
+          {groupedFeeds.map((group) => {
+            const isCollapsed =
+              !normalizedListFilter && Boolean(collapsedCategories[group.category]);
+            const activeInGroup = group.items.filter((f) => f.enabled).length;
+            const errorInGroup = group.items.filter(
+              (f) => f.enabled && feedStatuses[f.id] && !feedStatuses[f.id].ok
+            ).length;
 
-              <div className="space-y-2.5">
-                {group.items.map((feed, itemIdx) => {
-                  const status = feedStatuses[feed.id];
-                  const safeSite = isSafeHttpUrl(feed.siteUrl)
-                    ? feed.siteUrl
-                    : '';
-                  const swatch = getSwatchByIndex(groupIdx + itemIdx);
+            return (
+              <div
+                key={group.category}
+                className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 overflow-hidden"
+              >
+                {/* Collapsible Category Group Header */}
+                <button
+                  type="button"
+                  onClick={() => toggleGroupCollapsed(group.category)}
+                  aria-expanded={!isCollapsed}
+                  className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 bg-pal-mist/55 dark:bg-white/[0.03] hover:bg-pal-mist dark:hover:bg-white/[0.06] text-left transition-colors"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    {isCollapsed ? (
+                      <ChevronRight className="w-4 h-4 text-pal-muted dark:text-pal-lilac shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-pal-muted dark:text-pal-lilac shrink-0" />
+                    )}
+                    <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
+                      {group.category}
+                    </h2>
+                    {errorInGroup > 0 && (
+                      <span
+                        title={`${errorInGroup} feed con errore`}
+                        className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-400 shrink-0"
+                      >
+                        <AlertCircle className="w-3 h-3" />
+                        <span className="font-mono tabular-nums">{errorInGroup}</span>
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[11px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac shrink-0">
+                    {activeInGroup === group.items.length
+                      ? `${group.items.length}`
+                      : `${activeInGroup}/${group.items.length}`}
+                  </span>
+                </button>
 
-                  return (
-                    <div
-                      key={feed.id}
-                      className={`rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 transition-colors ${swatch.cardClass}`}
-                    >
-                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                        <div className="mt-0.5">
-                          <SourceFavicon
-                            src={feed.faviconUrl}
-                            name={feed.name}
-                            size="md"
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <h3 className="text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
-                              {feed.name}
-                            </h3>
-                            {safeSite && (
-                              <a
-                                href={safeSite}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                aria-label={`Apri ${feed.name}`}
-                                className="text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist shrink-0"
+                {!isCollapsed && (
+                  <div className="divide-y divide-pal-lilac/45 dark:divide-white/[0.06] border-t border-pal-lilac/55 dark:border-white/[0.06]">
+                    {group.items.map((feed) => {
+                      const status = feedStatuses[feed.id];
+                      const hasError = Boolean(status && feed.enabled && !status.ok);
+                      const safeSite = isSafeHttpUrl(feed.siteUrl)
+                        ? feed.siteUrl
+                        : '';
+                      const isExpanded = expandedFeedId === feed.id;
+                      const host = extractHostSafe(feed.siteUrl || feed.url);
+
+                      return (
+                        <div
+                          key={feed.id}
+                          className={`transition-colors ${
+                            !feed.enabled ? 'opacity-65' : ''
+                          } ${isExpanded ? 'bg-pal-mist/40 dark:bg-white/[0.03]' : ''}`}
+                        >
+                          {/* Compact single-line row */}
+                          <div className="flex items-center gap-2.5 pl-3.5 pr-2 py-2 min-h-[48px]">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedFeedId((prev) =>
+                                  prev === feed.id ? null : feed.id
+                                )
+                              }
+                              aria-expanded={isExpanded}
+                              className="flex items-center gap-2.5 min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst rounded-lg"
+                            >
+                              <SourceFavicon
+                                src={feed.faviconUrl}
+                                name={feed.name}
+                                size="sm"
+                              />
+                              <div className="min-w-0 flex-1 flex items-baseline gap-2">
+                                <h3 className="text-sm font-medium text-pal-deep dark:text-pal-mist truncate">
+                                  {feed.name}
+                                </h3>
+                                {!feed.enabled ? (
+                                  <span className="text-[11px] text-pal-subtle dark:text-pal-lilac/70 shrink-0">
+                                    In pausa
+                                  </span>
+                                ) : hasError ? (
+                                  <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400 shrink-0">
+                                    <AlertCircle className="w-3 h-3" />
+                                    <span>Errore</span>
+                                  </span>
+                                ) : status?.ok ? (
+                                  <span className="text-[11px] font-mono tabular-nums text-pal-subtle dark:text-pal-lilac/70 shrink-0">
+                                    {status.count}
+                                  </span>
+                                ) : host ? (
+                                  <span className="hidden sm:inline text-[11px] text-pal-subtle dark:text-pal-lilac/60 truncate">
+                                    {host}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </button>
+
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => onToggleFeed(feed)}
+                                aria-label={
+                                  feed.enabled
+                                    ? `Metti in pausa ${feed.name}`
+                                    : `Attiva ${feed.name}`
+                                }
+                                title={feed.enabled ? 'Metti in pausa' : 'Attiva'}
+                                className={`inline-flex items-center justify-center h-8 w-8 rounded-lg transition-colors ${
+                                  feed.enabled
+                                    ? 'text-pal-royal dark:text-pal-amethyst hover:bg-pal-lilac/35 dark:hover:bg-white/[0.08]'
+                                    : 'text-pal-muted dark:text-pal-lilac/70 hover:bg-pal-lilac/35 dark:hover:bg-white/[0.08]'
+                                }`}
                               >
-                                <ExternalLink className="w-3.5 h-3.5" />
-                              </a>
-                            )}
+                                {feed.enabled ? (
+                                  <Pause className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Play className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedFeedId((prev) =>
+                                    prev === feed.id ? null : feed.id
+                                  )
+                                }
+                                aria-label={
+                                  isExpanded
+                                    ? `Chiudi dettagli di ${feed.name}`
+                                    : `Gestisci ${feed.name}`
+                                }
+                                title={isExpanded ? 'Chiudi' : 'Opzioni sito'}
+                                className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-white/[0.08] transition-colors"
+                              >
+                                <ChevronDown
+                                  className={`w-4 h-4 transition-transform ${
+                                    isExpanded ? 'rotate-180' : ''
+                                  }`}
+                                />
+                              </button>
+                            </div>
                           </div>
-                          <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac truncate">
-                            {feed.url}
-                          </p>
-                          {status && feed.enabled && (
-                            <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
-                              {status.ok ? (
-                                <span className="font-mono tabular-nums">
-                                  {status.count} articoli caricati
-                                </span>
-                              ) : (
-                                <span className="text-pal-royal dark:text-pal-lilac font-medium">
-                                  {status.error || 'Feed non raggiungibile'}
-                                </span>
+
+                          {/* Expanded Details & Actions */}
+                          {isExpanded && (
+                            <div className="px-3.5 pb-3 pt-0.5 space-y-2.5 border-t border-pal-lilac/35 dark:border-white/[0.05]">
+                              <div className="flex items-center justify-between gap-2 pt-2">
+                                <p className="text-[11px] text-pal-muted dark:text-pal-lilac truncate flex-1 min-w-0">
+                                  {feed.url}
+                                </p>
+                                {safeSite && (
+                                  <a
+                                    href={safeSite}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label={`Apri ${feed.name}`}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-pal-royal dark:text-pal-amethyst hover:underline shrink-0"
+                                  >
+                                    <span>Apri</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                )}
+                              </div>
+
+                              {status && feed.enabled && (
+                                <p className="text-[11px] text-pal-muted dark:text-pal-lilac">
+                                  {status.ok ? (
+                                    <span className="font-mono tabular-nums">
+                                      {status.count} articoli caricati
+                                    </span>
+                                  ) : (
+                                    <span className="text-amber-700 dark:text-amber-400 font-medium">
+                                      {status.error || 'Feed non raggiungibile'}
+                                    </span>
+                                  )}
+                                </p>
                               )}
-                            </p>
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                <select
+                                  aria-label={`Categoria per ${feed.name}`}
+                                  value={feed.category}
+                                  onChange={(e) =>
+                                    onUpdateCategory(feed, e.target.value)
+                                  }
+                                  className="h-8 px-2.5 rounded-lg bg-white dark:bg-pal-dark-bg border border-pal-lilac dark:border-pal-amethyst/30 text-xs font-medium text-pal-deep dark:text-pal-mist focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
+                                >
+                                  {allCategories.map((cat) => (
+                                    <option key={cat} value={cat}>
+                                      {cat}
+                                    </option>
+                                  ))}
+                                </select>
+
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleFeed(feed)}
+                                  className={`h-8 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                                    feed.enabled
+                                      ? 'bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg'
+                                      : 'bg-white dark:bg-pal-dark-bg border border-pal-lilac dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac'
+                                  }`}
+                                >
+                                  {feed.enabled ? 'Attivo' : 'In pausa'}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setExpandedFeedId(null);
+                                    onRemoveFeed(feed);
+                                  }}
+                                  aria-label={`Rimuovi ${feed.name}`}
+                                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors ml-auto"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>Rimuovi</span>
+                                </button>
+                              </div>
+                            </div>
                           )}
                         </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-                        <select
-                          aria-label={`Categoria per ${feed.name}`}
-                          value={feed.category}
-                          onChange={(e) =>
-                            onUpdateCategory(feed, e.target.value)
-                          }
-                          className="h-9 px-2.5 rounded-lg bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac dark:border-pal-amethyst/30 text-xs font-medium text-pal-deep dark:text-pal-mist focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
-                        >
-                          {allCategories.map((cat) => (
-                            <option key={cat} value={cat}>
-                              {cat}
-                            </option>
-                          ))}
-                        </select>
-
-                        <button
-                          type="button"
-                          onClick={() => onToggleFeed(feed)}
-                          className={`h-9 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                            feed.enabled
-                              ? 'bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg'
-                              : 'bg-pal-mist dark:bg-pal-dark-bg/60 border border-pal-lilac dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac'
-                          }`}
-                        >
-                          {feed.enabled ? 'Attivo' : 'In pausa'}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => onRemoveFeed(feed)}
-                          aria-label={`Rimuovi ${feed.name}`}
-                          title="Rimuovi sito"
-                          className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-lg text-pal-muted dark:text-pal-lilac hover:text-pal-deep hover:bg-pal-lilac/45 dark:hover:bg-pal-royal/60 dark:hover:text-pal-mist transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

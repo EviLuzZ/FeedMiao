@@ -209,35 +209,54 @@ function SettingsRow({
     <button
       type="button"
       onClick={onClick}
-      className="w-full rounded-2xl bg-white hover:bg-pal-lilac/18 dark:bg-pal-dark-card dark:hover:bg-pal-deep border border-pal-lilac/85 dark:border-pal-amethyst/30 p-4 sm:p-5 flex items-center justify-between gap-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac"
+      className="w-full px-4 py-3 hover:bg-pal-mist/75 dark:hover:bg-white/[0.04] flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
     >
-      <div className="flex items-center gap-3.5 min-w-0">
-        <div className="relative h-11 w-11 rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="relative h-9 w-9 rounded-xl bg-pal-royal/10 dark:bg-pal-amethyst/18 text-pal-royal dark:text-pal-amethyst flex items-center justify-center shrink-0">
           {icon}
           {showBadge && (
             <span
               aria-hidden="true"
-              className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-pal-royal dark:bg-pal-lilac ring-2 ring-white dark:ring-pal-dark-card"
+              className="absolute top-1 right-1 h-2 w-2 rounded-full bg-pal-royal dark:bg-pal-amethyst ring-2 ring-white dark:ring-pal-dark-card"
             />
           )}
         </div>
         <div className="min-w-0">
-          <p className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+          <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist leading-snug truncate">
             {title}
           </p>
           <p
-            className={`mt-0.5 text-xs truncate ${
+            className={`text-xs leading-snug truncate ${
               highlightSubtitle
-                ? 'font-semibold text-pal-royal dark:text-pal-lilac'
-                : 'text-pal-muted dark:text-pal-lilac'
+                ? 'font-semibold text-pal-royal dark:text-pal-amethyst'
+                : 'text-pal-muted dark:text-pal-lilac/85'
             }`}
           >
             {subtitle}
           </p>
         </div>
       </div>
-      <ChevronRight className="w-5 h-5 text-pal-amethyst dark:text-pal-lilac shrink-0" />
+      <ChevronRight className="w-4 h-4 text-pal-subtle dark:text-pal-lilac/70 shrink-0" />
     </button>
+  );
+}
+
+function SettingsGroup({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="space-y-2">
+      <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-pal-muted dark:text-pal-lilac/80">
+        {title}
+      </h2>
+      <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 divide-y divide-pal-lilac/45 dark:divide-white/[0.06] overflow-hidden">
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -1965,7 +1984,7 @@ export function SettingsView({
     updateCheck?.status === 'update-available' && Boolean(updateCheck.release);
 
   return (
-    <section className="max-w-3xl mx-auto space-y-6">
+    <section className="max-w-3xl mx-auto space-y-5">
       <div className="flex items-center gap-3.5 min-w-0">
         {showAppIcon && (
           <img
@@ -1978,7 +1997,7 @@ export function SettingsView({
         )}
         <div className="min-w-0">
           <p className="text-xs font-medium leading-4 text-pal-muted dark:text-pal-lilac truncate">
-            Siti, lettura, notifiche e backup
+            Account, fonti, aspetto e dati
           </p>
           <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
             Opzioni
@@ -1986,80 +2005,63 @@ export function SettingsView({
         </div>
       </div>
 
-      {/* Prominent top section: I miei siti & Telegram */}
-      <div className="space-y-2.5">
-        <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-pal-muted dark:text-pal-lilac">
-          Fonti e contenuti
-        </h2>
-        <div className="grid grid-cols-1 gap-3">
+      {/* Group 1: Account */}
+      {cloudSync && (
+        <SettingsGroup title="Account">
           <SettingsRow
-            icon={<Rss className="w-5 h-5" />}
-            title="I miei siti"
+            icon={<Cloud className="w-[18px] h-[18px]" />}
+            title="Sincronizzazione cloud"
+            highlightSubtitle={cloudSync.status === 'error' || Boolean(cloudSync.user && !cloudSync.emailVerified)}
             subtitle={
-              feeds.length > 0
-                ? `${activeSitesCount} ${activeSitesCount === 1 ? 'sito attivo' : 'siti attivi'} su ${feeds.length}${
-                    usedCategoriesCount > 0
-                      ? ` · ${usedCategoriesCount} ${usedCategoriesCount === 1 ? 'categoria' : 'categorie'}`
-                      : ''
-                  }`
-                : 'Aggiungi siti, feed RSS e organizza le categorie'
+              cloudSync.user
+                ? !cloudSync.emailVerified
+                  ? 'Conferma email richiesta'
+                  : cloudSync.status === 'error'
+                    ? 'Errore di sincronizzazione'
+                    : cloudSync.status === 'syncing' || cloudSync.status === 'connecting'
+                      ? `Sincronizzazione · ${cloudSync.user.email || 'Account'}`
+                      : !cloudSync.autoSyncEnabled
+                        ? `In pausa · ${cloudSync.user.email || 'Account'}`
+                        : cloudSync.user.email || 'Collegato'
+                : 'Sincronizza smartphone, tablet e PC'
             }
-            onClick={() => setSubView('sites')}
+            onClick={() => setSubView('cloud')}
           />
+        </SettingsGroup>
+      )}
 
-          <SettingsRow
-            icon={<Send className="w-5 h-5" />}
-            title="Telegram"
-            subtitle={
-              telegramChannelCount > 0
-                ? `${telegramActiveCount} ${telegramActiveCount === 1 ? 'attivo' : 'attivi'} su ${telegramChannelCount}${
-                    telegramTagCount > 0 ? ` · ${telegramTagCount} tag` : ''
-                  } · ${notificationSettings.telegramPushEnabled !== false ? 'Push attive' : 'Push in pausa'}`
-                : 'Canali pubblici, tag e notifiche push'
-            }
-            onClick={() => setSubView('telegram')}
-          />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-6 items-start">
-      {/* Group 1: Lettura e aspetto */}
-      <div className="space-y-2.5">
-        <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-pal-muted dark:text-pal-lilac">
-          Lettura e aspetto
-        </h2>
-
+      {/* Group 2: Contenuti e notifiche */}
+      <SettingsGroup title="Contenuti e notifiche">
         <SettingsRow
-          icon={
-            theme === 'dark' ? (
-              <Moon className="w-5 h-5" />
-            ) : theme === 'auto' ? (
-              <Smartphone className="w-5 h-5" />
-            ) : (
-              <Sun className="w-5 h-5" />
-            )
+          icon={<Rss className="w-[18px] h-[18px]" />}
+          title="I miei siti"
+          subtitle={
+            feeds.length > 0
+              ? `${activeSitesCount} ${activeSitesCount === 1 ? 'attivo' : 'attivi'} su ${feeds.length}${
+                  usedCategoriesCount > 0
+                    ? ` · ${usedCategoriesCount} ${usedCategoriesCount === 1 ? 'categoria' : 'categorie'}`
+                    : ''
+                }`
+              : 'Siti, feed RSS e categorie'
           }
-          title="Aspetto"
-          subtitle={`${designStyle === 'drawer' ? 'Menù a panino' : 'Minimal'} · ${themeLabel} · ${currentPaletteOption.name}`}
-          onClick={() => setSubView('appearance')}
+          onClick={() => setSubView('sites')}
         />
 
         <SettingsRow
-          icon={<Type className="w-5 h-5" />}
-          title="Scrittura e font"
-          subtitle={`${currentFontOption.name} · ${currentSizeOption.label}`}
-          onClick={() => setSubView('typography')}
+          icon={<Send className="w-[18px] h-[18px]" />}
+          title="Telegram"
+          subtitle={
+            telegramChannelCount > 0
+              ? `${telegramActiveCount} ${telegramActiveCount === 1 ? 'attivo' : 'attivi'} su ${telegramChannelCount}${
+                  telegramTagCount > 0 ? ` · ${telegramTagCount} tag` : ''
+                }`
+              : 'Canali pubblici, tag e push'
+          }
+          onClick={() => setSubView('telegram')}
         />
 
         <SettingsRow
-          icon={<Volume2 className="w-5 h-5" />}
-          title="Voce di lettura"
-          subtitle={`${activeDeviceVoiceOption.name} · ${formatTtsRate(ttsRate)}`}
-          onClick={() => setSubView('voice')}
-        />
-
-        <SettingsRow
-          icon={<Bell className="w-5 h-5" />}
+          icon={<Bell className="w-[18px] h-[18px]" />}
           title="Notifiche e aggiornamento"
           showBadge={unreadNotifCount > 0}
           highlightSubtitle={unreadNotifCount > 0}
@@ -2069,29 +2071,56 @@ export function SettingsView({
               : !notificationSettings.enabled && notificationSettings.tags.length > 0
                 ? `${refreshMeta} · Avvisi in pausa`
                 : notificationSettings.tags.length > 0
-                  ? `${refreshMeta} · ${notificationSettings.tags.length} ${notificationSettings.tags.length === 1 ? 'tag seguito' : 'tag seguiti'}`
-                  : `${refreshMeta} · Scegli tag da seguire`
+                  ? `${refreshMeta} · ${notificationSettings.tags.length} tag`
+                  : `${refreshMeta} · Nessun tag`
           }
           onClick={() => setSubView('notifications')}
         />
+      </SettingsGroup>
+
+      {/* Group 3: Aspetto e lettura */}
+      <SettingsGroup title="Aspetto e lettura">
+        <SettingsRow
+          icon={
+            theme === 'dark' ? (
+              <Moon className="w-[18px] h-[18px]" />
+            ) : theme === 'auto' ? (
+              <Smartphone className="w-[18px] h-[18px]" />
+            ) : (
+              <Sun className="w-[18px] h-[18px]" />
+            )
+          }
+          title="Aspetto"
+          subtitle={`${designStyle === 'drawer' ? 'Menù a panino' : 'Minimal'} · ${themeLabel} · ${currentPaletteOption.name}`}
+          onClick={() => setSubView('appearance')}
+        />
 
         <SettingsRow
-          icon={<LayoutGrid className="w-5 h-5" />}
+          icon={<Type className="w-[18px] h-[18px]" />}
+          title="Scrittura e font"
+          subtitle={`${currentFontOption.name} · ${currentSizeOption.label}`}
+          onClick={() => setSubView('typography')}
+        />
+
+        <SettingsRow
+          icon={<Volume2 className="w-[18px] h-[18px]" />}
+          title="Voce di lettura"
+          subtitle={`${activeDeviceVoiceOption.name} · ${formatTtsRate(ttsRate)}`}
+          onClick={() => setSubView('voice')}
+        />
+
+        <SettingsRow
+          icon={<LayoutGrid className="w-[18px] h-[18px]" />}
           title="Widget feed"
-          subtitle={`Scrittura: ${getWidgetTextSizeOption(widgetTextSize).label} · Aggiunta alla Home`}
+          subtitle={`Testo ${getWidgetTextSizeOption(widgetTextSize).label}`}
           onClick={() => setSubView('widget')}
         />
-      </div>
+      </SettingsGroup>
 
-      <div className="space-y-6">
-      {/* Group 2: Dati e attività */}
-      <div className="space-y-2.5">
-        <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-pal-muted dark:text-pal-lilac">
-          Dati e attività
-        </h2>
-
+      {/* Group 4: Dati e app */}
+      <SettingsGroup title="Dati e app">
         <SettingsRow
-          icon={<BarChart3 className="w-5 h-5" />}
+          icon={<BarChart3 className="w-[18px] h-[18px]" />}
           title="Statistiche di lettura"
           subtitle={
             allTimeSummary.totalSessions > 0 ? (
@@ -2108,41 +2137,24 @@ export function SettingsView({
                 </span>
               </>
             ) : (
-              'Grafici, argomenti preferiti e tempo di lettura'
+              'Tempo di lettura e argomenti'
             )
           }
           onClick={() => setSubView('stats')}
         />
 
-        {cloudSync && (
-          <SettingsRow
-            icon={<Cloud className="w-5 h-5" />}
-            title="Sincronizzazione cloud"
-            highlightSubtitle={cloudSync.status === 'error'}
-            subtitle={
-              cloudSync.user
-                ? !cloudSync.emailVerified
-                  ? 'Conferma email richiesta · Tocca per completare'
-                  : cloudSync.status === 'error'
-                    ? 'Errore di sincronizzazione · Tocca per verificare'
-                    : cloudSync.status === 'syncing' || cloudSync.status === 'connecting'
-                      ? `Sincronizzazione in corso · ${cloudSync.user.email || 'Account cloud'}`
-                      : !cloudSync.autoSyncEnabled
-                        ? `In pausa · ${cloudSync.user.email || 'Account cloud'}`
-                        : `Collegato · ${cloudSync.user.email || 'Account cloud'}`
-                : 'Sincronizza smartphone, tablet e browser'
-            }
-            onClick={() => setSubView('cloud')}
-          />
-        )}
-
         <SettingsRow
-          icon={<HardDriveDownload className="w-5 h-5" />}
+          icon={<HardDriveDownload className="w-[18px] h-[18px]" />}
           title="Backup e ripristino"
           subtitle={
-            articles.length > 0
-              ? `Esporta dati · ${articles.length} ${articles.length === 1 ? 'articolo in archivio' : 'articoli in archivio'}`
-              : 'Esporta o importa siti, preferenze, tag e statistiche'
+            articles.length > 0 ? (
+              <>
+                <span className="font-mono tabular-nums">{articles.length}</span>{' '}
+                {articles.length === 1 ? 'articolo salvato offline' : 'articoli salvati offline'}
+              </>
+            ) : (
+              'Esporta o importa i tuoi dati'
+            )
           }
           onClick={() => {
             setBackupNotice(null);
@@ -2151,31 +2163,24 @@ export function SettingsView({
             setSubView('backup');
           }}
         />
-      </div>
-
-      {/* Group 3: Sistema */}
-      <div className="space-y-2.5">
-        <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-pal-muted dark:text-pal-lilac">
-          Sistema
-        </h2>
 
         <SettingsRow
-          icon={<ArrowDownToLine className="w-5 h-5" />}
+          icon={<ArrowDownToLine className="w-[18px] h-[18px]" />}
           title="Aggiornamenti app"
           showBadge={hasUpdateAvailable}
           highlightSubtitle={hasUpdateAvailable}
           subtitle={
             hasUpdateAvailable && updateCheck?.release
-              ? `Nuova versione v${updateCheck.release.version} disponibile su GitHub`
+              ? `Nuova versione v${updateCheck.release.version} disponibile`
               : savedGitHubRepo
-                ? `Versione ${installedVersion} · Collegata a GitHub`
-                : `Versione ${installedVersion} · Collega GitHub per aggiornare`
+                ? `v${installedVersion} · Collegata a GitHub`
+                : `v${installedVersion}`
           }
           onClick={() => setSubView('updates')}
         />
 
         <SettingsRow
-          icon={<Bug className="w-5 h-5" />}
+          icon={<Bug className="w-[18px] h-[18px]" />}
           title="Segnala un bug"
           subtitle={
             recordedErrorCount > 0 ? (
@@ -2185,36 +2190,21 @@ export function SettingsView({
                 </span>{' '}
                 {recordedErrorCount === 1
                   ? 'errore registrato'
-                  : 'errori registrati'}{' '}
-                · Invia segnalazione
+                  : 'errori registrati'}
               </>
             ) : (
-              'Segnala un problema e consulta il registro errori'
+              'Registro errori e segnalazioni'
             )
           }
           onClick={() => setSubView('bugReport')}
         />
-      </div>
-      </div>
-      </div>
+      </SettingsGroup>
 
-      {/* App Icon, Name & Effective Installed Version Footer */}
-      <footer className="pt-4 pb-2 flex flex-col items-center justify-center gap-2 text-center">
-        <img
-          src={APP_ICON_URL}
-          alt={APP_NAME}
-          width={44}
-          height={44}
-          className="h-11 w-11 rounded-xl shadow-xs select-none"
-        />
-        <div className="space-y-0.5">
-          <p className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
-            {APP_NAME}
-          </p>
-          <p className="font-mono tabular-nums text-xs text-pal-muted dark:text-pal-lilac">
-            Versione {installedVersion}
-          </p>
-        </div>
+      {/* Minimal Version Footer */}
+      <footer className="pt-2 pb-2 text-center">
+        <p className="text-xs text-pal-subtle dark:text-pal-lilac/70 font-mono tabular-nums">
+          {APP_NAME} · Versione {installedVersion}
+        </p>
       </footer>
     </section>
   );

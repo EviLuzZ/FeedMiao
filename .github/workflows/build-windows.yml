@@ -93,9 +93,18 @@ jobs:
 
       - name: Build Windows Portable & Setup executables
         working-directory: desktop
+        shell: pwsh
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --win --x64 --publish never -c.forceCodeSigning=false -c.win.verifyUpdateCodeSignature=false
+        run: |
+          $logFile = Join-Path $env:TEMP "electron-builder.log"
+          npx electron-builder --win --x64 --publish never 2>&1 | Tee-Object -FilePath $logFile
+          if ($LASTEXITCODE -ne 0) {
+            $tail = (Get-Content $logFile -Tail 15) -join " | "
+            $safe = $tail -replace "[\r\n]+", " " -replace "%", "%25"
+            Write-Host "::error title=electron-builder fallito::$safe"
+            exit $LASTEXITCODE
+          }
 
       - name: Prepare Windows release outputs
         id: win_meta

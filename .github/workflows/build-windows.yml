@@ -41,27 +41,36 @@ jobs:
           $cacheRoot = Join-Path $env:LOCALAPPDATA "electron-builder\Cache\winCodeSign"
           $targetDir = Join-Path $cacheRoot "winCodeSign-2.6.0"
           if (-not (Test-Path (Join-Path $targetDir "rcedit-x64.exe"))) {
-            New-Item -ItemType Directory -Force -Path $cacheRoot | Out-Null
-            $archive = Join-Path $env:TEMP "winCodeSign-2.6.0.7z"
-            $url = "https://github.com/electron-userland/electron-builder-binaries/releases/download/winCodeSign-2.6.0/winCodeSign-2.6.0.7z"
-            Invoke-WebRequest -Uri $url -OutFile $archive -UseBasicParsing
-            New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
-            $cmd = Get-Command 7z -ErrorAction SilentlyContinue
-            $sevenZip = if ($cmd) { $cmd.Source } else { "C:\Program Files\7-Zip\7z.exe" }
-            if (Test-Path $sevenZip) {
-              & $sevenZip x -y "-xr!darwin" "-o$targetDir" $archive | Out-Null
-            } else {
-              Write-Host "7-Zip non trovato, uso l'estrazione automatica di electron-builder."
+            try {
+              New-Item -ItemType Directory -Force -Path $cacheRoot | Out-Null
+              $archive = Join-Path $env:TEMP "winCodeSign-2.6.0.7z"
+              $url = "https://github.com/electron-userland/electron-builder-binaries/releases/download/winCodeSign-2.6.0/winCodeSign-2.6.0.7z"
+              Write-Host "Download winCodeSign-2.6.0..."
+              Invoke-WebRequest -Uri $url -OutFile $archive -UseBasicParsing
+              New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
+              $cmd = Get-Command 7z -ErrorAction SilentlyContinue
+              $sevenZip = if ($cmd) { $cmd.Source } else { "C:\Program Files\7-Zip\7z.exe" }
+              if (Test-Path $sevenZip) {
+                & $sevenZip x -y "-xr!darwin" "-o$targetDir" $archive
+                if ($LASTEXITCODE -ne 0) {
+                  Write-Host "Avviso: 7-Zip ha restituito codice $LASTEXITCODE"
+                }
+              } else {
+                Write-Host "7-Zip non trovato, uso l'estrazione automatica di electron-builder."
+              }
+              Remove-Item -Force -ErrorAction SilentlyContinue $archive
+            } catch {
+              Write-Host "Avviso pre-cache winCodeSign: $($_.Exception.Message)"
             }
-            Remove-Item -Force -ErrorAction SilentlyContinue $archive
+          } else {
+            Write-Host "Cache winCodeSign-2.6.0 già presente."
           }
 
       - name: Build Windows Portable & Setup executables
         working-directory: desktop
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-          WIN_CSC_LINK: ''
-        run: npx electron-builder --win --x64 --publish never
+        run: npx electron-builder --win --x64 --publish never -c.forceCodeSigning=false -c.win.verifyUpdateCodeSignature=false
 
       - name: Prepare Windows release outputs
         id: win_meta

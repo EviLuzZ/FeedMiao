@@ -11,6 +11,16 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+export const YOUTUBE_SCOPES = [
+  'https://www.googleapis.com/auth/youtube.readonly',
+] as const;
+
+export const youtubeGoogleProvider = new GoogleAuthProvider();
+for (const scope of YOUTUBE_SCOPES) {
+  youtubeGoogleProvider.addScope(scope);
+}
+youtubeGoogleProvider.setCustomParameters({ prompt: 'select_account' });
+
 export enum OperationType {
   CREATE = 'create',
   UPDATE = 'update',

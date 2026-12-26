@@ -94,6 +94,7 @@ import {
   type NotificationSettings,
   type TagNotificationItem,
 } from '../lib/notifications';
+import { downloadOpmlFile, type DigestSettings } from '../lib/readerTools';
 import { AppUpdateView } from './AppUpdateView';
 import { SourceFavicon } from './ArticleImage';
 import { BugReportView } from './BugReportView';
@@ -139,6 +140,13 @@ interface SettingsViewProps {
   onExportBackup: () => { ok: boolean; message: string };
   onImportBackupText: (rawText: string) => { ok: boolean; message: string };
   onClearArchive: () => void;
+  digestSettings?: DigestSettings;
+  onUpdateDigestSettings?: (next: DigestSettings) => void;
+  onSendDigestNow?: () => void;
+  mutedKeywords?: string[];
+  onUpdateMutedKeywords?: (next: string[]) => void;
+  groupDuplicates?: boolean;
+  onToggleGroupDuplicates?: (enabled: boolean) => void;
   renderSites: (onBack: () => void) => ReactNode;
   renderTelegram: (onBack: () => void) => ReactNode;
   telegramChannelCount: number;
@@ -336,6 +344,13 @@ export function SettingsView({
   onExportBackup,
   onImportBackupText,
   onClearArchive,
+  digestSettings,
+  onUpdateDigestSettings,
+  onSendDigestNow,
+  mutedKeywords,
+  onUpdateMutedKeywords,
+  groupDuplicates,
+  onToggleGroupDuplicates,
   renderSites,
   renderTelegram,
   telegramChannelCount,
@@ -1744,7 +1759,7 @@ export function SettingsView({
               aria-label="Seleziona file di backup FeedMiao o OPML"
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <button
                 type="button"
                 onClick={handleExport}
@@ -1756,11 +1771,24 @@ export function SettingsView({
 
               <button
                 type="button"
+                onClick={() => {
+                  const res = downloadOpmlFile(feeds);
+                  setBackupNotice({ tone: res.ok ? 'ok' : 'error', text: res.message });
+                }}
+                disabled={feeds.length === 0}
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/55 disabled:opacity-50 text-sm font-semibold transition-colors"
+              >
+                <Download className="w-4 h-4 shrink-0" />
+                <span>Esporta OPML</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => backupFileInputRef.current?.click()}
                 className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/55 text-sm font-semibold transition-colors"
               >
                 <Upload className="w-4 h-4 shrink-0" />
-                <span>Importa salvataggi</span>
+                <span>Importa file</span>
               </button>
             </div>
 
@@ -1778,7 +1806,7 @@ export function SettingsView({
             )}
 
             <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-              Esporta un file <span className="font-mono">.json</span> completo oppure importa un backup {APP_NAME} (<span className="font-mono">.json</span>) o un elenco feed RSS (<span className="font-mono">.opml</span> / <span className="font-mono">.xml</span>) senza perdere i siti salvati.
+              Esporta un backup completo <span className="font-mono">.json</span>, i tuoi siti in formato standard <span className="font-mono">.opml</span> (compatibile con Feedly, Inoreader, NetNewsWire e Reeder) oppure importa un file <span className="font-mono">.json</span> / <span className="font-mono">.opml</span> / <span className="font-mono">.xml</span>.
             </p>
           </div>
 
@@ -1877,6 +1905,13 @@ export function SettingsView({
         lastUpdated={lastUpdated}
         loadingFeeds={loadingFeeds}
         onRefreshNow={onRefreshFeeds}
+        digestSettings={digestSettings}
+        onUpdateDigestSettings={onUpdateDigestSettings}
+        onSendDigestNow={onSendDigestNow}
+        mutedKeywords={mutedKeywords}
+        onUpdateMutedKeywords={onUpdateMutedKeywords}
+        groupDuplicates={groupDuplicates}
+        onToggleGroupDuplicates={onToggleGroupDuplicates}
       />
     );
   }

@@ -124,6 +124,7 @@ public class MainActivity extends BridgeActivity {
     private volatile String activeTtsUtteranceId = null;
     private final List<Runnable> pendingTtsActions = new ArrayList<>();
     private Dialog activeAmazonVerifyDialog = null;
+    private volatile String pendingSharedPayloadJson = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -141,7 +142,51 @@ public class MainActivity extends BridgeActivity {
             webView.addJavascriptInterface(new SfogliaNativeBridge(), "SfogliaNative");
         }
 
+        captureSharedIntent(getIntent(), false);
         setupBackGestureHandler();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        captureSharedIntent(intent, true);
+    }
+
+    private void captureSharedIntent(Intent intent, boolean dispatchEvent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        String type = intent.getType();
+        if (!Intent.ACTION_SEND.equals(action) || type == null || !type.startsWith("text/")) {
+            return;
+        }
+        String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
+        String sharedTitle = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+        if (sharedText == null || sharedText.trim().isEmpty()) {
+            return;
+        }
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("text", sharedText.trim().substring(0, Math.min(sharedText.trim().length(), 2000)));
+            obj.put("title", sharedTitle != null ? sharedTitle.trim().substring(0, Math.min(sharedTitle.trim().length(), 200)) : "");
+            pendingSharedPayloadJson = obj.toString();
+            // Clear extras so configuration changes do not re-trigger the modal
+            intent.removeExtra(Intent.EXTRA_TEXT);
+            intent.removeExtra(Intent.EXTRA_SUBJECT);
+            intent.setAction(Intent.ACTION_MAIN);
+            if (dispatchEvent && getBridge() != null && getBridge().getWebView() != null) {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed() && getBridge() != null && getBridge().getWebView() != null) {
+                        getBridge().getWebView().evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('sfoglia-shared-url'));",
+                            null
+                        );
+                    }
+                });
+            }
+        } catch (Exception ignored) {
+            // Ignore malformed share payloads
+        }
     }
 
     private void setupBackGestureHandler() {
@@ -2329,6 +2374,13 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public boolean openExternalAmazonUrl(String url) {
             return launchExternalAmazonBrowser(url);
+        }
+
+        @JavascriptInterface
+        public String drainPendingSharedPayload() {
+            String value = pendingSharedPayloadJson;
+            pendingSharedPayloadJson = null;
+            return value != null ? value : "";
         }
     }
 }

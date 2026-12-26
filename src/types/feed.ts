@@ -62,7 +62,7 @@ export interface DiscoveredFeed {
   sampleTitle: string;
 }
 
-export type ActiveView = 'feed' | 'telegram' | 'amazon' | 'alerts' | 'settings';
+export type ActiveView = 'feed' | 'telegram' | 'youtube' | 'amazon' | 'alerts' | 'settings';
 export type ThemeMode = 'light' | 'dark' | 'auto';
 export type DesignStyle = 'minimal' | 'drawer';
 export type ColorPalette =

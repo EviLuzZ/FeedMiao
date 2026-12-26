@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Globe, Loader2, Plus, Search, X } from 'lucide-react';
+import { Check, Globe, Loader2, Podcast, Plus, Search, Video, X } from 'lucide-react';
 import {
   CATEGORIES,
   getSwatchByIndex,
@@ -11,11 +11,14 @@ import { SourceFavicon } from './ArticleImage';
 import { useBackHandler } from '../lib/backNavigation';
 import { discoverFeed } from '../lib/clientRss';
 import { logAppError } from '../lib/errorLogger';
+import { resolveSmartFeedUrl } from '../lib/readerTools';
 
 interface AddSiteModalProps {
   open: boolean;
   existingFeeds: FeedSource[];
   categories?: string[];
+  initialUrl?: string;
+  mode?: 'default' | 'youtube';
   onClose: () => void;
   onRequestAddFeed: (
     feed: Omit<FeedSource, 'id' | 'enabled'> & { id?: string },
@@ -27,6 +30,8 @@ export function AddSiteModal({
   open,
   existingFeeds,
   categories,
+  initialUrl,
+  mode = 'default',
   onClose,
   onRequestAddFeed,
 }: AddSiteModalProps) {
@@ -40,6 +45,21 @@ export function AddSiteModal({
   const [discovered, setDiscovered] = useState<DiscoveredFeed | null>(null);
   const [customName, setCustomName] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Notizie');
+
+  const smartResolution = useMemo(() => resolveSmartFeedUrl(urlInput), [urlInput]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (initialUrl && initialUrl.trim()) {
+      setUrlInput(initialUrl.trim());
+      setDiscovered(null);
+      setDiscoverError(null);
+    } else if (mode === 'youtube') {
+      setUrlInput('');
+      setDiscovered(null);
+      setDiscoverError(null);
+    }
+  }, [open, initialUrl, mode]);
 
   const existingUrls = useMemo(
     () => new Set(existingFeeds.map((f) => f.url.toLowerCase())),
@@ -67,14 +87,20 @@ export function AddSiteModal({
     const trimmed = urlInput.trim();
     if (!trimmed) return;
 
+    const smart = resolveSmartFeedUrl(trimmed);
+    const targetUrl = smart.normalizedUrl || trimmed;
+
     setDiscovering(true);
     setDiscoverError(null);
     setDiscovered(null);
 
     try {
-      const data = await discoverFeed(trimmed);
+      const data = await discoverFeed(targetUrl);
       setDiscovered(data);
-      setCustomName(data.name || '');
+      setCustomName(data.name || smart.label || '');
+      if (smart.suggestedCategory && categoryOptions.includes(smart.suggestedCategory)) {
+        setSelectedCategory(smart.suggestedCategory);
+      }
     } catch (err) {
       const msg =
         err instanceof Error && err.message
@@ -84,7 +110,7 @@ export function AddSiteModal({
       logAppError({
         source: 'rss',
         message: msg,
-        details: trimmed,
+        details: targetUrl,
       });
     } finally {
       setDiscovering(false);
@@ -160,10 +186,12 @@ export function AddSiteModal({
               id="add-site-modal-title"
               className="font-editorial text-xl font-semibold text-pal-deep dark:text-pal-mist"
             >
-              Aggiungi un sito
+              {mode === 'youtube' ? 'Aggiungi canale YouTube' : 'Aggiungi un sito'}
             </h2>
             <p className="mt-0.5 text-sm text-pal-muted dark:text-pal-lilac">
-              Inserisci l’indirizzo di un sito web o un link RSS: lo trovi subito nel tuo feed.
+              {mode === 'youtube'
+                ? 'Incolla l’URL del canale o del feed RSS YouTube: apparirà solo nella sezione YouTube.'
+                : 'Inserisci l’indirizzo di un sito web o un link RSS: lo trovi subito nel tuo feed.'}
             </p>
           </div>
           <button
@@ -198,7 +226,11 @@ export function AddSiteModal({
                     setUrlInput(e.target.value);
                     if (discoverError) setDiscoverError(null);
                   }}
-                  placeholder="es. ilpost.it, wired.it oppure https://sito.it/feed"
+                  placeholder={
+                    mode === 'youtube'
+                      ? 'https://www.youtube.com/@nomecanale o channel/UC…'
+                      : 'Sito, RSS, r/subreddit, canale YouTube o podcast…'
+                  }
                   className="w-full h-11 pl-10 pr-4 rounded-xl bg-white dark:bg-pal-dark-bg border border-pal-lilac dark:border-pal-amethyst/35 text-sm text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
                   autoFocus
                 />
@@ -219,6 +251,43 @@ export function AddSiteModal({
                     <span>Cerca</span>
                   </>
                 )}
+              </button>
+            </div>
+
+            {smartResolution.hint && (
+              <p className="text-xs leading-relaxed text-pal-royal dark:text-pal-lilac bg-pal-royal/8 dark:bg-pal-amethyst/15 border border-pal-royal/25 dark:border-pal-lilac/25 rounded-xl px-3.5 py-2">
+                <strong className="font-semibold">{smartResolution.label}:</strong>{' '}
+                {smartResolution.hint}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac mr-0.5">
+                Esempi rapidi:
+              </span>
+              <button
+                type="button"
+                onClick={() => setUrlInput('https://www.youtube.com/feeds/videos.xml?channel_id=UC_x5XG1OV2P6uZZ5FSM9Ttw')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-pal-dark-bg border border-pal-lilac/75 dark:border-pal-amethyst/25 text-[11px] font-medium text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40 transition-colors"
+              >
+                <Video className="w-3 h-3 text-pal-royal dark:text-pal-lilac" />
+                <span>YouTube</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setUrlInput('r/italy')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-pal-dark-bg border border-pal-lilac/75 dark:border-pal-amethyst/25 text-[11px] font-medium text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40 transition-colors"
+              >
+                <Globe className="w-3 h-3 text-pal-royal dark:text-pal-lilac" />
+                <span>r/italy</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setUrlInput('https://feeds.simplecast.com/qm_9xx0g')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-pal-dark-bg border border-pal-lilac/75 dark:border-pal-amethyst/25 text-[11px] font-medium text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40 transition-colors"
+              >
+                <Podcast className="w-3 h-3 text-pal-royal dark:text-pal-lilac" />
+                <span>Podcast</span>
               </button>
             </div>
 

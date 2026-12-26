@@ -3,7 +3,10 @@ import {
   ArrowLeft,
   Bell,
   Bookmark,
+  CheckCheck,
   Compass,
+  FilterX,
+  Keyboard,
   Loader2,
   Menu,
   Moon,
@@ -15,14 +18,19 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   Sun,
+  Video,
   X,
 } from 'lucide-react';
+import { AddSiteModal } from './components/AddSiteModal';
 import { SourceFavicon } from './components/ArticleImage';
 import { DesktopWidgetBar } from './components/DesktopWidgetBar';
 import { DiscoverCard } from './components/DiscoverCard';
 import { DrawerMenu } from './components/DrawerMenu';
+import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { ReaderDrawer } from './components/ReaderDrawer';
+import { ShareActionModal } from './components/ShareActionModal';
 import { SitesView } from './components/SitesView';
+import { SwipeArticleCard } from './components/SwipeArticleCard';
 import { TelegramImportModal } from './components/TelegramImportModal';
 import { TelegramManagePanel } from './components/TelegramManagePanel';
 
@@ -39,6 +47,9 @@ const SettingsView = lazy(() =>
 );
 const TelegramView = lazy(() =>
   import('./components/TelegramView').then((m) => ({ default: m.TelegramView }))
+);
+const YouTubeView = lazy(() =>
+  import('./components/YouTubeView').then((m) => ({ default: m.YouTubeView }))
 );
 import {
   WelcomeOnboarding,
@@ -67,6 +78,38 @@ import {
   toggleSavedArticleList,
   type SavedArticle,
 } from './lib/savedArticles';
+import {
+  loadArticleAnnotations,
+  loadSavedCollections,
+  normalizeCollectionName,
+  saveArticleAnnotations,
+  saveSavedCollections,
+  updateAnnotationForKey,
+  type AnnotationsMap,
+  type ArticleAnnotation,
+} from './lib/articleAnnotations';
+import {
+  articleMatchesMutedKeyword,
+  clusterSimilarArticles,
+  dispatchDailyDigestNotification,
+  getLocalDateKey,
+  loadDigestSettings,
+  loadGroupDuplicates,
+  loadMutedKeywords,
+  loadReadArticleKeys,
+  saveDigestSettings,
+  saveGroupDuplicates,
+  saveMutedKeywords,
+  saveReadArticleKeys,
+  shouldTriggerDailyDigest,
+  type DigestSettings,
+} from './lib/readerTools';
+import {
+  consumeUrlShareParams,
+  drainPendingAndroidShare,
+  type IncomingSharedPayload,
+} from './lib/shareTarget';
+import { isYouTubeFeed, isYouTubeUrl } from './lib/youtube';
 import {
   fetchTelegramChannel,
   isTelegramFeedId,
@@ -163,6 +206,32 @@ export default function App() {
     null
   );
   const [showSavedOnly, setShowSavedOnly] = useState(false);
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [readArticleKeys, setReadArticleKeys] = useState<string[]>(() =>
+    loadReadArticleKeys()
+  );
+  const [mutedKeywords, setMutedKeywords] = useState<string[]>(() =>
+    loadMutedKeywords()
+  );
+  const [groupDuplicates, setGroupDuplicates] = useState<boolean>(() =>
+    loadGroupDuplicates()
+  );
+  const [digestSettings, setDigestSettings] = useState<DigestSettings>(() =>
+    loadDigestSettings()
+  );
+  const [annotations, setAnnotations] = useState<AnnotationsMap>(() =>
+    loadArticleAnnotations()
+  );
+  const [savedCollections, setSavedCollections] = useState<string[]>(() =>
+    loadSavedCollections()
+  );
+  const [selectedCollection, setSelectedCollection] = useState<string>('Tutte');
+  const [focusedArticleIndex, setFocusedArticleIndex] = useState<number>(-1);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [incomingShare, setIncomingShare] = useState<IncomingSharedPayload | null>(null);
+  const [sharedAddFeedUrl, setSharedAddFeedUrl] = useState<string | null>(null);
+  const [youtubeAddChannelOpen, setYoutubeAddChannelOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [feedStatuses, setFeedStatuses] = useState<Record<string, FeedFetchStatus>>({});
   const [loadingFeeds, setLoadingFeeds] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -320,8 +389,18 @@ export default function App() {
     ? recommendedProposals
     : recommendedProposals.slice(0, 2);
 
+  const youtubeFeeds = useMemo(
+    () => library.feeds.filter(isYouTubeFeed),
+    [library.feeds]
+  );
+
+  const youtubeFeedIdSet = useMemo(
+    () => new Set(youtubeFeeds.map((f) => f.id)),
+    [youtubeFeeds]
+  );
+
   const enabledFeeds = useMemo(
-    () => library.feeds.filter((f) => f.enabled),
+    () => library.feeds.filter((f) => f.enabled && !isYouTubeFeed(f)),
     [library.feeds]
   );
 
@@ -1140,6 +1219,12 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
+  const handleOpenYouTubeView = useCallback(() => {
+    setShowSavedOnly(false);
+    setActiveView('youtube');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
   const handleOpenAmazonView = useCallback(() => {
     setShowSavedOnly(false);
     setActiveView('amazon');
@@ -1450,14 +1535,135 @@ export default function App() {
     onRefresh: handleRefreshFeeds,
   });
 
-  const handleOpenReader = useCallback((article: Article) => {
-    setReaderAutoSummarize(false);
-    setReaderArticle(article);
+  const readKeySet = useMemo(() => new Set(readArticleKeys), [readArticleKeys]);
+
+  const handleMarkArticleRead = useCallback((articleKey: string) => {
+    setReadArticleKeys((prev) => {
+      if (prev.includes(articleKey)) return prev;
+      const next = [...prev, articleKey].slice(-2000);
+      saveReadArticleKeys(next);
+      return next;
+    });
   }, []);
-  const handleSummarizeArticle = useCallback((article: Article) => {
-    setReaderAutoSummarize(true);
-    setReaderArticle(article);
+
+  const handleToggleReadArticle = useCallback((article: Article) => {
+    setReadArticleKeys((prev) => {
+      const exists = prev.includes(article.articleKey);
+      const next = exists
+        ? prev.filter((k) => k !== article.articleKey)
+        : [...prev, article.articleKey].slice(-2000);
+      saveReadArticleKeys(next);
+      return next;
+    });
   }, []);
+
+  const handleUpdateMutedKeywords = useCallback((next: string[]) => {
+    setMutedKeywords(next);
+    saveMutedKeywords(next);
+  }, []);
+
+  const handleToggleGroupDuplicates = useCallback((enabled: boolean) => {
+    setGroupDuplicates(enabled);
+    saveGroupDuplicates(enabled);
+  }, []);
+
+  const handleUpdateDigestSettings = useCallback((next: DigestSettings) => {
+    setDigestSettings(next);
+    saveDigestSettings(next);
+  }, []);
+
+  const handleUpdateAnnotation = useCallback(
+    (
+      articleKey: string,
+      patch: Partial<Pick<ArticleAnnotation, 'note' | 'highlights' | 'collection'>>
+    ) => {
+      setAnnotations((prev) => {
+        const next = updateAnnotationForKey(prev, articleKey, patch);
+        saveArticleAnnotations(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleCreateCollection = useCallback((rawName: string) => {
+    const clean = normalizeCollectionName(rawName);
+    if (!clean) return;
+    setSavedCollections((prev) => {
+      if (prev.some((c) => c.toLowerCase() === clean.toLowerCase())) return prev;
+      const next = [...prev, clean].slice(0, 24);
+      saveSavedCollections(next);
+      return next;
+    });
+  }, []);
+
+  const handleSendDigestNow = useCallback(() => {
+    const unreadPool = articles.filter(
+      (a) => !readKeySet.has(a.articleKey) && !articleMatchesMutedKeyword(a, mutedKeywords)
+    );
+    const pool = unreadPool.length > 0 ? unreadPool : articles;
+    dispatchDailyDigestNotification(pool, digestSettings.maxItems);
+  }, [articles, readKeySet, mutedKeywords, digestSettings.maxItems]);
+
+  // Check daily digest schedule once per minute while app is open
+  useEffect(() => {
+    if (!digestSettings.enabled || articles.length === 0) return;
+    const checkDigest = () => {
+      if (!shouldTriggerDailyDigest(digestSettings)) return;
+      const unreadPool = articles.filter(
+        (a) => !readKeySet.has(a.articleKey) && !articleMatchesMutedKeyword(a, mutedKeywords)
+      );
+      const pool = unreadPool.length > 0 ? unreadPool : articles;
+      const sent = dispatchDailyDigestNotification(pool, digestSettings.maxItems);
+      if (sent) {
+        const updated = { ...digestSettings, lastSentDate: getLocalDateKey() };
+        setDigestSettings(updated);
+        saveDigestSettings(updated);
+      }
+    };
+    checkDigest();
+    const timer = window.setInterval(checkDigest, 60_000);
+    return () => window.clearInterval(timer);
+  }, [digestSettings, articles, readKeySet, mutedKeywords]);
+
+  // Listen for incoming shared URLs (Android ACTION_SEND + web ?share= params)
+  useEffect(() => {
+    const fromUrl = consumeUrlShareParams();
+    if (fromUrl) {
+      setIncomingShare(fromUrl);
+      return;
+    }
+    const checkAndroidShare = () => {
+      const pending = drainPendingAndroidShare();
+      if (pending) {
+        setIncomingShare(pending);
+      }
+    };
+    checkAndroidShare();
+    window.addEventListener('sfoglia-shared-url', checkAndroidShare);
+    window.addEventListener('focus', checkAndroidShare);
+    return () => {
+      window.removeEventListener('sfoglia-shared-url', checkAndroidShare);
+      window.removeEventListener('focus', checkAndroidShare);
+    };
+  }, []);
+
+  const handleOpenReader = useCallback(
+    (article: Article) => {
+      setReaderAutoSummarize(false);
+      setReaderArticle(article);
+      handleMarkArticleRead(article.articleKey);
+    },
+    [handleMarkArticleRead]
+  );
+  const handleSummarizeArticle = useCallback(
+    (article: Article) => {
+      setReaderAutoSummarize(true);
+      setReaderArticle(article);
+      handleMarkArticleRead(article.articleKey);
+    },
+    [handleMarkArticleRead]
+  );
   const handleCloseReader = useCallback(() => {
     setReaderArticle(null);
     setReaderAutoSummarize(false);
@@ -1475,7 +1681,12 @@ export default function App() {
       setActiveView('feed');
       return true;
     }
-    if (activeView === 'telegram' || activeView === 'amazon' || activeView === 'alerts') {
+    if (
+      activeView === 'telegram' ||
+      activeView === 'youtube' ||
+      activeView === 'amazon' ||
+      activeView === 'alerts'
+    ) {
       setActiveView('feed');
       return true;
     }
@@ -1635,18 +1846,28 @@ export default function App() {
     [amazonProducts]
   );
 
-  const filteredArticles = useMemo(() => {
+  const { filteredArticles, mutedHiddenCount, relatedByArticleKey, unreadFeedCount } = useMemo(() => {
     const queryLower = searchQuery.trim().toLowerCase();
     const baseList: Article[] = showSavedOnly ? savedArticles : articles;
-    if (!showSavedOnly && selectedCategory === 'Tutti' && !selectedSourceId && !queryLower) {
-      return baseList;
-    }
-    return baseList.filter((art) => {
+    let hiddenCount = 0;
+
+    const afterBasic = baseList.filter((art) => {
+      if (!showSavedOnly && (youtubeFeedIdSet.has(art.feedId) || isYouTubeUrl(art.link))) {
+        return false;
+      }
+      if (!showSavedOnly && mutedKeywords.length > 0 && articleMatchesMutedKeyword(art, mutedKeywords)) {
+        hiddenCount += 1;
+        return false;
+      }
       if (!showSavedOnly && selectedCategory !== 'Tutti' && art.category !== selectedCategory) {
         return false;
       }
       if (!showSavedOnly && selectedSourceId && art.feedId !== selectedSourceId) {
         return false;
+      }
+      if (showSavedOnly && selectedCollection !== 'Tutte') {
+        const col = annotations[art.articleKey]?.collection || '';
+        if (col !== selectedCollection) return false;
       }
       if (queryLower) {
         const hay = `${art.title} ${art.excerpt} ${art.sourceName} ${art.category}`.toLowerCase();
@@ -1654,12 +1875,159 @@ export default function App() {
       }
       return true;
     });
-  }, [articles, savedArticles, showSavedOnly, selectedCategory, selectedSourceId, searchQuery]);
 
-  // Reset pagination chunk only when user changes filters or search query (never on auto-refresh)
+    const unreadTotal = afterBasic.reduce(
+      (acc, art) => acc + (readKeySet.has(art.articleKey) ? 0 : 1),
+      0
+    );
+
+    const afterUnread = unreadOnly
+      ? afterBasic.filter((art) => !readKeySet.has(art.articleKey))
+      : afterBasic;
+
+    if (!showSavedOnly && groupDuplicates && afterUnread.length > 1) {
+      const clusters = clusterSimilarArticles(afterUnread);
+      const relMap: Record<string, Article[]> = {};
+      const primaries: Article[] = [];
+      for (const c of clusters) {
+        primaries.push(c.primary);
+        if (c.related.length > 0) {
+          relMap[c.primary.articleKey] = c.related;
+        }
+      }
+      return {
+        filteredArticles: primaries,
+        mutedHiddenCount: hiddenCount,
+        relatedByArticleKey: relMap,
+        unreadFeedCount: unreadTotal,
+      };
+    }
+
+    return {
+      filteredArticles: afterUnread,
+      mutedHiddenCount: hiddenCount,
+      relatedByArticleKey: {} as Record<string, Article[]>,
+      unreadFeedCount: unreadTotal,
+    };
+  }, [
+    articles,
+    savedArticles,
+    showSavedOnly,
+    selectedCategory,
+    selectedSourceId,
+    searchQuery,
+    mutedKeywords,
+    unreadOnly,
+    readKeySet,
+    groupDuplicates,
+    selectedCollection,
+    annotations,
+    youtubeFeedIdSet,
+  ]);
+
+  const handleMarkAllVisibleRead = useCallback(() => {
+    if (filteredArticles.length === 0) return;
+    setReadArticleKeys((prev) => {
+      const set = new Set(prev);
+      for (const art of filteredArticles) {
+        set.add(art.articleKey);
+      }
+      const next = Array.from(set).slice(-2000);
+      saveReadArticleKeys(next);
+      return next;
+    });
+  }, [filteredArticles]);
+
+  // Reset pagination chunk and keyboard focus when filters change
   useEffect(() => {
     setVisibleCount(INFINITE_PAGE_SIZE);
-  }, [showSavedOnly, selectedCategory, selectedSourceId, searchQuery]);
+    setFocusedArticleIndex(-1);
+  }, [showSavedOnly, selectedCategory, selectedSourceId, searchQuery, unreadOnly, selectedCollection]);
+
+  // Web & Desktop keyboard shortcuts (j/k, Enter, s, m, o, u, r, /, ?)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase() ?? '';
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+        return;
+      }
+      if (readerArticle || shortcutsOpen || incomingShare || sharedAddFeedUrl || youtubeAddChannelOpen) return;
+      if (activeView !== 'feed') return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
+      if (e.key === 'u' || e.key === 'U') {
+        e.preventDefault();
+        setUnreadOnly((prev) => !prev);
+        return;
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        if (enabledFeeds.length > 0 && !loadingFeeds) {
+          e.preventDefault();
+          handleRefreshFeeds();
+        }
+        return;
+      }
+      const list = filteredArticles.slice(0, visibleCount);
+      if (list.length === 0) return;
+
+      if (e.key === 'j' || e.key === 'J' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        setFocusedArticleIndex((prev) => Math.min(list.length - 1, prev + 1));
+      } else if (e.key === 'k' || e.key === 'K' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setFocusedArticleIndex((prev) => Math.max(0, prev <= 0 ? 0 : prev - 1));
+      } else if (e.key === 'Enter' && focusedArticleIndex >= 0 && list[focusedArticleIndex]) {
+        e.preventDefault();
+        handleOpenReader(list[focusedArticleIndex]);
+      } else if ((e.key === 's' || e.key === 'S') && focusedArticleIndex >= 0 && list[focusedArticleIndex]) {
+        e.preventDefault();
+        handleToggleSaveArticle(list[focusedArticleIndex]);
+      } else if ((e.key === 'm' || e.key === 'M') && focusedArticleIndex >= 0 && list[focusedArticleIndex]) {
+        e.preventDefault();
+        handleToggleReadArticle(list[focusedArticleIndex]);
+      } else if ((e.key === 'o' || e.key === 'O') && focusedArticleIndex >= 0 && list[focusedArticleIndex]) {
+        e.preventDefault();
+        const url = list[focusedArticleIndex].link;
+        if (url && /^https?:\/\//i.test(url)) {
+          const a = document.createElement('a');
+          a.href = url;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.click();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    activeView,
+    readerArticle,
+    shortcutsOpen,
+    incomingShare,
+    sharedAddFeedUrl,
+    youtubeAddChannelOpen,
+    enabledFeeds.length,
+    loadingFeeds,
+    handleRefreshFeeds,
+    filteredArticles,
+    visibleCount,
+    focusedArticleIndex,
+    handleOpenReader,
+    handleToggleSaveArticle,
+    handleToggleReadArticle,
+  ]);
 
   const visibleArticles = useMemo(
     () => filteredArticles.slice(0, visibleCount),
@@ -1937,11 +2305,13 @@ export default function App() {
         : APP_NAME
       : activeView === 'telegram'
         ? 'Telegram'
-        : activeView === 'amazon'
-          ? 'Amazon'
-          : activeView === 'alerts'
-            ? 'Avvisi'
-            : 'Opzioni';
+        : activeView === 'youtube'
+          ? 'YouTube'
+          : activeView === 'amazon'
+            ? 'Amazon'
+            : activeView === 'alerts'
+              ? 'Avvisi'
+              : 'Opzioni';
 
   const hasDrawerBadge =
     unreadNotificationsCount > 0 || unreadAmazonDropsCount > 0;
@@ -2228,6 +2598,7 @@ export default function App() {
                       aria-hidden="true"
                     />
                     <input
+                      ref={searchInputRef}
                       type="search"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
@@ -2396,6 +2767,85 @@ export default function App() {
                 )}
               </div>
 
+              {/* Read/Unread quick toolbar + muted filter indicator + desktop shortcuts trigger */}
+              {!loadingFeeds && (articles.length > 0 || showSavedOnly) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setUnreadOnly((prev) => !prev)}
+                      aria-pressed={unreadOnly}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border transition-colors ${
+                        unreadOnly
+                          ? 'bg-pal-royal border-pal-royal text-pal-mist dark:bg-pal-amethyst dark:border-pal-amethyst dark:text-pal-dark-bg'
+                          : 'bg-white dark:bg-pal-dark-card border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/25'
+                      }`}
+                    >
+                      <span>Solo non letti</span>
+                      <span className="font-mono tabular-nums opacity-80">
+                        {unreadFeedCount}
+                      </span>
+                    </button>
+
+                    {unreadFeedCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleMarkAllVisibleRead}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist font-semibold transition-colors"
+                      >
+                        <CheckCheck className="w-3.5 h-3.5" />
+                        <span>Segna tutti letti</span>
+                      </button>
+                    )}
+
+                    {!showSavedOnly && mutedHiddenCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleOpenNotificationSettings}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-pal-muted dark:text-pal-lilac hover:text-pal-royal dark:hover:text-pal-mist"
+                      >
+                        <FilterX className="w-3.5 h-3.5" />
+                        <span>{mutedHiddenCount} nascosti</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShortcutsOpen(true)}
+                    title="Scorciatoie da tastiera (?)"
+                    aria-label="Mostra scorciatoie da tastiera"
+                    className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist text-[11px] font-medium transition-colors"
+                  >
+                    <Keyboard className="w-3.5 h-3.5" />
+                    <span>Tasti</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Collections filter chips inside Saved view */}
+              {showSavedOnly && savedArticles.length > 0 && (
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+                  {['Tutte', ...savedCollections].map((col) => {
+                    const active = selectedCollection === col;
+                    return (
+                      <button
+                        key={col}
+                        type="button"
+                        onClick={() => setSelectedCollection(col)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap shrink-0 transition-colors ${
+                          active
+                            ? 'bg-pal-royal border-pal-royal text-pal-mist dark:bg-pal-amethyst dark:border-pal-amethyst dark:text-pal-dark-bg'
+                            : 'bg-white dark:bg-pal-dark-card border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
+                        }`}
+                      >
+                        {col}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               {/* Fetch Error */}
               {fetchError && (
                 <div
@@ -2479,21 +2929,46 @@ export default function App() {
               ) : (
                 /* Unified Discover Infinite Stream (same layout on smartphone and tablet) */
                 <div className={isMinimal ? 'space-y-0' : 'space-y-4'}>
-                  {visibleArticles.map((article, idx) => (
-                    <DiscoverCard
-                      key={article.articleKey}
-                      article={article}
-                      variant={idx === 0 ? 'lead' : 'compact'}
-                      paletteIndex={idx}
-                      minimal={isMinimal}
-                      saved={savedKeySet.has(article.articleKey)}
-                      onToggleSave={handleToggleSaveArticle}
-                      onSummarize={handleSummarizeArticle}
-                      onOpen={handleOpenReader}
-                      onExternalRead={readingStats.recordExternalOpen}
-                      onFilterSource={handleFilterSource}
-                    />
-                  ))}
+                  {visibleArticles.map((article, idx) => {
+                    const isRead = readKeySet.has(article.articleKey);
+                    const isSaved = savedKeySet.has(article.articleKey);
+                    const ann = annotations[article.articleKey];
+                    const hasAnn = Boolean(
+                      ann && (ann.note.trim() || ann.highlights.length > 0 || ann.collection)
+                    );
+                    const related = relatedByArticleKey[article.articleKey] ?? [];
+                    return (
+                      <SwipeArticleCard
+                        key={article.articleKey}
+                        read={isRead}
+                        saved={isSaved}
+                        minimal={isMinimal}
+                        onToggleRead={() => handleToggleReadArticle(article)}
+                        onToggleSave={() => handleToggleSaveArticle(article)}
+                      >
+                        <DiscoverCard
+                          article={article}
+                          variant={idx === 0 ? 'lead' : 'compact'}
+                          paletteIndex={idx}
+                          minimal={isMinimal}
+                          saved={isSaved}
+                          read={isRead}
+                          hasAnnotation={hasAnn}
+                          relatedCount={related.length}
+                          focused={idx === focusedArticleIndex}
+                          onToggleSave={handleToggleSaveArticle}
+                          onToggleRead={handleToggleReadArticle}
+                          onSummarize={handleSummarizeArticle}
+                          onOpen={handleOpenReader}
+                          onExternalRead={(art) => {
+                            readingStats.recordExternalOpen(art);
+                            handleMarkArticleRead(art.articleKey);
+                          }}
+                          onFilterSource={handleFilterSource}
+                        />
+                      </SwipeArticleCard>
+                    );
+                  })}
 
                   {hasMoreArticles ? (
                     <div
@@ -2567,6 +3042,21 @@ export default function App() {
           />
         )}
 
+        {activeView === 'youtube' && (
+          <YouTubeView
+            youtubeFeeds={youtubeFeeds}
+            savedKeySet={savedKeySet}
+            onToggleSave={handleToggleSaveArticle}
+            onAddManualChannel={() => setYoutubeAddChannelOpen(true)}
+            onRemoveFeed={(feedId) => {
+              const target = youtubeFeeds.find((f) => f.id === feedId);
+              if (target) library.requestRemoveFeed(target);
+            }}
+            minimal={isMinimal}
+            showAppIcon={!isDrawerStyle}
+          />
+        )}
+
         {activeView === 'amazon' && (
           <AmazonView
             products={amazonProducts}
@@ -2602,6 +3092,13 @@ export default function App() {
             loadingFeeds={loadingFeeds}
             onRefreshNow={handleRefreshFeeds}
             showAppIcon={!isDrawerStyle}
+            digestSettings={digestSettings}
+            onUpdateDigestSettings={handleUpdateDigestSettings}
+            onSendDigestNow={handleSendDigestNow}
+            mutedKeywords={mutedKeywords}
+            onUpdateMutedKeywords={handleUpdateMutedKeywords}
+            groupDuplicates={groupDuplicates}
+            onToggleGroupDuplicates={handleToggleGroupDuplicates}
           />
         )}
 
@@ -2645,6 +3142,13 @@ export default function App() {
             onExportBackup={handleExportBackup}
             onImportBackupText={handleImportBackupText}
             onClearArchive={handleClearArchive}
+            digestSettings={digestSettings}
+            onUpdateDigestSettings={handleUpdateDigestSettings}
+            onSendDigestNow={handleSendDigestNow}
+            mutedKeywords={mutedKeywords}
+            onUpdateMutedKeywords={handleUpdateMutedKeywords}
+            groupDuplicates={groupDuplicates}
+            onToggleGroupDuplicates={handleToggleGroupDuplicates}
             initialSubView={settingsNav.subView}
             navigationNonce={settingsNav.nonce}
             showAppIcon={!isDrawerStyle}
@@ -2703,7 +3207,7 @@ export default function App() {
               />
             )}
             renderTelegram={(onBack) => (
-              <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
+              <section className="max-w-2xl md:max-w-3xl mx-auto space-y-5">
                 <div className="space-y-4">
                   <button
                     type="button"
@@ -2755,12 +3259,12 @@ export default function App() {
             : 'bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-pal-lilac/65 dark:border-pal-amethyst/25'
         }`}
       >
-        <div className="max-w-xl mx-auto grid grid-cols-5 h-16 px-1.5 items-center gap-0.5">
+        <div className="max-w-xl mx-auto grid grid-cols-6 h-16 px-1 items-center gap-0.5">
           <button
             type="button"
             onClick={handleOpenFeedView}
             aria-current={activeView === 'feed' ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] whitespace-nowrap transition-colors ${
+            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
               activeView === 'feed'
                 ? isMinimal
                   ? 'font-bold text-pal-royal dark:text-pal-amethyst'
@@ -2782,7 +3286,7 @@ export default function App() {
             type="button"
             onClick={handleOpenTelegramView}
             aria-current={activeView === 'telegram' ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] whitespace-nowrap transition-colors ${
+            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
               activeView === 'telegram'
                 ? isMinimal
                   ? 'font-bold text-pal-royal dark:text-pal-amethyst'
@@ -2802,9 +3306,31 @@ export default function App() {
 
           <button
             type="button"
+            onClick={handleOpenYouTubeView}
+            aria-current={activeView === 'youtube' ? 'page' : undefined}
+            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
+              activeView === 'youtube'
+                ? isMinimal
+                  ? 'font-bold text-pal-royal dark:text-pal-amethyst'
+                  : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
+                : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
+            }`}
+          >
+            <Video className="w-5 h-5" />
+            <span>YouTube</span>
+            {isMinimal && activeView === 'youtube' && (
+              <span
+                aria-hidden="true"
+                className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
+              />
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={handleOpenAmazonView}
             aria-current={activeView === 'amazon' ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] whitespace-nowrap transition-colors ${
+            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
               activeView === 'amazon'
                 ? isMinimal
                   ? 'font-bold text-pal-royal dark:text-pal-amethyst'
@@ -2834,7 +3360,7 @@ export default function App() {
             type="button"
             onClick={handleOpenAlertsView}
             aria-current={activeView === 'alerts' ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] whitespace-nowrap transition-colors ${
+            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
               activeView === 'alerts'
                 ? isMinimal
                   ? 'font-bold text-pal-royal dark:text-pal-amethyst'
@@ -2869,7 +3395,7 @@ export default function App() {
             onClick={handleOpenSettingsView}
             aria-label="Opzioni"
             aria-current={activeView === 'settings' ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[11px] whitespace-nowrap transition-colors ${
+            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
               activeView === 'settings'
                 ? isMinimal
                   ? 'font-bold text-pal-royal dark:text-pal-amethyst'
@@ -2900,6 +3426,7 @@ export default function App() {
           enabledFeedsCount={enabledFeeds.length}
           savedCount={savedArticles.length}
           telegramActiveCount={enabledTelegramChannels.length}
+          youtubeCount={youtubeFeeds.length}
           amazonCount={amazonProducts.length}
           unreadAmazonDropsCount={unreadAmazonDropsCount}
           unreadNotificationsCount={unreadNotificationsCount}
@@ -2912,6 +3439,7 @@ export default function App() {
           onOpenFeed={handleOpenFeedView}
           onOpenSaved={handleOpenSavedView}
           onOpenTelegram={handleOpenTelegramView}
+          onOpenYouTube={handleOpenYouTubeView}
           onOpenAmazon={handleOpenAmazonView}
           onOpenAlerts={handleOpenAlertsView}
           onOpenSettings={handleOpenSettingsView}
@@ -2930,15 +3458,135 @@ export default function App() {
         article={readerArticle}
         onClose={handleCloseReader}
         onReadingComplete={handleReadingComplete}
-        onExternalRead={readingStats.recordExternalOpen}
+        onExternalRead={(art) => {
+          readingStats.recordExternalOpen(art);
+          handleMarkArticleRead(art.articleKey);
+        }}
         onImageResolved={handleArticleImageResolved}
         isSaved={Boolean(readerArticle && savedKeySet.has(readerArticle.articleKey))}
         onToggleSave={handleToggleSaveArticle}
+        isRead={Boolean(readerArticle && readKeySet.has(readerArticle.articleKey))}
+        onToggleRead={handleToggleReadArticle}
+        annotation={readerArticle ? annotations[readerArticle.articleKey] : undefined}
+        collections={savedCollections}
+        onUpdateAnnotation={handleUpdateAnnotation}
+        onCreateCollection={handleCreateCollection}
+        relatedArticles={
+          readerArticle ? (relatedByArticleKey[readerArticle.articleKey] ?? []) : []
+        }
+        onOpenRelated={handleOpenReader}
         autoSummarize={readerAutoSummarize}
         ttsVoice={library.ttsVoice}
         ttsDeviceVoiceUri={library.ttsDeviceVoiceUri}
         ttsRate={library.ttsRate}
         onSetTtsRate={library.setTtsRate}
+      />
+
+      <ShareActionModal
+        payload={incomingShare}
+        onClose={() => setIncomingShare(null)}
+        onSaveArticle={(p) => {
+          const host = (() => {
+            try {
+              return new URL(p.url).hostname.replace(/^www\./, '');
+            } catch {
+              return 'Link condiviso';
+            }
+          })();
+          const synthetic: Article = {
+            id: `shared_${Date.now()}`,
+            articleKey: `shared:${p.url}`,
+            feedId: 'shared',
+            title: p.title || host,
+            link: p.url,
+            sourceName: host,
+            sourceUrl: p.url,
+            faviconUrl: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`,
+            category: 'Generale',
+            author: '',
+            publishedAt: new Date().toISOString(),
+            excerpt: p.url,
+            paragraphs: [],
+            imageUrl: '',
+            readMinutes: 1,
+          };
+          if (!savedKeySet.has(synthetic.articleKey)) {
+            handleToggleSaveArticle(synthetic);
+          }
+          setActiveToast({
+            item: {
+              id: `share_saved_${Date.now()}`,
+              articleKey: synthetic.articleKey,
+              matchedTags: ['Salvato'],
+              title: synthetic.title,
+              sourceName: host,
+              category: 'Generale',
+              link: p.url,
+              publishedAt: synthetic.publishedAt,
+              receivedAt: synthetic.publishedAt,
+              read: true,
+            },
+            extraCount: 0,
+          });
+          if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = setTimeout(() => setActiveToast(null), 4000);
+        }}
+        onOpenInReader={(p) => {
+          const host = (() => {
+            try {
+              return new URL(p.url).hostname.replace(/^www\./, '');
+            } catch {
+              return 'Link condiviso';
+            }
+          })();
+          handleOpenReader({
+            id: `shared_${Date.now()}`,
+            articleKey: `shared:${p.url}`,
+            feedId: 'shared',
+            title: p.title || host,
+            link: p.url,
+            sourceName: host,
+            sourceUrl: p.url,
+            faviconUrl: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`,
+            category: 'Generale',
+            author: '',
+            publishedAt: new Date().toISOString(),
+            excerpt: '',
+            paragraphs: [],
+            imageUrl: '',
+            readMinutes: 2,
+          });
+        }}
+        onAddFeed={(p) => {
+          setSharedAddFeedUrl(p.url);
+        }}
+        onTrackAmazon={() => {
+          setActiveView('amazon');
+        }}
+        onAddTelegram={() => {
+          setActiveView('telegram');
+        }}
+        onOpenYouTube={() => {
+          setActiveView('youtube');
+        }}
+      />
+
+      <AddSiteModal
+        open={Boolean(sharedAddFeedUrl) || youtubeAddChannelOpen}
+        existingFeeds={library.feeds}
+        categories={library.allCategories}
+        initialUrl={sharedAddFeedUrl ?? undefined}
+        mode={youtubeAddChannelOpen && !sharedAddFeedUrl ? 'youtube' : 'default'}
+        onClose={() => {
+          setSharedAddFeedUrl(null);
+          setYoutubeAddChannelOpen(false);
+        }}
+        onRequestAddFeed={library.requestAddFeed}
+      />
+
+      <KeyboardShortcutsModal
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
       />
     </div>
   );

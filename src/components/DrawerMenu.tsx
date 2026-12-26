@@ -8,6 +8,7 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   Sun,
+  Video,
   X,
 } from 'lucide-react';
 import { APP_ICON_URL, APP_NAME, APP_VERSION } from '../lib/appInfo';
@@ -22,6 +23,7 @@ interface DrawerMenuProps {
   enabledFeedsCount: number;
   savedCount: number;
   telegramActiveCount: number;
+  youtubeCount?: number;
   amazonCount: number;
   unreadAmazonDropsCount: number;
   unreadNotificationsCount: number;
@@ -30,6 +32,7 @@ interface DrawerMenuProps {
   onOpenFeed: () => void;
   onOpenSaved: () => void;
   onOpenTelegram: () => void;
+  onOpenYouTube?: () => void;
   onOpenAmazon: () => void;
   onOpenAlerts: () => void;
   onOpenSettings: () => void;
@@ -43,6 +46,7 @@ export function DrawerMenu({
   enabledFeedsCount,
   savedCount,
   telegramActiveCount,
+  youtubeCount = 0,
   amazonCount,
   unreadAmazonDropsCount,
   unreadNotificationsCount,
@@ -51,6 +55,7 @@ export function DrawerMenu({
   onOpenFeed,
   onOpenSaved,
   onOpenTelegram,
+  onOpenYouTube,
   onOpenAmazon,
   onOpenAlerts,
   onOpenSettings,
@@ -147,6 +152,18 @@ export function DrawerMenu({
       count: telegramActiveCount > 0 ? telegramActiveCount : undefined,
       onClick: () => navigate(onOpenTelegram),
     },
+    ...(onOpenYouTube
+      ? [
+          {
+            key: 'youtube',
+            label: 'YouTube',
+            icon: Video,
+            active: activeView === 'youtube',
+            count: youtubeCount > 0 ? youtubeCount : undefined,
+            onClick: () => navigate(onOpenYouTube),
+          },
+        ]
+      : []),
     {
       key: 'amazon',
       label: 'Amazon',

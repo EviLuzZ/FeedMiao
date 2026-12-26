@@ -1,5 +1,16 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Bookmark, Check, ExternalLink, ListCollapse, Share2, Tag } from 'lucide-react';
+import {
+  Bookmark,
+  Check,
+  CheckCheck,
+  CircleDot,
+  ExternalLink,
+  Layers,
+  ListCollapse,
+  Share2,
+  StickyNote,
+  Tag,
+} from 'lucide-react';
 import { shareArticle } from '../lib/clientRss';
 import {
   formatArticleTimeIt,
@@ -17,7 +28,12 @@ interface DiscoverCardProps {
   minimal?: boolean;
   matchedTags?: string[];
   saved?: boolean;
+  read?: boolean;
+  hasAnnotation?: boolean;
+  relatedCount?: number;
+  focused?: boolean;
   onToggleSave?: (article: Article) => void;
+  onToggleRead?: (article: Article) => void;
   onSummarize?: (article: Article) => void;
   onOpen: (article: Article) => void;
   onFilterSource?: (feedId: string) => void;
@@ -31,7 +47,12 @@ export const DiscoverCard = memo(function DiscoverCard({
   minimal = false,
   matchedTags,
   saved = false,
+  read = false,
+  hasAnnotation = false,
+  relatedCount = 0,
+  focused = false,
   onToggleSave,
+  onToggleRead,
   onSummarize,
   onOpen,
   onFilterSource,
@@ -74,7 +95,11 @@ export const DiscoverCard = memo(function DiscoverCard({
             onOpen(article);
           }
         }}
-        className="group cursor-pointer py-4 border-b border-pal-lilac/70 dark:border-white/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
+        className={`group cursor-pointer py-4 border-b border-pal-lilac/70 dark:border-white/[0.08] transition-all focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst ${
+          focused
+            ? 'rounded-xl px-2 -mx-2 ring-2 ring-pal-royal/70 dark:ring-pal-amethyst/80'
+            : ''
+        } ${read ? 'opacity-72' : ''}`}
       >
         <div className="flex items-start justify-between gap-4">
           <div className="order-2 w-24 h-24 sm:w-28 sm:h-28 shrink-0 overflow-hidden rounded-xl bg-pal-lilac/30 dark:bg-white/[0.04]">
@@ -139,12 +164,55 @@ export const DiscoverCard = memo(function DiscoverCard({
               )}
             </div>
 
-            {(onSummarize || onToggleSave || safeHref) && (
+            {(onSummarize || onToggleSave || onToggleRead || safeHref) && (
               <div className="flex items-center justify-between gap-2 pt-0.5">
-                <span className="text-[11px] text-pal-subtle dark:text-pal-dark-body/55 truncate">
-                  {article.category}
-                </span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[11px] text-pal-subtle dark:text-pal-dark-body/55 truncate">
+                    {article.category}
+                  </span>
+                  {relatedCount > 0 && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-pal-royal dark:text-pal-amethyst shrink-0">
+                      <Layers className="w-3 h-3" />
+                      <span>+{relatedCount} {relatedCount === 1 ? 'fonte' : 'fonti'}</span>
+                    </span>
+                  )}
+                  {hasAnnotation && (
+                    <span
+                      title="Ha appunti o evidenziazioni"
+                      className="inline-flex items-center text-pal-royal dark:text-pal-amethyst shrink-0"
+                    >
+                      <StickyNote className="w-3 h-3" />
+                    </span>
+                  )}
+                </div>
                 <div className="flex items-center gap-0.5 shrink-0">
+                  {onToggleRead && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleRead(article);
+                      }}
+                      aria-pressed={read}
+                      aria-label={
+                        read
+                          ? `Segna "${article.title}" come non letto`
+                          : `Segna "${article.title}" come letto`
+                      }
+                      title={read ? 'Segna come non letto' : 'Segna come letto'}
+                      className={`inline-flex items-center justify-center h-8 w-8 rounded-lg transition-colors ${
+                        read
+                          ? 'text-pal-royal dark:text-pal-amethyst'
+                          : 'text-pal-muted dark:text-pal-dark-body/70 hover:text-pal-royal dark:hover:text-pal-amethyst hover:bg-pal-lilac/35 dark:hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      {read ? (
+                        <CheckCheck className="w-3.5 h-3.5" />
+                      ) : (
+                        <CircleDot className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
                   {onSummarize && (
                     <button
                       type="button"
@@ -243,6 +311,8 @@ export const DiscoverCard = memo(function DiscoverCard({
         minimal
           ? 'bg-white dark:bg-pal-dark-card ring-1 ring-pal-lilac/65 dark:ring-white/[0.07]'
           : `border ${swatch.cardClass}`
+      } ${focused ? 'ring-2 ring-pal-royal dark:ring-pal-amethyst border-pal-royal dark:border-pal-amethyst' : ''} ${
+        read ? 'opacity-78' : ''
       }`}
     >
       <div className="relative w-full overflow-hidden bg-pal-mist dark:bg-pal-deep aspect-[16/9]">
@@ -292,8 +362,37 @@ export const DiscoverCard = memo(function DiscoverCard({
             )}
           </div>
 
-          {(onSummarize || onToggleSave || safeHref) && (
+          {(onSummarize || onToggleSave || onToggleRead || safeHref) && (
             <div className="flex items-center gap-0.5 shrink-0">
+              {onToggleRead && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleRead(article);
+                  }}
+                  aria-pressed={read}
+                  aria-label={
+                    read
+                      ? `Segna "${article.title}" come non letto`
+                      : `Segna "${article.title}" come letto`
+                  }
+                  title={read ? 'Segna come non letto' : 'Segna come letto'}
+                  className={`inline-flex items-center justify-center min-h-[34px] min-w-[34px] rounded-xl transition-colors shrink-0 ${
+                    read
+                      ? 'text-pal-royal dark:text-pal-amethyst'
+                      : minimal
+                        ? 'text-pal-muted dark:text-pal-dark-body/75 hover:text-pal-royal dark:hover:text-pal-amethyst hover:bg-pal-lilac/35 dark:hover:bg-white/[0.06]'
+                        : 'text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/20'
+                  }`}
+                >
+                  {read ? (
+                    <CheckCheck className="w-4 h-4" />
+                  ) : (
+                    <CircleDot className="w-4 h-4" />
+                  )}
+                </button>
+              )}
               {onSummarize && (
                 <button
                   type="button"
@@ -402,26 +501,51 @@ export const DiscoverCard = memo(function DiscoverCard({
           {article.title}
         </h2>
 
-        {matchedTags && matchedTags.length > 0 && (
-          <div className={`mt-2 flex flex-wrap ${minimal ? 'gap-x-2.5 gap-y-1' : 'gap-1.5'}`}>
-            {matchedTags.map((tag) =>
-              minimal ? (
-                <span
-                  key={tag}
-                  className="text-[11px] font-medium text-pal-royal dark:text-pal-amethyst"
-                >
-                  #{tag}
-                </span>
-              ) : (
-                <span
-                  key={tag}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-pal-royal/12 dark:bg-pal-amethyst/25 text-[11px] font-semibold text-pal-royal dark:text-pal-mist"
-                >
-                  <Tag className="w-2.5 h-2.5" />
-                  <span>{tag}</span>
-                </span>
-              )
+        {(relatedCount > 0 || hasAnnotation || (matchedTags && matchedTags.length > 0)) && (
+          <div className={`mt-2 flex flex-wrap items-center ${minimal ? 'gap-x-2.5 gap-y-1' : 'gap-1.5'}`}>
+            {relatedCount > 0 && (
+              <span
+                className={
+                  minimal
+                    ? 'inline-flex items-center gap-1 text-[11px] font-medium text-pal-royal dark:text-pal-amethyst'
+                    : 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-pal-royal/10 dark:bg-pal-amethyst/22 text-[11px] font-semibold text-pal-royal dark:text-pal-mist'
+                }
+              >
+                <Layers className="w-3 h-3" />
+                <span>Anche su altre {relatedCount} {relatedCount === 1 ? 'fonte' : 'fonti'}</span>
+              </span>
             )}
+            {hasAnnotation && (
+              <span
+                className={
+                  minimal
+                    ? 'inline-flex items-center gap-1 text-[11px] font-medium text-pal-muted dark:text-pal-lilac'
+                    : 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-pal-lilac/35 dark:bg-white/[0.08] text-[11px] font-semibold text-pal-deep dark:text-pal-mist'
+                }
+              >
+                <StickyNote className="w-3 h-3" />
+                <span>Appunti</span>
+              </span>
+            )}
+            {matchedTags &&
+              matchedTags.map((tag) =>
+                minimal ? (
+                  <span
+                    key={tag}
+                    className="text-[11px] font-medium text-pal-royal dark:text-pal-amethyst"
+                  >
+                    #{tag}
+                  </span>
+                ) : (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-pal-royal/12 dark:bg-pal-amethyst/25 text-[11px] font-semibold text-pal-royal dark:text-pal-mist"
+                  >
+                    <Tag className="w-2.5 h-2.5" />
+                    <span>{tag}</span>
+                  </span>
+                )
+              )}
           </div>
         )}
       </div>

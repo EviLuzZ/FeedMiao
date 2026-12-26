@@ -62,7 +62,8 @@ const LIMITS = {
   idMax: 128,
 } as const;
 
-const LS_TOMBSTONES_KEY = 'feedmiao_cloud_tombstones_v1';
+const LS_TOMBSTONES_LEGACY_KEY = 'feedmiao_cloud_tombstones_v1';
+const LS_TOMBSTONES_UID_PREFIX = 'feedmiao_cloud_tombstones_v2_';
 
 export type SyncCollectionName = 'feeds' | 'saved' | 'telegram' | 'amazon';
 
@@ -184,10 +185,17 @@ export function deserializeTombstones(raw: Record<string, unknown>, nowMs = Date
   };
 }
 
-export function loadLocalTombstones(): CloudTombstones {
+function getTombstonesStorageKey(uid?: string | null): string {
+  if (uid && SAFE_ID_RE.test(uid)) {
+    return `${LS_TOMBSTONES_UID_PREFIX}${uid}`;
+  }
+  return LS_TOMBSTONES_LEGACY_KEY;
+}
+
+export function loadLocalTombstones(uid?: string | null): CloudTombstones {
   if (typeof window === 'undefined') return createEmptyTombstones();
   try {
-    const raw = window.localStorage.getItem(LS_TOMBSTONES_KEY);
+    const raw = window.localStorage.getItem(getTombstonesStorageKey(uid));
     if (!raw) return createEmptyTombstones();
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object') return createEmptyTombstones();
@@ -197,12 +205,12 @@ export function loadLocalTombstones(): CloudTombstones {
   }
 }
 
-export function saveLocalTombstones(tombstones: CloudTombstones): void {
+export function saveLocalTombstones(tombstones: CloudTombstones, uid?: string | null): void {
   if (typeof window === 'undefined') return;
   try {
-    const encoded = serializeTombstones('local', tombstones);
+    const encoded = serializeTombstones(uid && SAFE_ID_RE.test(uid) ? uid : 'local', tombstones);
     window.localStorage.setItem(
-      LS_TOMBSTONES_KEY,
+      getTombstonesStorageKey(uid),
       JSON.stringify({
         feeds: encoded.feeds,
         saved: encoded.saved,
@@ -212,6 +220,15 @@ export function saveLocalTombstones(tombstones: CloudTombstones): void {
     );
   } catch {
     // Ignore storage quota errors
+  }
+}
+
+export function clearLocalTombstones(uid?: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(getTombstonesStorageKey(uid));
+  } catch {
+    // Ignore storage errors
   }
 }
 

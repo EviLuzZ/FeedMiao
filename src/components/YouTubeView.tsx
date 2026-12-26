@@ -15,7 +15,6 @@ import {
 import { APP_ICON_URL, APP_NAME } from '../lib/appInfo';
 import { fetchBatchFeeds } from '../lib/clientRss';
 import {
-  clearCachedYouTubeToken,
   connectYouTubeAccount,
   fetchLatestVideosForChannels,
   fetchMyYouTubeProfile,
@@ -23,6 +22,7 @@ import {
   getCachedYouTubeEmail,
   getCachedYouTubeToken,
   isYouTubeUnauthorizedError,
+  revokeAndClearYouTubeToken,
   subscribeYouTubeAuthClear,
   type YouTubeChannelProfile,
   type YouTubeSubscription,
@@ -239,9 +239,9 @@ export function YouTubeView({
     setAuthError(null);
     setApiError(null);
     try {
-      const { user, accessToken } = await connectYouTubeAccount();
+      const { accessToken } = await connectYouTubeAccount();
       setToken(accessToken);
-      setConnectedEmail(user.email || user.displayName || null);
+      setConnectedEmail(null);
       setNeedsReauth(false);
     } catch (err) {
       setAuthError(
@@ -255,7 +255,7 @@ export function YouTubeView({
   };
 
   const handleDisconnect = () => {
-    clearCachedYouTubeToken();
+    revokeAndClearYouTubeToken();
     setToken(null);
     setConnectedEmail(null);
     setProfile(null);

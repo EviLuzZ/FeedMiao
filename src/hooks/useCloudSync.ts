@@ -14,6 +14,7 @@ import type { FeedSource } from '../types/feed';
 import type { AmazonProduct } from '../lib/amazon';
 import {
   amazonDocId,
+  clearLocalTombstones,
   createEmptyTombstones,
   ensureUserProfileDoc,
   feedDocId,
@@ -69,6 +70,30 @@ export interface CloudSyncApplyHandlers {
 
 const DEBOUNCE_MS = 1300;
 const LS_CLOUD_ENABLED_KEY = 'feedmiao_cloud_sync_enabled_v1';
+const LS_LAST_SYNCED_UID_KEY = 'feedmiao_last_synced_uid_v1';
+
+function readLastSyncedUid(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const v = window.localStorage.getItem(LS_LAST_SYNCED_UID_KEY);
+    return v && v.trim() ? v.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLastSyncedUid(uid: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (uid) {
+      window.localStorage.setItem(LS_LAST_SYNCED_UID_KEY, uid);
+    } else {
+      window.localStorage.removeItem(LS_LAST_SYNCED_UID_KEY);
+    }
+  } catch {
+    // Ignore storage error
+  }
+}
 
 function buildFeedMap(uid: string, feeds: FeedSource[]) {
   const map = new Map<
@@ -302,9 +327,10 @@ export function useCloudSync(
   handlersRef.current = handlers;
 
   const readyToPushRef = useRef(false);
+  const activeUidRef = useRef<string | null>(null);
   const prefsExistRemoteRef = useRef(false);
   const tombstonesExistRemoteRef = useRef(false);
-  const tombstonesRef = useRef<CloudTombstones>(loadLocalTombstones());
+  const tombstonesRef = useRef<CloudTombstones>(loadLocalTombstones(readLastSyncedUid()));
   const lastTombstonesSigRef = useRef('');
   const lastPrefsSigRef = useRef('');
   const lastFeedSigsRef = useRef<Map<string, string>>(new Map());
@@ -314,6 +340,7 @@ export function useCloudSync(
   const prevLocalDocIdsRef = useRef<Record<SyncCollectionName, Set<string>>>(
     getLocalDocIds(localState)
   );
+  const prevLocalDocIdsUidRef = useRef<string | null>(readLastSyncedUid());
   const suppressLocalTombstoneDiffRef = useRef(false);
   const pushTimerRef = useRef<number | null>(null);
   const activePushCountRef = useRef(0);
@@ -490,7 +517,7 @@ export function useCloudSync(
 
       if (tombstonesChanged) {
         tombstonesRef.current = mergeTombstones(createEmptyTombstones(), nextTombstones, nowMs);
-        saveLocalTombstones(tombstonesRef.current);
+        saveLocalTombstones(tombstonesRef.current, uid);
       }
 
       const tombstonesSerialized = JSON.stringify(
@@ -518,11 +545,11 @@ export function useCloudSync(
   // Auth state listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (nextUser) => {
+      const nextUid = nextUser?.uid ?? null;
+      const prevUid = activeUidRef.current;
       const verified = nextUser?.emailVerified === true;
-      setUser(nextUser);
-      setEmailVerified(verified);
-      setAuthReady(true);
-      if (!nextUser) {
+
+      if (prevUid !== nextUid) {
         readyToPushRef.current = false;
         prefsExistRemoteRef.current = false;
         tombstonesExistRemoteRef.current = false;
@@ -532,6 +559,16 @@ export function useCloudSync(
         lastSavedSigsRef.current = new Map();
         lastTelegramSigsRef.current = new Map();
         lastAmazonSigsRef.current = new Map();
+        activeUidRef.current = nextUid;
+        tombstonesRef.current = nextUid
+          ? loadLocalTombstones(nextUid)
+          : createEmptyTombstones();
+      }
+
+      setUser(nextUser);
+      setEmailVerified(verified);
+      setAuthReady(true);
+      if (!nextUser) {
         setStatus('signed_out');
         setErrorMessage(null);
         setInfoMessage(null);
@@ -571,15 +608,33 @@ export function useCloudSync(
         if (cancelled) return;
 
         const local = localStateRef.current;
+        const lastSyncedUid = readLastSyncedUid();
+        const isAccountSwitch = Boolean(lastSyncedUid && lastSyncedUid !== uid);
+        const isFirstCloudLoginFromGuest = !lastSyncedUid;
 
-        // Merge remote and local deletion tombstones before merging collections
+        // Strictly isolate local data and tombstones when switching accounts
+        const scopedLocalTombstones = isAccountSwitch
+          ? loadLocalTombstones(uid)
+          : isFirstCloudLoginFromGuest
+            ? mergeTombstones(loadLocalTombstones(uid), loadLocalTombstones(null))
+            : loadLocalTombstones(uid);
+
+        const localFeedsForMerge = isAccountSwitch ? [] : local.feeds;
+        const localSavedForMerge = isAccountSwitch ? [] : local.savedArticles;
+        const localTelegramForMerge = isAccountSwitch ? [] : local.telegramChannels;
+        const localAmazonForMerge = isAccountSwitch ? [] : local.amazonProducts;
+
+        // Merge remote and this user's own deletion tombstones before merging collections
         tombstonesExistRemoteRef.current = remote.tombstones !== null;
         const mergedTombstones = mergeTombstones(
-          loadLocalTombstones(),
+          scopedLocalTombstones,
           remote.tombstones ?? createEmptyTombstones()
         );
         tombstonesRef.current = mergedTombstones;
-        saveLocalTombstones(mergedTombstones);
+        saveLocalTombstones(mergedTombstones, uid);
+        if (isFirstCloudLoginFromGuest) {
+          clearLocalTombstones(null);
+        }
         if (remote.tombstones) {
           lastTombstonesSigRef.current = JSON.stringify(
             serializeTombstones(uid, remote.tombstones)
@@ -601,7 +656,7 @@ export function useCloudSync(
         );
         const mergedFeeds = mergeByKey(
           remote.feeds,
-          local.feeds,
+          localFeedsForMerge,
           (f) => f.url.toLowerCase(),
           100,
           {
@@ -610,7 +665,11 @@ export function useCloudSync(
             getItemTimeMs: (f) => (f.addedAt ? Date.parse(f.addedAt) || 0 : 0),
           }
         );
-        if (remote.feeds.length > 0 || mergedFeeds.length !== local.feeds.length) {
+        if (
+          isAccountSwitch ||
+          remote.feeds.length > 0 ||
+          mergedFeeds.length !== local.feeds.length
+        ) {
           suppressLocalTombstoneDiffRef.current = true;
           handlersRef.current.applyFeeds(mergedFeeds);
         }
@@ -621,7 +680,7 @@ export function useCloudSync(
         );
         const mergedSaved = mergeByKey(
           remote.savedArticles,
-          local.savedArticles,
+          localSavedForMerge,
           (a) => a.articleKey,
           200,
           {
@@ -631,7 +690,11 @@ export function useCloudSync(
           }
         );
         mergedSaved.sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt));
-        if (remote.savedArticles.length > 0 || mergedSaved.length !== local.savedArticles.length) {
+        if (
+          isAccountSwitch ||
+          remote.savedArticles.length > 0 ||
+          mergedSaved.length !== local.savedArticles.length
+        ) {
           suppressLocalTombstoneDiffRef.current = true;
           handlersRef.current.applySavedArticles(mergedSaved);
         }
@@ -642,7 +705,7 @@ export function useCloudSync(
         );
         const mergedTg = mergeByKey(
           remote.telegramChannels,
-          local.telegramChannels,
+          localTelegramForMerge,
           (c) => c.id,
           25,
           {
@@ -651,7 +714,11 @@ export function useCloudSync(
             getItemTimeMs: (c) => Date.parse(c.addedAt) || 0,
           }
         );
-        if (remote.telegramChannels.length > 0 || mergedTg.length !== local.telegramChannels.length) {
+        if (
+          isAccountSwitch ||
+          remote.telegramChannels.length > 0 ||
+          mergedTg.length !== local.telegramChannels.length
+        ) {
           suppressLocalTombstoneDiffRef.current = true;
           handlersRef.current.applyTelegramChannels(mergedTg);
         }
@@ -662,13 +729,24 @@ export function useCloudSync(
         );
         const mergedAmz = mergeAmazonLists(
           remote.amazonProducts,
-          local.amazonProducts,
-          true,
+          localAmazonForMerge,
+          !isAccountSwitch,
           mergedTombstones.amazon
         );
-        if (remote.amazonProducts.length > 0 || mergedAmz.length !== local.amazonProducts.length) {
+        if (
+          isAccountSwitch ||
+          remote.amazonProducts.length > 0 ||
+          mergedAmz.length !== local.amazonProducts.length
+        ) {
           suppressLocalTombstoneDiffRef.current = true;
           handlersRef.current.applyAmazonProducts(mergedAmz);
+        }
+
+        writeLastSyncedUid(uid);
+        if (isAccountSwitch) {
+          setInfoMessage(
+            'Account cambiato: caricati solo i dati di questo profilo, senza mescolare quelli precedenti.'
+          );
         }
 
         // Push any local-only items / initial preferences / tombstones to Firestore
@@ -708,7 +786,7 @@ export function useCloudSync(
             lastTombstonesSigRef.current = remoteSig;
             const merged = mergeTombstones(tombstonesRef.current, incomingTombstones);
             tombstonesRef.current = merged;
-            saveLocalTombstones(merged);
+            saveLocalTombstones(merged, uid);
           },
           onFeeds: (feeds) => {
             const nextMap = buildFeedMap(uid, feeds);
@@ -801,14 +879,22 @@ export function useCloudSync(
     };
   }, [authReady, uid, user, emailVerified, autoSyncEnabled, pushChangesNow]);
 
-  // Track local deletions/re-adds (works even while offline or signed out)
+  // Track local deletions/re-adds (strictly scoped to the owning account UID)
   useEffect(() => {
+    const targetUid = activeUidRef.current ?? readLastSyncedUid();
     const prevIds = prevLocalDocIdsRef.current;
+    const prevOwnerUid = prevLocalDocIdsUidRef.current;
     const nextIds = getLocalDocIds(localState);
     prevLocalDocIdsRef.current = nextIds;
+    prevLocalDocIdsUidRef.current = targetUid;
 
     if (suppressLocalTombstoneDiffRef.current) {
       suppressLocalTombstoneDiffRef.current = false;
+      return;
+    }
+
+    // Never compute deletion diffs across two different account UIDs
+    if (prevOwnerUid !== targetUid) {
       return;
     }
 
@@ -839,7 +925,7 @@ export function useCloudSync(
 
     if (changed) {
       tombstonesRef.current = mergeTombstones(createEmptyTombstones(), nextTombstones, nowMs);
-      saveLocalTombstones(tombstonesRef.current);
+      saveLocalTombstones(tombstonesRef.current, targetUid);
     }
   }, [
     localState.feeds,

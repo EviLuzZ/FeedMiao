@@ -1,15 +1,43 @@
-import {
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  reauthenticateWithPopup,
-  signInWithPopup,
-  type User,
-} from 'firebase/auth';
-import { auth, youtubeGoogleProvider } from './firebase';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import firebaseConfig from '../../firebase-applet-config.json';
+import { auth, YOUTUBE_SCOPES } from './firebase';
 import { isSafeHttpUrl, type FeedSource } from '../types/feed';
 
-// Access token is kept STRICTLY in memory (never localStorage/sessionStorage).
+interface GisTokenResponse {
+  access_token?: string;
+  expires_in?: number | string;
+  error?: string;
+  error_description?: string;
+}
+
+interface GisTokenClient {
+  requestAccessToken: (overrideConfig?: { prompt?: string; hint?: string }) => void;
+}
+
+interface GoogleIdentityWindow extends Window {
+  google?: {
+    accounts?: {
+      oauth2?: {
+        initTokenClient: (config: {
+          client_id: string;
+          scope: string;
+          callback: (response: GisTokenResponse) => void;
+          error_callback?: (error: { type?: string; message?: string }) => void;
+        }) => GisTokenClient;
+        revoke?: (accessToken: string, done?: () => void) => void;
+      };
+    };
+  };
+}
+
+const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
+let gisLoadPromise: Promise<void> | null = null;
+
+// Access token is kept STRICTLY in memory (never localStorage/sessionStorage),
+// bound to the active Firebase Auth UID and expiration timestamp.
 let cachedYouTubeAccessToken: string | null = null;
+let cachedYouTubeOwnerUid: string | null = null;
+let cachedYouTubeExpiresAtMs = 0;
 let cachedYouTubeUserEmail: string | null = null;
 
 export interface YouTubeChannelProfile {
@@ -46,48 +74,219 @@ export function isYouTubeFeed(feed: Pick<FeedSource, 'url' | 'siteUrl'>): boolea
   return isYouTubeUrl(feed.url) || isYouTubeUrl(feed.siteUrl);
 }
 
+function getCurrentUid(): string | null {
+  return auth.currentUser?.uid ?? null;
+}
+
 export function getCachedYouTubeToken(): string | null {
+  if (!cachedYouTubeAccessToken) return null;
+  if (Date.now() >= cachedYouTubeExpiresAtMs) {
+    clearCachedYouTubeToken();
+    return null;
+  }
+  if (cachedYouTubeOwnerUid !== getCurrentUid()) {
+    clearCachedYouTubeToken();
+    return null;
+  }
   return cachedYouTubeAccessToken;
 }
 
 export function getCachedYouTubeEmail(): string | null {
-  return cachedYouTubeUserEmail;
+  return getCachedYouTubeToken() ? cachedYouTubeUserEmail : null;
 }
 
 export function clearCachedYouTubeToken(): void {
   cachedYouTubeAccessToken = null;
+  cachedYouTubeOwnerUid = null;
+  cachedYouTubeExpiresAtMs = 0;
   cachedYouTubeUserEmail = null;
 }
 
+export function revokeAndClearYouTubeToken(): void {
+  const tokenToRevoke = cachedYouTubeAccessToken;
+  clearCachedYouTubeToken();
+  if (!tokenToRevoke || typeof window === 'undefined') return;
+  try {
+    const win = window as GoogleIdentityWindow;
+    win.google?.accounts?.oauth2?.revoke?.(tokenToRevoke);
+  } catch {
+    // Ignore revoke errors on client disconnect
+  }
+}
+
 export function subscribeYouTubeAuthClear(onCleared: () => void): () => void {
+  let prevUid: string | null = getCurrentUid();
   return onAuthStateChanged(auth, (user: User | null) => {
-    if (!user) {
+    const nextUid = user?.uid ?? null;
+    if (!user || nextUid !== prevUid) {
       clearCachedYouTubeToken();
       onCleared();
     }
+    prevUid = nextUid;
   });
 }
 
+function loadGoogleIdentityScript(): Promise<void> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return Promise.reject(new Error('Ambiente browser non disponibile per collegare YouTube.'));
+  }
+  const win = window as GoogleIdentityWindow;
+  if (win.google?.accounts?.oauth2?.initTokenClient) {
+    return Promise.resolve();
+  }
+  if (gisLoadPromise) {
+    return gisLoadPromise;
+  }
+  gisLoadPromise = new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      `script[src="${GIS_SCRIPT_SRC}"]`
+    );
+    if (existing) {
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener(
+        'error',
+        () => {
+          gisLoadPromise = null;
+          reject(
+            new Error(
+              'Impossibile caricare il servizio di autorizzazione Google. Controlla la connessione o usa un canale RSS pubblico.'
+            )
+          );
+        },
+        { once: true }
+      );
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = GIS_SCRIPT_SRC;
+    script.async = true;
+    script.defer = true;
+    script.onload = () => {
+      if (win.google?.accounts?.oauth2?.initTokenClient) {
+        resolve();
+      } else {
+        gisLoadPromise = null;
+        reject(
+          new Error(
+            'Servizio di autorizzazione Google non disponibile in questo browser. Puoi usare i canali RSS YouTube oppure aprire FeedMiao in Chrome.'
+          )
+        );
+      }
+    };
+    script.onerror = () => {
+      gisLoadPromise = null;
+      reject(
+        new Error(
+          'Impossibile caricare il servizio di autorizzazione Google. Controlla la connessione o usa un canale RSS pubblico.'
+        )
+      );
+    };
+    document.head.appendChild(script);
+  });
+  return gisLoadPromise;
+}
+
+/**
+ * Requests a read-only YouTube OAuth access token via Google Identity Services
+ * WITHOUT ever calling Firebase signInWithPopup / reauthenticateWithPopup,
+ * so the active FeedMiao account session can never be switched or disrupted.
+ */
 export async function connectYouTubeAccount(): Promise<{
-  user: User;
   accessToken: string;
 }> {
-  const currentUser = auth.currentUser;
-  const result = currentUser
-    ? await reauthenticateWithPopup(currentUser, youtubeGoogleProvider).catch(() =>
-        signInWithPopup(auth, youtubeGoogleProvider)
-      )
-    : await signInWithPopup(auth, youtubeGoogleProvider);
-
-  const credential = GoogleAuthProvider.credentialFromResult(result);
-  if (!credential?.accessToken) {
+  const clientId = (firebaseConfig as { oAuthClientId?: string }).oAuthClientId?.trim() || '';
+  if (!clientId) {
     throw new Error(
-      'Impossibile ottenere il permesso per leggere YouTube. Riprova concedendo l’accesso in lettura.'
+      'Client OAuth Google non configurato per YouTube. Puoi comunque aggiungere canali YouTube pubblici via RSS.'
     );
   }
-  cachedYouTubeAccessToken = credential.accessToken;
-  cachedYouTubeUserEmail = result.user.email || result.user.displayName || null;
-  return { user: result.user, accessToken: credential.accessToken };
+
+  await loadGoogleIdentityScript();
+
+  const win = window as GoogleIdentityWindow;
+  const oauth2 = win.google?.accounts?.oauth2;
+  if (!oauth2?.initTokenClient) {
+    throw new Error(
+      'Autorizzazione Google non supportata in questa WebView. Apri FeedMiao in Chrome oppure aggiungi canali YouTube pubblici via RSS.'
+    );
+  }
+
+  const ownerUidAtRequest = getCurrentUid();
+  const scopeStr = YOUTUBE_SCOPES.join(' ');
+
+  return await new Promise<{ accessToken: string }>((resolve, reject) => {
+    let settled = false;
+    const finishError = (message: string) => {
+      if (settled) return;
+      settled = true;
+      reject(new Error(message));
+    };
+
+    try {
+      const tokenClient = oauth2.initTokenClient({
+        client_id: clientId,
+        scope: scopeStr,
+        callback: (response) => {
+          if (settled) return;
+          if (response.error) {
+            if (response.error === 'access_denied') {
+              finishError('Permesso di lettura YouTube rifiutato.');
+              return;
+            }
+            finishError(
+              response.error_description ||
+                'Impossibile ottenere il permesso per leggere YouTube.'
+            );
+            return;
+          }
+          const accessToken = response.access_token;
+          if (!accessToken) {
+            finishError(
+              'Impossibile ottenere il permesso per leggere YouTube. Riprova concedendo l’accesso in lettura.'
+            );
+            return;
+          }
+          // Discard token if the FeedMiao account changed while the popup was open
+          if (getCurrentUid() !== ownerUidAtRequest) {
+            finishError(
+              'L’account FeedMiao è cambiato durante l’autorizzazione. Riprova.'
+            );
+            return;
+          }
+          const ttlSeconds = Math.max(60, Number(response.expires_in) || 3500);
+          cachedYouTubeAccessToken = accessToken;
+          cachedYouTubeOwnerUid = ownerUidAtRequest;
+          cachedYouTubeExpiresAtMs = Date.now() + ttlSeconds * 1000;
+          cachedYouTubeUserEmail = null;
+          settled = true;
+          resolve({ accessToken });
+        },
+        error_callback: (err) => {
+          if (err?.type === 'popup_closed') {
+            finishError('Finestra di autorizzazione Google chiusa prima del completamento.');
+            return;
+          }
+          if (err?.type === 'popup_failed_to_open') {
+            finishError(
+              'Popup Google bloccato dal browser o non supportato in questa WebView. Consenti i popup oppure usa un canale RSS pubblico.'
+            );
+            return;
+          }
+          finishError(
+            err?.message ||
+              'Errore durante l’autorizzazione YouTube. Puoi comunque aggiungere canali YouTube via RSS.'
+          );
+        },
+      });
+
+      tokenClient.requestAccessToken({ prompt: 'select_account' });
+    } catch {
+      finishError(
+        'Impossibile avviare la finestra di autorizzazione Google. Apri FeedMiao in Chrome oppure usa i canali RSS pubblici.'
+      );
+    }
+  });
 }
 
 class YouTubeApiError extends Error {

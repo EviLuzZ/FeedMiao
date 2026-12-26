@@ -232,6 +232,93 @@ export function clearLocalTombstones(uid?: string | null): void {
   }
 }
 
+const LS_ACCOUNT_SNAPSHOT_PREFIX = 'feedmiao_local_snapshot_v1_';
+
+export interface LocalAccountSnapshot {
+  preferences: CloudPreferencesPayload | null;
+  feeds: FeedSource[];
+  savedArticles: SavedArticle[];
+  telegramChannels: TelegramChannel[];
+  amazonProducts: AmazonProduct[];
+  savedAt: string;
+}
+
+function getAccountSnapshotKey(uid: string): string | null {
+  if (!uid || !SAFE_ID_RE.test(uid)) return null;
+  return `${LS_ACCOUNT_SNAPSHOT_PREFIX}${uid}`;
+}
+
+export function saveLocalAccountSnapshot(
+  uid: string,
+  snapshot: Omit<LocalAccountSnapshot, 'savedAt'>
+): boolean {
+  if (typeof window === 'undefined') return false;
+  const key = getAccountSnapshotKey(uid);
+  if (!key) return false;
+  try {
+    const payload: LocalAccountSnapshot = {
+      preferences: snapshot.preferences ?? null,
+      feeds: Array.isArray(snapshot.feeds) ? snapshot.feeds.slice(0, LIMITS.maxFeeds) : [],
+      savedArticles: Array.isArray(snapshot.savedArticles)
+        ? snapshot.savedArticles.slice(0, LIMITS.maxSaved)
+        : [],
+      telegramChannels: Array.isArray(snapshot.telegramChannels)
+        ? snapshot.telegramChannels.slice(0, LIMITS.maxTelegram)
+        : [],
+      amazonProducts: Array.isArray(snapshot.amazonProducts)
+        ? snapshot.amazonProducts.slice(0, LIMITS.maxAmazon)
+        : [],
+      savedAt: new Date().toISOString(),
+    };
+    window.localStorage.setItem(key, JSON.stringify(payload));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadLocalAccountSnapshot(uid: string): LocalAccountSnapshot | null {
+  if (typeof window === 'undefined') return null;
+  const key = getAccountSnapshotKey(uid);
+  if (!key) return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<LocalAccountSnapshot> | null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return {
+      preferences:
+        parsed.preferences && typeof parsed.preferences === 'object'
+          ? (parsed.preferences as CloudPreferencesPayload)
+          : null,
+      feeds: Array.isArray(parsed.feeds) ? parsed.feeds.slice(0, LIMITS.maxFeeds) : [],
+      savedArticles: Array.isArray(parsed.savedArticles)
+        ? parsed.savedArticles.slice(0, LIMITS.maxSaved)
+        : [],
+      telegramChannels: Array.isArray(parsed.telegramChannels)
+        ? parsed.telegramChannels.slice(0, LIMITS.maxTelegram)
+        : [],
+      amazonProducts: Array.isArray(parsed.amazonProducts)
+        ? parsed.amazonProducts.slice(0, LIMITS.maxAmazon)
+        : [],
+      savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function clearLocalAccountSnapshot(uid: string): void {
+  if (typeof window === 'undefined') return;
+  const key = getAccountSnapshotKey(uid);
+  if (!key) return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]+$/;
 const VALID_THEMES: readonly ThemeMode[] = ['light', 'dark', 'auto'];
 const VALID_DESIGNS: readonly DesignStyle[] = ['minimal', 'drawer'];

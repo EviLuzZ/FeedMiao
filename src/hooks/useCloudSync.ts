@@ -14,15 +14,18 @@ import type { FeedSource } from '../types/feed';
 import type { AmazonProduct } from '../lib/amazon';
 import {
   amazonDocId,
+  clearLocalAccountSnapshot,
   clearLocalTombstones,
   createEmptyTombstones,
   ensureUserProfileDoc,
   feedDocId,
   fetchAllCloudData,
   hasAnyTombstone,
+  loadLocalAccountSnapshot,
   loadLocalTombstones,
   mergeTombstones,
   savedDocId,
+  saveLocalAccountSnapshot,
   saveLocalTombstones,
   serializeAmazonProduct,
   serializeFeed,
@@ -612,6 +615,20 @@ export function useCloudSync(
         const isAccountSwitch = Boolean(lastSyncedUid && lastSyncedUid !== uid);
         const isFirstCloudLoginFromGuest = !lastSyncedUid;
 
+        // Preserve previous account's unsynced/offline local state before switching to another UID
+        let previousSnapshotSaved = true;
+        let restoredTargetSnapshot = null as ReturnType<typeof loadLocalAccountSnapshot>;
+        if (isAccountSwitch && lastSyncedUid) {
+          previousSnapshotSaved = saveLocalAccountSnapshot(lastSyncedUid, {
+            preferences: local.preferences,
+            feeds: local.feeds,
+            savedArticles: local.savedArticles,
+            telegramChannels: local.telegramChannels,
+            amazonProducts: local.amazonProducts,
+          });
+          restoredTargetSnapshot = loadLocalAccountSnapshot(uid);
+        }
+
         // Strictly isolate local data and tombstones when switching accounts
         const scopedLocalTombstones = isAccountSwitch
           ? loadLocalTombstones(uid)
@@ -619,10 +636,21 @@ export function useCloudSync(
             ? mergeTombstones(loadLocalTombstones(uid), loadLocalTombstones(null))
             : loadLocalTombstones(uid);
 
-        const localFeedsForMerge = isAccountSwitch ? [] : local.feeds;
-        const localSavedForMerge = isAccountSwitch ? [] : local.savedArticles;
-        const localTelegramForMerge = isAccountSwitch ? [] : local.telegramChannels;
-        const localAmazonForMerge = isAccountSwitch ? [] : local.amazonProducts;
+        const localFeedsForMerge = isAccountSwitch
+          ? (restoredTargetSnapshot?.feeds ?? [])
+          : local.feeds;
+        const localSavedForMerge = isAccountSwitch
+          ? (restoredTargetSnapshot?.savedArticles ?? [])
+          : local.savedArticles;
+        const localTelegramForMerge = isAccountSwitch
+          ? (restoredTargetSnapshot?.telegramChannels ?? [])
+          : local.telegramChannels;
+        const localAmazonForMerge = isAccountSwitch
+          ? (restoredTargetSnapshot?.amazonProducts ?? [])
+          : local.amazonProducts;
+        const localPreferencesForFallback = isAccountSwitch
+          ? (restoredTargetSnapshot?.preferences ?? local.preferences)
+          : local.preferences;
 
         // Merge remote and this user's own deletion tombstones before merging collections
         tombstonesExistRemoteRef.current = remote.tombstones !== null;
@@ -730,7 +758,7 @@ export function useCloudSync(
         const mergedAmz = mergeAmazonLists(
           remote.amazonProducts,
           localAmazonForMerge,
-          !isAccountSwitch,
+          !isAccountSwitch || Boolean(restoredTargetSnapshot),
           mergedTombstones.amazon
         );
         if (
@@ -742,24 +770,42 @@ export function useCloudSync(
           handlersRef.current.applyAmazonProducts(mergedAmz);
         }
 
+        if (isAccountSwitch && !remote.preferences && restoredTargetSnapshot?.preferences) {
+          handlersRef.current.applyPreferences(restoredTargetSnapshot.preferences);
+        }
+
         writeLastSyncedUid(uid);
         if (isAccountSwitch) {
-          setInfoMessage(
-            'Account cambiato: caricati solo i dati di questo profilo, senza mescolare quelli precedenti.'
-          );
+          if (!previousSnapshotSaved) {
+            setInfoMessage(
+              'Account cambiato: spazio locale esaurito per salvare una copia del profilo precedente. Ricollegati prima al vecchio account se avevi modifiche non sincronizzate.'
+            );
+          } else if (restoredTargetSnapshot) {
+            setInfoMessage(
+              'Account cambiato: i dati locali del profilo precedente sono stati salvati e sono stati ripristinati i tuoi dati precedenti di questo account.'
+            );
+          } else {
+            setInfoMessage(
+              'Account cambiato: i dati locali del profilo precedente sono stati salvati al sicuro sul dispositivo; caricati solo i dati di questo profilo.'
+            );
+          }
         }
 
         // Push any local-only items / initial preferences / tombstones to Firestore
         localStateRef.current = {
-          preferences: remote.preferences ?? local.preferences,
+          preferences: remote.preferences ?? localPreferencesForFallback,
           feeds: mergedFeeds,
           savedArticles: mergedSaved,
           telegramChannels: mergedTg,
           amazonProducts: mergedAmz,
         };
         prevLocalDocIdsRef.current = getLocalDocIds(localStateRef.current);
+        prevLocalDocIdsUidRef.current = uid;
         await pushChangesNow(uid);
         if (cancelled) return;
+        if (restoredTargetSnapshot) {
+          clearLocalAccountSnapshot(uid);
+        }
 
         readyToPushRef.current = true;
 

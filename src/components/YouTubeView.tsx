@@ -440,6 +440,13 @@ export function YouTubeView({
               <span>Oppure aggiungi un canale RSS</span>
             </button>
           </div>
+
+          {typeof window !== 'undefined' &&
+            Boolean((window as unknown as { SfogliaNative?: unknown }).SfogliaNative) && (
+              <p className="text-[11px] leading-relaxed text-pal-muted dark:text-pal-lilac/85">
+                Nota Android: Google potrebbe bloccare il collegamento OAuth nella WebView integrata dell’APK. Se il popup non si apre, usa i canali RSS YouTube oppure apri FeedMiao in Chrome.
+              </p>
+            )}
         </div>
       )}
 

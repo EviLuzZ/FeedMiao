@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Bookmark,
+  Check,
+  Compass,
   ExternalLink,
+  Mic,
   Play,
   Plus,
   RefreshCw,
@@ -12,7 +15,13 @@ import {
 } from 'lucide-react';
 import { APP_ICON_URL, APP_NAME } from '../lib/appInfo';
 import { fetchBatchFeeds } from '../lib/clientRss';
-import type { YouTubeVideoItem } from '../lib/youtube';
+import {
+  SUGGESTED_YOUTUBE_CHANNELS,
+  SUGGESTED_YOUTUBE_GROUPS,
+  type SuggestedYouTubeChannel,
+  type SuggestedYouTubeGroup,
+  type YouTubeVideoItem,
+} from '../lib/youtube';
 import {
   formatRelativeTimeIt,
   isSafeHttpUrl,
@@ -25,6 +34,7 @@ interface YouTubeViewProps {
   savedKeySet: Set<string>;
   onToggleSave: (article: Article) => void;
   onAddManualChannel: () => void;
+  onAddSuggestedChannel: (channel: SuggestedYouTubeChannel) => void;
   onRemoveFeed: (feedId: string) => void;
   minimal?: boolean;
   showAppIcon?: boolean;
@@ -56,6 +66,7 @@ export function YouTubeView({
   savedKeySet,
   onToggleSave,
   onAddManualChannel,
+  onAddSuggestedChannel,
   onRemoveFeed,
   minimal = false,
   showAppIcon = true,
@@ -66,6 +77,25 @@ export function YouTubeView({
   const [selectedChannelId, setSelectedChannelId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showManageChannels, setShowManageChannels] = useState(false);
+  const [showDiscover, setShowDiscover] = useState(false);
+  const [selectedGroup, setSelectedGroup] = useState<'Tutti' | SuggestedYouTubeGroup>('Tutti');
+
+  const followedFeedUrlSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const f of youtubeFeeds) {
+      set.add(f.url.toLowerCase());
+      if (f.siteUrl) set.add(f.siteUrl.toLowerCase());
+    }
+    return set;
+  }, [youtubeFeeds]);
+
+  const isChannelFollowed = useCallback(
+    (ch: SuggestedYouTubeChannel) =>
+      followedFeedUrlSet.has(ch.feedUrl.toLowerCase()) ||
+      followedFeedUrlSet.has(ch.siteUrl.toLowerCase()) ||
+      youtubeFeeds.some((f) => f.id === `yt_${ch.channelId}`),
+    [followedFeedUrlSet, youtubeFeeds]
+  );
 
   const loadChannels = useCallback(
     async (forceRefresh = false) => {
@@ -142,6 +172,130 @@ export function YouTubeView({
     });
   }, [videos, selectedChannelId, searchQuery]);
 
+  const visibleSuggestions = useMemo(() => {
+    if (selectedGroup === 'Tutti') return SUGGESTED_YOUTUBE_CHANNELS;
+    return SUGGESTED_YOUTUBE_CHANNELS.filter((c) => c.group === selectedGroup);
+  }, [selectedGroup]);
+
+  const discoverPanel = (
+    <div className="space-y-4">
+      <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="h-10 w-10 rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
+              <Mic className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-editorial text-lg font-semibold text-pal-deep dark:text-pal-mist">
+                Podcast e canali più seguiti in Italia
+              </h2>
+              <p className="mt-0.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+                Tocca «Segui» per aggiungere gli ultimi episodi e video solo in questa sezione, senza account Google e separati dal feed RSS.
+              </p>
+            </div>
+          </div>
+          {youtubeFeeds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowDiscover(false)}
+              aria-label="Chiudi suggeriti"
+              className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 transition-colors shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+          {(['Tutti', ...SUGGESTED_YOUTUBE_GROUPS] as const).map((grp) => {
+            const active = selectedGroup === grp;
+            return (
+              <button
+                key={grp}
+                type="button"
+                onClick={() => setSelectedGroup(grp)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap shrink-0 transition-colors ${
+                  active
+                    ? 'bg-pal-royal border-pal-royal text-pal-mist dark:bg-pal-amethyst dark:border-pal-amethyst dark:text-pal-dark-bg'
+                    : 'bg-pal-mist/65 dark:bg-pal-dark-bg border-pal-lilac/70 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
+                }`}
+              >
+                {grp}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {visibleSuggestions.map((ch) => {
+            const followed = isChannelFollowed(ch);
+            return (
+              <div
+                key={ch.channelId}
+                className={`rounded-xl p-3.5 flex items-center justify-between gap-3 transition-colors ${
+                  minimal
+                    ? 'bg-pal-mist/55 dark:bg-pal-dark-bg/70 ring-1 ring-pal-lilac/55 dark:ring-white/[0.06]'
+                    : 'bg-pal-mist/55 dark:bg-pal-dark-bg/70 border border-pal-lilac/65 dark:border-pal-amethyst/22'
+                }`}
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
+                      {ch.name}
+                    </p>
+                  </div>
+                  <p className="text-[11px] leading-snug text-pal-muted dark:text-pal-lilac line-clamp-2">
+                    {ch.description}
+                  </p>
+                  <p className="text-[10.5px] font-medium text-pal-subtle dark:text-pal-lilac/70">
+                    {ch.group} · {ch.handle}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={followed}
+                  onClick={() => onAddSuggestedChannel(ch)}
+                  className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    followed
+                      ? 'bg-pal-lilac/40 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac cursor-default'
+                      : 'bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg'
+                  }`}
+                >
+                  {followed ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Seguito</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Segui</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-pal-lilac/50 dark:border-pal-amethyst/20">
+          <p className="text-[11px] text-pal-muted dark:text-pal-lilac">
+            Cerchi un altro canale? Incolla link o <span className="font-mono">@handle</span>.
+          </p>
+          <button
+            type="button"
+            onClick={onAddManualChannel}
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-white dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/25 transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5 text-pal-royal dark:text-pal-lilac" />
+            <span>Aggiungi un altro canale</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <section className="max-w-3xl mx-auto space-y-5">
       {/* Header */}
@@ -160,7 +314,7 @@ export function YouTubeView({
             <p className="text-xs font-medium leading-4 text-pal-muted dark:text-pal-lilac truncate">
               {youtubeFeeds.length > 0
                 ? `${youtubeFeeds.length} ${youtubeFeeds.length === 1 ? 'canale seguito' : 'canali seguiti'}`
-                : 'I tuoi canali e video YouTube'}
+                : 'Podcast e canali YouTube italiani'}
             </p>
             <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
               YouTube
@@ -168,7 +322,22 @@ export function YouTubeView({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          {youtubeFeeds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowDiscover((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border text-xs font-semibold transition-colors ${
+                showDiscover
+                  ? 'bg-pal-lilac/45 dark:bg-pal-amethyst/25 border-pal-royal/40 text-pal-royal dark:text-pal-mist'
+                  : 'bg-white dark:bg-pal-dark-card border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/25'
+              }`}
+            >
+              <Compass className="w-4 h-4 text-pal-royal dark:text-pal-lilac" />
+              <span>Scopri</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onAddManualChannel}
@@ -190,33 +359,8 @@ export function YouTubeView({
         </div>
       </div>
 
-      {/* Empty State */}
-      {youtubeFeeds.length === 0 && (
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-6 sm:p-7 space-y-4">
-          <div className="flex items-start gap-3.5">
-            <div className="h-11 w-11 rounded-2xl bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac flex items-center justify-center shrink-0">
-              <Video className="w-5 h-5" />
-            </div>
-            <div className="min-w-0 space-y-1">
-              <h2 className="font-editorial text-lg font-semibold text-pal-deep dark:text-pal-mist">
-                Segui i tuoi canali YouTube preferiti
-              </h2>
-              <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-                Incolla l’indirizzo di qualsiasi canale YouTube pubblico (es. <span className="font-mono">@nomecanale</span> o link al canale): gli ultimi video compariranno solo qui, separati dal feed RSS principale. Nessun login Google richiesto.
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onAddManualChannel}
-            className="inline-flex items-center gap-2 min-h-[44px] px-5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Aggiungi il primo canale</span>
-          </button>
-        </div>
-      )}
+      {/* Discovery Screen: always shown when empty, toggleable otherwise */}
+      {(youtubeFeeds.length === 0 || showDiscover) && discoverPanel}
 
       {/* Error Banner */}
       {loadError && (

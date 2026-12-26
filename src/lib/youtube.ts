@@ -11,6 +11,130 @@ export interface YouTubeVideoItem {
   url: string;
 }
 
+export type SuggestedYouTubeGroup = 'Podcast' | 'Attualità' | 'Scienza & Cultura';
+
+export interface SuggestedYouTubeChannel {
+  channelId: string;
+  handle: string;
+  name: string;
+  description: string;
+  group: SuggestedYouTubeGroup;
+  feedUrl: string;
+  siteUrl: string;
+}
+
+export const SUGGESTED_YOUTUBE_GROUPS: readonly SuggestedYouTubeGroup[] = [
+  'Podcast',
+  'Attualità',
+  'Scienza & Cultura',
+];
+
+function makeSuggested(
+  channelId: string,
+  handle: string,
+  name: string,
+  description: string,
+  group: SuggestedYouTubeGroup
+): SuggestedYouTubeChannel {
+  return {
+    channelId,
+    handle,
+    name,
+    description,
+    group,
+    feedUrl: `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`,
+    siteUrl: `https://www.youtube.com/${handle}`,
+  };
+}
+
+// Verified live YouTube RSS feeds (channel_id checked against youtube.com/feeds/videos.xml)
+export const SUGGESTED_YOUTUBE_CHANNELS: readonly SuggestedYouTubeChannel[] = [
+  makeSuggested(
+    'UC0Ku9Mx_Q6MYrnrLpv5R-KA',
+    '@bsmt_basement',
+    'Passa dal BSMT',
+    'Lunghe interviste e chiacchierate con Gianluca Gazzoli',
+    'Podcast'
+  ),
+  makeSuggested(
+    'UCXuc_HVyuWFoWQa1zyyuqJw',
+    '@OneMoreTimePodcast',
+    'One More Time',
+    'Storie di vita e ospiti italiani con Luca Casadei',
+    'Podcast'
+  ),
+  makeSuggested(
+    'UCvbLX67F72gQBrqE4IX5yGA',
+    '@tintoriapodcast',
+    'Tintoria Podcast',
+    'Comicità e interviste con Daniele Tinti e Stefano Rapone',
+    'Podcast'
+  ),
+  makeSuggested(
+    'UCY99TnBJ8xyat2lpeN_hcEA',
+    '@Pulp_podcast',
+    'Pulp Podcast',
+    'Talk, attualità e ospiti con Fedez e Davide Marra',
+    'Podcast'
+  ),
+  makeSuggested(
+    'UCjFcu9AcbSw_0iLoXcb1y7Q',
+    '@cachemirepodcast',
+    'Cachemire Podcast',
+    'Comedy talk con Edoardo Ferrario e Luca Ravenna',
+    'Podcast'
+  ),
+  makeSuggested(
+    'UCsYN70T0gqR5U_xmWnZKcTQ',
+    '@choramedia',
+    'Chora Media',
+    'Inchieste, serie originali e rassegne audio-video',
+    'Podcast'
+  ),
+  makeSuggested(
+    'UCg7mcZKjupbLdsuiMBVTuDw',
+    '@MuschioSelvaggio1',
+    'Muschio Selvaggio',
+    'Puntate e ospiti tra cultura, società e spettacolo',
+    'Podcast'
+  ),
+  makeSuggested(
+    'UC4V3oCikXeSqYQr0hBMARwg',
+    '@breakingitaly',
+    'Breaking Italy',
+    'Notizie italiane e internazionali spiegate ogni giorno',
+    'Attualità'
+  ),
+  makeSuggested(
+    'UCGe1EHmk2SHt9fnpIRchvqg',
+    '@IlPostVideo',
+    'Il Post',
+    'Video, approfondimenti, Indagini e Wilson',
+    'Attualità'
+  ),
+  makeSuggested(
+    'UCx7EWheHmjCW3vX8K2d09vg',
+    '@geopop',
+    'Geopop',
+    'Scienza, ingegneria e mondo contemporaneo spiegati semplice',
+    'Scienza & Cultura'
+  ),
+  makeSuggested(
+    'UCRCWJCFoZUvkkWzIqzfBy6g',
+    '@NovaLectio',
+    'Nova Lectio',
+    'Geopolitica, storia e grandi eventi raccontati in video',
+    'Scienza & Cultura'
+  ),
+  makeSuggested(
+    'UCH-y44M0pvwaZx2rTq0rJoQ',
+    '@BarbascuraX',
+    'Barbascura X',
+    'Divulgazione scientifica e natura raccontate con ironia',
+    'Scienza & Cultura'
+  ),
+];
+
 export function isYouTubeUrl(rawUrl: string): boolean {
   if (!rawUrl) return false;
   return /(^|\/\/)(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(rawUrl);

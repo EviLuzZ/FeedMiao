@@ -3048,6 +3048,16 @@ export default function App() {
             savedKeySet={savedKeySet}
             onToggleSave={handleToggleSaveArticle}
             onAddManualChannel={() => setYoutubeAddChannelOpen(true)}
+            onAddSuggestedChannel={(ch) => {
+              library.requestAddFeed({
+                id: `yt_${ch.channelId}`,
+                name: ch.name,
+                url: ch.feedUrl,
+                siteUrl: ch.siteUrl,
+                category: 'YouTube',
+                faviconUrl: 'https://www.google.com/s2/favicons?domain=youtube.com&sz=64',
+              });
+            }}
             onRemoveFeed={(feedId) => {
               const target = youtubeFeeds.find((f) => f.id === feedId);
               if (target) library.requestRemoveFeed(target);

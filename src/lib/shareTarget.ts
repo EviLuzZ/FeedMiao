@@ -10,20 +10,24 @@ export interface IncomingSharedPayload {
 
 const URL_EXTRACT_RE = /https?:\/\/[^\s<>"')]+/i;
 
+function isHostOrSubdomain(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
 export function classifySharedUrl(rawUrl: string): SharedUrlKind {
   try {
     const parsed = new URL(rawUrl);
-    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
     if (/(^|\.)amazon\./i.test(host) || host === 'amzn.eu' || host === 'amzn.to' || host === 'a.co') {
       return 'amazon';
     }
     if (host === 't.me' || host === 'telegram.me') {
       return 'telegram';
     }
-    if (host.includes('youtube.com') || host === 'youtu.be') {
+    if (isHostOrSubdomain(host, 'youtube.com') || host === 'youtu.be') {
       return 'youtube';
     }
-    if (host.includes('reddit.com') || host === 'redd.it') {
+    if (isHostOrSubdomain(host, 'reddit.com') || host === 'redd.it') {
       return 'reddit';
     }
   } catch {

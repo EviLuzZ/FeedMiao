@@ -23,3 +23,5 @@
 10. **Unbounded Array Injection**: User `alice` updates `/users/alice/sync/preferences` with 500 entries in `notifTags` -> `PERMISSION_DENIED`.
 11. **Value Type Poisoning on Update**: User `alice` updates `/users/alice/amazon/amz_1` setting `currentPrice: "free"` -> `PERMISSION_DENIED`.
 12. **Orphaned Subcollection Write**: User `alice` writes `/users/alice/feeds/f1` before `/users/alice` exists -> `PERMISSION_DENIED`.
+13. **Non-string List Item**: User `alice` updates a preferences string list with `["technology", 42]` -> `PERMISSION_DENIED`.
+14. **Non-map Price History Item**: User `alice` updates an Amazon price history list with a string after a valid map -> `PERMISSION_DENIED`.

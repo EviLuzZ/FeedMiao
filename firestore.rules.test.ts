@@ -129,4 +129,27 @@ export const DIRTY_DOZEN_CASES = [
     payload: { ownerId: 'alice', feedId: 'feed_1' },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 13,
+    name: 'Non-string Value After First List Item',
+    actor: { uid: 'alice', emailVerified: true },
+    op: 'update',
+    path: 'users/alice/sync/preferences',
+    payload: { notifTags: ['technology', 42] },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 14,
+    name: 'Non-map Value After First Price History Item',
+    actor: { uid: 'alice', emailVerified: true },
+    op: 'update',
+    path: 'users/alice/amazon/amz_1',
+    payload: {
+      priceHistory: [
+        { price: 99.99, recordedAt: '2026-01-01T00:00:00.000Z', source: 'auto' },
+        'invalid',
+      ],
+    },
+    expected: 'PERMISSION_DENIED',
+  },
 ] as const;

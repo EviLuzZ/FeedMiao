@@ -49,11 +49,79 @@ service cloud.firestore {
     }
 
     function isBoundedStringList(val, maxLen) {
-      return val is list && val.size() <= maxLen && (val.size() == 0 || val[0] is string);
+      return val is list
+        && val.size() <= maxLen
+        && (val.size() == 0
+          || val.join('__FM_LIST_ITEM_BOUNDARY_7F3A9D__')
+            .split('__FM_LIST_ITEM_BOUNDARY_7F3A9D__') == val);
+    }
+
+    function isMapAt(val, index) {
+      return val.size() <= index || val[index] is map;
     }
 
     function isBoundedPriceHistory(val, maxLen) {
-      return val is list && val.size() <= maxLen && (val.size() == 0 || val[0] is map);
+      return val is list && val.size() <= maxLen
+        && isMapAt(val, 0)
+        && isMapAt(val, 1)
+        && isMapAt(val, 2)
+        && isMapAt(val, 3)
+        && isMapAt(val, 4)
+        && isMapAt(val, 5)
+        && isMapAt(val, 6)
+        && isMapAt(val, 7)
+        && isMapAt(val, 8)
+        && isMapAt(val, 9)
+        && isMapAt(val, 10)
+        && isMapAt(val, 11)
+        && isMapAt(val, 12)
+        && isMapAt(val, 13)
+        && isMapAt(val, 14)
+        && isMapAt(val, 15)
+        && isMapAt(val, 16)
+        && isMapAt(val, 17)
+        && isMapAt(val, 18)
+        && isMapAt(val, 19)
+        && isMapAt(val, 20)
+        && isMapAt(val, 21)
+        && isMapAt(val, 22)
+        && isMapAt(val, 23)
+        && isMapAt(val, 24)
+        && isMapAt(val, 25)
+        && isMapAt(val, 26)
+        && isMapAt(val, 27)
+        && isMapAt(val, 28)
+        && isMapAt(val, 29)
+        && isMapAt(val, 30)
+        && isMapAt(val, 31)
+        && isMapAt(val, 32)
+        && isMapAt(val, 33)
+        && isMapAt(val, 34)
+        && isMapAt(val, 35)
+        && isMapAt(val, 36)
+        && isMapAt(val, 37)
+        && isMapAt(val, 38)
+        && isMapAt(val, 39)
+        && isMapAt(val, 40)
+        && isMapAt(val, 41)
+        && isMapAt(val, 42)
+        && isMapAt(val, 43)
+        && isMapAt(val, 44)
+        && isMapAt(val, 45)
+        && isMapAt(val, 46)
+        && isMapAt(val, 47)
+        && isMapAt(val, 48)
+        && isMapAt(val, 49)
+        && isMapAt(val, 50)
+        && isMapAt(val, 51)
+        && isMapAt(val, 52)
+        && isMapAt(val, 53)
+        && isMapAt(val, 54)
+        && isMapAt(val, 55)
+        && isMapAt(val, 56)
+        && isMapAt(val, 57)
+        && isMapAt(val, 58)
+        && isMapAt(val, 59);
     }
 
     function hasUserProfile(userId) {

@@ -18,7 +18,7 @@ jobs:
           node-version: '24'
 
       - name: Install web dependencies
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
 
       - name: Build web assets
         env:

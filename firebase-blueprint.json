@@ -248,6 +248,11 @@
         "enabled": {
           "type": "boolean"
         },
+        "addedAt": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"
@@ -562,7 +567,7 @@
     },
     "BugReport": {
       "title": "BugReport",
-      "description": "Segnalazione di bug inviata da un utente dell'app e leggibile esclusivamente dall'amministratore.",
+      "description": "Segnalazione di bug inviata da un utente autenticato con email verificata e leggibile esclusivamente dall'amministratore.",
       "type": "object",
       "properties": {
         "reportId": {
@@ -664,7 +669,7 @@
     },
     "/bugReports/{reportId}": {
       "schema": { "$ref": "#/entities/BugReport" },
-      "description": "Segnalazioni bug inviate dagli utenti; lettura, aggiornamento ed eliminazione riservati all'amministratore."
+      "description": "Segnalazioni bug inviate da utenti autenticati con email verificata; lettura, aggiornamento ed eliminazione riservati all'amministratore."
     }
   }
 }

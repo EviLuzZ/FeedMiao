@@ -476,6 +476,7 @@ export function serializeFeed(uid: string, feed: FeedSource) {
   const safeId = feedDocId(feed);
   const safeUrl = clampSafeUrl(feed.url, 1000, 'https://example.com/feed');
   const safeSiteUrl = clampSafeUrl(feed.siteUrl, 1000, safeUrl);
+  const safeAddedAt = clampStr(feed.addedAt, 64, '');
   return {
     docId: safeId,
     data: {
@@ -487,6 +488,7 @@ export function serializeFeed(uid: string, feed: FeedSource) {
       category: clampStr(feed.category, 40, 'Notizie') || 'Notizie',
       faviconUrl: clampSafeUrl(feed.faviconUrl, 1000, ''),
       enabled: feed.enabled !== false,
+      ...(safeAddedAt ? { addedAt: safeAddedAt } : {}),
     },
   };
 }
@@ -494,6 +496,7 @@ export function serializeFeed(uid: string, feed: FeedSource) {
 export function deserializeFeed(raw: Record<string, unknown>, fallbackId: string): FeedSource | null {
   const url = clampSafeUrl(raw.url, 1000, '');
   if (!url) return null;
+  const addedAt = clampStr(raw.addedAt, 64, '');
   return {
     id: clampStr(raw.feedId, 128, fallbackId) || fallbackId,
     name: clampStr(raw.name, 120, 'Sito RSS') || 'Sito RSS',
@@ -502,6 +505,7 @@ export function deserializeFeed(raw: Record<string, unknown>, fallbackId: string
     category: clampStr(raw.category, 40, 'Notizie') || 'Notizie',
     faviconUrl: clampSafeUrl(raw.faviconUrl, 1000, ''),
     enabled: raw.enabled !== false,
+    ...(addedAt ? { addedAt } : {}),
   };
 }
 

@@ -130,6 +130,7 @@ service cloud.firestore {
         && isStringBounded(data.category, 1, 40)
         && isStringBounded(data.faviconUrl, 0, 1000)
         && data.enabled is bool
+        && (!('addedAt' in data) || isStringBounded(data.addedAt, 0, 64))
         && data.updatedAt is timestamp;
     }
 
@@ -325,7 +326,7 @@ service cloud.firestore {
           && isOwner(userId)
           && isValidSyncedFeed(incoming(), userId, feedId)
           && incoming().keys().hasAll(['ownerId', 'feedId', 'name', 'url', 'siteUrl', 'category', 'faviconUrl', 'enabled', 'updatedAt'])
-          && incoming().keys().hasOnly(['ownerId', 'feedId', 'name', 'url', 'siteUrl', 'category', 'faviconUrl', 'enabled', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'feedId', 'name', 'url', 'siteUrl', 'category', 'faviconUrl', 'enabled', 'addedAt', 'updatedAt'])
           && incoming().updatedAt == request.time
           && hasUserProfile(userId);
 
@@ -337,7 +338,7 @@ service cloud.firestore {
           && incoming().ownerId == existing().ownerId
           && incoming().feedId == existing().feedId
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'url', 'siteUrl', 'category', 'faviconUrl', 'enabled', 'updatedAt'])
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'url', 'siteUrl', 'category', 'faviconUrl', 'enabled', 'addedAt', 'updatedAt'])
           && hasUserProfile(userId);
 
         allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(feedId) && isOwner(userId);
@@ -472,7 +473,8 @@ service cloud.firestore {
       allow get: if isValidId(reportId) && isAdmin();
       allow list: if isAdmin();
 
-      allow create: if isValidId(reportId)
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
         && isValidBugReport(incoming(), reportId)
         && incoming().keys().hasAll([
           'reportId', 'category', 'description', 'appVersion', 'platform',
@@ -484,13 +486,11 @@ service cloud.firestore {
           'deviceContext', 'errorLogs', 'reporterUid', 'reporterEmail',
           'status', 'createdAt', 'updatedAt'
         ])
+        && isValidId(incoming().reporterUid)
+        && incoming().reporterUid == request.auth.uid
         && incoming().status == 'open'
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && (
-          (request.auth == null && incoming().reporterUid == '')
-          || (request.auth != null && incoming().reporterUid == request.auth.uid)
-        );
+        && incoming().updatedAt == request.time;
 
       allow update: if isAdmin()
         && isValidId(reportId)

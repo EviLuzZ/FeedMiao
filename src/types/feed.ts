@@ -6,6 +6,7 @@ export interface FeedSource {
   category: string;
   faviconUrl: string;
   enabled: boolean;
+  addedAt?: string;
 }
 
 export interface Article {

@@ -163,6 +163,10 @@ function normalizeFeed(
   const safeFavicon = isSafeHttpUrl(input.faviconUrl)
     ? input.faviconUrl.trim().slice(0, 1000)
     : '';
+  const safeAddedAt =
+    typeof input.addedAt === 'string' && input.addedAt.trim()
+      ? input.addedAt.trim().slice(0, 64)
+      : undefined;
   return {
     id: input.id && input.id.trim() ? input.id.trim() : makeSafeFeedId(safeUrl),
     name: (input.name || 'Sito RSS').trim().slice(0, 120) || 'Sito RSS',
@@ -171,6 +175,7 @@ function normalizeFeed(
     category: (input.category || 'Notizie').trim().slice(0, 40) || 'Notizie',
     faviconUrl: safeFavicon,
     enabled: input.enabled !== false,
+    ...(safeAddedAt ? { addedAt: safeAddedAt } : {}),
   };
 }
 
@@ -194,6 +199,7 @@ function readLocalFeeds(): FeedSource[] {
           category: typeof rec.category === 'string' ? rec.category : 'Notizie',
           faviconUrl: typeof rec.faviconUrl === 'string' ? rec.faviconUrl : '',
           enabled: rec.enabled !== false,
+          addedAt: typeof rec.addedAt === 'string' ? rec.addedAt : undefined,
         })
       );
     }
@@ -491,7 +497,10 @@ export function useFeedLibrary() {
       input: Omit<FeedSource, 'id' | 'enabled'> & { id?: string },
       onSuccess?: () => void
     ) => {
-      const nextItem = normalizeFeed(input);
+      const nextItem = normalizeFeed({
+        ...input,
+        addedAt: input.addedAt || new Date().toISOString(),
+      });
       setFeeds((prev) => {
         if (prev.some((f) => f.url.toLowerCase() === nextItem.url.toLowerCase())) {
           return prev;

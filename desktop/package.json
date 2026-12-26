@@ -1,7 +1,7 @@
 {
   "name": "feedmiao-desktop",
   "private": true,
-  "version": "1.7.10",
+  "version": "1.7.14",
   "description": "FeedMiao — Widget desktop per Windows sincronizzato con smartphone e tablet",
   "main": "main.cjs",
   "scripts": {

@@ -162,6 +162,9 @@ export async function submitBugReportToCloud(input: {
     : 'Altro';
   const cleanEmail = input.reporterEmail.trim().slice(0, 160);
   const cleanUid = input.reporterUid.trim().slice(0, 128);
+  if (!cleanUid || !SAFE_ID_RE.test(cleanUid)) {
+    throw new Error('Devi accedere al tuo account verificato per inviare una segnalazione online.');
+  }
   const cleanVersion = (input.appVersion || APP_VERSION).trim().slice(0, 40) || APP_VERSION;
   const cleanContext = input.deviceContext.replace(/\s+/g, ' ').trim().slice(0, 500);
   const cleanLogs = input.includeErrors ? formatLogsForCloud(input.errorLogs) : [];

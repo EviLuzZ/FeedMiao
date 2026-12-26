@@ -545,10 +545,10 @@ export function SettingsView({
 
   if (subView === 'stats') {
     return (
-      <section className="max-w-3xl mx-auto space-y-6">
+      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-5">
         <SubViewHeader
           title="Statistiche di lettura"
-          subtitle="Cosa leggi e quanto tempo dedichi ai tuoi siti"
+          subtitle="Cosa leggi e quanto tempo dedichi ai tuoi siti."
           onBack={() => {
             setConfirmReset(false);
             setSubView('main');
@@ -557,7 +557,7 @@ export function SettingsView({
             <div
               role="radiogroup"
               aria-label="Intervallo statistiche"
-              className="inline-flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 self-start sm:self-auto"
+              className="inline-flex items-center gap-1 p-1 rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 self-start sm:self-auto"
             >
               {RANGE_OPTIONS.map((opt) => {
                 const active = range === opt.id;
@@ -570,7 +570,7 @@ export function SettingsView({
                     onClick={() => setRange(opt.id)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                       active
-                        ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg'
+                        ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg shadow-xs'
                         : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
                     }`}
                   >
@@ -582,53 +582,53 @@ export function SettingsView({
           }
         />
 
-        {/* 4-Column KPI Summary Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 p-4 sm:p-5">
-            <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac">
+        {/* Unified 4-cell KPI Card */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden grid grid-cols-2 sm:grid-cols-4">
+          <div className="p-4 border-b border-r sm:border-b-0 border-pal-lilac/50 dark:border-pal-amethyst/20">
+            <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac">
               Tempo di lettura
             </p>
-            <p className="mt-2 font-mono tabular-nums text-xl sm:text-2xl font-semibold text-pal-deep dark:text-pal-mist">
+            <p className="mt-1 font-mono tabular-nums text-lg sm:text-xl font-semibold text-pal-deep dark:text-pal-mist">
               {stats.totalSeconds > 0 ? formatDurationIt(stats.totalSeconds) : '0 min'}
             </p>
           </div>
 
-          <div className="rounded-2xl bg-pal-lilac/20 dark:bg-pal-deep/80 border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4 sm:p-5">
-            <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac">
+          <div className="p-4 border-b sm:border-b-0 sm:border-r border-pal-lilac/50 dark:border-pal-amethyst/20">
+            <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac">
               Articoli letti
             </p>
-            <p className="mt-2 font-mono tabular-nums text-xl sm:text-2xl font-semibold text-pal-deep dark:text-pal-mist">
+            <p className="mt-1 font-mono tabular-nums text-lg sm:text-xl font-semibold text-pal-deep dark:text-pal-mist">
               {stats.uniqueArticles}
             </p>
           </div>
 
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 p-4 sm:p-5">
-            <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac">
+          <div className="p-4 border-r border-pal-lilac/50 dark:border-pal-amethyst/20">
+            <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac">
               Media articolo
             </p>
-            <p className="mt-2 font-mono tabular-nums text-xl sm:text-2xl font-semibold text-pal-deep dark:text-pal-mist">
+            <p className="mt-1 font-mono tabular-nums text-lg sm:text-xl font-semibold text-pal-deep dark:text-pal-mist">
               {stats.avgSecondsPerArticle > 0
                 ? formatDurationIt(stats.avgSecondsPerArticle)
                 : '—'}
             </p>
           </div>
 
-          <div className="rounded-2xl bg-pal-amethyst/14 dark:bg-pal-royal/30 border border-pal-amethyst/45 dark:border-pal-amethyst/35 p-4 sm:p-5">
-            <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac">
+          <div className="p-4">
+            <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac">
               Più letta
             </p>
-            <p className="mt-2 font-editorial text-lg sm:text-xl font-semibold text-pal-royal dark:text-pal-mist truncate">
+            <p className="mt-1 font-editorial text-base sm:text-lg font-semibold text-pal-royal dark:text-pal-mist truncate">
               {stats.topCategory || '—'}
             </p>
           </div>
         </div>
 
-        {/* Visual Charts: Always visible (clean zero baseline before first read) */}
-        <div className="grid grid-cols-1 gap-6">
+        {/* Visual Charts: Unified container with hairline divider */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden divide-y divide-pal-lilac/55 dark:divide-pal-amethyst/20">
           {/* Chart 1: 7-Day Reading Duration Bar + Trend Line Chart */}
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 p-5 sm:p-6">
+          <div className="p-4 sm:p-5">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-editorial text-lg font-semibold text-pal-deep dark:text-pal-mist">
+              <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
                 Andamento 7 giorni
               </h2>
               <span className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac">
@@ -637,8 +637,7 @@ export function SettingsView({
               </span>
             </div>
 
-            <div className="mt-5 flex gap-2.5 items-stretch">
-              {/* Y-axis scale labels */}
+            <div className="mt-4 flex gap-2.5 items-stretch">
               <div
                 aria-hidden="true"
                 className="flex flex-col justify-between pb-6 pt-3 text-[10px] font-mono tabular-nums text-pal-subtle dark:text-pal-amethyst text-right w-7 shrink-0"
@@ -648,9 +647,7 @@ export function SettingsView({
                 <span>0m</span>
               </div>
 
-              {/* Plot Area */}
               <div className="relative flex-1 min-w-0">
-                {/* Horizontal gridlines */}
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-0 top-3 bottom-6 flex flex-col justify-between"
@@ -660,7 +657,6 @@ export function SettingsView({
                   <div className="border-t border-pal-lilac/75 dark:border-pal-amethyst/30" />
                 </div>
 
-                {/* SVG Trend Line Overlay */}
                 <svg
                   viewBox="0 0 280 112"
                   preserveAspectRatio="none"
@@ -691,7 +687,6 @@ export function SettingsView({
                   ))}
                 </svg>
 
-                {/* Bars + Day Labels */}
                 <div
                   className="relative z-10 grid grid-cols-7 gap-2 items-end h-[148px] pt-3"
                   aria-label="Grafico tempo di lettura negli ultimi 7 giorni"
@@ -738,9 +733,9 @@ export function SettingsView({
           </div>
 
           {/* Chart 2: SVG Donut Chart — Categories by Reading Time */}
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 p-5 sm:p-6">
+          <div className="p-4 sm:p-5">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-editorial text-lg font-semibold text-pal-deep dark:text-pal-mist">
+              <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
                 Categorie lette
               </h2>
               <span className="text-xs text-pal-muted dark:text-pal-lilac">
@@ -748,8 +743,8 @@ export function SettingsView({
               </span>
             </div>
 
-            <div className="mt-5 flex flex-col sm:flex-row items-center gap-5">
-              <div className="relative w-36 h-36 shrink-0">
+            <div className="mt-4 flex flex-col sm:flex-row items-center gap-5">
+              <div className="relative w-32 h-32 shrink-0">
                 <svg
                   viewBox="0 0 144 144"
                   className="w-full h-full -rotate-90"
@@ -793,7 +788,7 @@ export function SettingsView({
               </div>
 
               {donutSegments.length > 0 ? (
-                <div className="w-full flex-1 space-y-2.5 min-w-0">
+                <div className="w-full flex-1 space-y-2 min-w-0">
                   {donutSegments.map((seg) => (
                     <div
                       key={seg.category}
@@ -833,97 +828,97 @@ export function SettingsView({
           </div>
         </div>
 
-        {stats.totalSessions > 0 && (
-          <div className="space-y-6">
-            {/* Top Read Sites */}
-            {stats.bySource.length > 0 && (
-              <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 p-5 sm:p-6">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="font-editorial text-lg font-semibold text-pal-deep dark:text-pal-mist">
-                    Siti più letti
-                  </h2>
-                  <span className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac">
-                    {stats.bySource.length}{' '}
-                    {stats.bySource.length === 1 ? 'fonte' : 'fonti'}
-                  </span>
-                </div>
+        {/* Siti più letti & Letture recenti unified in one card */}
+        {stats.totalSessions > 0 &&
+          (stats.bySource.length > 0 || stats.recentSessions.length > 0) && (
+            <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden divide-y divide-pal-lilac/55 dark:divide-pal-amethyst/20">
+              {stats.bySource.length > 0 && (
+                <div className="p-4 sm:p-5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
+                      Siti più letti
+                    </h2>
+                    <span className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac">
+                      {stats.bySource.length}{' '}
+                      {stats.bySource.length === 1 ? 'fonte' : 'fonti'}
+                    </span>
+                  </div>
 
-                <div className="mt-4 divide-y divide-pal-lilac/45 dark:divide-pal-amethyst/20">
-                  {stats.bySource.slice(0, 6).map((src) => (
-                    <div
-                      key={src.feedId || src.sourceName}
-                      className="py-3 flex items-center justify-between gap-4"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <SourceFavicon
-                          src={feedFaviconById.get(src.feedId) || ''}
-                          name={src.sourceName}
-                          size="md"
-                        />
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
-                            {src.sourceName}
-                          </p>
-                          <p className="text-xs text-pal-muted dark:text-pal-lilac">
-                            {src.category} ·{' '}
-                            <span className="font-mono tabular-nums">
-                              {src.articles}{' '}
-                              {src.articles === 1 ? 'articolo' : 'articoli'}
-                            </span>
-                          </p>
+                  <div className="mt-2.5 divide-y divide-pal-lilac/40 dark:divide-pal-amethyst/18">
+                    {stats.bySource.slice(0, 6).map((src) => (
+                      <div
+                        key={src.feedId || src.sourceName}
+                        className="py-2.5 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <SourceFavicon
+                            src={feedFaviconById.get(src.feedId) || ''}
+                            name={src.sourceName}
+                            size="md"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
+                              {src.sourceName}
+                            </p>
+                            <p className="text-[11px] text-pal-muted dark:text-pal-lilac">
+                              {src.category} ·{' '}
+                              <span className="font-mono tabular-nums">
+                                {src.articles}{' '}
+                                {src.articles === 1 ? 'articolo' : 'articoli'}
+                              </span>
+                            </p>
+                          </div>
                         </div>
+                        <span className="text-xs font-mono tabular-nums font-semibold text-pal-royal dark:text-pal-lilac shrink-0">
+                          {formatDurationIt(src.seconds)}
+                        </span>
                       </div>
-                      <span className="text-xs font-mono tabular-nums font-semibold text-pal-royal dark:text-pal-lilac shrink-0">
-                        {formatDurationIt(src.seconds)}
-                      </span>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Recent Readings */}
-            {stats.recentSessions.length > 0 && (
-              <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 p-5 sm:p-6">
-                <h2 className="font-editorial text-lg font-semibold text-pal-deep dark:text-pal-mist">
-                  Letture recenti
-                </h2>
-                <div className="mt-3 divide-y divide-pal-lilac/45 dark:divide-pal-amethyst/20">
-                  {stats.recentSessions.slice(0, 5).map((item) => (
-                    <div key={item.id} className="py-3 space-y-1">
-                      <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist line-clamp-2 leading-snug">
-                        {item.title}
-                      </p>
-                      <p className="text-xs text-pal-muted dark:text-pal-lilac">
-                        {item.sourceName}
-                        <span aria-hidden="true" className="mx-1.5">
-                          ·
-                        </span>
-                        <span className="font-mono tabular-nums">
-                          {formatDurationIt(item.durationSec)}
-                        </span>
-                        <span aria-hidden="true" className="mx-1.5">
-                          ·
-                        </span>
-                        <span>{formatRelativeTimeIt(item.startedAt)}</span>
-                      </p>
-                    </div>
-                  ))}
+              {stats.recentSessions.length > 0 && (
+                <div className="p-4 sm:p-5">
+                  <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
+                    Letture recenti
+                  </h2>
+                  <div className="mt-2.5 divide-y divide-pal-lilac/40 dark:divide-pal-amethyst/18">
+                    {stats.recentSessions.slice(0, 5).map((item) => (
+                      <div key={item.id} className="py-2.5 space-y-0.5">
+                        <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist line-clamp-2 leading-snug">
+                          {item.title}
+                        </p>
+                        <p className="text-[11px] text-pal-muted dark:text-pal-lilac">
+                          {item.sourceName}
+                          <span aria-hidden="true" className="mx-1.5">
+                            ·
+                          </span>
+                          <span className="font-mono tabular-nums">
+                            {formatDurationIt(item.durationSec)}
+                          </span>
+                          <span aria-hidden="true" className="mx-1.5">
+                            ·
+                          </span>
+                          <span>{formatRelativeTimeIt(item.startedAt)}</span>
+                        </p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
-        )}
+              )}
+            </div>
+          )}
 
-        {/* Reading Tracking Privacy Toggle & Reset */}
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4 sm:p-5 space-y-4">
+        {/* Privacy Toggle & Reset */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4 sm:p-5 space-y-3.5">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <h3 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+              <h3 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
                 Registra statistiche di lettura
               </h3>
               <p className="mt-0.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-                Salva tempi e argomenti letti solo in locale su questo dispositivo.
+                Salva tempi e argomenti letti solo in locale sul dispositivo.
               </p>
             </div>
             <button
@@ -998,119 +993,120 @@ export function SettingsView({
     }> = [
       { id: 'light', label: 'Chiaro', icon: Sun },
       { id: 'dark', label: 'Scuro', icon: Moon },
-      { id: 'auto', label: 'Automatico', icon: Smartphone },
+      { id: 'auto', label: 'Auto', icon: Smartphone },
     ];
 
     return (
-      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
+      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-5">
         <SubViewHeader
           title="Aspetto"
-          subtitle="Scegli la modalità chiara o scura e personalizza la palette colori dell’app."
+          subtitle="Stile dell’interfaccia, tema chiaro/scuro e colori."
           onBack={() => setSubView('main')}
         />
 
-        {/* Graphic Style Card (Minimal / Menù a panino) */}
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3.5">
-          <div>
-            <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-              Stile grafica
-            </h2>
-            <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac">
-              {designStyle === 'drawer'
-                ? 'Barra compatta in alto con menù a panino laterale e spazio massimo per leggere.'
-                : 'Veste editoriale pulita ed essenziale con barra di navigazione standard.'}
-            </p>
+        {/* Interfaccia: Stile grafica + Tema grouped in one clean card */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden divide-y divide-pal-lilac/55 dark:divide-pal-amethyst/20">
+          <div className="p-4 sm:p-5 space-y-3">
+            <div className="min-w-0">
+              <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
+                Stile grafica
+              </h2>
+              <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac">
+                {designStyle === 'drawer'
+                  ? 'Barra compatta con menù a panino laterale.'
+                  : 'Navigazione essenziale e pulita.'}
+              </p>
+            </div>
+
+            <div
+              role="radiogroup"
+              aria-label="Stile grafico dell'app"
+              className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={designStyle === 'minimal'}
+                onClick={() => onSetDesignStyle('minimal')}
+                className={`inline-flex items-center justify-center min-h-[38px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                  designStyle === 'minimal'
+                    ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg shadow-xs'
+                    : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
+                }`}
+              >
+                Minimal
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={designStyle === 'drawer'}
+                onClick={() => onSetDesignStyle('drawer')}
+                className={`inline-flex items-center justify-center min-h-[38px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                  designStyle === 'drawer'
+                    ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg shadow-xs'
+                    : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
+                }`}
+              >
+                Menù a panino
+              </button>
+            </div>
           </div>
 
-          <div
-            role="radiogroup"
-            aria-label="Stile grafico dell'app"
-            className="grid grid-cols-2 gap-2 p-1.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25"
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={designStyle === 'minimal'}
-              onClick={() => onSetDesignStyle('minimal')}
-              className={`inline-flex items-center justify-center min-h-[42px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                designStyle === 'minimal'
-                  ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg shadow-xs'
-                  : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
-              }`}
+          <div className="p-4 sm:p-5 space-y-3">
+            <div className="min-w-0">
+              <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
+                Tema
+              </h2>
+              <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac">
+                Automatico segue la modalità del dispositivo.
+              </p>
+            </div>
+
+            <div
+              role="radiogroup"
+              aria-label="Tema dell'interfaccia"
+              className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25"
             >
-              Minimal
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={designStyle === 'drawer'}
-              onClick={() => onSetDesignStyle('drawer')}
-              className={`inline-flex items-center justify-center min-h-[42px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                designStyle === 'drawer'
-                  ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg shadow-xs'
-                  : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
-              }`}
-            >
-              Menù a panino
-            </button>
+              {themeOptions.map((opt) => {
+                const active = theme === opt.id;
+                const Icon = opt.icon;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => onSetTheme(opt.id)}
+                    className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2 rounded-lg text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg shadow-xs'
+                        : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        {/* Enclosed Theme Mode Card (Chiaro / Scuro / Automatico) */}
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3.5">
-          <div>
-            <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-              Tema
-            </h2>
-            <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac">
-              Scegli manualmente o segui automaticamente le impostazioni del dispositivo.
-            </p>
-          </div>
-
-          <div
-            role="radiogroup"
-            aria-label="Tema dell'interfaccia"
-            className="grid grid-cols-3 gap-2 p-1.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25"
-          >
-            {themeOptions.map((opt) => {
-              const active = theme === opt.id;
-              const Icon = opt.icon;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => onSetTheme(opt.id)}
-                  className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] px-2 rounded-lg text-xs font-semibold transition-colors ${
-                    active
-                      ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg shadow-xs'
-                      : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{opt.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Color Palettes Card */}
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3.5">
-          <div>
-            <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+        {/* Palette colori: compact swatch grid */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4 sm:p-5 space-y-3.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
               Palette colori
             </h2>
-            <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac">
-              Scegli la combinazione cromatica per l’interfaccia, le card e i grafici.
-            </p>
+            <span className="text-xs text-pal-muted dark:text-pal-lilac truncate">
+              {currentPaletteOption.name} · {currentPaletteOption.subtitle}
+            </span>
           </div>
 
           <div
             role="radiogroup"
             aria-label="Palette colori"
-            className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+            className="grid grid-cols-2 sm:grid-cols-3 gap-2"
           >
             {COLOR_PALETTE_OPTIONS.map((opt) => {
               const active = colorPalette === opt.id;
@@ -1121,43 +1117,37 @@ export function SettingsView({
                   role="radio"
                   aria-checked={active}
                   onClick={() => onSetColorPalette(opt.id)}
-                  className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border text-left transition-colors ${
+                  className={`flex flex-col gap-2 p-2.5 rounded-xl border text-left transition-colors ${
                     active
                       ? 'bg-pal-royal/10 dark:bg-pal-amethyst/20 border-pal-royal dark:border-pal-lilac'
-                      : 'bg-pal-mist/75 dark:bg-pal-dark-bg/55 border-pal-lilac/80 dark:border-pal-amethyst/25 hover:bg-pal-lilac/22 dark:hover:bg-pal-deep'
+                      : 'bg-pal-mist/65 dark:bg-pal-dark-bg/55 border-pal-lilac/70 dark:border-pal-amethyst/22 hover:bg-pal-lilac/22 dark:hover:bg-pal-deep'
                   }`}
                 >
-                  <div className="min-w-0 space-y-2 flex-1">
-                    {/* 5-shade miniature palette strip */}
-                    <div
-                      aria-hidden="true"
-                      className="flex h-3 w-24 rounded-md overflow-hidden border border-black/10 dark:border-white/10"
-                    >
-                      {opt.swatches.map((hex, i) => (
-                        <span
-                          key={i}
-                          style={{ backgroundColor: hex }}
-                          className="flex-1 h-full"
-                        />
-                      ))}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-editorial text-sm font-semibold leading-tight text-pal-deep dark:text-pal-mist truncate">
-                        {opt.name}
-                      </p>
-                      <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac truncate">
-                        {opt.subtitle}
-                      </p>
-                    </div>
-                  </div>
                   <div
-                    className={`flex items-center justify-center h-6 w-6 rounded-full shrink-0 transition-colors ${
-                      active
-                        ? 'bg-pal-royal text-pal-mist dark:bg-pal-lilac dark:text-pal-dark-bg'
-                        : 'border border-pal-lilac dark:border-pal-amethyst/45'
-                    }`}
+                    aria-hidden="true"
+                    className="flex h-3.5 w-full rounded-md overflow-hidden border border-black/10 dark:border-white/10"
                   >
-                    {active && <Check className="w-3.5 h-3.5" />}
+                    {opt.swatches.map((hex, i) => (
+                      <span
+                        key={i}
+                        style={{ backgroundColor: hex }}
+                        className="flex-1 h-full"
+                      />
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between gap-1.5 min-w-0">
+                    <span className="text-xs font-semibold leading-tight text-pal-deep dark:text-pal-mist truncate">
+                      {opt.name}
+                    </span>
+                    <span
+                      className={`flex items-center justify-center h-4 w-4 rounded-full shrink-0 transition-colors ${
+                        active
+                          ? 'bg-pal-royal text-pal-mist dark:bg-pal-lilac dark:text-pal-dark-bg'
+                          : 'border border-pal-lilac/90 dark:border-pal-amethyst/40'
+                      }`}
+                    >
+                      {active && <Check className="w-2.5 h-2.5" />}
+                    </span>
                   </div>
                 </button>
               );
@@ -1170,96 +1160,102 @@ export function SettingsView({
 
   if (subView === 'typography') {
     return (
-      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
+      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-5">
         <SubViewHeader
           title="Scrittura e font"
-          subtitle="Regola la grandezza del testo e scegli uno stile minimal per la lettura."
+          subtitle="Anteprima dal vivo, grandezza del testo e carattere."
           onBack={() => setSubView('main')}
         />
 
-        {/* Live Reading Preview */}
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-2">
-          <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac">
-            Anteprima lettura
-          </p>
-          <p className="font-editorial text-lg font-semibold leading-snug text-pal-deep dark:text-pal-mist">
-            Le notizie del giorno, chiare e senza distrazioni.
-          </p>
-          <p className="text-sm leading-relaxed text-pal-muted dark:text-pal-lilac">
-            Così appariranno i titoli e il testo degli articoli nel tuo feed personale.
-          </p>
-        </div>
-
-        {/* Text Size Stepper & Direct Presets */}
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-              Dimensione testo
-            </h2>
-            <span className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac">
-              {currentSizeOption.label} · {currentSizeOption.short}
-            </span>
+        {/* Anteprima + Dimensione testo unified in one card */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden divide-y divide-pal-lilac/55 dark:divide-pal-amethyst/20">
+          <div className="p-4 sm:p-5 bg-pal-mist/45 dark:bg-pal-dark-bg/35 space-y-1.5">
+            <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac">
+              Anteprima lettura
+            </p>
+            <p className="font-editorial text-lg font-semibold leading-snug text-pal-deep dark:text-pal-mist">
+              Le notizie del giorno, chiare e senza distrazioni.
+            </p>
+            <p className="text-sm leading-relaxed text-pal-muted dark:text-pal-lilac">
+              Così appariranno i titoli e il testo degli articoli nel tuo feed.
+            </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => stepTextSize(-1)}
-              disabled={currentSizeIndex === 0}
-              aria-label="Rimpicciolisci testo"
-              title="Rimpicciolisci testo"
-              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-40 transition-colors shrink-0"
-            >
-              A−
-            </button>
-
-            <div
-              role="group"
-              aria-label="Dimensione del testo"
-              className="grid grid-cols-4 gap-1.5 flex-1 min-w-0"
-            >
-              {TEXT_SIZE_OPTIONS.map((opt) => {
-                const active = textSize === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onSetTextSize(opt.id)}
-                    className={`min-h-[44px] px-1.5 rounded-xl border text-xs font-semibold transition-colors truncate ${
-                      active
-                        ? 'bg-pal-royal border-pal-royal text-pal-mist dark:bg-pal-amethyst dark:border-pal-amethyst dark:text-pal-dark-bg'
-                        : 'bg-pal-mist dark:bg-pal-dark-bg/60 border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
+          <div className="p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
+                Dimensione testo
+              </h2>
+              <span className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac">
+                {currentSizeOption.label} · {currentSizeOption.short}
+              </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => stepTextSize(1)}
-              disabled={currentSizeIndex === TEXT_SIZE_OPTIONS.length - 1}
-              aria-label="Ingrandisci testo"
-              title="Ingrandisci testo"
-              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-40 transition-colors shrink-0"
-            >
-              A+
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => stepTextSize(-1)}
+                disabled={currentSizeIndex === 0}
+                aria-label="Rimpicciolisci testo"
+                title="Rimpicciolisci testo"
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-40 transition-colors shrink-0"
+              >
+                A−
+              </button>
+
+              <div
+                role="group"
+                aria-label="Dimensione del testo"
+                className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 flex-1 min-w-0"
+              >
+                {TEXT_SIZE_OPTIONS.map((opt) => {
+                  const active = textSize === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onSetTextSize(opt.id)}
+                      className={`min-h-[34px] px-1 rounded-lg text-xs font-semibold transition-colors truncate ${
+                        active
+                          ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg shadow-xs'
+                          : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => stepTextSize(1)}
+                disabled={currentSizeIndex === TEXT_SIZE_OPTIONS.length - 1}
+                aria-label="Ingrandisci testo"
+                title="Ingrandisci testo"
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 text-sm font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-40 transition-colors shrink-0"
+              >
+                A+
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Minimal Font Presets */}
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3">
-          <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-            Carattere
-          </h2>
+        {/* Carattere: compact 2-column grid */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4 sm:p-5 space-y-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
+              Carattere
+            </h2>
+            <span className="text-xs text-pal-muted dark:text-pal-lilac truncate">
+              {currentFontOption.name}
+            </span>
+          </div>
 
           <div
             role="radiogroup"
             aria-label="Stile del font"
-            className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+            className="grid grid-cols-1 sm:grid-cols-2 gap-2"
           >
             {FONT_PRESET_OPTIONS.map((opt) => {
               const active = fontPreset === opt.id;
@@ -1270,29 +1266,29 @@ export function SettingsView({
                   role="radio"
                   aria-checked={active}
                   onClick={() => onSetFontPreset(opt.id)}
-                  className={`flex items-center justify-between gap-3 p-3.5 min-h-[56px] rounded-xl border text-left transition-colors ${
+                  className={`flex items-center justify-between gap-3 px-3.5 py-2.5 min-h-[50px] rounded-xl border text-left transition-colors ${
                     active
                       ? 'bg-pal-royal/10 dark:bg-pal-amethyst/22 border-pal-royal dark:border-pal-lilac text-pal-deep dark:text-pal-mist'
-                      : 'bg-pal-mist/80 dark:bg-pal-dark-bg/55 border-pal-lilac/80 dark:border-pal-amethyst/28 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-deep'
+                      : 'bg-pal-mist/65 dark:bg-pal-dark-bg/55 border-pal-lilac/70 dark:border-pal-amethyst/22 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-deep'
                   }`}
                 >
                   <div className="min-w-0">
-                    <p className={`text-base font-semibold leading-tight truncate ${opt.previewClass}`}>
+                    <p className={`text-sm font-semibold leading-tight truncate ${opt.previewClass}`}>
                       {opt.name}
                     </p>
-                    <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac truncate">
+                    <p className="mt-0.5 text-[11px] text-pal-muted dark:text-pal-lilac truncate">
                       {opt.subtitle}
                     </p>
                   </div>
-                  <div
-                    className={`flex items-center justify-center h-6 w-6 rounded-full shrink-0 transition-colors ${
+                  <span
+                    className={`flex items-center justify-center h-5 w-5 rounded-full shrink-0 transition-colors ${
                       active
                         ? 'bg-pal-royal text-pal-mist dark:bg-pal-lilac dark:text-pal-dark-bg'
-                        : 'border border-pal-lilac dark:border-pal-amethyst/45'
+                        : 'border border-pal-lilac/90 dark:border-pal-amethyst/40'
                     }`}
                   >
-                    {active && <Check className="w-3.5 h-3.5" />}
-                  </div>
+                    {active && <Check className="w-3 h-3" />}
+                  </span>
                 </button>
               );
             })}
@@ -1332,29 +1328,29 @@ export function SettingsView({
     };
 
     return (
-      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
+      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-5">
         <SubViewHeader
           title="Voce di lettura"
-          subtitle="Lettura gratuita con la voce italiana integrata del dispositivo, anche offline."
+          subtitle="Voce italiana integrata gratuita del dispositivo, utilizzabile anche offline."
           onBack={() => {
             voicePreview.stop();
             setSubView('main');
           }}
         />
 
-        {/* Free Device Voices List with Inline Sample Preview */}
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3.5">
-          <div className="flex items-start justify-between gap-3">
+        {/* Voci disponibili: clean hairline-divided list */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-pal-lilac/55 dark:border-pal-amethyst/20 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+              <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
                 Voce del dispositivo
               </h2>
               <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac">
                 {loadingVoices
-                  ? 'Ricerca delle voci italiane installate…'
+                  ? 'Ricerca voci italiane…'
                   : displayedDeviceVoices.length === 1
-                    ? 'Premi play per ascoltare un’anteprima della voce disponibile.'
-                    : `Sono disponibili ${displayedDeviceVoices.length} voci italiane sul dispositivo: scegli la tua preferita.`}
+                    ? '1 voce italiana disponibile'
+                    : `${displayedDeviceVoices.length} voci italiane disponibili`}
               </p>
             </div>
             <button
@@ -1363,7 +1359,7 @@ export function SettingsView({
               disabled={loadingVoices}
               aria-label="Aggiorna elenco voci"
               title="Aggiorna elenco voci"
-              className="inline-flex items-center justify-center h-9 w-9 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-deep disabled:opacity-50 transition-colors shrink-0"
+              className="inline-flex items-center justify-center h-9 w-9 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/70 dark:border-pal-amethyst/25 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-deep disabled:opacity-50 transition-colors shrink-0"
             >
               <RefreshCw className={`w-4 h-4 ${loadingVoices ? 'animate-spin' : ''}`} />
             </button>
@@ -1372,7 +1368,7 @@ export function SettingsView({
           <div
             role="radiogroup"
             aria-label="Voce italiana del dispositivo"
-            className="space-y-2.5"
+            className="divide-y divide-pal-lilac/45 dark:divide-pal-amethyst/18"
           >
             {displayedDeviceVoices.map((dv) => {
               const sampleKey = dv.uri || 'device-default';
@@ -1384,10 +1380,8 @@ export function SettingsView({
               return (
                 <div
                   key={sampleKey}
-                  className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-colors ${
-                    active
-                      ? 'bg-pal-royal/10 dark:bg-pal-amethyst/22 border-pal-royal dark:border-pal-lilac'
-                      : 'bg-pal-mist/80 dark:bg-pal-dark-bg/55 border-pal-lilac/80 dark:border-pal-amethyst/28 hover:bg-pal-lilac/25 dark:hover:bg-pal-deep'
+                  className={`flex items-center justify-between gap-3 px-4 sm:px-5 py-3 transition-colors ${
+                    active ? 'bg-pal-royal/6 dark:bg-pal-amethyst/12' : ''
                   }`}
                 >
                   <button
@@ -1395,28 +1389,26 @@ export function SettingsView({
                     role="radio"
                     aria-checked={active}
                     onClick={() => onSetTtsDeviceVoiceUri(dv.uri)}
-                    className="flex items-center gap-3 min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac rounded-lg"
+                    className="flex items-center gap-3 min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac rounded-lg py-0.5"
                   >
-                    <div
-                      className={`flex items-center justify-center h-6 w-6 rounded-full shrink-0 transition-colors ${
+                    <span
+                      className={`flex items-center justify-center h-5 w-5 rounded-full shrink-0 transition-colors ${
                         active
                           ? 'bg-pal-royal text-pal-mist dark:bg-pal-lilac dark:text-pal-dark-bg'
-                          : 'border border-pal-lilac dark:border-pal-amethyst/45'
+                          : 'border border-pal-lilac/90 dark:border-pal-amethyst/40'
                       }`}
                     >
-                      {active && <Check className="w-3.5 h-3.5" />}
-                    </div>
+                      {active && <Check className="w-3 h-3" />}
+                    </span>
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
                         {dv.name}
-                        <span className="ml-2 text-xs font-medium text-pal-muted dark:text-pal-lilac">
+                        <span className="ml-1.5 text-[11px] font-normal text-pal-muted dark:text-pal-lilac">
                           {dv.lang}
                         </span>
                       </p>
-                      <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac line-clamp-2">
-                        {dv.network
-                          ? 'Voce gratuita del dispositivo (richiede connessione).'
-                          : 'Voce gratuita integrata, funziona anche offline.'}
+                      <p className="text-[11px] text-pal-muted dark:text-pal-lilac truncate">
+                        {dv.network ? 'Richiede connessione' : 'Offline'}
                       </p>
                     </div>
                   </button>
@@ -1429,18 +1421,18 @@ export function SettingsView({
                         ? `Ferma anteprima di ${dv.name}`
                         : `Ascolta anteprima di ${dv.name}`
                     }
-                    className={`inline-flex items-center justify-center h-9 px-3 rounded-xl text-xs font-semibold gap-1.5 shrink-0 transition-colors ${
+                    className={`inline-flex items-center justify-center h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 shrink-0 transition-colors ${
                       isPlayingSample || isLoadingSample
                         ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg'
-                        : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
+                        : 'bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
                     }`}
                   >
                     {isLoadingSample ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <Loader2 className="w-3 h-3 animate-spin" />
                     ) : isPlayingSample ? (
-                      <Square className="w-3 h-3 fill-current" />
+                      <Square className="w-2.5 h-2.5 fill-current" />
                     ) : (
-                      <Play className="w-3 h-3 fill-current" />
+                      <Play className="w-2.5 h-2.5 fill-current" />
                     )}
                     <span className="hidden sm:inline">
                       {isLoadingSample ? 'Avvio…' : isPlayingSample ? 'Ferma' : 'Prova'}
@@ -1454,37 +1446,37 @@ export function SettingsView({
           {voicePreview.status === 'error' && voicePreview.errorMessage && (
             <p
               role="status"
-              className="rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 px-3.5 py-2.5 text-xs text-pal-deep dark:text-pal-mist"
+              className="mx-4 sm:mx-5 mb-3.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 px-3.5 py-2.5 text-xs text-pal-deep dark:text-pal-mist"
             >
               {voicePreview.errorMessage}
             </p>
           )}
 
           {isAndroidNative && (
-            <div className="pt-2 border-t border-pal-lilac/50 dark:border-pal-amethyst/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="px-4 sm:px-5 py-3 border-t border-pal-lilac/55 dark:border-pal-amethyst/20 bg-pal-mist/40 dark:bg-pal-dark-bg/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <p className="text-xs text-pal-muted dark:text-pal-lilac">
-                Vuoi altre voci italiane gratuite? Puoi scaricarle dalle impostazioni vocali di Android.
+                Puoi scaricare altre voci italiane dalle impostazioni di Android.
               </p>
               <button
                 type="button"
                 onClick={() => openNativeTtsSettings()}
-                className="inline-flex items-center justify-center h-9 px-3.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/85 dark:border-pal-amethyst/35 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/25 dark:hover:bg-pal-deep transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center h-8 px-3 rounded-lg bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/25 dark:hover:bg-pal-deep transition-colors whitespace-nowrap shrink-0"
               >
-                Impostazioni vocali Android
+                Impostazioni vocali
               </button>
             </div>
           )}
         </div>
 
-        {/* Default Reading Speed */}
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3.5">
+        {/* Velocità di lettura: unified segmented control */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+              <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
                 Velocità predefinita
               </h2>
               <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac">
-                Puoi cambiarla in qualsiasi momento anche dentro il lettore dell’articolo.
+                Modificabile anche durante l’ascolto dell’articolo.
               </p>
             </div>
             <span className="text-xs font-mono tabular-nums font-semibold text-pal-royal dark:text-pal-lilac shrink-0">
@@ -1495,7 +1487,7 @@ export function SettingsView({
           <div
             role="radiogroup"
             aria-label="Velocità di lettura predefinita"
-            className="grid grid-cols-5 gap-1.5"
+            className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25"
           >
             {TTS_RATE_OPTIONS.map((rateOpt) => {
               const active = ttsRate === rateOpt;
@@ -1506,10 +1498,10 @@ export function SettingsView({
                   role="radio"
                   aria-checked={active}
                   onClick={() => onSetTtsRate(rateOpt)}
-                  className={`min-h-[42px] px-1 rounded-xl border text-xs font-mono tabular-nums font-semibold transition-colors ${
+                  className={`min-h-[38px] px-1 rounded-lg text-xs font-mono tabular-nums font-semibold transition-colors ${
                     active
-                      ? 'bg-pal-royal border-pal-royal text-pal-mist dark:bg-pal-amethyst dark:border-pal-amethyst dark:text-pal-dark-bg'
-                      : 'bg-pal-mist dark:bg-pal-dark-bg/60 border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
+                      ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg shadow-xs'
+                      : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
                   }`}
                 >
                   {formatTtsRate(rateOpt)}
@@ -1518,10 +1510,6 @@ export function SettingsView({
             })}
           </div>
         </div>
-
-        <p className="px-1 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-          La lettura utilizza gratuitamente il sintetizzatore vocale del dispositivo (nessun costo e funzionamento offline).
-        </p>
       </section>
     );
   }
@@ -1560,105 +1548,98 @@ export function SettingsView({
     };
 
     return (
-      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
+      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-5">
         <SubViewHeader
           title="Widget feed"
-          subtitle="Regola la grandezza della scrittura nel widget e aggiungilo alla schermata Home."
+          subtitle="Dimensione del testo sul widget e aggiunta alla schermata Home."
           onBack={() => {
             setPinNotice(null);
             setSubView('main');
           }}
         />
 
-        {/* Widget Font Size Controls */}
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-                Dimensione scrittura
-              </h2>
-              <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac">
-                Ingrandisci o rimpicciolisci il testo mostrato sulle schede del widget.
-              </p>
-            </div>
-            <span className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac shrink-0">
-              {currentWidgetSizeOption.titleSp} pt
-            </span>
-          </div>
-
-          <div className="rounded-xl bg-pal-mist/85 dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 px-4 py-3.5">
+        {/* Anteprima + Dimensione scrittura unified */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden divide-y divide-pal-lilac/55 dark:divide-pal-amethyst/20">
+          <div className="p-4 sm:p-5 bg-pal-mist/45 dark:bg-pal-dark-bg/35 space-y-1">
             <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac">
-              Esempio titolo
+              Anteprima titolo nel widget
             </p>
             <p
-              className={`mt-1 font-editorial font-semibold leading-snug text-pal-deep dark:text-pal-mist ${currentWidgetSizeOption.previewClass}`}
+              className={`font-editorial font-semibold leading-snug text-pal-deep dark:text-pal-mist ${currentWidgetSizeOption.previewClass}`}
             >
               Così appariranno i titoli nel widget.
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => stepWidgetSize(-1)}
-              disabled={currentWidgetSizeIndex === 0}
-              aria-label="Rimpicciolisci scrittura del widget"
-              title="Rimpicciolisci scrittura"
-              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-40 transition-colors shrink-0"
-            >
-              A−
-            </button>
-
-            <div
-              role="radiogroup"
-              aria-label="Dimensione della scrittura del widget"
-              className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 flex-1 min-w-0"
-            >
-              {WIDGET_TEXT_SIZE_OPTIONS.map((opt) => {
-                const active = widgetTextSize === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => handleSetWidgetSize(opt.id)}
-                    className={`min-h-[44px] px-1.5 rounded-xl border text-xs font-semibold transition-colors truncate ${
-                      active
-                        ? 'bg-pal-royal border-pal-royal text-pal-mist dark:bg-pal-amethyst dark:border-pal-amethyst dark:text-pal-dark-bg'
-                        : 'bg-pal-mist dark:bg-pal-dark-bg/60 border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
+          <div className="p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
+                Dimensione scrittura
+              </h2>
+              <span className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac shrink-0">
+                {currentWidgetSizeOption.titleSp} pt
+              </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => stepWidgetSize(1)}
-              disabled={currentWidgetSizeIndex === WIDGET_TEXT_SIZE_OPTIONS.length - 1}
-              aria-label="Ingrandisci scrittura del widget"
-              title="Ingrandisci scrittura"
-              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-40 transition-colors shrink-0"
-            >
-              A+
-            </button>
-          </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => stepWidgetSize(-1)}
+                disabled={currentWidgetSizeIndex === 0}
+                aria-label="Rimpicciolisci scrittura del widget"
+                title="Rimpicciolisci scrittura"
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-40 transition-colors shrink-0"
+              >
+                A−
+              </button>
 
-          <p className="text-[11px] leading-relaxed text-pal-muted dark:text-pal-lilac">
-            La modifica viene applicata subito al widget sulla schermata Home.
-          </p>
+              <div
+                role="radiogroup"
+                aria-label="Dimensione della scrittura del widget"
+                className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 flex-1 min-w-0"
+              >
+                {WIDGET_TEXT_SIZE_OPTIONS.map((opt) => {
+                  const active = widgetTextSize === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => handleSetWidgetSize(opt.id)}
+                      className={`min-h-[34px] px-1 rounded-lg text-xs font-semibold transition-colors truncate ${
+                        active
+                          ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg shadow-xs'
+                          : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => stepWidgetSize(1)}
+                disabled={currentWidgetSizeIndex === WIDGET_TEXT_SIZE_OPTIONS.length - 1}
+                aria-label="Ingrandisci scrittura del widget"
+                title="Ingrandisci scrittura"
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 text-sm font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-40 transition-colors shrink-0"
+              >
+                A+
+              </button>
+            </div>
+          </div>
         </div>
 
-        {/* One-tap Android Pin + Instructions */}
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-4">
+        {/* Aggiunta alla schermata Home */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4 sm:p-5 space-y-3.5">
           {canPin && (
             <button
               type="button"
               onClick={handlePinWidget}
-              className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold transition-colors"
+              className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold transition-colors"
             >
               <Plus className="w-4 h-4" />
               <span>Aggiungi alla schermata Home</span>
@@ -1671,14 +1652,14 @@ export function SettingsView({
             </p>
           )}
 
-          <div className="space-y-2">
+          <div className={canPin || pinNotice ? 'pt-3 border-t border-pal-lilac/55 dark:border-pal-amethyst/20 space-y-2' : 'space-y-2'}>
             <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
               Come aggiungerlo su Android / Tablet
             </h2>
-            <ol className="space-y-1.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac list-decimal list-inside">
+            <ol className="space-y-1 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac list-decimal list-inside">
               <li>Tieni premuto su uno spazio vuoto della schermata Home.</li>
-              <li>Tocca «Widget» e cerca «{APP_NAME}» nell’elenco.</li>
-              <li>Trascina il widget dove preferisci e ridimensionalo liberamente: carica gli articoli in continuo scorrendo verso il basso e mostra lo stesso indicatore di aggiornamento dei feed.</li>
+              <li>Tocca «Widget» e cerca «{APP_NAME}».</li>
+              <li>Trascinalo e ridimensionalo liberamente per scorrere gli articoli.</li>
             </ol>
           </div>
         </div>
@@ -1711,10 +1692,10 @@ export function SettingsView({
     const archiveBytes = getArchiveStorageBytes();
 
     return (
-      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
+      <section className="max-w-2xl md:max-w-3xl mx-auto space-y-5">
         <SubViewHeader
           title="Backup e ripristino"
-          subtitle="Esporta o importa in un solo file siti, categorie, aspetto, font, notifiche e statistiche di lettura."
+          subtitle="Esporta o importa siti, preferenze, notifiche e statistiche in un solo file."
           onBack={() => {
             setBackupNotice(null);
             setArchiveNotice(null);
@@ -1723,173 +1704,160 @@ export function SettingsView({
           }}
         />
 
-        {/* Saved Data Summary */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4">
-            <p className="text-[11px] text-pal-muted dark:text-pal-lilac">Siti salvati</p>
+        {/* Unified 4-cell Summary Card */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden grid grid-cols-2 sm:grid-cols-4">
+          <div className="p-4 border-b border-r sm:border-b-0 border-pal-lilac/50 dark:border-pal-amethyst/20">
+            <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac">Siti</p>
             <p className="mt-1 font-mono tabular-nums text-xl font-semibold text-pal-deep dark:text-pal-mist">
               {feeds.length}
             </p>
           </div>
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4">
-            <p className="text-[11px] text-pal-muted dark:text-pal-lilac">Categorie create</p>
+          <div className="p-4 border-b sm:border-b-0 sm:border-r border-pal-lilac/50 dark:border-pal-amethyst/20">
+            <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac">Categorie</p>
             <p className="mt-1 font-mono tabular-nums text-xl font-semibold text-pal-deep dark:text-pal-mist">
               {customCategoriesCount}
             </p>
           </div>
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4">
-            <p className="text-[11px] text-pal-muted dark:text-pal-lilac">Letture salvate</p>
+          <div className="p-4 border-r border-pal-lilac/50 dark:border-pal-amethyst/20">
+            <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac">Letture</p>
             <p className="mt-1 font-mono tabular-nums text-xl font-semibold text-pal-deep dark:text-pal-mist">
               {sessions.length}
             </p>
           </div>
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4">
-            <p className="text-[11px] text-pal-muted dark:text-pal-lilac">Tag notifiche</p>
+          <div className="p-4">
+            <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac">Tag notifiche</p>
             <p className="mt-1 font-mono tabular-nums text-xl font-semibold text-pal-deep dark:text-pal-mist">
               {notificationSettings.tags.length}
             </p>
           </div>
         </div>
 
-        {/* Export & Import Controls */}
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-4">
-          <input
-            ref={backupFileInputRef}
-            type="file"
-            accept=".json,.opml,.xml,application/json,text/xml,application/xml"
-            onChange={handleFileSelected}
-            className="hidden"
-            aria-label="Seleziona file di backup FeedMiao o OPML"
-          />
+        {/* Backup & Archivio offline unified in one card */}
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden divide-y divide-pal-lilac/55 dark:divide-pal-amethyst/20">
+          <div className="p-4 sm:p-5 space-y-3.5">
+            <input
+              ref={backupFileInputRef}
+              type="file"
+              accept=".json,.opml,.xml,application/json,text/xml,application/xml"
+              onChange={handleFileSelected}
+              className="hidden"
+              aria-label="Seleziona file di backup FeedMiao o OPML"
+            />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={handleExport}
-              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-2.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold transition-colors"
-            >
-              <Download className="w-4 h-4 shrink-0" />
-              <span>Esporta salvataggi</span>
-            </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={handleExport}
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold transition-colors"
+              >
+                <Download className="w-4 h-4 shrink-0" />
+                <span>Esporta salvataggi</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => backupFileInputRef.current?.click()}
-              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-4 py-2.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/85 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/55 text-sm font-semibold transition-colors"
-            >
-              <Upload className="w-4 h-4 shrink-0" />
-              <span>Importa salvataggi</span>
-            </button>
-          </div>
-
-          {backupNotice && (
-            <div
-              role="status"
-              className={`rounded-xl px-3.5 py-2.5 text-xs leading-relaxed border ${
-                backupNotice.tone === 'ok'
-                  ? 'bg-pal-mist dark:bg-pal-dark-bg/75 border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist'
-                  : 'bg-pal-royal/12 dark:bg-pal-amethyst/18 border-pal-royal/35 dark:border-pal-lilac/35 text-pal-deep dark:text-pal-mist'
-              }`}
-            >
-              {backupNotice.text}
+              <button
+                type="button"
+                onClick={() => backupFileInputRef.current?.click()}
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/55 text-sm font-semibold transition-colors"
+              >
+                <Upload className="w-4 h-4 shrink-0" />
+                <span>Importa salvataggi</span>
+              </button>
             </div>
-          )}
 
-          <div className="pt-1 space-y-1.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-            <p>
-              <strong className="font-semibold text-pal-deep dark:text-pal-mist">
-                Esporta:
-              </strong>{' '}
-              crea un file <span className="font-mono">.json</span> con siti, categorie personalizzate, tema, palette, font, tag notifiche, aggiornamento automatico, repository GitHub e statistiche di lettura.
-            </p>
-            <p>
-              <strong className="font-semibold text-pal-deep dark:text-pal-mist">
-                Importa:
-              </strong>{' '}
-              ripristina un backup completo di {APP_NAME} (<span className="font-mono">.json</span>) oppure un elenco di feed RSS standard (<span className="font-mono">.opml</span> / <span className="font-mono">.xml</span>) senza perdere i siti già salvati.
+            {backupNotice && (
+              <div
+                role="status"
+                className={`rounded-xl px-3.5 py-2.5 text-xs leading-relaxed border ${
+                  backupNotice.tone === 'ok'
+                    ? 'bg-pal-mist dark:bg-pal-dark-bg/75 border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist'
+                    : 'bg-pal-royal/12 dark:bg-pal-amethyst/18 border-pal-royal/35 dark:border-pal-lilac/35 text-pal-deep dark:text-pal-mist'
+                }`}
+              >
+                {backupNotice.text}
+              </div>
+            )}
+
+            <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+              Esporta un file <span className="font-mono">.json</span> completo oppure importa un backup {APP_NAME} (<span className="font-mono">.json</span>) o un elenco feed RSS (<span className="font-mono">.opml</span> / <span className="font-mono">.xml</span>) senza perdere i siti salvati.
             </p>
           </div>
-        </div>
 
-        {/* Local Article Archive Management */}
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3.5">
-          <div className="flex items-start justify-between gap-3">
+          <div className="p-4 sm:p-5 space-y-3">
             <div className="min-w-0">
-              <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+              <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
                 Archivio articoli offline
               </h2>
               <p className="mt-0.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
                 <span className="font-mono tabular-nums">{articles.length}</span>{' '}
                 {articles.length === 1 ? 'articolo in cache' : 'articoli in cache'}
-                {archiveBytes > 0 ? ` · circa ${formatBytesIt(archiveBytes)}` : ''}.
-                Usato per lo scorrimento infinito e la lettura rapida.
+                {archiveBytes > 0 ? ` · circa ${formatBytesIt(archiveBytes)}` : ''}. Usato per lettura rapida e scorrimento offline.
               </p>
             </div>
-          </div>
 
-          {archiveNotice && (
-            <div
-              role="status"
-              className="rounded-xl px-3.5 py-2.5 text-xs leading-relaxed bg-pal-mist dark:bg-pal-dark-bg/75 border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist flex items-center justify-between gap-3"
-            >
-              <span>{archiveNotice}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setArchiveNotice(null);
-                  onRefreshFeeds();
-                }}
-                disabled={loadingFeeds || feeds.filter((f) => f.enabled).length === 0}
-                className="font-semibold text-pal-royal dark:text-pal-lilac hover:underline whitespace-nowrap shrink-0 disabled:opacity-50"
+            {archiveNotice && (
+              <div
+                role="status"
+                className="rounded-xl px-3.5 py-2.5 text-xs leading-relaxed bg-pal-mist dark:bg-pal-dark-bg/75 border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist flex items-center justify-between gap-3"
               >
-                Ricarica ora
-              </button>
-            </div>
-          )}
-
-          {articles.length > 0 && (
-            <div className="pt-1">
-              {confirmClearArchive ? (
-                <div className="space-y-2.5">
-                  <p className="text-xs text-pal-deep dark:text-pal-mist">
-                    Vuoi svuotare la cache degli articoli del feed? I tuoi siti, tag, preferiti salvati e statistiche resteranno intatti.
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClearArchive();
-                        setConfirmClearArchive(false);
-                        setArchiveNotice('Archivio svuotato.');
-                      }}
-                      className="flex-1 py-2 px-3 rounded-xl bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
-                    >
-                      Conferma pulizia
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmClearArchive(false)}
-                      className="py-2 px-3 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-medium text-pal-muted dark:text-pal-lilac"
-                    >
-                      Annulla
-                    </button>
-                  </div>
-                </div>
-              ) : (
+                <span>{archiveNotice}</span>
                 <button
                   type="button"
                   onClick={() => {
                     setArchiveNotice(null);
-                    setConfirmClearArchive(true);
+                    onRefreshFeeds();
                   }}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline"
+                  disabled={loadingFeeds || feeds.filter((f) => f.enabled).length === 0}
+                  className="font-semibold text-pal-royal dark:text-pal-lilac hover:underline whitespace-nowrap shrink-0 disabled:opacity-50"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Svuota archivio articoli</span>
+                  Ricarica ora
                 </button>
-              )}
-            </div>
-          )}
+              </div>
+            )}
+
+            {articles.length > 0 && (
+              <div>
+                {confirmClearArchive ? (
+                  <div className="space-y-2.5">
+                    <p className="text-xs text-pal-deep dark:text-pal-mist">
+                      Svuotare la cache degli articoli? Siti, tag, preferiti e statistiche resteranno intatti.
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClearArchive();
+                          setConfirmClearArchive(false);
+                          setArchiveNotice('Archivio svuotato.');
+                        }}
+                        className="flex-1 py-2 px-3 rounded-xl bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
+                      >
+                        Conferma pulizia
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearArchive(false)}
+                        className="py-2 px-3 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-medium text-pal-muted dark:text-pal-lilac"
+                      >
+                        Annulla
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setArchiveNotice(null);
+                      setConfirmClearArchive(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Svuota archivio articoli</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </section>
     );
@@ -1952,6 +1920,7 @@ export function SettingsView({
     return (
       <BugReportView
         onBack={() => setSubView('main')}
+        onOpenAccount={cloudSync ? () => setSubView('cloud') : undefined}
         user={cloudSync?.user ?? null}
         emailVerified={cloudSync?.emailVerified ?? false}
         context={{

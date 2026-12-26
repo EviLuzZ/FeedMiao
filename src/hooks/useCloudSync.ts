@@ -604,7 +604,11 @@ export function useCloudSync(
           local.feeds,
           (f) => f.url.toLowerCase(),
           100,
-          { getDocId: feedDocId, tombstones: mergedTombstones.feeds }
+          {
+            getDocId: feedDocId,
+            tombstones: mergedTombstones.feeds,
+            getItemTimeMs: (f) => (f.addedAt ? Date.parse(f.addedAt) || 0 : 0),
+          }
         );
         if (remote.feeds.length > 0 || mergedFeeds.length !== local.feeds.length) {
           suppressLocalTombstoneDiffRef.current = true;

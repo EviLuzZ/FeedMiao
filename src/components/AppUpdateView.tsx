@@ -236,7 +236,7 @@ export function AppUpdateView({
   const noReleasesYet = checkResult?.status === 'no-releases';
 
   return (
-    <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
+    <section className="max-w-2xl md:max-w-3xl mx-auto space-y-5">
       {/* Header */}
       <div className="space-y-4">
         <button
@@ -253,13 +253,14 @@ export function AppUpdateView({
             Aggiornamenti app
           </h1>
           <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
-            Controlla e installa le nuove versioni di {APP_NAME} direttamente dal tuo repository GitHub.
+            Versione installata e aggiornamenti automatici dal tuo repository GitHub.
           </p>
         </div>
       </div>
 
-      {/* Current Version & Update Status Card */}
-      <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-4">
+      {/* Unified Card: Version Status + GitHub Repository */}
+      <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden divide-y divide-pal-lilac/55 dark:divide-pal-amethyst/20">
+        <div className="p-4 sm:p-5 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img
@@ -556,80 +557,77 @@ export function AppUpdateView({
             </p>
           </div>
         )}
-      </div>
+        </div>
 
-      {/* GitHub Repository Configuration Card */}
-      <form
-        onSubmit={handleSaveRepo}
-        className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-4"
-      >
-        <div className="space-y-1">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-              Repository GitHub
-            </h2>
-            {isAutoConfigured && (
-              <span className="text-[11px] font-medium text-pal-royal dark:text-pal-lilac">
-                Collegato in automatico
-              </span>
-            )}
+        {/* GitHub Repository Configuration Section */}
+        <form
+          onSubmit={handleSaveRepo}
+          className="p-4 sm:p-5 space-y-3"
+        >
+          <div className="space-y-0.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
+                Repository GitHub
+              </h2>
+              {isAutoConfigured && (
+                <span className="text-[11px] font-medium text-pal-royal dark:text-pal-lilac">
+                  Collegato in automatico
+                </span>
+              )}
+            </div>
+            <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+              Formato <span className="font-mono">utente/repository</span> o link completo del progetto.
+            </p>
           </div>
-          <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-            Inserisci il repository pubblico (es. <span className="font-mono">tuoutente/FeedMiao</span>) oppure incolla il link GitHub del progetto.
-          </p>
-        </div>
 
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <input
-            type="text"
-            value={repoInput}
-            onChange={(e) => setRepoInput(e.target.value)}
-            placeholder="utente/FeedMiao"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            aria-label="Repository GitHub nel formato utente/repository"
-            className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/85 dark:border-pal-amethyst/30 text-sm font-mono text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-2 focus:outline-pal-royal dark:focus:outline-pal-lilac"
-          />
-          <button
-            type="submit"
-            disabled={checking || downloading}
-            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold disabled:opacity-50 transition-colors shrink-0"
-          >
-            <span>Salva e controlla</span>
-          </button>
-        </div>
-
-        {repoMessage && (
-          <p
-            role="status"
-            className="text-xs text-pal-deep dark:text-pal-mist"
-          >
-            {repoMessage.text}
-          </p>
-        )}
-
-        {releasesPageUrl && (
-          <div className="pt-1 flex items-center justify-between gap-2 border-t border-pal-lilac/50 dark:border-pal-amethyst/20">
-            <span className="text-[11px] font-mono text-pal-muted dark:text-pal-lilac truncate">
-              {savedRepo}
-            </span>
-            <a
-              href={releasesPageUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline shrink-0"
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={repoInput}
+              onChange={(e) => setRepoInput(e.target.value)}
+              placeholder="utente/FeedMiao"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-label="Repository GitHub nel formato utente/repository"
+              className="flex-1 min-w-0 min-h-[42px] px-3.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm font-mono text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-2 focus:outline-pal-royal dark:focus:outline-pal-lilac"
+            />
+            <button
+              type="submit"
+              disabled={checking || downloading}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold disabled:opacity-50 transition-colors shrink-0"
             >
-              <span>Release su GitHub</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
+              <span>Salva e controlla</span>
+            </button>
           </div>
-        )}
 
-        <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-          Ogni volta che sincronizzi {APP_NAME} su GitHub con una nuova versione, GitHub Actions compila l’APK e pubblica automaticamente la release scaricabile da questa schermata.
-        </p>
-      </form>
+          {repoMessage && (
+            <p
+              role="status"
+              className="text-xs text-pal-deep dark:text-pal-mist"
+            >
+              {repoMessage.text}
+            </p>
+          )}
+
+          {releasesPageUrl && (
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <span className="text-[11px] font-mono text-pal-muted dark:text-pal-lilac truncate">
+                {savedRepo}
+              </span>
+              <a
+                href={releasesPageUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline shrink-0"
+              >
+                <span>Apri release</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          )}
+        </form>
+      </div>
     </section>
   );
 }

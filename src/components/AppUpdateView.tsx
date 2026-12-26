@@ -193,6 +193,9 @@ export function AppUpdateView({
     if (!pendingCachedApk) return;
     const res = installCachedNativeApk(pendingCachedApk);
     if (!res.ok) {
+      if (res.signatureCheckFailed) {
+        setPendingCachedApk(null);
+      }
       setInstallNotice({
         tone: 'error',
         text: res.error || 'Impossibile avviare l’installazione.',

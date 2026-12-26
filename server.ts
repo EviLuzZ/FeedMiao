@@ -1,8 +1,11 @@
 import express from 'express';
 import dns from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import Parser from 'rss-parser';
 import * as cheerio from 'cheerio';
 import { GoogleGenAI } from '@google/genai';
@@ -31,12 +34,29 @@ const TTS_CACHE_TTL_MS = 30 * 60 * 1000;
 const MAX_TTS_CACHE_ENTRIES = 25;
 const MAX_TTS_TEXT_CHARS = 4500;
 const TTS_RATE_LIMIT_WINDOW_MS = 60 * 1000;
-const TTS_RATE_LIMIT_MAX = 30;
+const TTS_RATE_LIMIT_MAX = 12;
+const TTS_GLOBAL_MINUTE_MAX = 60;
+const TTS_GLOBAL_DAILY_MAX = (() => {
+  const raw = Number(process.env.TTS_GLOBAL_DAILY_LIMIT);
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 1000;
+})();
 const ttsCache = new Map<string, { audioBase64: string; fetchedAt: number }>();
 const ttsRateMap = new Map<string, { count: number; resetAt: number }>();
+let ttsGlobalMinute = { count: 0, resetAt: 0 };
+let ttsGlobalDay = { count: 0, resetAt: 0 };
 
-function checkTtsRateLimit(clientKey: string): boolean {
+function checkTtsRateLimit(clientKey: string): { ok: boolean; reason?: 'ip' | 'global' } {
   const now = Date.now();
+  if (now >= ttsGlobalMinute.resetAt) {
+    ttsGlobalMinute = { count: 0, resetAt: now + 60 * 1000 };
+  }
+  if (now >= ttsGlobalDay.resetAt) {
+    ttsGlobalDay = { count: 0, resetAt: now + 24 * 60 * 60 * 1000 };
+  }
+  if (ttsGlobalMinute.count >= TTS_GLOBAL_MINUTE_MAX || ttsGlobalDay.count >= TTS_GLOBAL_DAILY_MAX) {
+    return { ok: false, reason: 'global' };
+  }
+
   const entry = ttsRateMap.get(clientKey);
   if (!entry || now >= entry.resetAt) {
     ttsRateMap.set(clientKey, { count: 1, resetAt: now + TTS_RATE_LIMIT_WINDOW_MS });
@@ -45,13 +65,17 @@ function checkTtsRateLimit(clientKey: string): boolean {
         if (now >= v.resetAt) ttsRateMap.delete(k);
       }
     }
-    return true;
+    ttsGlobalMinute.count += 1;
+    ttsGlobalDay.count += 1;
+    return { ok: true };
   }
   if (entry.count >= TTS_RATE_LIMIT_MAX) {
-    return false;
+    return { ok: false, reason: 'ip' };
   }
   entry.count += 1;
-  return true;
+  ttsGlobalMinute.count += 1;
+  ttsGlobalDay.count += 1;
+  return { ok: true };
 }
 
 const PORT = 3000;
@@ -511,7 +535,13 @@ function isBlockedHostname(hostname: string): boolean {
   return false;
 }
 
-async function validateExternalUrl(rawUrl: string): Promise<URL> {
+interface ValidatedExternalTarget {
+  url: URL;
+  pinnedAddress: string;
+  pinnedFamily: number;
+}
+
+async function validateExternalUrl(rawUrl: string): Promise<ValidatedExternalTarget> {
   if (typeof rawUrl !== 'string' || rawUrl.trim().length === 0 || rawUrl.length > 1000) {
     throw new Error('URL non valido.');
   }
@@ -540,9 +570,21 @@ async function validateExternalUrl(rawUrl: string): Promise<URL> {
     throw new Error('Indirizzo host non consentito.');
   }
 
+  const strippedHost =
+    parsed.hostname.startsWith('[') && parsed.hostname.endsWith(']')
+      ? parsed.hostname.slice(1, -1)
+      : parsed.hostname;
+  const literalFamily = net.isIP(strippedHost);
+  if (literalFamily === 4 || literalFamily === 6) {
+    if (isBlockedIp(strippedHost)) {
+      throw new Error('Indirizzo di rete privato o non pubblico bloccato.');
+    }
+    return { url: parsed, pinnedAddress: strippedHost, pinnedFamily: literalFamily };
+  }
+
   let records: Array<{ address: string; family: number }>;
   try {
-    records = await dns.lookup(parsed.hostname, { all: true });
+    records = await dns.lookup(strippedHost, { all: true });
   } catch {
     throw new Error('Impossibile risolvere il dominio indicato.');
   }
@@ -556,99 +598,228 @@ async function validateExternalUrl(rawUrl: string): Promise<URL> {
     }
   }
 
-  return parsed;
+  return {
+    url: parsed,
+    pinnedAddress: records[0].address,
+    pinnedFamily: records[0].family === 6 ? 6 : 4,
+  };
+}
+
+interface PinnedHttpResponse {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  body: string;
+}
+
+function pinnedHttpGet(
+  target: ValidatedExternalTarget,
+  headers: Record<string, string>,
+  timeoutMs: number,
+  maxBytes: number,
+  options?: { allowOversizedPartial?: boolean; rejectNon2xx?: boolean }
+): Promise<PinnedHttpResponse> {
+  return new Promise((resolve, reject) => {
+    const { url, pinnedAddress, pinnedFamily } = target;
+    const isHttps = url.protocol === 'https:';
+    const rawHost =
+      url.hostname.startsWith('[') && url.hostname.endsWith(']')
+        ? url.hostname.slice(1, -1)
+        : url.hostname;
+    const port = url.port ? Number(url.port) : isHttps ? 443 : 80;
+    const transport = isHttps ? https : http;
+
+    let settled = false;
+    const settleResolve = (val: PinnedHttpResponse) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(val);
+    };
+    const settleReject = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(err);
+    };
+
+    const pinnedLookup: net.LookupFunction = (_host, lookupOpts, cb) => {
+      if (isBlockedIp(pinnedAddress)) {
+        cb(new Error('Indirizzo di rete privato o non pubblico bloccato.'), '', 4);
+        return;
+      }
+      if (typeof lookupOpts === 'object' && lookupOpts !== null && lookupOpts.all) {
+        cb(null, [{ address: pinnedAddress, family: pinnedFamily }]);
+        return;
+      }
+      cb(null, pinnedAddress, pinnedFamily);
+    };
+
+    const req = transport.request(
+      {
+        protocol: url.protocol,
+        hostname: rawHost,
+        port,
+        path: `${url.pathname}${url.search}`,
+        method: 'GET',
+        headers: {
+          Host: url.host,
+          'Accept-Encoding': 'gzip, deflate, br',
+          ...headers,
+        },
+        lookup: pinnedLookup,
+        ...(isHttps && !net.isIP(rawHost) ? { servername: rawHost } : {}),
+      },
+      (res) => {
+        const status = res.statusCode ?? 0;
+
+        // Redirects: return headers immediately without buffering body
+        if (status >= 300 && status < 400) {
+          res.resume();
+          settleResolve({ status, headers: res.headers, body: '' });
+          return;
+        }
+
+        if (options?.rejectNon2xx && (status < 200 || status >= 300)) {
+          res.resume();
+          settleResolve({ status, headers: res.headers, body: '' });
+          return;
+        }
+
+        const rawContentLength = res.headers['content-length'];
+        const contentLength = Array.isArray(rawContentLength)
+          ? Number(rawContentLength[0])
+          : Number(rawContentLength);
+        if (
+          !options?.allowOversizedPartial &&
+          Number.isFinite(contentLength) &&
+          contentLength > maxBytes
+        ) {
+          res.destroy();
+          req.destroy();
+          settleReject(new Error('Il contenuto del feed supera il limite consentito.'));
+          return;
+        }
+
+        const encodingHeader = String(res.headers['content-encoding'] || '')
+          .toLowerCase()
+          .trim();
+        let stream: NodeJS.ReadableStream = res;
+        if (encodingHeader === 'gzip' || encodingHeader === 'x-gzip') {
+          stream = res.pipe(zlib.createGunzip());
+        } else if (encodingHeader === 'deflate') {
+          stream = res.pipe(zlib.createInflate());
+        } else if (encodingHeader === 'br') {
+          stream = res.pipe(zlib.createBrotliDecompress());
+        }
+
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+
+        stream.on('data', (chunk: Buffer | string) => {
+          if (settled) return;
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          totalBytes += buf.byteLength;
+          if (totalBytes > maxBytes) {
+            if (options?.allowOversizedPartial) {
+              const keep = Math.max(0, maxBytes - (totalBytes - buf.byteLength));
+              if (keep > 0) chunks.push(buf.subarray(0, keep));
+              res.destroy();
+              req.destroy();
+              settleResolve({
+                status,
+                headers: res.headers,
+                body: Buffer.concat(chunks).toString('utf-8'),
+              });
+              return;
+            }
+            res.destroy();
+            req.destroy();
+            settleReject(new Error('Il contenuto del feed supera il limite consentito.'));
+            return;
+          }
+          chunks.push(buf);
+        });
+
+        stream.on('end', () => {
+          settleResolve({
+            status,
+            headers: res.headers,
+            body: Buffer.concat(chunks).toString('utf-8'),
+          });
+        });
+
+        stream.on('error', () => {
+          settleReject(new Error('Errore durante la lettura della risposta del sito.'));
+        });
+        res.on('error', () => {
+          settleReject(new Error('Impossibile contattare il sito richiesto.'));
+        });
+      }
+    );
+
+    const timer = setTimeout(() => {
+      const timeoutErr = new Error('Timeout durante il caricamento del sito.');
+      timeoutErr.name = 'AbortError';
+      req.destroy(timeoutErr);
+      settleReject(timeoutErr);
+    }, timeoutMs);
+
+    req.on('error', (err) => {
+      if (err instanceof Error && err.name === 'AbortError') {
+        settleReject(new Error('Timeout durante il caricamento del sito.'));
+        return;
+      }
+      if (err instanceof Error && err.message.includes('non pubblico')) {
+        settleReject(err);
+        return;
+      }
+      settleReject(new Error('Impossibile contattare il sito richiesto.'));
+    });
+
+    req.end();
+  });
 }
 
 async function safeFetchText(
   initialUrl: string,
   acceptHeader: string
 ): Promise<{ text: string; finalUrl: string; contentType: string }> {
-  let currentUrl = (await validateExternalUrl(initialUrl)).toString();
+  let target = await validateExternalUrl(initialUrl);
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-
-    let response: Response;
-    try {
-      response = await fetch(currentUrl, {
-        method: 'GET',
-        redirect: 'manual',
-        signal: controller.signal,
-        headers: {
-          'User-Agent': USER_AGENT,
-          Accept: acceptHeader,
-          'Accept-Language': 'it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7',
-        },
-      });
-    } catch (err) {
-      clearTimeout(timer);
-      if (err instanceof Error && err.name === 'AbortError') {
-        throw new Error('Timeout durante il caricamento del sito.');
-      }
-      throw new Error('Impossibile contattare il sito richiesto.');
-    }
+    const response = await pinnedHttpGet(
+      target,
+      {
+        'User-Agent': USER_AGENT,
+        Accept: acceptHeader,
+        'Accept-Language': 'it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7',
+      },
+      FETCH_TIMEOUT_MS,
+      MAX_RESPONSE_BYTES,
+      { rejectNon2xx: true }
+    );
 
     if (response.status >= 300 && response.status < 400) {
-      clearTimeout(timer);
-      await response.body?.cancel().catch(() => {});
-      const location = response.headers.get('location');
+      const rawLocation = response.headers.location;
+      const location = Array.isArray(rawLocation) ? rawLocation[0] : rawLocation;
       if (!location || hop === MAX_REDIRECTS) {
         throw new Error('Troppi reindirizzamenti dal sito.');
       }
-      const resolvedNext = new URL(location, currentUrl).toString();
-      currentUrl = (await validateExternalUrl(resolvedNext)).toString();
+      const resolvedNext = new URL(location, target.url.toString()).toString();
+      target = await validateExternalUrl(resolvedNext);
       continue;
     }
 
-    if (!response.ok) {
-      clearTimeout(timer);
-      await response.body?.cancel().catch(() => {});
+    if (response.status < 200 || response.status >= 300) {
       throw new Error(`Il sito ha risposto con stato HTTP ${response.status}.`);
     }
 
-    const contentLengthHeader = response.headers.get('content-length');
-    if (contentLengthHeader && Number(contentLengthHeader) > MAX_RESPONSE_BYTES) {
-      clearTimeout(timer);
-      await response.body?.cancel().catch(() => {});
-      throw new Error('Il contenuto del feed supera il limite consentito.');
-    }
-
-    try {
-      const reader = response.body?.getReader();
-      if (!reader) {
-        clearTimeout(timer);
-        return {
-          text: '',
-          finalUrl: currentUrl,
-          contentType: response.headers.get('content-type') || '',
-        };
-      }
-      const chunks: Uint8Array[] = [];
-      let totalBytes = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) {
-          totalBytes += value.byteLength;
-          if (totalBytes > MAX_RESPONSE_BYTES) {
-            await reader.cancel();
-            throw new Error('Il contenuto del feed supera il limite consentito.');
-          }
-          chunks.push(value);
-        }
-      }
-      clearTimeout(timer);
-      const buffer = Buffer.concat(chunks);
-      return {
-        text: buffer.toString('utf-8'),
-        finalUrl: currentUrl,
-        contentType: response.headers.get('content-type') || '',
-      };
-    } catch (err) {
-      clearTimeout(timer);
-      throw err;
-    }
+    const rawCt = response.headers['content-type'];
+    return {
+      text: response.body,
+      finalUrl: target.url.toString(),
+      contentType: Array.isArray(rawCt) ? rawCt[0] || '' : rawCt || '',
+    };
   }
 
   throw new Error('Impossibile completare la richiesta.');
@@ -1817,15 +1988,22 @@ function detectAmazonCurrency(domain: string, rawText: string): string {
   return 'EUR';
 }
 
-function extractSetCookiePairs(headers: Headers): Record<string, string> {
+function extractSetCookiePairs(headers: Headers | http.IncomingHttpHeaders): Record<string, string> {
   const out: Record<string, string> = {};
-  const list =
-    typeof (headers as unknown as { getSetCookie?: () => string[] }).getSetCookie === 'function'
-      ? (headers as unknown as { getSetCookie: () => string[] }).getSetCookie()
-      : (() => {
-          const raw = headers.get('set-cookie');
-          return raw ? raw.split(/,(?=\s*[^;=,\s]+=)/g) : [];
-        })();
+  let list: string[];
+  if (typeof (headers as Headers).get === 'function') {
+    const h = headers as Headers;
+    list =
+      typeof (h as unknown as { getSetCookie?: () => string[] }).getSetCookie === 'function'
+        ? (h as unknown as { getSetCookie: () => string[] }).getSetCookie()
+        : (() => {
+            const raw = h.get('set-cookie');
+            return raw ? raw.split(/,(?=\s*[^;=,\s]+=)/g) : [];
+          })();
+  } else {
+    const raw = (headers as http.IncomingHttpHeaders)['set-cookie'];
+    list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  }
   for (const cookieStr of list) {
     const firstPart = cookieStr.split(';', 1)[0]?.trim();
     if (!firstPart) continue;
@@ -1902,18 +2080,15 @@ async function safeFetchAmazonHtml(
   status: number;
   cookies: Record<string, string>;
 }> {
-  let currentUrlObj = await validateExternalUrl(initialUrl);
-  if (!isAllowedAmazonHost(currentUrlObj.hostname)) {
+  let target = await validateExternalUrl(initialUrl);
+  if (!isAllowedAmazonHost(target.url.hostname)) {
     throw new Error(
       'Inserisci un link valido di Amazon (es. https://www.amazon.it/dp/… oppure amzn.eu/…).'
     );
   }
-  let currentUrl = currentUrlObj.toString();
   const jar: Record<string, string> = initialCookies ? { ...initialCookies } : {};
 
   for (let hop = 0; hop <= 5; hop++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
     const reqHeaders: Record<string, string> = {
       'User-Agent':
         'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
@@ -1927,17 +2102,13 @@ async function safeFetchAmazonHtml(
       reqHeaders.Cookie = cookieHeader;
     }
 
-    let response: Response;
+    let response: PinnedHttpResponse;
     try {
-      response = await fetch(currentUrl, {
-        method: 'GET',
-        redirect: 'manual',
-        signal: controller.signal,
-        headers: reqHeaders,
+      response = await pinnedHttpGet(target, reqHeaders, 10000, MAX_RESPONSE_BYTES, {
+        allowOversizedPartial: true,
       });
     } catch (err) {
-      clearTimeout(timer);
-      if (err instanceof Error && err.name === 'AbortError') {
+      if (err instanceof Error && err.message.includes('Timeout')) {
         throw new Error('Timeout durante il caricamento della pagina Amazon.');
       }
       throw new Error('Impossibile contattare Amazon in questo momento.');
@@ -1946,52 +2117,30 @@ async function safeFetchAmazonHtml(
     Object.assign(jar, extractSetCookiePairs(response.headers));
 
     if (response.status >= 300 && response.status < 400) {
-      clearTimeout(timer);
-      await response.body?.cancel().catch(() => {});
-      const location = response.headers.get('location');
+      const rawLocation = response.headers.location;
+      const location = Array.isArray(rawLocation) ? rawLocation[0] : rawLocation;
       if (!location || hop === 5) {
         throw new Error('Troppi reindirizzamenti dal link Amazon.');
       }
-      const nextUrl = new URL(location, currentUrl).toString();
+      const nextUrl = new URL(location, target.url.toString()).toString();
       const validatedNext = await validateExternalUrl(nextUrl);
-      if (!isAllowedAmazonHost(validatedNext.hostname)) {
+      if (!isAllowedAmazonHost(validatedNext.url.hostname)) {
         throw new Error('Il link reindirizza fuori dai domini ufficiali Amazon.');
       }
-      currentUrl = validatedNext.toString();
+      target = validatedNext;
       continue;
     }
 
     if (response.status === 404) {
-      clearTimeout(timer);
-      await response.body?.cancel().catch(() => {});
       throw new Error('Prodotto non trovato su Amazon (errore 404).');
     }
 
-    const reader = response.body?.getReader();
-    if (!reader) {
-      clearTimeout(timer);
-      return { text: '', finalUrl: currentUrl, status: response.status, cookies: jar };
-    }
-    const chunks: Uint8Array[] = [];
-    let totalBytes = 0;
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) {
-          totalBytes += value.byteLength;
-          if (totalBytes > MAX_RESPONSE_BYTES) {
-            await reader.cancel();
-            break;
-          }
-          chunks.push(value);
-        }
-      }
-    } finally {
-      clearTimeout(timer);
-    }
-    const text = Buffer.concat(chunks).toString('utf-8');
-    return { text, finalUrl: currentUrl, status: response.status, cookies: jar };
+    return {
+      text: response.body,
+      finalUrl: target.url.toString(),
+      status: response.status,
+      cookies: jar,
+    };
   }
 
   throw new Error('Impossibile leggere la pagina del prodotto Amazon.');
@@ -2397,8 +2546,72 @@ const ALLOWED_CAPACITOR_ORIGINS = new Set([
   'capacitor://localhost',
 ]);
 
+function parseTrustProxyEnv(): boolean | number {
+  const raw = (process.env.TRUST_PROXY ?? '').trim().toLowerCase();
+  if (!raw) return 1;
+  if (raw === 'false' || raw === '0') return false;
+  if (raw === 'true') return 1;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 10) : 1;
+}
+
+function getExtraAllowedOrigins(): Set<string> {
+  const out = new Set<string>();
+  const addOrigin = (candidate: string | undefined) => {
+    if (!candidate) return;
+    const trimmed = candidate.trim();
+    if (!trimmed) return;
+    try {
+      out.add(new URL(trimmed).origin.toLowerCase());
+    } catch {
+      // Ignore malformed origin entry
+    }
+  };
+  addOrigin(process.env.APP_URL);
+  const extra = (process.env.TTS_ALLOWED_ORIGINS || '').split(',');
+  for (const item of extra) {
+    addOrigin(item);
+  }
+  return out;
+}
+
+const EXTRA_ALLOWED_ORIGINS = getExtraAllowedOrigins();
+
+function isTrustedOrigin(originCandidate: string, req: express.Request): boolean {
+  let parsedOrigin: URL;
+  try {
+    parsedOrigin = new URL(originCandidate);
+  } catch {
+    return false;
+  }
+  const normalized = parsedOrigin.origin.toLowerCase();
+  if (ALLOWED_CAPACITOR_ORIGINS.has(normalized) || EXTRA_ALLOWED_ORIGINS.has(normalized)) {
+    return true;
+  }
+  const rawHost = (req.headers['x-forwarded-host'] || req.headers.host || '').toString();
+  const requestHost = rawHost.split(',')[0]?.trim().toLowerCase();
+  if (requestHost && parsedOrigin.host.toLowerCase() === requestHost) {
+    return true;
+  }
+  return false;
+}
+
+function isAllowedTtsRequest(req: express.Request): boolean {
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  if (origin) {
+    return isTrustedOrigin(origin, req);
+  }
+  const referer = typeof req.headers.referer === 'string' ? req.headers.referer.trim() : '';
+  if (referer) {
+    return isTrustedOrigin(referer, req);
+  }
+  // Reject bare external scripts without Origin, Referer, or app client header
+  return req.headers['x-feedmiao-client'] === '1';
+}
+
 async function startServer() {
   const app = express();
+  app.set('trust proxy', parseTrustProxyEnv());
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/api', (_req, res, next) => {
@@ -2413,7 +2626,7 @@ async function startServer() {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-FeedMiao-Client');
       if (req.method === 'OPTIONS') {
         res.status(204).end();
         return;
@@ -2436,10 +2649,22 @@ async function startServer() {
       return;
     }
 
+    if (!isAllowedTtsRequest(req)) {
+      res.status(403).json({
+        error: 'Richiesta non autorizzata per il servizio vocale.',
+        code: 'TTS_FORBIDDEN',
+      });
+      return;
+    }
+
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    if (!checkTtsRateLimit(clientIp)) {
+    const rateCheck = checkTtsRateLimit(clientIp);
+    if (!rateCheck.ok) {
       res.status(429).json({
-        error: 'Troppe richieste vocali ravvicinate. Riprova tra qualche secondo.',
+        error:
+          rateCheck.reason === 'global'
+            ? 'Servizio vocale temporaneamente molto richiesto. Riprova più tardi.'
+            : 'Troppe richieste vocali ravvicinate. Riprova tra qualche secondo.',
       });
       return;
     }

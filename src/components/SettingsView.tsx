@@ -1952,6 +1952,8 @@ export function SettingsView({
     return (
       <BugReportView
         onBack={() => setSubView('main')}
+        user={cloudSync?.user ?? null}
+        emailVerified={cloudSync?.emailVerified ?? false}
         context={{
           theme: themeLabel,
           palette: currentPaletteOption.name,

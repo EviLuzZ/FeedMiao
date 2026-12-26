@@ -270,7 +270,10 @@ export async function synthesizeAiSpeech(
 
   const res = await fetch(apiUrl('/api/tts/speak'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-FeedMiao-Client': '1',
+    },
     signal,
     body: JSON.stringify({
       text: cleanText,

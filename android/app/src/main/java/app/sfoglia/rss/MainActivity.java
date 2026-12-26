@@ -1506,14 +1506,24 @@ public class MainActivity extends BridgeActivity {
     }
 
     private static final class SignatureCheckResult {
+        final boolean verified;
         final boolean matches;
         final String installedSig;
         final String archiveSig;
+        final String errorMessage;
 
-        SignatureCheckResult(boolean matches, String installedSig, String archiveSig) {
+        SignatureCheckResult(
+            boolean verified,
+            boolean matches,
+            String installedSig,
+            String archiveSig,
+            String errorMessage
+        ) {
+            this.verified = verified;
             this.matches = matches;
             this.installedSig = installedSig;
             this.archiveSig = archiveSig;
+            this.errorMessage = errorMessage;
         }
     }
 
@@ -1537,7 +1547,13 @@ public class MainActivity extends BridgeActivity {
     @SuppressWarnings("deprecation")
     private SignatureCheckResult checkApkSignature(File apkFile) {
         if (apkFile == null || !apkFile.isFile()) {
-            return new SignatureCheckResult(true, "", "");
+            return new SignatureCheckResult(
+                false,
+                false,
+                "",
+                "",
+                "Impossibile verificare la firma digitale: file APK non trovato."
+            );
         }
         try {
             PackageManager pm = getPackageManager();
@@ -1549,24 +1565,42 @@ public class MainActivity extends BridgeActivity {
             PackageInfo archiveInfo = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), flags);
 
             if (installedInfo == null || archiveInfo == null) {
-                return new SignatureCheckResult(true, "", "");
+                return new SignatureCheckResult(
+                    false,
+                    false,
+                    "",
+                    "",
+                    "Impossibile leggere i metadati di firma del pacchetto scaricato."
+                );
             }
-            if (archiveInfo.packageName != null && !getPackageName().equals(archiveInfo.packageName)) {
-                return new SignatureCheckResult(true, "", "");
+            if (archiveInfo.packageName == null || !getPackageName().equals(archiveInfo.packageName)) {
+                return new SignatureCheckResult(
+                    false,
+                    false,
+                    "",
+                    "",
+                    "Il pacchetto scaricato non corrisponde a FeedMiao."
+                );
             }
 
             Signature[] installedSigs = extractPackageSignatures(installedInfo);
             Signature[] archiveSigs = extractPackageSignatures(archiveInfo);
 
             if (installedSigs == null || installedSigs.length == 0 || archiveSigs == null || archiveSigs.length == 0) {
-                return new SignatureCheckResult(true, "", "");
+                return new SignatureCheckResult(
+                    false,
+                    false,
+                    "",
+                    "",
+                    "Impossibile verificare i certificati di firma dell'APK scaricato."
+                );
             }
 
             String installedFp = shortCertFingerprint(installedSigs);
             String archiveFp = shortCertFingerprint(archiveSigs);
 
             if (installedSigs.length != archiveSigs.length) {
-                return new SignatureCheckResult(false, installedFp, archiveFp);
+                return new SignatureCheckResult(true, false, installedFp, archiveFp, "");
             }
 
             for (Signature inst : installedSigs) {
@@ -1579,12 +1613,18 @@ public class MainActivity extends BridgeActivity {
                     }
                 }
                 if (!found) {
-                    return new SignatureCheckResult(false, installedFp, archiveFp);
+                    return new SignatureCheckResult(true, false, installedFp, archiveFp, "");
                 }
             }
-            return new SignatureCheckResult(true, installedFp, archiveFp);
+            return new SignatureCheckResult(true, true, installedFp, archiveFp, "");
         } catch (Exception ex) {
-            return new SignatureCheckResult(true, "", "");
+            return new SignatureCheckResult(
+                false,
+                false,
+                "",
+                "",
+                "Errore durante la verifica della firma digitale del pacchetto scaricato."
+            );
         }
     }
 
@@ -1720,6 +1760,14 @@ public class MainActivity extends BridgeActivity {
                     deliverUpdateProgress(reqId, 100, totalRead, Math.max(totalRead, contentLength));
 
                     SignatureCheckResult sigCheck = checkApkSignature(finalFile);
+                    if (!sigCheck.verified) {
+                        result.put("ok", false);
+                        result.put("needsPermission", false);
+                        result.put("launched", false);
+                        result.put("signatureCheckFailed", true);
+                        result.put("error", sigCheck.errorMessage);
+                        return result;
+                    }
                     if (!sigCheck.matches) {
                         result.put("ok", true);
                         result.put("needsPermission", false);
@@ -1998,6 +2046,14 @@ public class MainActivity extends BridgeActivity {
                     return res.toString();
                 }
                 SignatureCheckResult sigCheck = checkApkSignature(apkFile);
+                if (!sigCheck.verified) {
+                    res.put("ok", false);
+                    res.put("needsPermission", false);
+                    res.put("launched", false);
+                    res.put("signatureCheckFailed", true);
+                    res.put("error", sigCheck.errorMessage);
+                    return res.toString();
+                }
                 if (!sigCheck.matches) {
                     res.put("ok", true);
                     res.put("needsPermission", false);

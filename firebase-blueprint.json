@@ -169,6 +169,40 @@
         "updatedAt"
       ]
     },
+    "SyncTombstones": {
+      "title": "SyncTombstones",
+      "description": "Registro compatto delle eliminazioni recenti (tombstone) per evitare che elementi cancellati ricompaiano durante la sincronizzazione tra dispositivi.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "feeds": {
+          "type": "array",
+          "description": "Massimo 150 voci nel formato docId|epochMs."
+        },
+        "saved": {
+          "type": "array",
+          "description": "Massimo 250 voci nel formato docId|epochMs."
+        },
+        "telegram": {
+          "type": "array",
+          "description": "Massimo 100 voci nel formato docId|epochMs."
+        },
+        "amazon": {
+          "type": "array",
+          "description": "Massimo 100 voci nel formato docId|epochMs."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "feeds", "saved", "telegram", "amazon", "updatedAt"]
+    },
     "SyncedFeed": {
       "title": "SyncedFeed",
       "description": "Sito RSS configurato dall'utente.",
@@ -525,6 +559,82 @@
         "lastCheckedAt",
         "updatedAt"
       ]
+    },
+    "BugReport": {
+      "title": "BugReport",
+      "description": "Segnalazione di bug inviata da un utente dell'app e leggibile esclusivamente dall'amministratore.",
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Feed RSS", "Grafica e tema", "Sincronizzazione", "Statistiche", "Altro"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "appVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["android", "desktop", "web"]
+        },
+        "deviceContext": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "errorLogs": {
+          "type": "array",
+          "description": "Massimo 15 righe di log errori puliti."
+        },
+        "reporterUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "reporterEmail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "reportId",
+        "category",
+        "description",
+        "appVersion",
+        "platform",
+        "deviceContext",
+        "errorLogs",
+        "reporterUid",
+        "reporterEmail",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -534,7 +644,7 @@
     },
     "/users/{userId}/sync/{docId}": {
       "schema": { "$ref": "#/entities/SyncPreferences" },
-      "description": "Preferenze globali e tag notifiche sincronizzati (docId: preferences)."
+      "description": "Preferenze globali e tag notifiche sincronizzati (docId: preferences o tombstones)."
     },
     "/users/{userId}/feeds/{feedId}": {
       "schema": { "$ref": "#/entities/SyncedFeed" },
@@ -551,6 +661,10 @@
     "/users/{userId}/amazon/{productDocId}": {
       "schema": { "$ref": "#/entities/SyncedAmazonProduct" },
       "description": "Prodotti Amazon monitorati dall'utente."
+    },
+    "/bugReports/{reportId}": {
+      "schema": { "$ref": "#/entities/BugReport" },
+      "description": "Segnalazioni bug inviate dagli utenti; lettura, aggiornamento ed eliminazione riservati all'amministratore."
     }
   }
 }

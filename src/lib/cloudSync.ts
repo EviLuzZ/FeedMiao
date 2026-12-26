@@ -54,8 +54,166 @@ const LIMITS = {
   maxTags: 30,
   maxTelegramTags: 20,
   maxPriceHistory: 60,
+  maxTombstonesFeeds: 150,
+  maxTombstonesSaved: 250,
+  maxTombstonesTelegram: 100,
+  maxTombstonesAmazon: 100,
+  tombstoneRetentionMs: 90 * 24 * 60 * 60 * 1000,
   idMax: 128,
 } as const;
+
+const LS_TOMBSTONES_KEY = 'feedmiao_cloud_tombstones_v1';
+
+export type SyncCollectionName = 'feeds' | 'saved' | 'telegram' | 'amazon';
+
+export interface CloudTombstones {
+  feeds: Record<string, number>;
+  saved: Record<string, number>;
+  telegram: Record<string, number>;
+  amazon: Record<string, number>;
+}
+
+const TOMBSTONE_LIMITS: Record<SyncCollectionName, number> = {
+  feeds: LIMITS.maxTombstonesFeeds,
+  saved: LIMITS.maxTombstonesSaved,
+  telegram: LIMITS.maxTombstonesTelegram,
+  amazon: LIMITS.maxTombstonesAmazon,
+};
+
+export function createEmptyTombstones(): CloudTombstones {
+  return { feeds: {}, saved: {}, telegram: {}, amazon: {} };
+}
+
+function pruneTombstoneBucket(
+  raw: Record<string, number>,
+  maxItems: number,
+  nowMs: number
+): Record<string, number> {
+  const cutoff = nowMs - LIMITS.tombstoneRetentionMs;
+  const entries = Object.entries(raw)
+    .filter(([id, ts]) => Boolean(id) && id.length <= LIMITS.idMax && SAFE_ID_RE.test(id) && Number.isFinite(ts) && ts >= cutoff)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, maxItems);
+  const out: Record<string, number> = {};
+  for (const [id, ts] of entries) {
+    out[id] = Math.floor(ts);
+  }
+  return out;
+}
+
+export function mergeTombstones(
+  a: CloudTombstones,
+  b: CloudTombstones,
+  nowMs = Date.now()
+): CloudTombstones {
+  const mergeBucket = (col: SyncCollectionName): Record<string, number> => {
+    const combined: Record<string, number> = {};
+    for (const [k, v] of Object.entries(a[col])) {
+      if (Number.isFinite(v) && v > 0) combined[k] = Math.floor(v);
+    }
+    for (const [k, v] of Object.entries(b[col])) {
+      if (Number.isFinite(v) && v > 0) {
+        const prev = combined[k] ?? 0;
+        if (v > prev) combined[k] = Math.floor(v);
+      }
+    }
+    return pruneTombstoneBucket(combined, TOMBSTONE_LIMITS[col], nowMs);
+  };
+  return {
+    feeds: mergeBucket('feeds'),
+    saved: mergeBucket('saved'),
+    telegram: mergeBucket('telegram'),
+    amazon: mergeBucket('amazon'),
+  };
+}
+
+export function hasAnyTombstone(t: CloudTombstones): boolean {
+  return (
+    Object.keys(t.feeds).length > 0 ||
+    Object.keys(t.saved).length > 0 ||
+    Object.keys(t.telegram).length > 0 ||
+    Object.keys(t.amazon).length > 0
+  );
+}
+
+function encodeTombstoneBucket(
+  bucket: Record<string, number>,
+  maxItems: number,
+  nowMs: number
+): string[] {
+  const pruned = pruneTombstoneBucket(bucket, maxItems, nowMs);
+  return Object.entries(pruned)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, maxItems)
+    .map(([id, ts]) => `${id}|${Math.floor(ts)}`);
+}
+
+function decodeTombstoneBucket(raw: unknown, maxItems: number, nowMs: number): Record<string, number> {
+  if (!Array.isArray(raw)) return {};
+  const map: Record<string, number> = {};
+  for (const entry of raw) {
+    if (typeof entry !== 'string') continue;
+    const sep = entry.lastIndexOf('|');
+    if (sep <= 0) continue;
+    const id = entry.slice(0, sep);
+    const ts = Number(entry.slice(sep + 1));
+    if (!id || id.length > LIMITS.idMax || !SAFE_ID_RE.test(id)) continue;
+    if (!Number.isFinite(ts) || ts <= 0) continue;
+    const prev = map[id] ?? 0;
+    if (ts > prev) map[id] = Math.floor(ts);
+  }
+  return pruneTombstoneBucket(map, maxItems, nowMs);
+}
+
+export function serializeTombstones(uid: string, tombstones: CloudTombstones, nowMs = Date.now()) {
+  return {
+    ownerId: uid,
+    feeds: encodeTombstoneBucket(tombstones.feeds, LIMITS.maxTombstonesFeeds, nowMs),
+    saved: encodeTombstoneBucket(tombstones.saved, LIMITS.maxTombstonesSaved, nowMs),
+    telegram: encodeTombstoneBucket(tombstones.telegram, LIMITS.maxTombstonesTelegram, nowMs),
+    amazon: encodeTombstoneBucket(tombstones.amazon, LIMITS.maxTombstonesAmazon, nowMs),
+  };
+}
+
+export function deserializeTombstones(raw: Record<string, unknown>, nowMs = Date.now()): CloudTombstones {
+  return {
+    feeds: decodeTombstoneBucket(raw.feeds, LIMITS.maxTombstonesFeeds, nowMs),
+    saved: decodeTombstoneBucket(raw.saved, LIMITS.maxTombstonesSaved, nowMs),
+    telegram: decodeTombstoneBucket(raw.telegram, LIMITS.maxTombstonesTelegram, nowMs),
+    amazon: decodeTombstoneBucket(raw.amazon, LIMITS.maxTombstonesAmazon, nowMs),
+  };
+}
+
+export function loadLocalTombstones(): CloudTombstones {
+  if (typeof window === 'undefined') return createEmptyTombstones();
+  try {
+    const raw = window.localStorage.getItem(LS_TOMBSTONES_KEY);
+    if (!raw) return createEmptyTombstones();
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return createEmptyTombstones();
+    return deserializeTombstones(parsed as Record<string, unknown>);
+  } catch {
+    return createEmptyTombstones();
+  }
+}
+
+export function saveLocalTombstones(tombstones: CloudTombstones): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const encoded = serializeTombstones('local', tombstones);
+    window.localStorage.setItem(
+      LS_TOMBSTONES_KEY,
+      JSON.stringify({
+        feeds: encoded.feeds,
+        saved: encoded.saved,
+        telegram: encoded.telegram,
+        amazon: encoded.amazon,
+      })
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]+$/;
 const VALID_THEMES: readonly ThemeMode[] = ['light', 'dark', 'auto'];
@@ -107,6 +265,7 @@ export interface CloudPreferencesPayload {
 
 export interface CloudSnapshotData {
   preferences: CloudPreferencesPayload | null;
+  tombstones: CloudTombstones | null;
   feeds: FeedSource[];
   savedArticles: SavedArticle[];
   telegramChannels: TelegramChannel[];
@@ -580,12 +739,14 @@ export async function ensureUserProfileDoc(user: User): Promise<void> {
 
 export async function fetchAllCloudData(uid: string): Promise<CloudSnapshotData> {
   const prefsPath = `users/${uid}/sync/preferences`;
+  const tombstonesPath = `users/${uid}/sync/tombstones`;
   const feedsPath = `users/${uid}/feeds`;
   const savedPath = `users/${uid}/saved`;
   const telegramPath = `users/${uid}/telegram`;
   const amazonPath = `users/${uid}/amazon`;
 
   let preferences: CloudPreferencesPayload | null = null;
+  let tombstones: CloudTombstones | null = null;
   const feeds: FeedSource[] = [];
   const savedArticles: SavedArticle[] = [];
   const telegramChannels: TelegramChannel[] = [];
@@ -598,6 +759,15 @@ export async function fetchAllCloudData(uid: string): Promise<CloudSnapshotData>
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, prefsPath);
+  }
+
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'sync', 'tombstones'));
+    if (snap.exists()) {
+      tombstones = deserializeTombstones(snap.data() as Record<string, unknown>);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, tombstonesPath);
   }
 
   try {
@@ -661,7 +831,7 @@ export async function fetchAllCloudData(uid: string): Promise<CloudSnapshotData>
     handleFirestoreError(error, OperationType.LIST, amazonPath);
   }
 
-  return { preferences, feeds, savedArticles, telegramChannels, amazonProducts };
+  return { preferences, tombstones, feeds, savedArticles, telegramChannels, amazonProducts };
 }
 
 export async function writePreferencesToCloud(
@@ -684,12 +854,37 @@ export async function writePreferencesToCloud(
   }
 }
 
+export async function writeTombstonesToCloud(
+  uid: string,
+  tombstones: CloudTombstones,
+  existsAlready: boolean
+): Promise<void> {
+  const path = `users/${uid}/sync/tombstones`;
+  const ref = doc(db, 'users', uid, 'sync', 'tombstones');
+  const serialized = serializeTombstones(uid, tombstones);
+  try {
+    if (existsAlready) {
+      const { ownerId: _ignored, ...mutableFields } = serialized;
+      await updateDoc(ref, { ...mutableFields, updatedAt: serverTimestamp() });
+    } else {
+      await setDoc(ref, { ...serialized, updatedAt: serverTimestamp() });
+    }
+  } catch (error) {
+    handleFirestoreError(error, existsAlready ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export interface SyncCollectionDiffResult {
+  nextSigs: Map<string, string>;
+  deletedDocIds: string[];
+}
+
 export async function syncCollectionDiff(
   uid: string,
-  collectionName: 'feeds' | 'saved' | 'telegram' | 'amazon',
+  collectionName: SyncCollectionName,
   nextDocs: Map<string, { sig: string; data: Record<string, unknown>; immutableKeys: string[] }>,
   prevSigs: Map<string, string>
-): Promise<Map<string, string>> {
+): Promise<SyncCollectionDiffResult> {
   const basePath = `users/${uid}/${collectionName}`;
   const upserts: Array<{
     docId: string;
@@ -717,7 +912,7 @@ export async function syncCollectionDiff(
   }
 
   if (upserts.length === 0 && deletes.length === 0) {
-    return new Map(prevSigs);
+    return { nextSigs: new Map(prevSigs), deletedDocIds: [] };
   }
 
   // Commit in safe batches (Firestore max 500 ops/batch; use 150)
@@ -764,12 +959,12 @@ export async function syncCollectionDiff(
   for (const [docId, entry] of nextDocs.entries()) {
     nextSigs.set(docId, entry.sig);
   }
-  return nextSigs;
+  return { nextSigs, deletedDocIds: deletes };
 }
 
 export async function deleteSingleCloudDoc(
   uid: string,
-  collectionName: 'feeds' | 'saved' | 'telegram' | 'amazon',
+  collectionName: SyncCollectionName,
   docId: string
 ): Promise<void> {
   const path = `users/${uid}/${collectionName}/${docId}`;
@@ -784,6 +979,7 @@ export function subscribeCloudSync(
   uid: string,
   callbacks: {
     onPreferences: (prefs: CloudPreferencesPayload | null) => void;
+    onTombstones: (tombstones: CloudTombstones | null) => void;
     onFeeds: (feeds: FeedSource[]) => void;
     onSaved: (items: SavedArticle[]) => void;
     onTelegram: (channels: TelegramChannel[]) => void;
@@ -812,6 +1008,20 @@ export function subscribeCloudSync(
         callbacks.onPreferences(deserializePreferences(snap.data() as Record<string, unknown>));
       },
       handleErr(OperationType.GET, `users/${uid}/sync/preferences`)
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      doc(db, 'users', uid, 'sync', 'tombstones'),
+      (snap) => {
+        if (!snap.exists()) {
+          callbacks.onTombstones(null);
+          return;
+        }
+        callbacks.onTombstones(deserializeTombstones(snap.data() as Record<string, unknown>));
+      },
+      handleErr(OperationType.GET, `users/${uid}/sync/tombstones`)
     )
   );
 

@@ -23,6 +23,11 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'eviluzz@gmail.com';
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -97,6 +102,18 @@ service cloud.firestore {
         && isBoundedStringList(data.notifTags, 30)
         && isBoundedStringList(data.notifTelegramGlobalTags, 30)
         && data.trackingEnabled is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncTombstones(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isBoundedStringList(data.feeds, 150)
+        && isBoundedStringList(data.saved, 250)
+        && isBoundedStringList(data.telegram, 100)
+        && isBoundedStringList(data.amazon, 100)
         && data.updatedAt is timestamp;
     }
 
@@ -183,6 +200,23 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidBugReport(data, reportId) {
+      return isValidId(reportId)
+        && isValidId(data.reportId)
+        && data.reportId == reportId
+        && data.category in ['Feed RSS', 'Grafica e tema', 'Sincronizzazione', 'Statistiche', 'Altro']
+        && isStringBounded(data.description, 1, 1500)
+        && isStringBounded(data.appVersion, 1, 40)
+        && data.platform in ['android', 'desktop', 'web']
+        && isStringBounded(data.deviceContext, 0, 500)
+        && isBoundedStringList(data.errorLogs, 15)
+        && isStringBounded(data.reporterUid, 0, 128)
+        && isStringBounded(data.reporterEmail, 0, 160)
+        && data.status in ['open', 'resolved']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- 1. User Profile Root (owner-only, never listed) ---
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -216,45 +250,66 @@ service cloud.firestore {
         allow create: if isVerifiedUser()
           && isValidId(userId)
           && isValidId(docId)
-          && docId == 'preferences'
           && isOwner(userId)
-          && isValidSyncPreferences(incoming(), userId)
-          && incoming().keys().hasAll([
-            'ownerId', 'theme', 'designStyle', 'colorPalette', 'textSize', 'fontPreset',
-            'ttsVoice', 'ttsDeviceVoiceUri', 'ttsRate', 'widgetTextSize',
-            'customCategories', 'dismissedSiteIds',
-            'notifEnabled', 'notifTelegramPush', 'notifAutoRefreshMinutes',
-            'notifBgEnabled', 'notifBgIntervalMinutes', 'notifBgWifiOnly',
-            'notifTags', 'notifTelegramGlobalTags', 'trackingEnabled', 'updatedAt'
-          ])
-          && incoming().keys().hasOnly([
-            'ownerId', 'theme', 'designStyle', 'colorPalette', 'textSize', 'fontPreset',
-            'ttsVoice', 'ttsDeviceVoiceUri', 'ttsRate', 'widgetTextSize',
-            'customCategories', 'dismissedSiteIds',
-            'notifEnabled', 'notifTelegramPush', 'notifAutoRefreshMinutes',
-            'notifBgEnabled', 'notifBgIntervalMinutes', 'notifBgWifiOnly',
-            'notifTags', 'notifTelegramGlobalTags', 'trackingEnabled', 'updatedAt'
-          ])
+          && hasUserProfile(userId)
           && incoming().updatedAt == request.time
-          && hasUserProfile(userId);
+          && (
+            (
+              docId == 'preferences'
+              && isValidSyncPreferences(incoming(), userId)
+              && incoming().keys().hasAll([
+                'ownerId', 'theme', 'designStyle', 'colorPalette', 'textSize', 'fontPreset',
+                'ttsVoice', 'ttsDeviceVoiceUri', 'ttsRate', 'widgetTextSize',
+                'customCategories', 'dismissedSiteIds',
+                'notifEnabled', 'notifTelegramPush', 'notifAutoRefreshMinutes',
+                'notifBgEnabled', 'notifBgIntervalMinutes', 'notifBgWifiOnly',
+                'notifTags', 'notifTelegramGlobalTags', 'trackingEnabled', 'updatedAt'
+              ])
+              && incoming().keys().hasOnly([
+                'ownerId', 'theme', 'designStyle', 'colorPalette', 'textSize', 'fontPreset',
+                'ttsVoice', 'ttsDeviceVoiceUri', 'ttsRate', 'widgetTextSize',
+                'customCategories', 'dismissedSiteIds',
+                'notifEnabled', 'notifTelegramPush', 'notifAutoRefreshMinutes',
+                'notifBgEnabled', 'notifBgIntervalMinutes', 'notifBgWifiOnly',
+                'notifTags', 'notifTelegramGlobalTags', 'trackingEnabled', 'updatedAt'
+              ])
+            )
+            || (
+              docId == 'tombstones'
+              && isValidSyncTombstones(incoming(), userId)
+              && incoming().keys().hasAll(['ownerId', 'feeds', 'saved', 'telegram', 'amazon', 'updatedAt'])
+              && incoming().keys().hasOnly(['ownerId', 'feeds', 'saved', 'telegram', 'amazon', 'updatedAt'])
+            )
+          );
 
         allow update: if isVerifiedUser()
           && isValidId(userId)
           && isValidId(docId)
-          && docId == 'preferences'
           && isOwner(userId)
-          && isValidSyncPreferences(incoming(), userId)
           && incoming().ownerId == existing().ownerId
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly([
-            'theme', 'designStyle', 'colorPalette', 'textSize', 'fontPreset',
-            'ttsVoice', 'ttsDeviceVoiceUri', 'ttsRate', 'widgetTextSize',
-            'customCategories', 'dismissedSiteIds',
-            'notifEnabled', 'notifTelegramPush', 'notifAutoRefreshMinutes',
-            'notifBgEnabled', 'notifBgIntervalMinutes', 'notifBgWifiOnly',
-            'notifTags', 'notifTelegramGlobalTags', 'trackingEnabled', 'updatedAt'
-          ])
-          && hasUserProfile(userId);
+          && hasUserProfile(userId)
+          && (
+            (
+              docId == 'preferences'
+              && isValidSyncPreferences(incoming(), userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'theme', 'designStyle', 'colorPalette', 'textSize', 'fontPreset',
+                'ttsVoice', 'ttsDeviceVoiceUri', 'ttsRate', 'widgetTextSize',
+                'customCategories', 'dismissedSiteIds',
+                'notifEnabled', 'notifTelegramPush', 'notifAutoRefreshMinutes',
+                'notifBgEnabled', 'notifBgIntervalMinutes', 'notifBgWifiOnly',
+                'notifTags', 'notifTelegramGlobalTags', 'trackingEnabled', 'updatedAt'
+              ])
+            )
+            || (
+              docId == 'tombstones'
+              && isValidSyncTombstones(incoming(), userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'feeds', 'saved', 'telegram', 'amazon', 'updatedAt'
+              ])
+            )
+          );
 
         allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && isOwner(userId);
       }
@@ -410,6 +465,50 @@ service cloud.firestore {
 
         allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(productDocId) && isOwner(userId);
       }
+    }
+
+    // --- 7. In-App Bug Reports (user submit, strictly admin-only read/manage) ---
+    match /bugReports/{reportId} {
+      allow get: if isValidId(reportId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(reportId)
+        && isValidBugReport(incoming(), reportId)
+        && incoming().keys().hasAll([
+          'reportId', 'category', 'description', 'appVersion', 'platform',
+          'deviceContext', 'errorLogs', 'reporterUid', 'reporterEmail',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'reportId', 'category', 'description', 'appVersion', 'platform',
+          'deviceContext', 'errorLogs', 'reporterUid', 'reporterEmail',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (request.auth == null && incoming().reporterUid == '')
+          || (request.auth != null && incoming().reporterUid == request.auth.uid)
+        );
+
+      allow update: if isAdmin()
+        && isValidId(reportId)
+        && isValidBugReport(incoming(), reportId)
+        && incoming().reportId == existing().reportId
+        && incoming().category == existing().category
+        && incoming().description == existing().description
+        && incoming().appVersion == existing().appVersion
+        && incoming().platform == existing().platform
+        && incoming().deviceContext == existing().deviceContext
+        && incoming().errorLogs == existing().errorLogs
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().reporterEmail == existing().reporterEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(reportId);
     }
   }
 }

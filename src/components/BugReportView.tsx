@@ -1,12 +1,30 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import type { User } from 'firebase/auth';
 import {
   ArrowLeft,
   Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
+  Inbox,
+  Loader2,
+  RefreshCw,
+  RotateCcw,
   Send,
   Trash2,
 } from 'lucide-react';
+import {
+  deleteCloudBugReport,
+  getPlatformLabel,
+  isBugReportAdmin,
+  listCloudBugReports,
+  submitBugReportToCloud,
+  updateCloudBugReportStatus,
+  type CloudBugReport,
+} from '../lib/bugReportsCloud';
+import { getEffectiveInstalledVersion } from '../lib/appUpdater';
 import {
   BUG_CATEGORIES,
   clearErrorLogs,
@@ -25,6 +43,8 @@ import { formatRelativeTimeIt } from '../types/feed';
 
 interface BugReportViewProps {
   onBack: () => void;
+  user?: User | null;
+  emailVerified?: boolean;
   context: {
     theme: string;
     palette: string;
@@ -71,16 +91,38 @@ async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
-export function BugReportView({ onBack, context }: BugReportViewProps) {
+export function BugReportView({
+  onBack,
+  user = null,
+  emailVerified = false,
+  context,
+}: BugReportViewProps) {
+  const isAdmin = isBugReportAdmin(user, emailVerified);
+
   const [errorLogs, setErrorLogs] = useState<AppErrorLog[]>(() => readErrorLogs());
   const [reports, setReports] = useState<BugReportEntry[]>(() => readBugReports());
 
   const [category, setCategory] = useState<BugCategory>('Feed RSS');
   const [description, setDescription] = useState('');
+  const [replyEmail, setReplyEmail] = useState(() => (user?.email ? user.email : ''));
   const [includeErrors, setIncludeErrors] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitNotice, setSubmitNotice] = useState<{
+    tone: 'ok' | 'warn';
+    text: string;
+  } | null>(null);
   const [lastSavedReport, setLastSavedReport] = useState<BugReportEntry | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmClearLogs, setConfirmClearLogs] = useState(false);
+
+  // Admin-only cloud inbox state
+  const [inboxItems, setInboxItems] = useState<CloudBugReport[]>([]);
+  const [inboxLoading, setInboxLoading] = useState(false);
+  const [inboxError, setInboxError] = useState<string | null>(null);
+  const [inboxFilter, setInboxFilter] = useState<'open' | 'resolved' | 'all'>('open');
+  const [expandedReportId, setExpandedReportId] = useState<string | null>(null);
+  const [busyReportId, setBusyReportId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     return subscribeErrorStore(() => {
@@ -89,6 +131,37 @@ export function BugReportView({ onBack, context }: BugReportViewProps) {
     });
   }, []);
 
+  useEffect(() => {
+    if (user?.email && !replyEmail) {
+      setReplyEmail(user.email);
+    }
+  }, [user?.email, replyEmail]);
+
+  const loadInbox = useCallback(async () => {
+    if (!isAdmin) return;
+    setInboxLoading(true);
+    setInboxError(null);
+    try {
+      const items = await listCloudBugReports(50);
+      setInboxItems(items);
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : '';
+      setInboxError(
+        raw.includes('PERMISSION_DENIED') || raw.includes('permissions')
+          ? 'Permessi insufficienti per leggere le segnalazioni ricevute.'
+          : 'Impossibile caricare le segnalazioni in questo momento.'
+      );
+    } finally {
+      setInboxLoading(false);
+    }
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (isAdmin) {
+      void loadInbox();
+    }
+  }, [isAdmin, loadInbox]);
+
   const flashCopied = (key: string) => {
     setCopiedId(key);
     window.setTimeout(() => {
@@ -96,10 +169,13 @@ export function BugReportView({ onBack, context }: BugReportViewProps) {
     }, 2000);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = description.trim();
-    if (!trimmed) return;
+    if (!trimmed || submitting) return;
+
+    setSubmitting(true);
+    setSubmitNotice(null);
 
     const saved = saveBugReport({
       category,
@@ -108,13 +184,84 @@ export function BugReportView({ onBack, context }: BugReportViewProps) {
       context,
     });
     setLastSavedReport(saved);
-    setDescription('');
+
+    const deviceContext = `Tema: ${context.theme} · Palette: ${context.palette} · Font: ${context.font} (${context.textSize}) · Siti: ${context.feedCount} · Viewport: ${
+      typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : 'n/d'
+    }`;
+
+    try {
+      await submitBugReportToCloud({
+        category,
+        description: trimmed,
+        reporterEmail: replyEmail,
+        reporterUid: user?.uid ?? '',
+        deviceContext,
+        errorLogs,
+        includeErrors,
+        appVersion: getEffectiveInstalledVersion(),
+      });
+      setDescription('');
+      setSubmitNotice({
+        tone: 'ok',
+        text: 'Segnalazione inviata allo sviluppatore e salvata anche sul dispositivo.',
+      });
+      if (isAdmin) {
+        void loadInbox();
+      }
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : '';
+      const isCooldown = raw.includes('Attendi') || raw.includes('limite di 5');
+      setSubmitNotice({
+        tone: 'warn',
+        text: isCooldown
+          ? `${raw} Il report è stato comunque salvato in locale.`
+          : 'Non è stato possibile inviare subito online (connessione assente o servizio non raggiungibile). Il report è salvato qui sotto: puoi copiarlo o scaricarlo.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleCopyText = async (key: string, text: string) => {
     const ok = await copyToClipboard(text);
     if (ok) flashCopied(key);
   };
+
+  const handleToggleStatus = async (item: CloudBugReport) => {
+    const nextStatus = item.status === 'open' ? 'resolved' : 'open';
+    setBusyReportId(item.reportId);
+    try {
+      await updateCloudBugReportStatus(item.reportId, nextStatus);
+      setInboxItems((prev) =>
+        prev.map((r) => (r.reportId === item.reportId ? { ...r, status: nextStatus } : r))
+      );
+    } catch {
+      setInboxError('Impossibile aggiornare lo stato della segnalazione.');
+    } finally {
+      setBusyReportId(null);
+    }
+  };
+
+  const handleDeleteCloud = async (reportId: string) => {
+    setBusyReportId(reportId);
+    try {
+      await deleteCloudBugReport(reportId);
+      setInboxItems((prev) => prev.filter((r) => r.reportId !== reportId));
+      setConfirmDeleteId(null);
+      if (expandedReportId === reportId) setExpandedReportId(null);
+    } catch {
+      setInboxError('Impossibile eliminare la segnalazione.');
+    } finally {
+      setBusyReportId(null);
+    }
+  };
+
+  const openCount = inboxItems.filter((i) => i.status === 'open').length;
+  const resolvedCount = inboxItems.filter((i) => i.status === 'resolved').length;
+  const filteredInbox = inboxItems.filter((item) => {
+    if (inboxFilter === 'all') return true;
+    return item.status === inboxFilter;
+  });
 
   return (
     <section className="max-w-2xl md:max-w-3xl mx-auto space-y-6">
@@ -134,14 +281,219 @@ export function BugReportView({ onBack, context }: BugReportViewProps) {
             Segnala un bug
           </h1>
           <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
-            Descrivi un problema e consulta gli errori registrati automaticamente sul dispositivo.
+            Invia una segnalazione direttamente allo sviluppatore o consulta gli errori registrati sul dispositivo.
           </p>
         </div>
       </div>
 
+      {/* Admin-only Received Bug Reports Inbox */}
+      {isAdmin && (
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-royal/30 dark:border-pal-amethyst/40 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="h-9 w-9 rounded-xl bg-pal-royal/10 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-amethyst flex items-center justify-center shrink-0">
+                <Inbox className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist leading-snug">
+                  Segnalazioni ricevute
+                </h2>
+                <p className="text-xs text-pal-muted dark:text-pal-lilac">
+                  Visibili solo al tuo account amministratore ·{' '}
+                  <span className="font-mono tabular-nums">{openCount}</span> aperte
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void loadInbox()}
+              disabled={inboxLoading}
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${inboxLoading ? 'animate-spin' : ''}`} />
+              <span>Aggiorna</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: 'open', label: `Aperte (${openCount})` },
+                { id: 'resolved', label: `Risolte (${resolvedCount})` },
+                { id: 'all', label: `Tutte (${inboxItems.length})` },
+              ] as const
+            ).map((tab) => {
+              const active = inboxFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setInboxFilter(tab.id)}
+                  className={`min-h-[34px] px-3 rounded-lg border text-xs font-semibold transition-colors ${
+                    active
+                      ? 'bg-pal-royal border-pal-royal text-pal-mist dark:bg-pal-amethyst dark:border-pal-amethyst dark:text-pal-dark-bg'
+                      : 'bg-pal-mist dark:bg-pal-dark-bg/60 border-pal-lilac/70 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {inboxError && (
+            <p className="text-xs text-rose-700 dark:text-rose-300">{inboxError}</p>
+          )}
+
+          {inboxLoading && inboxItems.length === 0 ? (
+            <div className="flex items-center gap-2 py-4 text-xs text-pal-muted dark:text-pal-lilac">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Caricamento segnalazioni…</span>
+            </div>
+          ) : filteredInbox.length === 0 ? (
+            <p className="text-xs text-pal-muted dark:text-pal-lilac py-2">
+              {inboxFilter === 'open'
+                ? 'Nessuna segnalazione aperta al momento.'
+                : 'Nessuna segnalazione in questa vista.'}
+            </p>
+          ) : (
+            <div className="divide-y divide-pal-lilac/45 dark:divide-pal-amethyst/20 max-h-96 overflow-y-auto pr-1">
+              {filteredInbox.map((item) => {
+                const expanded = expandedReportId === item.reportId;
+                const busy = busyReportId === item.reportId;
+                return (
+                  <div key={item.reportId} className="py-3 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedReportId((curr) =>
+                            curr === item.reportId ? null : item.reportId
+                          )
+                        }
+                        className="min-w-0 flex-1 text-left space-y-1"
+                      >
+                        <p className="text-[11px] font-semibold text-pal-royal dark:text-pal-amethyst flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          <span>{item.category}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{getPlatformLabel(item.platform)}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums">v{item.appVersion}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-normal text-pal-muted dark:text-pal-lilac/80">
+                            {formatRelativeTimeIt(item.createdAtIso)}
+                          </span>
+                        </p>
+                        <p
+                          className={`text-sm text-pal-deep dark:text-pal-mist leading-snug break-words ${
+                            expanded ? '' : 'line-clamp-2'
+                          }`}
+                        >
+                          {item.description}
+                        </p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedReportId((curr) =>
+                            curr === item.reportId ? null : item.reportId
+                          )
+                        }
+                        aria-label={expanded ? 'Comprimi dettagli' : 'Espandi dettagli'}
+                        className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40 shrink-0"
+                      >
+                        {expanded ? (
+                          <ChevronUp className="w-4 h-4" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+
+                    {expanded && (
+                      <div className="rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/60 dark:border-pal-amethyst/25 p-3 space-y-2 text-xs">
+                        {item.reporterEmail && (
+                          <p className="text-pal-deep dark:text-pal-mist break-all">
+                            <span className="font-semibold">Email utente:</span>{' '}
+                            {item.reporterEmail}
+                          </p>
+                        )}
+                        {item.deviceContext && (
+                          <p className="text-pal-muted dark:text-pal-lilac leading-relaxed">
+                            {item.deviceContext}
+                          </p>
+                        )}
+                        {item.errorLogs.length > 0 && (
+                          <div className="space-y-1 pt-1 border-t border-pal-lilac/50 dark:border-pal-amethyst/20">
+                            <p className="font-semibold text-pal-deep dark:text-pal-mist">
+                              Errori allegati ({item.errorLogs.length})
+                            </p>
+                            <ul className="space-y-1 font-mono text-[11px] text-pal-muted dark:text-pal-lilac/85">
+                              {item.errorLogs.map((line, idx) => (
+                                <li key={`${item.reportId}_log_${idx}`} className="break-words">
+                                  {line}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleToggleStatus(item)}
+                        className="inline-flex items-center gap-1.5 min-h-[32px] px-2.5 rounded-lg bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors"
+                      >
+                        {item.status === 'open' ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                            <span>Segna risolta</span>
+                          </>
+                        ) : (
+                          <>
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Riapri</span>
+                          </>
+                        )}
+                      </button>
+
+                      {confirmDeleteId === item.reportId ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleDeleteCloud(item.reportId)}
+                          className="min-h-[32px] px-2.5 rounded-lg bg-rose-600 text-white text-xs font-semibold disabled:opacity-50"
+                        >
+                          Conferma elimina
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setConfirmDeleteId(item.reportId)}
+                          className="inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-lg text-xs font-semibold text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Elimina</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Bug Report Form */}
       <form
-        onSubmit={handleSubmit}
+        onSubmit={(e) => void handleSubmit(e)}
         className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-4"
       >
         <div>
@@ -149,7 +501,7 @@ export function BugReportView({ onBack, context }: BugReportViewProps) {
             Nuova segnalazione
           </h2>
           <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac">
-            Puoi salvare il report, copiarlo o scaricarlo completo di dettagli tecnici.
+            Viene inviata in modo privato allo sviluppatore e resta anche salvata in locale come ricevuta.
           </p>
         </div>
 
@@ -204,6 +556,25 @@ export function BugReportView({ onBack, context }: BugReportViewProps) {
           />
         </div>
 
+        {/* Optional reply email */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="bug-reply-email"
+            className="block text-xs font-semibold text-pal-deep dark:text-pal-mist"
+          >
+            Email per una risposta <span className="font-normal text-pal-muted dark:text-pal-lilac">(facoltativa)</span>
+          </label>
+          <input
+            id="bug-reply-email"
+            type="email"
+            maxLength={160}
+            value={replyEmail}
+            onChange={(e) => setReplyEmail(e.target.value)}
+            placeholder="nome@esempio.it"
+            className="w-full min-h-[42px] rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac dark:border-pal-amethyst/30 px-3.5 text-sm text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
+          />
+        </div>
+
         {/* Attach recorded errors option */}
         <label className="flex items-center gap-2.5 cursor-pointer select-none">
           <input
@@ -219,17 +590,32 @@ export function BugReportView({ onBack, context }: BugReportViewProps) {
 
         <button
           type="submit"
-          disabled={!description.trim()}
+          disabled={!description.trim() || submitting}
           className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac disabled:opacity-45 text-pal-mist dark:text-pal-dark-bg text-sm font-semibold transition-colors"
         >
-          <Send className="w-4 h-4" />
-          <span>Salva segnalazione</span>
+          {submitting ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Invio in corso…</span>
+            </>
+          ) : (
+            <>
+              <Send className="w-4 h-4" />
+              <span>Invia segnalazione</span>
+            </>
+          )}
         </button>
 
-        {lastSavedReport && (
+        {lastSavedReport && submitNotice && (
           <div className="rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-amethyst/45 dark:border-pal-lilac/30 p-3.5 space-y-2.5">
-            <p className="text-xs font-semibold text-pal-deep dark:text-pal-mist">
-              Segnalazione salvata con successo.
+            <p
+              className={`text-xs font-semibold ${
+                submitNotice.tone === 'ok'
+                  ? 'text-pal-deep dark:text-pal-mist'
+                  : 'text-amber-800 dark:text-amber-200'
+              }`}
+            >
+              {submitNotice.text}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -277,7 +663,7 @@ export function BugReportView({ onBack, context }: BugReportViewProps) {
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 space-y-3">
           <div className="flex items-baseline justify-between gap-2">
             <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-              Segnalazioni salvate
+              Segnalazioni salvate sul dispositivo
             </h2>
             <span className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac">
               {reports.length}

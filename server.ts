@@ -79,6 +79,49 @@ function checkTtsRateLimit(clientKey: string): { ok: boolean; reason?: 'ip' | 'g
 }
 
 const PORT = 3000;
+
+// Protezione: HTML con annidamento estremo blocca il parser per secondi
+const MAX_HTML_DEPTH = 2000;
+const NON_NESTING_TAGS = new Set(
+  ('area base br col embed hr img input link meta source track wbr p li dt dd tr td th ' +
+    'thead tbody tfoot colgroup option optgroup rt rp html head body').split(' ')
+);
+const SVG_SELF_CLOSING = new Set('path circle rect line polygon polyline ellipse use stop'.split(' '));
+
+function isHtmlTooDeep(html: string): boolean {
+  const re = /<!--[\s\S]*?(?:-->|$)|<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)|<(\/?)([a-zA-Z][^\s/>]*)([^<>]*)>?/gi;
+  let depth = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    const tag = m[3]?.toLowerCase();
+    if (!tag || NON_NESTING_TAGS.has(tag)) continue;
+    if (SVG_SELF_CLOSING.has(tag) && m[4].endsWith('/')) continue;
+    if (m[2]) depth = Math.max(0, depth - 1);
+    else if (++depth > MAX_HTML_DEPTH) return true;
+  }
+  return false;
+}
+
+function loadHtmlSafe(html: string) {
+  return cheerio.load(isHtmlTooDeep(html) ? '' : html);
+}
+
+// Limite di richieste per le rotte che scaricano pagine esterne
+const fetchHits = new Map<string, number>();
+let fetchWindowStart = Date.now();
+
+function allowFetchRequest(clientKey: string): boolean {
+  if (Date.now() - fetchWindowStart >= 60_000) {
+    fetchHits.clear();
+    fetchWindowStart = Date.now();
+  }
+  const total = (fetchHits.get('*') ?? 0) + 1;
+  const mine = (fetchHits.get(clientKey) ?? 0) + 1;
+  if (mine > 240 || total > 1500) return false;
+  fetchHits.set('*', total);
+  fetchHits.set(clientKey, mine);
+  return true;
+}
 const FETCH_TIMEOUT_MS = 8000;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024; // 2 MB
 const MAX_REDIRECTS = 3;
@@ -306,7 +349,7 @@ function parseTelegramChannelHtmlServer(
   username: string,
   fallbackCategory: string
 ): ServerTelegramChannelResult {
-  const $ = cheerio.load(html);
+  const $ = loadHtmlSafe(html);
   const channelUrl = `https://t.me/${username}`;
 
   const rawTitle = $('.tgme_channel_info_header_title').first().text().replace(/\s+/g, ' ').trim();
@@ -1125,7 +1168,7 @@ function extractItemContentAndImage(
     item.content,
     item.summary,
   ].filter((s): s is string => typeof s === 'string' && s.trim().length > 0);
-  const parsedHtmlDocs = htmlSnippets.map((snippet) => cheerio.load(snippet));
+  const parsedHtmlDocs = htmlSnippets.map((snippet) => loadHtmlSafe(snippet));
   const $ = parsedHtmlDocs[0] ?? null;
 
   // Extract image before stripping elements from DOM
@@ -1264,7 +1307,7 @@ function isUsefulArticleImage(url: string): boolean {
 }
 
 function extractFullArticleFromHtml(html: string, finalUrl: string): ServerFullArticle {
-  const $ = cheerio.load(html);
+  const $ = loadHtmlSafe(html);
 
   const jsonLd = extractJsonLdArticleMeta($);
   const metaTitle =
@@ -1745,7 +1788,7 @@ async function discoverFeedFromUrl(inputUrl: string): Promise<{
   }
 
   // Case 2: HTML page — inspect <link rel="alternate"> tags
-  const $ = cheerio.load(text);
+  const $ = loadHtmlSafe(text);
   const alternateCandidates: string[] = [];
   $(
     'link[rel~="alternate"][type*="rss"], link[rel~="alternate"][type*="atom"], link[rel~="alternate"][type*="xml"]'
@@ -2182,7 +2225,7 @@ function extractAmazonCaptchaChallenge(
   cookies: Record<string, string>,
   clientIp: string
 ): ServerAmazonCaptchaInfo | undefined {
-  const $ = cheerio.load(html);
+  const $ = loadHtmlSafe(html);
   const form = $('form[action*="validateCaptcha"]').first();
   if (!form.length) return undefined;
 
@@ -2283,7 +2326,7 @@ function parseAmazonProductHtmlServer(
     };
   }
 
-  const $ = cheerio.load(html);
+  const $ = loadHtmlSafe(html);
 
   const rawTitle =
     $('#productTitle').first().text() ||
@@ -2612,6 +2655,12 @@ function isAllowedTtsRequest(req: express.Request): boolean {
 async function startServer() {
   const app = express();
   app.set('trust proxy', parseTrustProxyEnv());
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/api', (_req, res, next) => {
@@ -2631,6 +2680,15 @@ async function startServer() {
         res.status(204).end();
         return;
       }
+    }
+    next();
+  });
+
+  app.use(['/api/rss', '/api/telegram'], (req, res, next) => {
+    if (!allowFetchRequest(req.ip || 'unknown')) {
+      res.setHeader('Retry-After', '60');
+      res.status(429).json({ error: 'Troppe richieste. Riprova tra un minuto.' });
+      return;
     }
     next();
   });
@@ -2888,7 +2946,7 @@ async function startServer() {
 
     try {
       const { text, finalUrl } = await safeFetchText(rawUrl, 'text/html,*/*;q=0.5');
-      const $ = cheerio.load(text.slice(0, 140_000));
+      const $ = loadHtmlSafe(text.slice(0, 140_000));
       const metaCandidates = [
         $('meta[property="og:image:secure_url"]').attr('content'),
         $('meta[property="og:image"]').attr('content'),
@@ -3066,7 +3124,7 @@ async function startServer() {
         folderUrl,
         'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5'
       );
-      const $ = cheerio.load(text.slice(0, 300_000));
+      const $ = loadHtmlSafe(text.slice(0, 300_000));
       const found = new Map<string, { username: string; name: string }>();
 
       const candidates = $(

@@ -656,7 +656,14 @@ public class MainActivity extends BridgeActivity {
                 deliverAmazonVerifyResult(reqId, res);
             });
 
+            final boolean[] dialogClosed = { false };
+            final Runnable[] pollHolder = new Runnable[1];
+
             dialog.setOnDismissListener(d -> {
+                dialogClosed[0] = true;
+                if (pollHolder[0] != null) {
+                    webView.removeCallbacks(pollHolder[0]);
+                }
                 try {
                     webView.stopLoading();
                     webView.destroy();
@@ -688,7 +695,7 @@ public class MainActivity extends BridgeActivity {
 
                 @Override
                 public void onPageFinished(WebView view, String loadedUrl) {
-                    if (resolved[0] || loadedUrl == null) return;
+                    if (resolved[0] || dialogClosed[0] || loadedUrl == null) return;
                     progress.setVisibility(View.GONE);
                     currentLoadedUrl[0] = loadedUrl;
                     try {
@@ -696,43 +703,58 @@ public class MainActivity extends BridgeActivity {
                     } catch (Exception ignored) {
                         // Ignore
                     }
-                    String probeJs =
+                    if (pollHolder[0] != null) {
+                        view.removeCallbacks(pollHolder[0]);
+                    }
+                    final String probeJs =
                         "(function(){try{" +
                         "var h=document.documentElement?document.documentElement.outerHTML:'';" +
                         "var lh=h.slice(0,60000).toLowerCase();" +
                         "var hasCaptcha=lh.indexOf('validatecaptcha')>=0||lh.indexOf('digita i caratteri')>=0||lh.indexOf('type the characters')>=0;" +
-                        "var hasProduct=!!(document.querySelector('#productTitle')||document.querySelector('#corePriceDisplay_desktop_feature_div')||document.querySelector('#corePrice_mobile_feature_div'));" +
+                        "var hasProduct=!!(document.querySelector('#productTitle, #title, #titleSection, #corePriceDisplay_desktop_feature_div, #corePriceDisplay_mobile_feature_div, #corePrice_mobile_feature_div'));" +
                         "if(hasProduct&&!hasCaptcha){return JSON.stringify({state:'solved',html:h.slice(0,900000)});}" +
                         "if(hasCaptcha){return JSON.stringify({state:'captcha'});}" +
                         "return JSON.stringify({state:'other'});" +
                         "}catch(e){return JSON.stringify({state:'error'});}})()";
-                    view.evaluateJavascript(probeJs, raw -> {
-                        if (resolved[0] || raw == null) return;
-                        try {
-                            String decoded = new JSONObject("{\"v\":" + raw + "}").getString("v");
-                            JSONObject stateObj = new JSONObject(decoded);
-                            String state = stateObj.optString("state", "other");
-                            if ("solved".equals(state)) {
-                                resolved[0] = true;
-                                String html = stateObj.optString("html", "");
-                                try {
-                                    dialog.dismiss();
-                                } catch (Exception ignored) {
-                                    // Ignore
-                                }
-                                activeAmazonVerifyDialog = null;
-                                JSONObject okRes = new JSONObject();
-                                okRes.put("ok", true);
-                                okRes.put("finalUrl", loadedUrl);
-                                okRes.put("html", html);
-                                deliverAmazonVerifyResult(reqId, okRes);
-                            } else if ("other".equals(state) && !loadedUrl.toLowerCase(Locale.ROOT).contains("amazon.")) {
-                                finishExternal.run();
-                            }
-                        } catch (Exception ignored) {
-                            // Keep dialog open so user can interact or tap Browser
+                    pollHolder[0] = () -> {
+                        if (resolved[0] || dialogClosed[0] || isFinishing() || isDestroyed() || !dialog.isShowing()) {
+                            return;
                         }
-                    });
+                        view.evaluateJavascript(probeJs, raw -> {
+                            if (resolved[0] || dialogClosed[0] || raw == null) return;
+                            try {
+                                String decoded = new JSONObject("{\"v\":" + raw + "}").getString("v");
+                                JSONObject stateObj = new JSONObject(decoded);
+                                String state = stateObj.optString("state", "other");
+                                if ("solved".equals(state)) {
+                                    resolved[0] = true;
+                                    if (pollHolder[0] != null) {
+                                        view.removeCallbacks(pollHolder[0]);
+                                    }
+                                    String html = stateObj.optString("html", "");
+                                    try {
+                                        dialog.dismiss();
+                                    } catch (Exception ignored) {
+                                        // Ignore
+                                    }
+                                    activeAmazonVerifyDialog = null;
+                                    JSONObject okRes = new JSONObject();
+                                    okRes.put("ok", true);
+                                    okRes.put("finalUrl", loadedUrl);
+                                    okRes.put("html", html);
+                                    deliverAmazonVerifyResult(reqId, okRes);
+                                } else if ("other".equals(state) && !loadedUrl.toLowerCase(Locale.ROOT).contains("amazon.")) {
+                                    finishExternal.run();
+                                } else if (("other".equals(state) || "captcha".equals(state)) && !resolved[0] && !dialogClosed[0] && dialog.isShowing()) {
+                                    view.removeCallbacks(pollHolder[0]);
+                                    view.postDelayed(pollHolder[0], 1000);
+                                }
+                            } catch (Exception ignored) {
+                                // Keep dialog open so user can interact or tap Browser
+                            }
+                        });
+                    };
+                    pollHolder[0].run();
                 }
 
                 @Override

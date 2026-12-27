@@ -2,66 +2,94 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   ArrowLeft,
   Bell,
-  Bookmark,
-  CheckCheck,
-  Compass,
-  FilterX,
-  Keyboard,
   Loader2,
-  Menu,
-  Moon,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
-  Send,
-  ShoppingBag,
-  SlidersHorizontal,
-  Sun,
-  Video,
   X,
 } from 'lucide-react';
-import { AddSiteModal } from './components/AddSiteModal';
 import { SourceFavicon } from './components/ArticleImage';
+import { BottomNavV2 } from './components/BottomNavV2';
 import { DesktopWidgetBar } from './components/DesktopWidgetBar';
-import { DiscoverCard } from './components/DiscoverCard';
-import { DrawerMenu } from './components/DrawerMenu';
-import { GlobalSearchDialog } from './components/GlobalSearchDialog';
 import { selectDigestArticles } from './lib/digestSelection';
-import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
-import { ReaderDrawer } from './components/ReaderDrawer';
-import { ShareActionModal } from './components/ShareActionModal';
-import { SitesView } from './components/SitesView';
-import { SwipeArticleCard } from './components/SwipeArticleCard';
-import { TelegramImportModal } from './components/TelegramImportModal';
-import { TelegramManagePanel } from './components/TelegramManagePanel';
+import { SourcesHubView, type SourcesHubTab } from './components/SourcesHubView';
+import { TodayView } from './components/TodayView';
+import {
+  UnifiedFeedView,
+  type UnifiedPlatformFilter,
+} from './components/UnifiedFeedView';
+import {
+  isWithinQuietHours,
+  loadDashboardPrefs,
+  saveDashboardPrefs,
+  type DashboardPreferences,
+} from './lib/dashboardPrefs';
+import type { StarterFeedInput } from './components/WelcomeOnboarding';
 
+const AddSiteModal = lazy(() =>
+  import('./components/AddSiteModal').then((m) => ({ default: m.AddSiteModal }))
+);
 const AmazonView = lazy(() =>
   import('./components/AmazonView').then((m) => ({ default: m.AmazonView }))
+);
+const GlobalSearchDialog = lazy(() =>
+  import('./components/GlobalSearchDialog').then((m) => ({
+    default: m.GlobalSearchDialog,
+  }))
+);
+const KeyboardShortcutsModal = lazy(() =>
+  import('./components/KeyboardShortcutsModal').then((m) => ({
+    default: m.KeyboardShortcutsModal,
+  }))
 );
 const NotificationsView = lazy(() =>
   import('./components/NotificationsView').then((m) => ({
     default: m.NotificationsView,
   }))
 );
+const ReaderDrawer = lazy(() =>
+  import('./components/ReaderDrawer').then((m) => ({ default: m.ReaderDrawer }))
+);
+const SavedView = lazy(() =>
+  import('./components/SavedView').then((m) => ({ default: m.SavedView }))
+);
 const SettingsView = lazy(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const ShareActionModal = lazy(() =>
+  import('./components/ShareActionModal').then((m) => ({
+    default: m.ShareActionModal,
+  }))
+);
+const SitesView = lazy(() =>
+  import('./components/SitesView').then((m) => ({ default: m.SitesView }))
+);
+const TelegramImportModal = lazy(() =>
+  import('./components/TelegramImportModal').then((m) => ({
+    default: m.TelegramImportModal,
+  }))
+);
+const TelegramManagePanel = lazy(() =>
+  import('./components/TelegramManagePanel').then((m) => ({
+    default: m.TelegramManagePanel,
+  }))
 );
 const TelegramView = lazy(() =>
   import('./components/TelegramView').then((m) => ({ default: m.TelegramView }))
 );
+const WelcomeOnboarding = lazy(() =>
+  import('./components/WelcomeOnboarding').then((m) => ({
+    default: m.WelcomeOnboarding,
+  }))
+);
 const YouTubeView = lazy(() =>
   import('./components/YouTubeView').then((m) => ({ default: m.YouTubeView }))
 );
-import {
-  WelcomeOnboarding,
-  type StarterFeedInput,
-} from './components/WelcomeOnboarding';
 import { useCloudSync } from './hooks/useCloudSync';
 import { useFeedLibrary } from './hooks/useFeedLibrary';
 import { usePullToRefresh } from './hooks/usePullToRefresh';
 import { useReadingStats } from './hooks/useReadingStats';
-import { APP_ICON_URL, APP_NAME } from './lib/appInfo';
 import {
   clearArchivedArticles,
   loadArchivedArticles,
@@ -111,7 +139,12 @@ import {
   drainPendingAndroidShare,
   type IncomingSharedPayload,
 } from './lib/shareTarget';
-import { isYouTubeFeed, isYouTubeUrl } from './lib/youtube';
+import {
+  isYouTubeFeed,
+  isYouTubeUrl,
+  loadCachedYouTubeVideos,
+  type YouTubeVideoItem,
+} from './lib/youtube';
 import {
   fetchTelegramChannel,
   isTelegramFeedId,
@@ -124,12 +157,22 @@ import {
   type TelegramChannelStatus,
 } from './lib/telegram';
 import {
+  consumePendingNativeWidgetAction,
+  consumePendingNativeWidgetMutations,
   fetchArticleOgImage,
   fetchBatchFeeds,
   syncNativeWidget,
+  syncNativeWidgetArticleState,
+  syncNativeWidgetConfig,
   syncNativeWidgetTextSize,
 } from './lib/clientRss';
-import { readWidgetTextSize, writeWidgetTextSize } from './lib/widgetSettings';
+import {
+  readWidgetConfig,
+  readWidgetTextSize,
+  writeWidgetTextSize,
+  type WidgetQuickActionId,
+} from './lib/widgetSettings';
+import { useAmoledEnabled } from './lib/settingsPrefs';
 import { logAppError } from './lib/errorLogger';
 import {
   appendPricePoint,
@@ -142,7 +185,6 @@ import {
   type AmazonProductStatus,
 } from './lib/amazon';
 import {
-  AUTO_REFRESH_OPTIONS,
   dispatchSystemPriceDropNotification,
   dispatchSystemTagNotification,
   drainNativeBackgroundEvents,
@@ -169,14 +211,8 @@ import {
   type NavVisibility,
 } from './lib/statusFormatting';
 import {
-  SectionEmptyState,
-  SectionErrorBanner,
-  SectionLoadingState,
-} from './components/SectionState';
-import {
-  formatRelativeTimeIt,
   getSwatchByIndex,
-  getSwatchForCategory,
+  isSafeHttpUrl,
   type ActiveView,
   type Article,
   type FeedFetchStatus,
@@ -188,12 +224,20 @@ const INFINITE_PAGE_SIZE = 12;
 export default function App() {
   const library = useFeedLibrary();
   const readingStats = useReadingStats();
-  const [activeView, setActiveView] = useState<ActiveView>('feed');
+  const [activeView, setActiveView] = useState<ActiveView>('today');
+  const [dashboardPrefs, setDashboardPrefs] = useState<DashboardPreferences>(() =>
+    loadDashboardPrefs()
+  );
+  const [unifiedPlatformFilter, setUnifiedPlatformFilter] =
+    useState<UnifiedPlatformFilter>('all');
+  const [sourcesHubTab, setSourcesHubTab] = useState<SourcesHubTab>('rss');
+  const [youtubeVideoItems, setYoutubeVideoItems] = useState<YouTubeVideoItem[]>(() =>
+    loadCachedYouTubeVideos()
+  );
   const [settingsNav, setSettingsNav] = useState<{
     subView: 'main' | 'sites' | 'telegram' | 'notifications' | 'cloud';
     nonce: number;
   }>({ subView: 'main', nonce: 0 });
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [settingsTelegramImportOpen, setSettingsTelegramImportOpen] = useState(false);
 
   const [articles, setArticles] = useState<Article[]>(() =>
@@ -249,7 +293,6 @@ export default function App() {
   const [incomingShare, setIncomingShare] = useState<IncomingSharedPayload | null>(null);
   const [sharedAddFeedUrl, setSharedAddFeedUrl] = useState<string | null>(null);
   const [youtubeAddChannelOpen, setYoutubeAddChannelOpen] = useState(false);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [feedStatuses, setFeedStatuses] = useState<Record<string, FeedFetchStatus>>({});
   const [loadingFeeds, setLoadingFeeds] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -283,6 +326,8 @@ export default function App() {
 
   const [readerArticle, setReaderArticle] = useState<Article | null>(null);
   const [readerAutoSummarize, setReaderAutoSummarize] = useState(false);
+  const [readerAutoSpeak, setReaderAutoSpeak] = useState(false);
+  const amoledEnabled = useAmoledEnabled();
   const [showAllSuggested, setShowAllSuggested] = useState(false);
   const [lastDismissedSite, setLastDismissedSite] = useState<{
     id: string;
@@ -303,7 +348,6 @@ export default function App() {
   const notifiedKeysRef = useRef<string[]>(readNotifiedArticleKeys());
   const hasSeededKeysRef = useRef<boolean>(notifiedKeysRef.current.length > 0);
   const lastUpdatedMsRef = useRef<number>(0);
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cloudPreferences = useMemo(
@@ -545,10 +589,19 @@ export default function App() {
       return next;
     });
 
-    // Fire up to 3 system notifications per refresh cycle to avoid flooding
-    created.slice(0, 3).forEach((item) => {
-      dispatchSystemTagNotification(item);
-    });
+    // Respect quiet hours / Focus mode before firing system notifications
+    const quiet =
+      notifSettingsRef.current.quietHoursEnabled === true &&
+      isWithinQuietHours(
+        notifSettingsRef.current.quietHoursStart,
+        notifSettingsRef.current.quietHoursEnd
+      );
+    if (!quiet) {
+      // Fire up to 3 system notifications per refresh cycle to avoid flooding
+      created.slice(0, 3).forEach((item) => {
+        dispatchSystemTagNotification(item);
+      });
+    }
 
     // Show non-blocking in-app toast banner
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -1070,9 +1123,24 @@ export default function App() {
   useEffect(() => {
     if (articles.length > 0 || enabledFeeds.length === 0) {
       syncNativeWidget(articles, library.feeds);
+      const cfg = readWidgetConfig('default');
+      syncNativeWidgetConfig(cfg as unknown as Record<string, unknown>);
       syncNativeWidgetTextSize(readWidgetTextSize());
     }
   }, [articles, enabledFeeds.length, library.feeds]);
+
+  // Sync read & saved article links down to Android widget so unread-only filter & bookmark icons stay accurate
+  useEffect(() => {
+    const readSet = new Set(readArticleKeys);
+    const readLinks: string[] = [];
+    for (const art of articles) {
+      if (readSet.has(art.articleKey) && art.link) {
+        readLinks.push(art.link);
+      }
+    }
+    const savedLinks = savedArticles.map((art) => art.link).filter(Boolean);
+    syncNativeWidgetArticleState(readLinks, savedLinks);
+  }, [articles, readArticleKeys, savedArticles]);
 
   // Drain notifications & Amazon price updates discovered by Android background checker
   useEffect(() => {
@@ -1259,10 +1327,15 @@ export default function App() {
     });
   }, []);
 
-  const handleFilterSource = useCallback((id: string) => {
+  const handleUpdateDashboardPrefs = useCallback((next: DashboardPreferences) => {
+    setDashboardPrefs(next);
+    saveDashboardPrefs(next);
+  }, []);
+
+  const handleOpenTodayView = useCallback(() => {
     setShowSavedOnly(false);
-    setSelectedSourceId(id);
-    setSelectedCategory('Tutti');
+    setActiveView('today');
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenFeedView = useCallback(() => {
@@ -1271,21 +1344,17 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
-  const handleOpenTelegramView = useCallback(() => {
+  const handleOpenSourcesView = useCallback((tab: SourcesHubTab = 'rss') => {
     setShowSavedOnly(false);
-    setActiveView('telegram');
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
-
-  const handleOpenYouTubeView = useCallback(() => {
-    setShowSavedOnly(false);
-    setActiveView('youtube');
+    setSourcesHubTab(tab);
+    setActiveView('sources');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenAmazonView = useCallback(() => {
     setShowSavedOnly(false);
-    setActiveView('amazon');
+    setSourcesHubTab('amazon');
+    setActiveView('sources');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
@@ -1299,13 +1368,20 @@ export default function App() {
         if (prev === 'amazon' && !next.amazon) return 'feed';
         return prev;
       });
+      setSourcesHubTab((prev) => {
+        if (prev === 'telegram' && !next.telegram) return 'rss';
+        if (prev === 'youtube' && !next.youtube) return 'rss';
+        if (prev === 'amazon' && !next.amazon) return 'rss';
+        return prev;
+      });
+      setUnifiedPlatformFilter((prev) => {
+        if (prev === 'telegram' && !next.telegram) return 'all';
+        if (prev === 'youtube' && !next.youtube) return 'all';
+        return prev;
+      });
     },
     []
   );
-
-  const handleCloseDrawer = useCallback(() => {
-    setDrawerOpen(false);
-  }, []);
 
   const handleSelectAmazonProduct = useCallback((productId: string | null) => {
     setOpenedAmazonProductId(productId);
@@ -1437,8 +1513,8 @@ export default function App() {
   const handleOpenSavedView = useCallback(() => {
     setSelectedSourceId(null);
     setSelectedCategory('Tutti');
-    setShowSavedOnly(true);
-    setActiveView('feed');
+    setShowSavedOnly(false);
+    setActiveView('saved');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
@@ -1600,7 +1676,7 @@ export default function App() {
 
   const pullToRefresh = usePullToRefresh({
     enabled:
-      activeView === 'feed' &&
+      (activeView === 'feed' || activeView === 'today') &&
       !readerArticle &&
       enabledFeeds.length > 0,
     isRefreshing: loadingFeeds,
@@ -1726,6 +1802,7 @@ export default function App() {
   const handleOpenReader = useCallback(
     (article: Article) => {
       setReaderAutoSummarize(false);
+      setReaderAutoSpeak(false);
       setReaderArticle(article);
       handleMarkArticleRead(article.articleKey);
     },
@@ -1734,6 +1811,16 @@ export default function App() {
   const handleSummarizeArticle = useCallback(
     (article: Article) => {
       setReaderAutoSummarize(true);
+      setReaderAutoSpeak(false);
+      setReaderArticle(article);
+      handleMarkArticleRead(article.articleKey);
+    },
+    [handleMarkArticleRead]
+  );
+  const handleSpeakArticle = useCallback(
+    (article: Article) => {
+      setReaderAutoSummarize(false);
+      setReaderAutoSpeak(true);
       setReaderArticle(article);
       handleMarkArticleRead(article.articleKey);
     },
@@ -1742,10 +1829,188 @@ export default function App() {
   const handleCloseReader = useCallback(() => {
     setReaderArticle(null);
     setReaderAutoSummarize(false);
+    setReaderAutoSpeak(false);
   }, []);
 
+  const handleWidgetQuickAction = useCallback(
+    (action: WidgetQuickActionId | 'open_article', payload?: { url?: string; title?: string; sourceName?: string }) => {
+      if (action === 'refresh') {
+        handleRefreshFeeds();
+        return;
+      }
+      if (action === 'search') {
+        setGlobalSearchOpen(true);
+        return;
+      }
+      if (action === 'saved') {
+        setShowSavedOnly(false);
+        setActiveView('saved');
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        return;
+      }
+      if (action === 'notifications') {
+        handleOpenAlertsView();
+        return;
+      }
+      if (action === 'amazon') {
+        handleOpenAmazonView();
+        return;
+      }
+      if (action === 'sources') {
+        handleOpenSourcesView('rss');
+        return;
+      }
+      if (action === 'tts') {
+        const pool = articlesRef.current;
+        const firstUnread = pool.find((a) => !readKeySet.has(a.articleKey)) ?? pool[0];
+        if (firstUnread) {
+          handleSpeakArticle(firstUnread);
+        } else {
+          handleOpenFeedView();
+        }
+        return;
+      }
+      if (action === 'open_article' && payload?.url) {
+        const targetUrl = payload.url.trim();
+        const found = articlesRef.current.find(
+          (a) => a.link.trim() === targetUrl
+        );
+        if (found) {
+          handleOpenReader(found);
+          return;
+        }
+        if (isSafeHttpUrl(targetUrl)) {
+          const host = (() => {
+            try {
+              return new URL(targetUrl).hostname.replace(/^www\./, '');
+            } catch {
+              return payload.sourceName || 'FeedMiao';
+            }
+          })();
+          const synthetic: Article = {
+            id: `widget_${Date.now()}`,
+            articleKey: `widget:${targetUrl}`,
+            feedId: 'widget',
+            title: payload.title || host,
+            link: targetUrl,
+            sourceName: payload.sourceName || host,
+            sourceUrl: targetUrl,
+            faviconUrl: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`,
+            category: 'Generale',
+            author: '',
+            publishedAt: new Date().toISOString(),
+            excerpt: '',
+            paragraphs: [],
+            imageUrl: '',
+            readMinutes: 1,
+          };
+          handleOpenReader(synthetic);
+          return;
+        }
+      }
+      handleOpenTodayView();
+    },
+    [
+      handleOpenAlertsView,
+      handleOpenAmazonView,
+      handleOpenFeedView,
+      handleOpenReader,
+      handleOpenSourcesView,
+      handleOpenTodayView,
+      handleRefreshFeeds,
+      handleSpeakArticle,
+      readKeySet,
+    ]
+  );
+
+  // Listen for Android widget deep-link actions & reconcile offline save/read mutations
+  useEffect(() => {
+    const syncNativeWidgetBridge = () => {
+      const mutations = consumePendingNativeWidgetMutations();
+      if (mutations) {
+        if (mutations.readLinks.length > 0) {
+          const readSet = new Set(mutations.readLinks);
+          for (const art of articlesRef.current) {
+            if (readSet.has(art.link)) {
+              handleMarkArticleRead(art.articleKey);
+            }
+          }
+        }
+        if (mutations.savedToggles.length > 0) {
+          setSavedArticles((prev) => {
+            let next = prev;
+            for (const mut of mutations.savedToggles) {
+              const existingIdx = next.findIndex((item) => item.link === mut.link);
+              if (mut.saved && existingIdx === -1) {
+                const matched = articlesRef.current.find((a) => a.link === mut.link);
+                const host = (() => {
+                  try {
+                    return new URL(mut.link).hostname.replace(/^www\./, '');
+                  } catch {
+                    return mut.sourceName || 'FeedMiao';
+                  }
+                })();
+                const toSave: Article = matched ?? {
+                  id: `widget_saved_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                  articleKey: `widget:${mut.link}`,
+                  feedId: 'widget',
+                  title: mut.title || host,
+                  link: mut.link,
+                  sourceName: mut.sourceName || host,
+                  sourceUrl: mut.link,
+                  faviconUrl: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`,
+                  category: 'Generale',
+                  author: '',
+                  publishedAt: mut.publishedAt || new Date().toISOString(),
+                  excerpt: '',
+                  paragraphs: [],
+                  imageUrl: mut.imageUrl || '',
+                  readMinutes: 1,
+                };
+                next = toggleSavedArticleList(next, toSave).next;
+              } else if (!mut.saved && existingIdx !== -1) {
+                next = next.filter((item) => item.link !== mut.link);
+              }
+            }
+            if (next !== prev) {
+              saveSavedArticles(next);
+            }
+            return next;
+          });
+        }
+      }
+
+      const pendingAction = consumePendingNativeWidgetAction();
+      if (pendingAction) {
+        handleWidgetQuickAction(
+          pendingAction.action as WidgetQuickActionId | 'open_article',
+          {
+            url: pendingAction.url,
+            title: pendingAction.title,
+            sourceName: pendingAction.sourceName,
+          }
+        );
+      }
+    };
+
+    syncNativeWidgetBridge();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncNativeWidgetBridge();
+      }
+    };
+    window.addEventListener('sfoglia-widget-action', syncNativeWidgetBridge);
+    window.addEventListener('focus', syncNativeWidgetBridge);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('sfoglia-widget-action', syncNativeWidgetBridge);
+      window.removeEventListener('focus', syncNativeWidgetBridge);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [handleMarkArticleRead, handleWidgetQuickAction]);
+
   const hasTopLevelBackTarget =
-    activeView !== 'feed' ||
+    activeView !== 'today' ||
     showSavedOnly ||
     Boolean(selectedSourceId) ||
     selectedCategory !== 'Tutti' ||
@@ -1753,16 +2018,19 @@ export default function App() {
 
   useBackHandler(hasTopLevelBackTarget, 10, () => {
     if (activeView === 'settings') {
-      setActiveView('feed');
+      setActiveView('today');
       return true;
     }
     if (
+      activeView === 'feed' ||
+      activeView === 'sources' ||
+      activeView === 'saved' ||
       activeView === 'telegram' ||
       activeView === 'youtube' ||
       activeView === 'amazon' ||
       activeView === 'alerts'
     ) {
-      setActiveView('feed');
+      setActiveView('today');
       return true;
     }
     if (showSavedOnly) {
@@ -1921,17 +2189,15 @@ export default function App() {
     [amazonProducts]
   );
 
-  const { filteredArticles, mutedHiddenCount, relatedByArticleKey, unreadFeedCount } = useMemo(() => {
+  const { filteredArticles, relatedByArticleKey } = useMemo(() => {
     const queryLower = searchQuery.trim().toLowerCase();
     const baseList: Article[] = showSavedOnly ? savedArticles : articles;
-    let hiddenCount = 0;
 
     const afterBasic = baseList.filter((art) => {
       if (!showSavedOnly && (youtubeFeedIdSet.has(art.feedId) || isYouTubeUrl(art.link))) {
         return false;
       }
       if (!showSavedOnly && mutedKeywords.length > 0 && articleMatchesMutedKeyword(art, mutedKeywords)) {
-        hiddenCount += 1;
         return false;
       }
       if (!showSavedOnly && selectedCategory !== 'Tutti' && art.category !== selectedCategory) {
@@ -1951,11 +2217,6 @@ export default function App() {
       return true;
     });
 
-    const unreadTotal = afterBasic.reduce(
-      (acc, art) => acc + (readKeySet.has(art.articleKey) ? 0 : 1),
-      0
-    );
-
     const afterUnread = unreadOnly
       ? afterBasic.filter((art) => !readKeySet.has(art.articleKey))
       : afterBasic;
@@ -1972,17 +2233,13 @@ export default function App() {
       }
       return {
         filteredArticles: primaries,
-        mutedHiddenCount: hiddenCount,
         relatedByArticleKey: relMap,
-        unreadFeedCount: unreadTotal,
       };
     }
 
     return {
       filteredArticles: afterUnread,
-      mutedHiddenCount: hiddenCount,
       relatedByArticleKey: {} as Record<string, Article[]>,
-      unreadFeedCount: unreadTotal,
     };
   }, [
     articles,
@@ -2000,18 +2257,77 @@ export default function App() {
     youtubeFeedIdSet,
   ]);
 
-  const handleMarkAllVisibleRead = useCallback(() => {
-    if (filteredArticles.length === 0) return;
+  const handleBulkMarkRead = useCallback((keys: string[]) => {
+    if (keys.length === 0) return;
     setReadArticleKeys((prev) => {
       const set = new Set(prev);
-      for (const art of filteredArticles) {
-        set.add(art.articleKey);
+      for (const k of keys) {
+        set.add(k);
       }
       const next = Array.from(set).slice(-2000);
       saveReadArticleKeys(next);
       return next;
     });
-  }, [filteredArticles]);
+  }, []);
+
+  const allTelegramPosts = useMemo(() => {
+    const enabledIds = new Set(enabledTelegramChannels.map((c) => c.id));
+    const list: Article[] = [];
+    for (const [channelId, posts] of Object.entries(telegramPostsByChannel)) {
+      if (enabledIds.size > 0 && !enabledIds.has(channelId)) continue;
+      for (const post of posts) {
+        if (mutedKeywords.length > 0 && articleMatchesMutedKeyword(post, mutedKeywords)) continue;
+        list.push(post);
+      }
+    }
+    return list;
+  }, [enabledTelegramChannels, telegramPostsByChannel, mutedKeywords]);
+
+  const rssOnlyArticles = useMemo(() => {
+    return articles.filter((art) => {
+      if (youtubeFeedIdSet.has(art.feedId) || isYouTubeUrl(art.link)) return false;
+      if (mutedKeywords.length > 0 && articleMatchesMutedKeyword(art, mutedKeywords)) return false;
+      return true;
+    });
+  }, [articles, youtubeFeedIdSet, mutedKeywords]);
+
+  const youtubeAsArticles = useMemo<Article[]>(() => {
+    return youtubeVideoItems
+      .map((video) => {
+        const safeUrl = isSafeHttpUrl(video.url) ? video.url : '';
+        return {
+          id: `yt_${video.videoId}`,
+          articleKey: `yt:${video.videoId}`,
+          feedId: video.channelId || 'youtube',
+          title: video.title,
+          link: safeUrl,
+          sourceName: video.channelTitle || 'YouTube',
+          sourceUrl: safeUrl,
+          faviconUrl: 'https://www.google.com/s2/favicons?domain=youtube.com&sz=64',
+          category: 'YouTube',
+          author: video.channelTitle || '',
+          publishedAt: video.publishedAt || new Date().toISOString(),
+          excerpt: video.description || '',
+          paragraphs: video.description ? [video.description] : [],
+          imageUrl: isSafeHttpUrl(video.thumbnailUrl) ? video.thumbnailUrl : '',
+          readMinutes: 5,
+        };
+      })
+      .filter((art) =>
+        mutedKeywords.length > 0 ? !articleMatchesMutedKeyword(art, mutedKeywords) : true
+      );
+  }, [youtubeVideoItems, mutedKeywords]);
+
+  const highlightTags = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...(notificationSettings.enabled ? notificationSettings.tags : []),
+          ...(notificationSettings.telegramGlobalTags ?? []),
+        ])
+      ),
+    [notificationSettings.enabled, notificationSettings.tags, notificationSettings.telegramGlobalTags]
+  );
 
   // Reset pagination chunk and keyboard focus when filters change
   useEffect(() => {
@@ -2035,13 +2351,13 @@ export default function App() {
         return;
       }
       if (readerArticle || shortcutsOpen || globalSearchOpen || incomingShare || sharedAddFeedUrl || youtubeAddChannelOpen) return;
-      if (activeView !== 'feed') return;
 
       if (e.key === '/') {
         e.preventDefault();
-        searchInputRef.current?.focus();
+        setGlobalSearchOpen(true);
         return;
       }
+      if (activeView !== 'feed') return;
       if (e.key === 'u' || e.key === 'U') {
         e.preventDefault();
         setUnreadOnly((prev) => !prev);
@@ -2109,27 +2425,6 @@ export default function App() {
     () => filteredArticles.slice(0, visibleCount),
     [filteredArticles, visibleCount]
   );
-  const hasMoreArticles = visibleCount < filteredArticles.length;
-
-  // Infinite scroll IntersectionObserver
-  useEffect(() => {
-    if (activeView !== 'feed' || !hasMoreArticles) return;
-    const node = sentinelRef.current;
-    if (!node || typeof IntersectionObserver === 'undefined') return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisibleCount((prev) =>
-            Math.min(prev + INFINITE_PAGE_SIZE, filteredArticles.length)
-          );
-        }
-      },
-      { rootMargin: '420px 0px' }
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [activeView, hasMoreArticles, filteredArticles.length, visibleCount]);
 
   // Persistent background queue fetching OpenGraph/article cover images for visible articles lacking one in RSS
   const ogDoneRef = useRef<Set<string>>(new Set());
@@ -2194,15 +2489,6 @@ export default function App() {
       void drainNext();
     }
   }, [activeView, visibleArticles, handleArticleImageResolved]);
-
-  const todayFormatted = useMemo(() => {
-    const raw = new Intl.DateTimeFormat('it-IT', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-    }).format(new Date());
-    return raw.charAt(0).toUpperCase() + raw.slice(1);
-  }, [lastUpdated]);
 
   const selectedSourceObj = selectedSourceId
     ? library.feeds.find((f) => f.id === selectedSourceId) || null
@@ -2365,174 +2651,40 @@ export default function App() {
     </div>
   );
 
-  const isDrawerStyle = library.designStyle === 'drawer';
   const isMinimal = true;
-
-  useEffect(() => {
-    if (!isDrawerStyle && drawerOpen) {
-      setDrawerOpen(false);
-    }
-  }, [isDrawerStyle, drawerOpen]);
-
-  const drawerTopTitle =
-    activeView === 'feed'
-      ? showSavedOnly
-        ? 'Salvati'
-        : APP_NAME
-      : activeView === 'telegram'
-        ? 'Telegram'
-        : activeView === 'youtube'
-          ? 'YouTube'
-          : activeView === 'amazon'
-            ? 'Amazon'
-            : activeView === 'alerts'
-              ? 'Avvisi'
-              : 'Opzioni';
-
-  const hasDrawerBadge =
-    unreadNotificationsCount > 0 || unreadAmazonDropsCount > 0;
-
-  const canRefreshActiveView =
-    (activeView === 'feed' && enabledFeeds.length > 0 && !loadingFeeds) ||
-    (activeView === 'telegram' &&
-      enabledTelegramChannels.length > 0 &&
-      !loadingTelegram) ||
-    (activeView === 'amazon' &&
-      amazonProducts.length > 0 &&
-      !checkingAmazonAll);
-
-  const isRefreshingActiveView =
-    (activeView === 'feed' && loadingFeeds) ||
-    (activeView === 'telegram' && loadingTelegram) ||
-    (activeView === 'amazon' && checkingAmazonAll);
-
-  const handleRefreshActiveView = () => {
-    if (activeView === 'feed') {
-      handleRefreshFeeds();
-    } else if (activeView === 'telegram') {
-      void fetchTelegramChannels(true);
-    } else if (activeView === 'amazon') {
-      void refreshAllAmazonProducts(true);
-    }
-  };
 
   const isDesktopWidget =
     typeof window !== 'undefined' && Boolean(window.FeedMiaoDesktop?.isDesktop);
 
   useEffect(() => {
     if (!isDesktopWidget) return;
-    void window.FeedMiaoDesktop?.syncTheme(library.resolvedTheme);
-  }, [isDesktopWidget, library.resolvedTheme]);
+    const desktopTheme =
+      library.resolvedTheme === 'dark' && amoledEnabled
+        ? 'amoled'
+        : library.resolvedTheme;
+    void window.FeedMiaoDesktop?.syncTheme(desktopTheme);
+  }, [isDesktopWidget, library.resolvedTheme, amoledEnabled]);
+
+  const parsedLastUpdated = lastUpdated ? new Date(lastUpdated) : null;
+  const validLastUpdated =
+    parsedLastUpdated && !Number.isNaN(parsedLastUpdated.getTime())
+      ? parsedLastUpdated
+      : null;
 
   return (
-    <div
-      className={`min-h-dvh bg-pal-mist dark:bg-pal-dark-bg text-pal-deep dark:text-pal-mist safe-px ${
-        isDrawerStyle ? 'drawer-main-pb' : 'safe-main-pb'
-      }`}
-    >
-      {isDesktopWidget && <DesktopWidgetBar />}
+    <div className="min-h-dvh bg-pal-mist dark:bg-pal-dark-bg text-pal-deep dark:text-pal-mist safe-px safe-main-pb">
+      {isDesktopWidget && (
+        <DesktopWidgetBar
+          lastUpdated={validLastUpdated}
+          loadingFeeds={loadingFeeds}
+          onQuickAction={(action) => handleWidgetQuickAction(action)}
+        />
+      )}
 
-      {isDrawerStyle ? (
-        /* Sticky Top Bar with Hamburger Menu (Menù a panino mode) */
-        <header
-          className={`sticky z-40 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md safe-pt ${
-            isDesktopWidget ? 'top-[34px]' : 'top-0'
-          }`}
-        >
-          <div className="max-w-3xl mx-auto h-14 px-2.5 sm:px-5 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(true)}
-                aria-label="Apri menù di navigazione"
-                aria-expanded={drawerOpen}
-                className="relative inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-white/[0.07] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
-              >
-                <Menu className="w-5 h-5" />
-                {hasDrawerBadge && (
-                  <span
-                    aria-label="Nuove notifiche disponibili"
-                    className={`absolute top-2.5 right-2.5 h-2 w-2 rounded-full ring-2 ring-pal-mist dark:ring-pal-dark-bg ${
-                      unreadAmazonDropsCount > 0 && unreadNotificationsCount === 0
-                        ? 'bg-emerald-600'
-                        : 'bg-pal-royal dark:bg-pal-amethyst'
-                    }`}
-                  />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleOpenFeedView}
-                className="flex items-center gap-2.5 min-w-0 rounded-xl px-1 py-1 text-left focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
-              >
-                <img
-                  src={APP_ICON_URL}
-                  alt={APP_NAME}
-                  width={28}
-                  height={28}
-                  className="h-7 w-7 rounded-lg shadow-xs shrink-0 select-none"
-                />
-                <span className="font-editorial text-lg font-semibold tracking-tight text-pal-deep dark:text-pal-mist truncate">
-                  {drawerTopTitle}
-                </span>
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1 shrink-0">
-              <button type="button" onClick={() => setGlobalSearchOpen(true)} aria-label="Cerca in FeedMiao" title="Ricerca universale" className="inline-flex items-center justify-center min-h-[42px] min-w-[42px] rounded-xl text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-white/[0.07]">
-                <Search className="w-[18px] h-[18px]" />
-              </button>
-              {activeView !== 'settings' && (
-                <button
-                  type="button"
-                  onClick={handleRefreshActiveView}
-                  disabled={!canRefreshActiveView && !isRefreshingActiveView}
-                  aria-label="Aggiorna"
-                  title="Aggiorna"
-                  className="inline-flex items-center justify-center min-h-[42px] min-w-[42px] rounded-xl text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-white/[0.07] disabled:opacity-45 transition-colors"
-                >
-                  <RefreshCw
-                    className={`w-[18px] h-[18px] ${
-                      isRefreshingActiveView ? 'animate-spin' : ''
-                    }`}
-                  />
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() =>
-                  library.setTheme(
-                    library.resolvedTheme === 'dark' ? 'light' : 'dark'
-                  )
-                }
-                aria-label={
-                  library.resolvedTheme === 'dark'
-                    ? 'Passa al tema chiaro'
-                    : 'Passa al tema scuro'
-                }
-                title={
-                  library.resolvedTheme === 'dark' ? 'Tema chiaro' : 'Tema scuro'
-                }
-                className="inline-flex items-center justify-center min-h-[42px] min-w-[42px] rounded-xl text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-white/[0.07] transition-colors"
-              >
-                {library.resolvedTheme === 'dark' ? (
-                  <Sun className="w-[18px] h-[18px]" />
-                ) : (
-                  <Moon className="w-[18px] h-[18px]" />
-                )}
-              </button>
-            </div>
-          </div>
-          <div className="h-1.5 w-full pastel-ribbon" aria-hidden="true" />
-        </header>
-      ) : (
-        /* Signature 5-Color Ribbon (1px hairline in minimal mode) with top safe-area inset */
+      {/* Signature 5-Color Ribbon with top safe-area inset (DesktopWidgetBar includes its own integrated top bar) */}
+      {!isDesktopWidget && (
         <div
-          className={`sticky z-40 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md safe-pt ${
-            isDesktopWidget ? 'top-[34px]' : 'top-0'
-          }`}
+          className="sticky top-0 z-40 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md safe-pt"
           aria-hidden="true"
         >
           <div className="h-1.5 w-full pastel-ribbon" />
@@ -2540,8 +2692,42 @@ export default function App() {
       )}
 
       <main>
-        <div className={`max-w-3xl mx-auto px-4 sm:px-6 ${isDrawerStyle ? 'pt-4 sm:pt-6' : 'pt-5 sm:pt-7'}`}>
-        {!isDrawerStyle && (
+        {pullToRefresh.pullDistance > 16 && (
+          <div
+            aria-live="polite"
+            className="flex justify-center pt-3"
+          >
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 shadow-xs text-xs font-semibold text-pal-royal dark:text-pal-lilac">
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${
+                  loadingFeeds || pullToRefresh.isTriggered ? 'animate-spin' : ''
+                }`}
+              />
+              <span>
+                {loadingFeeds
+                  ? 'Aggiornamento…'
+                  : pullToRefresh.isTriggered
+                    ? 'Rilascia per aggiornare'
+                    : 'Trascina per aggiornare'}
+              </span>
+            </div>
+          </div>
+        )}
+        <div
+          className={`mx-auto px-4 sm:px-6 ${
+            activeView === 'today' ||
+            activeView === 'feed' ||
+            activeView === 'sources' ||
+            activeView === 'saved'
+              ? 'max-w-5xl'
+              : 'max-w-3xl'
+          } pt-3 sm:pt-6`}
+        >
+        {activeView !== 'today' &&
+          activeView !== 'feed' &&
+          activeView !== 'sources' &&
+          activeView !== 'saved' &&
+          activeView !== 'settings' && (
           <button type="button" onClick={() => setGlobalSearchOpen(true)} className="mb-4 w-full flex items-center gap-2 h-10 px-3 rounded-xl border border-pal-lilac/80 dark:border-pal-amethyst/30 bg-white dark:bg-pal-dark-card text-sm text-pal-muted dark:text-pal-lilac">
             <Search className="w-4 h-4 text-pal-amethyst" /> Cerca in FeedMiao
           </button>
@@ -2581,526 +2767,245 @@ export default function App() {
           </div>
         )}
 
+        {activeView === 'today' && (
+          <TodayView
+            articles={rssOnlyArticles}
+            telegramPosts={allTelegramPosts}
+            telegramChannels={enabledTelegramChannels}
+            youtubeVideos={youtubeAsArticles}
+            feeds={library.feeds}
+            feedStatuses={feedStatuses}
+            amazonProducts={amazonProducts}
+            savedArticles={savedArticles}
+            savedKeySet={savedKeySet}
+            readKeySet={readKeySet}
+            highlightTags={highlightTags}
+            dashboardPrefs={dashboardPrefs}
+            onUpdateDashboardPrefs={handleUpdateDashboardPrefs}
+            onOpenSearch={() => setGlobalSearchOpen(true)}
+            onOpenSettings={handleOpenSettingsView}
+            onOpenFeed={(platform) => {
+              if (platform) setUnifiedPlatformFilter(platform);
+              setShowSavedOnly(false);
+              setSelectedSourceId(null);
+              setActiveView('feed');
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }}
+            onOpenSources={(tab) => handleOpenSourcesView(tab ?? 'rss')}
+            onOpenSaved={handleOpenSavedView}
+            onOpenArticle={handleOpenReader}
+            onToggleSave={handleToggleSaveArticle}
+            onOpenAmazonProduct={(productId) => {
+              handleOpenSourcesView('amazon');
+              handleSelectAmazonProduct(productId);
+            }}
+            onSelectSourceShortcut={(feedId) => {
+              setUnifiedPlatformFilter('rss');
+              setShowSavedOnly(false);
+              setSelectedCategory('Tutti');
+              setSelectedSourceId(feedId);
+              setActiveView('feed');
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }}
+            onRetryFeeds={handleRefreshFeeds}
+          />
+        )}
+
         {activeView === 'feed' && (
-          <div className="max-w-3xl mx-auto">
-            {/* Pull-to-refresh indicator */}
-            <div
-              aria-live="polite"
-              style={{
-                height: `${pullToRefresh.pullDistance}px`,
-                opacity: pullToRefresh.pullDistance > 6 ? Math.min(1, pullToRefresh.progress * 1.15) : 0,
-                transition: pullToRefresh.isPulling
-                  ? 'none'
-                  : 'height 220ms ease, opacity 180ms ease',
-              }}
-              className="overflow-hidden flex items-center justify-center pointer-events-none select-none"
-            >
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white dark:bg-pal-dark-card border border-pal-lilac/85 dark:border-pal-amethyst/35 shadow-xs text-xs font-semibold text-pal-royal dark:text-pal-lilac">
-                <RefreshCw
-                  style={
-                    loadingFeeds && pullToRefresh.pullDistance > 0
-                      ? undefined
-                      : { transform: `rotate(${Math.round(pullToRefresh.progress * 270)}deg)` }
-                  }
-                  className={`w-3.5 h-3.5 ${
-                    loadingFeeds && pullToRefresh.pullDistance > 0 ? 'animate-spin' : ''
-                  }`}
-                />
-                <span>
-                  {loadingFeeds && pullToRefresh.pullDistance > 0
-                    ? 'Aggiornamento…'
-                    : pullToRefresh.isTriggered
-                      ? 'Rilascia per aggiornare'
-                      : 'Trascina per aggiornare'}
-                </span>
+          <UnifiedFeedView
+            rssArticles={rssOnlyArticles}
+            telegramPosts={allTelegramPosts}
+            youtubeVideos={youtubeAsArticles}
+            navVisibility={navVisibility}
+            availableCategories={availableCategories}
+            selectedCategory={selectedCategory}
+            onSelectCategory={(cat) => {
+              setSelectedCategory(cat);
+              setSelectedSourceId(null);
+            }}
+            selectedSource={selectedSourceObj}
+            onClearSelectedSource={() => setSelectedSourceId(null)}
+            unreadOnly={unreadOnly}
+            onToggleUnreadOnly={() => setUnreadOnly((prev) => !prev)}
+            groupDuplicates={groupDuplicates}
+            onToggleGroupDuplicates={() => handleToggleGroupDuplicates(!groupDuplicates)}
+            platformFilter={unifiedPlatformFilter}
+            onChangePlatformFilter={setUnifiedPlatformFilter}
+            savedKeySet={savedKeySet}
+            readKeySet={readKeySet}
+            loading={loadingFeeds && articles.length === 0}
+            refreshing={loadingFeeds}
+            errorMessage={fetchError ? formatFriendlyError(fetchError) : null}
+            onRefresh={handleRefreshFeeds}
+            onOpenSearch={() => setGlobalSearchOpen(true)}
+            onOpenArticle={handleOpenReader}
+            onToggleSave={handleToggleSaveArticle}
+            onMarkAllRead={handleBulkMarkRead}
+          />
+        )}
+
+        {activeView === 'saved' && (
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center py-20 text-pal-muted dark:text-pal-lilac">
+                <Loader2 className="w-6 h-6 animate-spin" aria-label="Caricamento salvati" />
               </div>
-            </div>
+            }
+          >
+            <SavedView
+              savedArticles={savedArticles}
+              annotations={annotations}
+              collections={savedCollections}
+              selectedCollection={selectedCollection}
+              onSelectCollection={setSelectedCollection}
+              onCreateCollection={handleCreateCollection}
+              onOpenArticle={handleOpenReader}
+              onToggleSave={handleToggleSaveArticle}
+            />
+          </Suspense>
+        )}
 
-            {/* Main Discover RSS Feed Stream */}
-            <div className="min-w-0 space-y-5">
-              {/* Utility Bar */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5 min-w-0">
-                  {!isDrawerStyle && (
-                    <img
-                      src={APP_ICON_URL}
-                      alt={APP_NAME}
-                      width={46}
-                      height={46}
-                      className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"
-                    />
-                  )}
-                  <div className="min-w-0">
-                    {!(isDrawerStyle && showSavedOnly) && (
-                      <p className="text-xs font-medium leading-4 text-pal-muted dark:text-pal-lilac truncate">
-                        {todayFormatted}
-                        <span aria-hidden="true" className="mx-2">
-                          ·
-                        </span>
-                        <span className="font-mono tabular-nums">
-                          {enabledFeeds.length}{' '}
-                          {enabledFeeds.length === 1 ? 'sito attivo' : 'siti attivi'}
-                        </span>
-                        {notificationSettings.autoRefreshMinutes > 0 && (
-                          <>
-                            <span aria-hidden="true" className="mx-2">
-                              ·
-                            </span>
-                            <span>
-                              {
-                                AUTO_REFRESH_OPTIONS.find(
-                                  (o) => o.id === notificationSettings.autoRefreshMinutes
-                                )?.shortLabel
-                              }
-                            </span>
-                          </>
-                        )}
-                        {lastUpdated && (
-                          <>
-                            <span aria-hidden="true" className="mx-2">
-                              ·
-                            </span>
-                            <span>Aggiornato {formatRelativeTimeIt(lastUpdated)}</span>
-                          </>
-                        )}
-                      </p>
-                    )}
-                    <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
-                      {showSavedOnly
-                        ? 'Articoli salvati'
-                        : selectedSourceObj
-                          ? selectedSourceObj.name
-                          : APP_NAME}
-                    </h1>
+        {activeView === 'sources' && (
+          <SourcesHubView
+            activeTab={sourcesHubTab}
+            onChangeTab={setSourcesHubTab}
+            navVisibility={navVisibility}
+            feeds={library.feeds}
+            feedStatuses={feedStatuses}
+            telegramCount={telegramChannels.length}
+            youtubeCount={youtubeFeeds.length}
+            amazonCount={amazonProducts.length}
+            unreadDropsCount={unreadAmazonDropsCount}
+            onRetryFeeds={handleRefreshFeeds}
+            renderRss={() => (
+              <Suspense
+                fallback={
+                  <div className="flex items-center justify-center py-16 text-pal-muted dark:text-pal-lilac">
+                    <Loader2 className="w-6 h-6 animate-spin" aria-label="Caricamento fonti RSS" />
                   </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1 sm:w-52 md:w-64">
-                    <Search
-                      className="w-4 h-4 text-pal-amethyst absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                      aria-hidden="true"
-                    />
-                    <input
-                      ref={searchInputRef}
-                      type="search"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Cerca nei titoli…"
-                      aria-label="Cerca tra gli articoli"
-                      className="w-full h-10 pl-9 pr-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
-                    />
-                  </div>
-
-                  {!isDrawerStyle && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={handleRefreshFeeds}
-                        disabled={loadingFeeds || enabledFeeds.length === 0}
-                        aria-label="Aggiorna feed RSS"
-                        title="Aggiorna feed"
-                        className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors"
-                      >
-                        <RefreshCw
-                          className={`w-4 h-4 ${loadingFeeds ? 'animate-spin' : ''}`}
-                        />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          library.setTheme(
-                            library.resolvedTheme === 'dark' ? 'light' : 'dark'
-                          )
-                        }
-                        aria-label={
-                          library.resolvedTheme === 'dark'
-                            ? 'Passa al tema chiaro'
-                            : 'Passa al tema scuro'
-                        }
-                        title={
-                          library.resolvedTheme === 'dark'
-                            ? 'Tema chiaro'
-                            : 'Tema scuro'
-                        }
-                        className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 transition-colors"
-                      >
-                        {library.resolvedTheme === 'dark' ? (
-                          <Sun className="w-4 h-4" />
-                        ) : (
-                          <Moon className="w-4 h-4" />
-                        )}
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {/* Category Filter Row + Salvati shortcut (on phones in drawer mode Salvati lives inside the drawer) */}
-              <div
-                className={`${
-                  isDrawerStyle && showSavedOnly ? 'hidden' : 'flex'
-                } items-center overflow-x-auto no-scrollbar ${
-                  isMinimal
-                    ? 'gap-5 border-b border-black/[0.08] dark:border-white/[0.09]'
-                    : 'gap-2'
-                }`}
+                }
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowSavedOnly(false);
-                    setSelectedCategory('Tutti');
-                    setSelectedSourceId(null);
-                  }}
-                  className={
-                    isMinimal
-                      ? `pb-2.5 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                          !showSavedOnly && selectedCategory === 'Tutti' && !selectedSourceId
-                            ? 'border-pal-royal text-pal-deep dark:border-pal-amethyst dark:text-pal-mist'
-                            : 'border-transparent text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
-                        }`
-                      : `px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                          !showSavedOnly && selectedCategory === 'Tutti' && !selectedSourceId
-                            ? getSwatchForCategory('Tutti').activeTabClass
-                            : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
-                        }`
-                  }
-                >
-                  Tutti
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowSavedOnly(true);
-                    setSelectedCategory('Tutti');
-                    setSelectedSourceId(null);
-                  }}
-                  className={
-                    isMinimal
-                      ? `${isDrawerStyle ? 'hidden' : 'inline-flex'} items-center gap-1.5 pb-2.5 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                          showSavedOnly
-                            ? 'border-pal-royal text-pal-deep dark:border-pal-amethyst dark:text-pal-mist'
-                            : 'border-transparent text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
-                        }`
-                      : `${isDrawerStyle ? 'hidden' : 'inline-flex'} items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                          showSavedOnly
-                            ? 'bg-pal-royal text-pal-mist border border-pal-royal dark:bg-pal-amethyst dark:text-pal-dark-bg dark:border-pal-amethyst'
-                            : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
-                        }`
-                  }
-                >
-                  <Bookmark
-                    className={`w-3.5 h-3.5 ${showSavedOnly ? 'fill-current' : ''}`}
-                  />
-                  <span>Salvati</span>
-                  {savedArticles.length > 0 && (
-                    <span className="font-mono tabular-nums opacity-85">
-                      {savedArticles.length}
-                    </span>
-                  )}
-                </button>
-
-                {availableCategories.map((cat) => {
-                  const active =
-                    !showSavedOnly && selectedCategory === cat && !selectedSourceId;
-                  const swatch = getSwatchForCategory(cat);
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => {
-                        setShowSavedOnly(false);
-                        setSelectedCategory(cat);
-                        setSelectedSourceId(null);
-                      }}
-                      className={
-                        isMinimal
-                          ? `pb-2.5 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                              active
-                                ? 'border-pal-royal text-pal-deep dark:border-pal-amethyst dark:text-pal-mist'
-                                : 'border-transparent text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
-                            }`
-                          : `px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                              active
-                                ? swatch.activeTabClass
-                                : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
-                            }`
-                      }
-                    >
-                      {cat}
-                    </button>
-                  );
-                })}
-
-                {selectedSourceObj && !showSavedOnly && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedSourceId(null)}
-                    className={
-                      isMinimal
-                        ? 'inline-flex items-center gap-1 pb-2.5 -mb-px border-b-2 border-pal-royal dark:border-pal-amethyst text-xs font-semibold text-pal-royal dark:text-pal-amethyst whitespace-nowrap shrink-0'
-                        : 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold whitespace-nowrap shrink-0'
-                    }
-                  >
-                    <span>{selectedSourceObj.name}</span>
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              {/* Read/Unread quick toolbar + muted filter indicator + desktop shortcuts trigger */}
-              {!loadingFeeds && (articles.length > 0 || showSavedOnly) && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setUnreadOnly((prev) => !prev)}
-                      aria-pressed={unreadOnly}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border transition-colors ${
-                        unreadOnly
-                          ? 'bg-pal-royal border-pal-royal text-pal-mist dark:bg-pal-amethyst dark:border-pal-amethyst dark:text-pal-dark-bg'
-                          : 'bg-white dark:bg-pal-dark-card border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/25'
-                      }`}
-                    >
-                      <span>Solo non letti</span>
-                      <span className="font-mono tabular-nums opacity-80">
-                        {unreadFeedCount}
-                      </span>
-                    </button>
-
-                    {unreadFeedCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={handleMarkAllVisibleRead}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist font-semibold transition-colors"
-                      >
-                        <CheckCheck className="w-3.5 h-3.5" />
-                        <span>Segna tutti letti</span>
-                      </button>
-                    )}
-
-                    {!showSavedOnly && mutedHiddenCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={handleOpenNotificationSettings}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-pal-muted dark:text-pal-lilac hover:text-pal-royal dark:hover:text-pal-mist"
-                      >
-                        <FilterX className="w-3.5 h-3.5" />
-                        <span>{mutedHiddenCount} nascosti</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setShortcutsOpen(true)}
-                    title="Scorciatoie da tastiera (?)"
-                    aria-label="Mostra scorciatoie da tastiera"
-                    className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist text-[11px] font-medium transition-colors"
-                  >
-                    <Keyboard className="w-3.5 h-3.5" />
-                    <span>Tasti</span>
-                  </button>
-                </div>
-              )}
-
-              {/* Collections filter chips inside Saved view */}
-              {showSavedOnly && savedArticles.length > 0 && (
-                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-                  {['Tutte', ...savedCollections].map((col) => {
-                    const active = selectedCollection === col;
-                    return (
-                      <button
-                        key={col}
-                        type="button"
-                        onClick={() => setSelectedCollection(col)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap shrink-0 transition-colors ${
-                          active
-                            ? 'bg-pal-royal border-pal-royal text-pal-mist dark:bg-pal-amethyst dark:border-pal-amethyst dark:text-pal-dark-bg'
-                            : 'bg-white dark:bg-pal-dark-card border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
-                        }`}
-                      >
-                        {col}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Fetch Error */}
-              {fetchError && (
-                <SectionErrorBanner
-                  message={formatFriendlyError(
-                    fetchError,
-                    'Impossibile aggiornare i feed in questo momento.'
-                  )}
-                  onRetry={() => void fetchAllFeeds(true)}
-                  retryLoading={loadingFeeds}
-                />
-              )}
-
-              {/* Partial feed errors */}
-              {!fetchError &&
-                enabledFeeds.some(
-                  (f) => feedStatuses[f.id] && !feedStatuses[f.id].ok
-                ) && (() => {
-                  const failedFeeds = enabledFeeds.filter(
-                    (f) => feedStatuses[f.id] && !feedStatuses[f.id].ok
-                  );
-                  const firstErr = failedFeeds[0]
-                    ? formatFriendlyError(
-                        feedStatuses[failedFeeds[0].id]?.error,
-                        'Feed temporaneamente non raggiungibile.'
-                      )
-                    : undefined;
-                  return (
-                    <SectionErrorBanner
-                      message={
-                        failedFeeds.length === 1
-                          ? `Impossibile aggiornare ${failedFeeds[0].name}.`
-                          : `${failedFeeds.length} feed non si sono aggiornati correttamente.`
-                      }
-                      detail={
-                        failedFeeds.length === 1
-                          ? firstErr
-                          : `${failedFeeds.map((f) => f.name).slice(0, 3).join(', ')}${failedFeeds.length > 3 ? '…' : ''}`
-                      }
-                      onRetry={() => void fetchAllFeeds(true)}
-                      retryLoading={loadingFeeds}
+                <div className="space-y-5">
+                  {library.feeds.length === 0 && (
+                    <WelcomeOnboarding
+                      onAddStarterFeeds={handleAddStarterFeeds}
+                      onOpenSites={handleOpenSitesInSettings}
+                      onOpenTelegram={() => setSourcesHubTab('telegram')}
+                      onOpenAmazon={() => setSourcesHubTab('amazon')}
                     />
-                  );
-                })()}
-
-              {/* Loading Skeletons or Article Stream */}
-              {loadingFeeds && articles.length === 0 ? (
-                <SectionLoadingState
-                  variant="articles"
-                  count={4}
-                  label="Caricamento articoli…"
-                />
-              ) : !showSavedOnly && library.feeds.length === 0 ? (
-                <WelcomeOnboarding
-                  onAddStarterFeeds={handleAddStarterFeeds}
-                  onOpenSites={handleOpenSitesInSettings}
-                  onOpenTelegram={handleOpenTelegramView}
-                  onOpenAmazon={handleOpenAmazonView}
-                />
-              ) : filteredArticles.length === 0 ? (
-                <SectionEmptyState
-                  title={
-                    showSavedOnly
-                      ? searchQuery.trim()
-                        ? 'Nessun articolo salvato trovato'
-                        : 'Nessun articolo salvato'
-                      : 'Nessun articolo trovato'
-                  }
-                  description={
-                    showSavedOnly
-                      ? searchQuery.trim()
-                        ? 'Prova a rimuovere la ricerca per rivedere tutti gli articoli salvati.'
-                        : 'Tocca l’icona del segnalibro su un articolo per ritrovarlo qui in qualsiasi momento.'
-                      : 'Prova a cambiare filtro o a rimuovere la ricerca.'
-                  }
-                  actionLabel={
-                    showSavedOnly
-                      ? searchQuery.trim()
-                        ? 'Mostra tutti i salvati'
-                        : 'Torna al feed'
-                      : 'Mostra tutto'
-                  }
-                  onAction={() => {
-                    if (showSavedOnly && searchQuery.trim()) {
-                      setSearchQuery('');
-                    } else {
-                      setShowSavedOnly(false);
-                      setSelectedCategory('Tutti');
-                      setSelectedSourceId(null);
-                      setSearchQuery('');
-                    }
-                  }}
-                />
-              ) : (
-                /* Unified Discover Infinite Stream (same layout on smartphone and tablet) */
-                <div className={isMinimal ? 'space-y-0' : 'space-y-4'}>
-                  {visibleArticles.map((article, idx) => {
-                    const isRead = readKeySet.has(article.articleKey);
-                    const isSaved = savedKeySet.has(article.articleKey);
-                    const ann = annotations[article.articleKey];
-                    const hasAnn = Boolean(
-                      ann && (ann.note.trim() || ann.highlights.length > 0 || ann.collection)
-                    );
-                    const related = relatedByArticleKey[article.articleKey] ?? [];
-                    return (
-                      <SwipeArticleCard
-                        key={article.articleKey}
-                        read={isRead}
-                        saved={isSaved}
-                        minimal={isMinimal}
-                        onToggleRead={() => handleToggleReadArticle(article)}
-                        onToggleSave={() => handleToggleSaveArticle(article)}
-                      >
-                        <DiscoverCard
-                          article={article}
-                          variant={idx === 0 ? 'lead' : 'compact'}
-                          paletteIndex={idx}
-                          minimal={isMinimal}
-                          saved={isSaved}
-                          read={isRead}
-                          hasAnnotation={hasAnn}
-                          relatedCount={related.length}
-                          focused={idx === focusedArticleIndex}
-                          onToggleSave={handleToggleSaveArticle}
-                          onToggleRead={handleToggleReadArticle}
-                          onSummarize={handleSummarizeArticle}
-                          onOpen={handleOpenReader}
-                          onExternalRead={(art) => {
-                            readingStats.recordExternalOpen(art);
-                            handleMarkArticleRead(art.articleKey);
-                          }}
-                          onFilterSource={handleFilterSource}
-                        />
-                      </SwipeArticleCard>
-                    );
-                  })}
-
-                  {hasMoreArticles ? (
-                    <div
-                      ref={sentinelRef}
-                      className="pt-2 pb-4 flex flex-col items-center justify-center gap-2"
-                    >
-                      <div className="inline-flex items-center gap-2 text-xs font-medium text-pal-muted dark:text-pal-lilac">
-                        <Loader2 className="w-4 h-4 animate-spin text-pal-royal dark:text-pal-lilac" />
-                        <span>
-                          Carico altri articoli ({visibleArticles.length} di{' '}
-                          {filteredArticles.length})…
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setVisibleCount((prev) =>
-                            Math.min(prev + INFINITE_PAGE_SIZE, filteredArticles.length)
-                          )
-                        }
-                        className="px-4 py-2 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/25 dark:hover:bg-pal-deep transition-colors"
-                      >
-                        Carica altri articoli
-                      </button>
-                    </div>
-                  ) : (
-                    <p className="pt-2 pb-4 text-center text-xs text-pal-muted dark:text-pal-lilac">
-                      {showSavedOnly
-                        ? `Hai visto tutti gli articoli salvati (${filteredArticles.length}).`
-                        : `Hai visto tutti gli articoli in archivio (${filteredArticles.length}).`}
-                    </p>
                   )}
+                  <SitesView
+                    feeds={library.feeds}
+                    feedStatuses={feedStatuses}
+                    lastSuccessMap={feedLastSuccessMap}
+                    onRetryAll={handleRefreshFeeds}
+                    allCategories={library.allCategories}
+                    customCategories={library.customCategories}
+                    onAddFeed={library.requestAddFeed}
+                    onAddCustomCategory={library.addCustomCategory}
+                    onRemoveCustomCategory={library.removeCustomCategory}
+                    onUpdateCategory={library.requestUpdateCategory}
+                    onToggleFeed={library.requestToggleFeed}
+                    onRemoveFeed={library.requestRemoveFeed}
+                    proposedSitesBlock={proposedSitesBlock}
+                    onBack={handleOpenTodayView}
+                  />
                 </div>
-              )}
-            </div>
-          </div>
+              </Suspense>
+            )}
+            renderTelegram={() => (
+              <Suspense
+                fallback={
+                  <div className="flex items-center justify-center py-16 text-pal-muted dark:text-pal-lilac">
+                    <Loader2 className="w-6 h-6 animate-spin" aria-label="Caricamento Telegram" />
+                  </div>
+                }
+              >
+                <TelegramView
+                  channels={telegramChannels}
+                  statuses={telegramStatuses}
+                  postsByChannel={telegramPostsByChannel}
+                  loading={loadingTelegram}
+                  lastUpdated={telegramLastUpdated}
+                  globalTags={highlightTags}
+                  notificationSettings={notificationSettings}
+                  onUpdateNotificationSettings={handleUpdateNotificationSettings}
+                  savedKeySet={savedKeySet}
+                  onToggleSave={handleToggleSaveArticle}
+                  onSummarize={handleSummarizeArticle}
+                  onExternalRead={readingStats.recordExternalOpen}
+                  onRefreshAll={() => void fetchTelegramChannels(true)}
+                  onAddChannel={handleAddTelegramChannel}
+                  onUpdateChannel={handleUpdateTelegramChannel}
+                  onRemoveChannel={handleRemoveTelegramChannel}
+                  onOpenPost={handleOpenReader}
+                  minimal={isMinimal}
+                  showAppIcon={false}
+                />
+              </Suspense>
+            )}
+            renderYouTube={() => (
+              <Suspense
+                fallback={
+                  <div className="flex items-center justify-center py-16 text-pal-muted dark:text-pal-lilac">
+                    <Loader2 className="w-6 h-6 animate-spin" aria-label="Caricamento YouTube" />
+                  </div>
+                }
+              >
+                <YouTubeView
+                  youtubeFeeds={youtubeFeeds}
+                  savedKeySet={savedKeySet}
+                  onToggleSave={handleToggleSaveArticle}
+                  onAddManualChannel={() => setYoutubeAddChannelOpen(true)}
+                  onAddSuggestedChannel={(ch) => {
+                    library.requestAddFeed({
+                      id: `yt_${ch.channelId}`,
+                      name: ch.name,
+                      url: ch.feedUrl,
+                      siteUrl: ch.siteUrl,
+                      category: 'YouTube',
+                      faviconUrl: 'https://www.google.com/s2/favicons?domain=youtube.com&sz=64',
+                    });
+                  }}
+                  onRemoveFeed={(feedId) => {
+                    const target = youtubeFeeds.find((f) => f.id === feedId);
+                    if (target) library.requestRemoveFeed(target);
+                  }}
+                  onVideosLoaded={setYoutubeVideoItems}
+                  minimal={isMinimal}
+                  showAppIcon={false}
+                />
+              </Suspense>
+            )}
+            renderAmazon={() => (
+              <Suspense
+                fallback={
+                  <div className="flex items-center justify-center py-16 text-pal-muted dark:text-pal-lilac">
+                    <Loader2 className="w-6 h-6 animate-spin" aria-label="Caricamento Amazon" />
+                  </div>
+                }
+              >
+                <AmazonView
+                  products={amazonProducts}
+                  statuses={amazonStatuses}
+                  lastSuccessMap={amazonLastSuccessMap}
+                  checkingAll={checkingAmazonAll}
+                  openedProductId={openedAmazonProductId}
+                  onSelectProduct={handleSelectAmazonProduct}
+                  onAddProduct={handleAddAmazonProduct}
+                  onUpdateProduct={handleUpdateAmazonProduct}
+                  onRecordManualPrice={handleRecordManualAmazonPrice}
+                  onDeletePricePoint={handleDeleteAmazonPricePoint}
+                  onRemoveProduct={handleRemoveAmazonProduct}
+                  onRefreshOne={(id) => refreshAmazonProduct(id, true)}
+                  onApplyResolvedResult={applyAmazonFetchResult}
+                  onRefreshAll={() => refreshAllAmazonProducts(true)}
+                  minimal={isMinimal}
+                  showAppIcon={false}
+                />
+              </Suspense>
+            )}
+          />
         )}
 
         <Suspense
@@ -3135,7 +3040,7 @@ export default function App() {
             onRemoveChannel={handleRemoveTelegramChannel}
             onOpenPost={handleOpenReader}
             minimal={isMinimal}
-            showAppIcon={!isDrawerStyle}
+            showAppIcon
           />
         )}
 
@@ -3159,8 +3064,9 @@ export default function App() {
               const target = youtubeFeeds.find((f) => f.id === feedId);
               if (target) library.requestRemoveFeed(target);
             }}
+            onVideosLoaded={setYoutubeVideoItems}
             minimal={isMinimal}
-            showAppIcon={!isDrawerStyle}
+            showAppIcon
           />
         )}
 
@@ -3181,7 +3087,7 @@ export default function App() {
             onApplyResolvedResult={applyAmazonFetchResult}
             onRefreshAll={() => refreshAllAmazonProducts(true)}
             minimal={isMinimal}
-            showAppIcon={!isDrawerStyle}
+            showAppIcon
           />
         )}
 
@@ -3196,17 +3102,10 @@ export default function App() {
             onClearHistory={handleClearNotificationHistory}
             onOpenNotification={handleOpenNotificationItem}
             availableCategories={availableCategories}
-            lastUpdated={lastUpdated}
-            loadingFeeds={loadingFeeds}
-            onRefreshNow={handleRefreshFeeds}
-            showAppIcon={!isDrawerStyle}
+            showAppIcon
             digestSettings={digestSettings}
             onUpdateDigestSettings={handleUpdateDigestSettings}
             onSendDigestNow={handleSendDigestNow}
-            mutedKeywords={mutedKeywords}
-            onUpdateMutedKeywords={handleUpdateMutedKeywords}
-            groupDuplicates={groupDuplicates}
-            onToggleGroupDuplicates={handleToggleGroupDuplicates}
           />
         )}
 
@@ -3223,8 +3122,6 @@ export default function App() {
             onRefreshFeeds={handleRefreshFeeds}
             theme={library.theme}
             onSetTheme={library.setTheme}
-            designStyle={library.designStyle}
-            onSetDesignStyle={library.setDesignStyle}
             colorPalette={library.colorPalette}
             onSetColorPalette={library.setColorPalette}
             textSize={library.textSize}
@@ -3252,6 +3149,14 @@ export default function App() {
             onExportBackup={handleExportBackup}
             onImportBackupText={handleImportBackupText}
             onClearArchive={handleClearArchive}
+            savedCount={savedArticles.length}
+            readKeySet={readKeySet}
+            savedKeySet={savedKeySet}
+            resolvedTheme={library.resolvedTheme}
+            onAfterClearCache={() => {
+              setTelegramPostsByChannel({});
+              setYoutubeVideoItems([]);
+            }}
             digestSettings={digestSettings}
             onUpdateDigestSettings={handleUpdateDigestSettings}
             onSendDigestNow={handleSendDigestNow}
@@ -3261,7 +3166,7 @@ export default function App() {
             onToggleGroupDuplicates={handleToggleGroupDuplicates}
             initialSubView={settingsNav.subView}
             navigationNonce={settingsNav.nonce}
-            showAppIcon={!isDrawerStyle}
+            showAppIcon
             cloudSync={{
               authReady: cloudSync.authReady,
               user: cloudSync.user,
@@ -3356,388 +3261,193 @@ export default function App() {
             telegramChannelCount={telegramChannels.length}
             telegramActiveCount={enabledTelegramChannels.length}
             telegramTagCount={totalTelegramTags}
+            youtubeCount={youtubeFeeds.length}
+            amazonCount={amazonProducts.length}
+            onOpenYouTubeSources={() => handleOpenSourcesView('youtube')}
+            onOpenAmazonSources={() => handleOpenSourcesView('amazon')}
           />
         )}
         </Suspense>
         </div>
       </main>
 
-      {/* Bottom Navigation Bar (smartphone & tablet) — hidden in Menù a panino mode */}
-      {!isDrawerStyle && (
-      <nav
-        aria-label="Navigazione principale"
-        className={`fixed bottom-0 inset-x-0 z-30 border-t safe-pb safe-px ${
-          isMinimal
-            ? 'bg-pal-mist/92 dark:bg-pal-dark-bg/92 backdrop-blur-lg border-pal-lilac/60 dark:border-white/[0.08]'
-            : 'bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-pal-lilac/65 dark:border-pal-amethyst/25'
-        }`}
-      >
-        <div
-          className={`max-w-xl mx-auto grid ${
-            (() => {
-              const count =
-                3 +
-                (navVisibility.telegram ? 1 : 0) +
-                (navVisibility.youtube ? 1 : 0) +
-                (navVisibility.amazon ? 1 : 0);
-              return count === 3
-                ? 'grid-cols-3'
-                : count === 4
-                  ? 'grid-cols-4'
-                  : count === 5
-                    ? 'grid-cols-5'
-                    : 'grid-cols-6';
-            })()
-          } h-16 px-1 items-center gap-0.5`}
-        >
-          <button
-            type="button"
-            onClick={handleOpenFeedView}
-            aria-current={activeView === 'feed' ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
-              activeView === 'feed'
-                ? isMinimal
-                  ? 'font-bold text-pal-royal dark:text-pal-amethyst'
-                  : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
-                : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
-            }`}
-          >
-            <Compass className="w-5 h-5" />
-            <span>Feed</span>
-            {isMinimal && activeView === 'feed' && (
-              <span
-                aria-hidden="true"
-                className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
-              />
-            )}
-          </button>
-
-          {navVisibility.telegram && (
-            <button
-              type="button"
-              onClick={handleOpenTelegramView}
-              aria-current={activeView === 'telegram' ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
-                activeView === 'telegram'
-                  ? isMinimal
-                    ? 'font-bold text-pal-royal dark:text-pal-amethyst'
-                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
-                  : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
-              }`}
-            >
-              <Send className="w-5 h-5" />
-              <span>Telegram</span>
-              {isMinimal && activeView === 'telegram' && (
-                <span
-                  aria-hidden="true"
-                  className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
-                />
-              )}
-            </button>
-          )}
-
-          {navVisibility.youtube && (
-            <button
-              type="button"
-              onClick={handleOpenYouTubeView}
-              aria-current={activeView === 'youtube' ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
-                activeView === 'youtube'
-                  ? isMinimal
-                    ? 'font-bold text-pal-royal dark:text-pal-amethyst'
-                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
-                  : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
-              }`}
-            >
-              <Video className="w-5 h-5" />
-              <span>YouTube</span>
-              {isMinimal && activeView === 'youtube' && (
-                <span
-                  aria-hidden="true"
-                  className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
-                />
-              )}
-            </button>
-          )}
-
-          {navVisibility.amazon && (
-            <button
-              type="button"
-              onClick={handleOpenAmazonView}
-              aria-current={activeView === 'amazon' ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
-                activeView === 'amazon'
-                  ? isMinimal
-                    ? 'font-bold text-pal-royal dark:text-pal-amethyst'
-                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
-                  : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
-              }`}
-            >
-              <div className="relative">
-                <ShoppingBag className="w-5 h-5" />
-                {unreadAmazonDropsCount > 0 && (
-                  <span
-                    aria-label={`${unreadAmazonDropsCount} prezzi in calo`}
-                    className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-emerald-600 ring-2 ring-pal-mist dark:ring-pal-dark-bg"
-                  />
-                )}
-              </div>
-              <span>Amazon</span>
-              {isMinimal && activeView === 'amazon' && (
-                <span
-                  aria-hidden="true"
-                  className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
-                />
-              )}
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={handleOpenAlertsView}
-            aria-current={activeView === 'alerts' ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
-              activeView === 'alerts'
-                ? isMinimal
-                  ? 'font-bold text-pal-royal dark:text-pal-amethyst'
-                  : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
-                : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
-            }`}
-          >
-            <div className="relative">
-              <Bell
-                className={`w-5 h-5 ${activeView === 'alerts' ? 'fill-current' : ''}`}
-              />
-              {unreadNotificationsCount > 0 && (
-                <span
-                  aria-label={`${unreadNotificationsCount} nuovi avvisi`}
-                  className="absolute -top-1 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-pal-royal dark:bg-pal-amethyst text-pal-mist dark:text-pal-dark-bg text-[9.5px] font-bold leading-none flex items-center justify-center ring-2 ring-pal-mist dark:ring-pal-dark-bg"
-                >
-                  {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
-                </span>
-              )}
-            </div>
-            <span>Avvisi</span>
-            {isMinimal && activeView === 'alerts' && (
-              <span
-                aria-hidden="true"
-                className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
-              />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleOpenSettingsView}
-            aria-label="Opzioni"
-            aria-current={activeView === 'settings' ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
-              activeView === 'settings'
-                ? isMinimal
-                  ? 'font-bold text-pal-royal dark:text-pal-amethyst'
-                  : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
-                : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
-            }`}
-          >
-            <SlidersHorizontal className="w-5 h-5" />
-            <span>Opzioni</span>
-            {isMinimal && activeView === 'settings' && (
-              <span
-                aria-hidden="true"
-                className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
-              />
-            )}
-          </button>
-        </div>
-      </nav>
-      )}
-
-      {/* Slide-out Hamburger Drawer Menu */}
-      {isDrawerStyle && (
-        <DrawerMenu
-          open={drawerOpen}
-          onClose={handleCloseDrawer}
-          activeView={activeView}
-          showSavedOnly={showSavedOnly}
-          enabledFeedsCount={enabledFeeds.length}
-          savedCount={savedArticles.length}
-          telegramActiveCount={enabledTelegramChannels.length}
-          youtubeCount={youtubeFeeds.length}
-          amazonCount={amazonProducts.length}
-          unreadAmazonDropsCount={unreadAmazonDropsCount}
-          unreadNotificationsCount={unreadNotificationsCount}
-          resolvedTheme={library.resolvedTheme}
-          onToggleTheme={() =>
-            library.setTheme(
-              library.resolvedTheme === 'dark' ? 'light' : 'dark'
-            )
-          }
-          onOpenFeed={handleOpenFeedView}
-          onOpenSaved={handleOpenSavedView}
-          onOpenTelegram={handleOpenTelegramView}
-          onOpenYouTube={handleOpenYouTubeView}
-          onOpenAmazon={handleOpenAmazonView}
-          onOpenAlerts={handleOpenAlertsView}
-          onOpenSettings={handleOpenSettingsView}
-          navVisibility={navVisibility}
-        />
-      )}
-
-      <TelegramImportModal
-        open={settingsTelegramImportOpen}
-        existingChannels={telegramChannels}
-        onClose={() => setSettingsTelegramImportOpen(false)}
-        onAddChannel={handleAddTelegramChannel}
-      />
-
-      {/* Modals */}
-      {globalSearchOpen && (
-        <GlobalSearchDialog
-          rss={articles.filter((a) => !youtubeFeedIdSet.has(a.feedId) && !isYouTubeUrl(a.link))}
-          telegram={Object.values(telegramPostsByChannel).flat()}
-          saved={savedArticles}
-          amazon={amazonProducts}
-          youtubeFeeds={youtubeFeeds}
-          mutedKeywords={mutedKeywords}
-          onClose={() => setGlobalSearchOpen(false)}
-          onOpenArticle={handleOpenReader}
-          onOpenProduct={(id) => { handleOpenAmazonView(); handleSelectAmazonProduct(id); }}
-        />
-      )}
-      <ReaderDrawer
-        article={readerArticle}
-        onClose={handleCloseReader}
-        onReadingComplete={handleReadingComplete}
-        onExternalRead={(art) => {
-          readingStats.recordExternalOpen(art);
-          handleMarkArticleRead(art.articleKey);
-        }}
-        onImageResolved={handleArticleImageResolved}
-        isSaved={Boolean(readerArticle && savedKeySet.has(readerArticle.articleKey))}
-        onToggleSave={handleToggleSaveArticle}
-        isRead={Boolean(readerArticle && readKeySet.has(readerArticle.articleKey))}
-        onToggleRead={handleToggleReadArticle}
-        annotation={readerArticle ? annotations[readerArticle.articleKey] : undefined}
-        collections={savedCollections}
-        onUpdateAnnotation={handleUpdateAnnotation}
-        onCreateCollection={handleCreateCollection}
-        relatedArticles={
-          readerArticle ? (relatedByArticleKey[readerArticle.articleKey] ?? []) : []
-        }
-        onOpenRelated={handleOpenReader}
-        autoSummarize={readerAutoSummarize}
-        ttsVoice={library.ttsVoice}
-        ttsDeviceVoiceUri={library.ttsDeviceVoiceUri}
-        ttsRate={library.ttsRate}
-        onSetTtsRate={library.setTtsRate}
-      />
-
-      <ShareActionModal
-        payload={incomingShare}
-        onClose={() => setIncomingShare(null)}
-        onSaveArticle={(p) => {
-          const host = (() => {
-            try {
-              return new URL(p.url).hostname.replace(/^www\./, '');
-            } catch {
-              return 'Link condiviso';
-            }
-          })();
-          const synthetic: Article = {
-            id: `shared_${Date.now()}`,
-            articleKey: `shared:${p.url}`,
-            feedId: 'shared',
-            title: p.title || host,
-            link: p.url,
-            sourceName: host,
-            sourceUrl: p.url,
-            faviconUrl: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`,
-            category: 'Generale',
-            author: '',
-            publishedAt: new Date().toISOString(),
-            excerpt: p.url,
-            paragraphs: [],
-            imageUrl: '',
-            readMinutes: 1,
-          };
-          if (!savedKeySet.has(synthetic.articleKey)) {
-            handleToggleSaveArticle(synthetic);
-          }
-          setActiveToast({
-            item: {
-              id: `share_saved_${Date.now()}`,
-              articleKey: synthetic.articleKey,
-              matchedTags: ['Salvato'],
-              title: synthetic.title,
-              sourceName: host,
-              category: 'Generale',
-              link: p.url,
-              publishedAt: synthetic.publishedAt,
-              receivedAt: synthetic.publishedAt,
-              read: true,
-            },
-            extraCount: 0,
-          });
-          if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-          toastTimerRef.current = setTimeout(() => setActiveToast(null), 4000);
-        }}
-        onOpenInReader={(p) => {
-          const host = (() => {
-            try {
-              return new URL(p.url).hostname.replace(/^www\./, '');
-            } catch {
-              return 'Link condiviso';
-            }
-          })();
-          handleOpenReader({
-            id: `shared_${Date.now()}`,
-            articleKey: `shared:${p.url}`,
-            feedId: 'shared',
-            title: p.title || host,
-            link: p.url,
-            sourceName: host,
-            sourceUrl: p.url,
-            faviconUrl: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`,
-            category: 'Generale',
-            author: '',
-            publishedAt: new Date().toISOString(),
-            excerpt: '',
-            paragraphs: [],
-            imageUrl: '',
-            readMinutes: 2,
-          });
-        }}
-        onAddFeed={(p) => {
-          setSharedAddFeedUrl(p.url);
-        }}
-        onTrackAmazon={() => {
-          setActiveView('amazon');
-        }}
-        onAddTelegram={() => {
-          setActiveView('telegram');
-        }}
-        onOpenYouTube={() => {
-          setActiveView('youtube');
+      {/* FeedMiao 2.0 5-Tab Bottom Navigation Bar */}
+      <BottomNavV2
+        activeView={activeView}
+        unreadAlertsCount={unreadNotificationsCount}
+        unreadDropsCount={unreadAmazonDropsCount}
+        onSelect={(view) => {
+          if (view === 'today') handleOpenTodayView();
+          else if (view === 'feed') handleOpenFeedView();
+          else if (view === 'sources') handleOpenSourcesView(sourcesHubTab);
+          else if (view === 'saved') {
+            setShowSavedOnly(false);
+            setActiveView('saved');
+            window.scrollTo({ top: 0, behavior: 'auto' });
+          } else handleOpenAlertsView();
         }}
       />
 
-      <AddSiteModal
-        open={Boolean(sharedAddFeedUrl) || youtubeAddChannelOpen}
-        existingFeeds={library.feeds}
-        categories={library.allCategories}
-        initialUrl={sharedAddFeedUrl ?? undefined}
-        mode={youtubeAddChannelOpen && !sharedAddFeedUrl ? 'youtube' : 'default'}
-        onClose={() => {
-          setSharedAddFeedUrl(null);
-          setYoutubeAddChannelOpen(false);
-        }}
-        onRequestAddFeed={library.requestAddFeed}
-      />
+      <Suspense fallback={null}>
+        {settingsTelegramImportOpen && (
+          <TelegramImportModal
+            open={settingsTelegramImportOpen}
+            existingChannels={telegramChannels}
+            onClose={() => setSettingsTelegramImportOpen(false)}
+            onAddChannel={handleAddTelegramChannel}
+          />
+        )}
 
-      <KeyboardShortcutsModal
-        open={shortcutsOpen}
-        onClose={() => setShortcutsOpen(false)}
-      />
+        {/* Modals */}
+        {globalSearchOpen && (
+          <GlobalSearchDialog
+            rss={rssOnlyArticles}
+            telegram={allTelegramPosts}
+            saved={savedArticles}
+            amazon={amazonProducts}
+            youtubeFeeds={youtubeFeeds}
+            mutedKeywords={mutedKeywords}
+            onClose={() => setGlobalSearchOpen(false)}
+            onOpenArticle={handleOpenReader}
+            onOpenProduct={(id) => { handleOpenAmazonView(); handleSelectAmazonProduct(id); }}
+          />
+        )}
+        {readerArticle && (
+          <ReaderDrawer
+            article={readerArticle}
+            onClose={handleCloseReader}
+            onReadingComplete={handleReadingComplete}
+            onExternalRead={(art) => {
+              readingStats.recordExternalOpen(art);
+              handleMarkArticleRead(art.articleKey);
+            }}
+            onImageResolved={handleArticleImageResolved}
+            isSaved={savedKeySet.has(readerArticle.articleKey)}
+            onToggleSave={handleToggleSaveArticle}
+            isRead={readKeySet.has(readerArticle.articleKey)}
+            onToggleRead={handleToggleReadArticle}
+            annotation={annotations[readerArticle.articleKey]}
+            collections={savedCollections}
+            onUpdateAnnotation={handleUpdateAnnotation}
+            onCreateCollection={handleCreateCollection}
+            relatedArticles={relatedByArticleKey[readerArticle.articleKey] ?? []}
+            onOpenRelated={handleOpenReader}
+            autoSummarize={readerAutoSummarize}
+            autoSpeak={readerAutoSpeak}
+            ttsVoice={library.ttsVoice}
+            ttsDeviceVoiceUri={library.ttsDeviceVoiceUri}
+            ttsRate={library.ttsRate}
+            onSetTtsRate={library.setTtsRate}
+          />
+        )}
+
+        {incomingShare && (
+          <ShareActionModal
+            payload={incomingShare}
+            onClose={() => setIncomingShare(null)}
+            onSaveArticle={(p) => {
+              const host = (() => {
+                try {
+                  return new URL(p.url).hostname.replace(/^www\./, '');
+                } catch {
+                  return 'Link condiviso';
+                }
+              })();
+              const synthetic: Article = {
+                id: `shared_${Date.now()}`,
+                articleKey: `shared:${p.url}`,
+                feedId: 'shared',
+                title: p.title || host,
+                link: p.url,
+                sourceName: host,
+                sourceUrl: p.url,
+                faviconUrl: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`,
+                category: 'Generale',
+                author: '',
+                publishedAt: new Date().toISOString(),
+                excerpt: p.url,
+                paragraphs: [],
+                imageUrl: '',
+                readMinutes: 1,
+              };
+              if (!savedKeySet.has(synthetic.articleKey)) {
+                handleToggleSaveArticle(synthetic);
+              }
+              setActiveToast({
+                item: {
+                  id: `share_saved_${Date.now()}`,
+                  articleKey: synthetic.articleKey,
+                  matchedTags: ['Salvato'],
+                  title: synthetic.title,
+                  sourceName: host,
+                  category: 'Generale',
+                  link: p.url,
+                  publishedAt: synthetic.publishedAt,
+                  receivedAt: synthetic.publishedAt,
+                  read: true,
+                },
+                extraCount: 0,
+              });
+              if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+              toastTimerRef.current = setTimeout(() => setActiveToast(null), 4000);
+            }}
+            onOpenInReader={(p) => {
+              const host = (() => {
+                try {
+                  return new URL(p.url).hostname.replace(/^www\./, '');
+                } catch {
+                  return 'Link condiviso';
+                }
+              })();
+              handleOpenReader({
+                id: `shared_${Date.now()}`,
+                articleKey: `shared:${p.url}`,
+                feedId: 'shared',
+                title: p.title || host,
+                link: p.url,
+                sourceName: host,
+                sourceUrl: p.url,
+                faviconUrl: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`,
+                category: 'Generale',
+                author: '',
+                publishedAt: new Date().toISOString(),
+                excerpt: '',
+                paragraphs: [],
+                imageUrl: '',
+                readMinutes: 2,
+              });
+            }}
+            onAddFeed={(p) => {
+              setSharedAddFeedUrl(p.url);
+            }}
+            onTrackAmazon={() => handleOpenSourcesView('amazon')}
+            onAddTelegram={() => handleOpenSourcesView('telegram')}
+            onOpenYouTube={() => handleOpenSourcesView('youtube')}
+          />
+        )}
+
+        {(Boolean(sharedAddFeedUrl) || youtubeAddChannelOpen) && (
+          <AddSiteModal
+            open={Boolean(sharedAddFeedUrl) || youtubeAddChannelOpen}
+            existingFeeds={library.feeds}
+            categories={library.allCategories}
+            initialUrl={sharedAddFeedUrl ?? undefined}
+            mode={youtubeAddChannelOpen && !sharedAddFeedUrl ? 'youtube' : 'default'}
+            onClose={() => {
+              setSharedAddFeedUrl(null);
+              setYoutubeAddChannelOpen(false);
+            }}
+            onRequestAddFeed={library.requestAddFeed}
+          />
+        )}
+
+        {shortcutsOpen && (
+          <KeyboardShortcutsModal
+            open={shortcutsOpen}
+            onClose={() => setShortcutsOpen(false)}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

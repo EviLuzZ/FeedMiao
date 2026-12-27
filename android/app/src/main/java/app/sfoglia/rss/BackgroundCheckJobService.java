@@ -1,12 +1,17 @@
 package app.sfoglia.rss;
 
+import android.app.ActivityManager;
 import android.app.job.JobInfo;
 import android.app.job.JobParameters;
 import android.app.job.JobScheduler;
 import android.app.job.JobService;
+import android.app.usage.UsageStatsManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.os.PowerManager;
 import android.text.Html;
@@ -51,6 +56,8 @@ public class BackgroundCheckJobService extends JobService {
     private static final String KEY_PENDING_AMAZON = "pending_amazon_updates_json";
     private static final String KEY_LAST_AMAZON_CHECK_MS = "last_amazon_check_ms";
     private static final String KEY_LAST_BG_RUN_MS = "last_bg_run_ms";
+    private static final String KEY_LAST_BG_SUCCESS_MS = "last_bg_success_ms";
+    private static final String KEY_LAST_BG_STATUS = "last_bg_status";
     private static final String KEY_AMAZON_PRICES_JSON = "amazon_last_prices_json";
 
     private static final int MAX_RSS_FEEDS = 20;
@@ -329,6 +336,110 @@ public class BackgroundCheckJobService extends JobService {
         return out.toString();
     }
 
+    public static void clearHttpCache(Context context) {
+        if (context == null) return;
+        try {
+            SharedPreferences prefs = context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit().remove(KEY_ETAGS_JSON).apply();
+        } catch (Exception ignored) {
+            // Ignore
+        }
+    }
+
+    public static String getDiagnosticsJson(Context context) {
+        JSONObject out = new JSONObject();
+        if (context == null) return out.toString();
+        Context appCtx = context.getApplicationContext();
+        try {
+            SharedPreferences prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            boolean jobScheduled = false;
+            JobScheduler scheduler = (JobScheduler) appCtx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+            if (scheduler != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    jobScheduled = scheduler.getPendingJob(JOB_ID) != null;
+                } else {
+                    for (JobInfo info : scheduler.getAllPendingJobs()) {
+                        if (info.getId() == JOB_ID) {
+                            jobScheduled = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            PowerManager pm = (PowerManager) appCtx.getSystemService(Context.POWER_SERVICE);
+            boolean powerSaveMode = pm != null && pm.isPowerSaveMode();
+            boolean ignoringBatteryOpt = true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && pm != null) {
+                ignoringBatteryOpt = pm.isIgnoringBatteryOptimizations(appCtx.getPackageName());
+            }
+
+            boolean backgroundRestricted = false;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                ActivityManager am = (ActivityManager) appCtx.getSystemService(Context.ACTIVITY_SERVICE);
+                if (am != null) {
+                    backgroundRestricted = am.isBackgroundRestricted();
+                }
+            }
+
+            int standbyBucket = -1;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                try {
+                    UsageStatsManager usm = (UsageStatsManager) appCtx.getSystemService(Context.USAGE_STATS_SERVICE);
+                    if (usm != null) {
+                        standbyBucket = usm.getAppStandbyBucket();
+                    }
+                } catch (Exception ignored) {
+                    standbyBucket = -1;
+                }
+            }
+
+            boolean metered = MainActivity.isNetworkMetered(appCtx);
+            String transport = detectNetworkTransport(appCtx);
+            String deviceLabel = (Build.MANUFACTURER != null ? Build.MANUFACTURER : "Android")
+                + (Build.MODEL != null && !Build.MODEL.isEmpty() ? " " + Build.MODEL : "");
+
+            out.put("androidSdkInt", Build.VERSION.SDK_INT);
+            out.put("deviceLabel", deviceLabel.trim());
+            out.put("jobScheduled", jobScheduled);
+            out.put("scheduleSignature", prefs.getString(KEY_SCHEDULE_SIG, "off"));
+            out.put("lastBgRunMs", prefs.getLong(KEY_LAST_BG_RUN_MS, 0L));
+            out.put("lastBgSuccessMs", prefs.getLong(KEY_LAST_BG_SUCCESS_MS, 0L));
+            out.put("lastBgStatus", prefs.getString(KEY_LAST_BG_STATUS, "never"));
+            out.put("ignoringBatteryOptimizations", ignoringBatteryOpt);
+            out.put("powerSaveMode", powerSaveMode);
+            out.put("backgroundRestricted", backgroundRestricted);
+            out.put("appStandbyBucket", standbyBucket);
+            out.put("notificationsAllowed", MainActivity.hasNotificationPermission(appCtx));
+            out.put("isMeteredNetwork", metered);
+            out.put("networkTransport", transport);
+        } catch (Exception ignored) {
+            // Return best-effort JSON
+        }
+        return out.toString();
+    }
+
+    private static String detectNetworkTransport(Context context) {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return "unknown";
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Network active = cm.getActiveNetwork();
+                if (active == null) return "offline";
+                NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+                if (caps == null) return "unknown";
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return "wifi";
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return "ethernet";
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return "cellular";
+                return "unknown";
+            }
+            return MainActivity.isNetworkMetered(context) ? "cellular" : "wifi";
+        } catch (Exception ignored) {
+            return "unknown";
+        }
+    }
+
     @Override
     public boolean onStartJob(final JobParameters params) {
         mCancelled.set(false);
@@ -452,14 +563,16 @@ public class BackgroundCheckJobService extends JobService {
     }
 
     private static void runCheckCycle(Context context, AtomicBoolean cancelled) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         if (!MainActivity.hasNotificationPermission(context)) {
+            prefs.edit().putString(KEY_LAST_BG_STATUS, "skipped_notifications").apply();
             return; // Zero network/battery use if user blocked OS notifications
         }
         if (isPowerSaveActive(context)) {
+            prefs.edit().putString(KEY_LAST_BG_STATUS, "skipped_battery_saver").apply();
             return; // Respect Android Battery Saver mode automatically
         }
 
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         long nowMs = System.currentTimeMillis();
         long lastRunMs = prefs.getLong(KEY_LAST_BG_RUN_MS, 0L);
         if (lastRunMs > 0L && (nowMs - lastRunMs) < MIN_RUN_GAP_MS) {
@@ -476,11 +589,13 @@ public class BackgroundCheckJobService extends JobService {
             return;
         }
         if (cfg.optBoolean("backgroundWifiOnly", false) && MainActivity.isNetworkMetered(context)) {
+            prefs.edit().putString(KEY_LAST_BG_STATUS, "skipped_network").apply();
             return;
         }
 
         boolean respectBatterySaver = cfg.optBoolean("respectBatterySaver", true);
         if (respectBatterySaver && isPowerSaveActive(context)) {
+            prefs.edit().putString(KEY_LAST_BG_STATUS, "skipped_battery_saver").apply();
             return;
         }
 
@@ -812,6 +927,8 @@ public class BackgroundCheckJobService extends JobService {
             }
             editor.putString(KEY_PENDING_NOTIFS, pendingNotifs.toString());
         }
+        editor.putLong(KEY_LAST_BG_SUCCESS_MS, System.currentTimeMillis());
+        editor.putString(KEY_LAST_BG_STATUS, "ok");
         editor.apply();
 
         // Dispatch up to 3 watch-friendly notifications per cycle

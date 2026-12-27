@@ -12,6 +12,9 @@ export interface NotificationSettings {
   backgroundWifiOnly?: boolean;
   tags: string[];
   telegramGlobalTags: string[];
+  quietHoursEnabled?: boolean;
+  quietHoursStart?: string;
+  quietHoursEnd?: string;
 }
 
 export interface TagNotificationItem {
@@ -96,6 +99,7 @@ interface SfogliaNotificationBridgeGlobal {
     showScheduledDigest?: (title: string, body: string) => boolean;
     drainBackgroundEvents?: () => string;
     openBatterySettings?: () => boolean;
+    openAppDetailsSettings?: () => boolean;
   };
 }
 
@@ -118,6 +122,9 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   backgroundWifiOnly: false,
   tags: [],
   telegramGlobalTags: [],
+  quietHoursEnabled: false,
+  quietHoursStart: '22:30',
+  quietHoursEnd: '07:30',
 };
 
 export const AUTO_REFRESH_OPTIONS: Array<{
@@ -249,6 +256,15 @@ export function readNotificationSettings(): NotificationSettings {
       backgroundWifiOnly: parsed.backgroundWifiOnly === true,
       tags,
       telegramGlobalTags,
+      quietHoursEnabled: parsed.quietHoursEnabled === true,
+      quietHoursStart:
+        typeof parsed.quietHoursStart === 'string' && /^\d{2}:\d{2}$/.test(parsed.quietHoursStart)
+          ? parsed.quietHoursStart
+          : '22:30',
+      quietHoursEnd:
+        typeof parsed.quietHoursEnd === 'string' && /^\d{2}:\d{2}$/.test(parsed.quietHoursEnd)
+          ? parsed.quietHoursEnd
+          : '07:30',
     };
   } catch {
     return DEFAULT_NOTIFICATION_SETTINGS;
@@ -275,6 +291,17 @@ export function writeNotificationSettings(settings: NotificationSettings): void 
         backgroundWifiOnly: settings.backgroundWifiOnly === true,
         tags: settings.tags.slice(0, MAX_TAGS),
         telegramGlobalTags: (settings.telegramGlobalTags ?? []).slice(0, MAX_TAGS),
+        quietHoursEnabled: settings.quietHoursEnabled === true,
+        quietHoursStart:
+          typeof settings.quietHoursStart === 'string' &&
+          /^\d{2}:\d{2}$/.test(settings.quietHoursStart)
+            ? settings.quietHoursStart
+            : '22:30',
+        quietHoursEnd:
+          typeof settings.quietHoursEnd === 'string' &&
+          /^\d{2}:\d{2}$/.test(settings.quietHoursEnd)
+            ? settings.quietHoursEnd
+            : '07:30',
       })
     );
   } catch {
@@ -399,6 +426,15 @@ export function sanitizeNotificationSettingsInput(raw: unknown): NotificationSet
     backgroundWifiOnly: rec.backgroundWifiOnly === true,
     tags,
     telegramGlobalTags,
+    quietHoursEnabled: rec.quietHoursEnabled === true,
+    quietHoursStart:
+      typeof rec.quietHoursStart === 'string' && /^\d{2}:\d{2}$/.test(rec.quietHoursStart)
+        ? rec.quietHoursStart
+        : '22:30',
+    quietHoursEnd:
+      typeof rec.quietHoursEnd === 'string' && /^\d{2}:\d{2}$/.test(rec.quietHoursEnd)
+        ? rec.quietHoursEnd
+        : '07:30',
   };
 }
 
@@ -516,6 +552,19 @@ export async function requestNotificationPermission(): Promise<'granted' | 'deni
   } catch {
     return Notification.permission;
   }
+}
+
+export function openNativeNotificationSettings(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as unknown as SfogliaNotificationBridgeGlobal;
+  if (typeof win.SfogliaNative?.openAppDetailsSettings === 'function') {
+    try {
+      return Boolean(win.SfogliaNative.openAppDetailsSettings());
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 let notifIdSeq = 1000;

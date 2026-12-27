@@ -26,6 +26,10 @@ interface SfogliaNativeGlobal {
     fetchUrl?: (reqId: string, url: string, acceptHeader: string) => void;
     syncWidgetData?: (articlesJson: string, feedsJson: string) => void;
     setWidgetTextSize?: (sizeId: string) => void;
+    syncWidgetConfig?: (configJson: string) => void;
+    syncWidgetArticleState?: (readLinksJson: string, savedLinksJson: string) => void;
+    consumePendingWidgetAction?: () => string;
+    consumePendingWidgetMutations?: () => string;
     requestPinWidget?: () => boolean;
     shareBackupFile?: (filename: string, jsonContent: string) => boolean;
     shareArticle?: (title: string, url: string) => boolean;
@@ -1393,6 +1397,112 @@ export function syncNativeWidgetTextSize(size: 'sm' | 'md' | 'lg' | 'xl'): void 
     bridge.setWidgetTextSize(size);
   } catch {
     // Ignore when running outside the Android wrapper
+  }
+}
+
+export function syncNativeWidgetConfig(config: Record<string, unknown>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const win = window as unknown as SfogliaNativeGlobal;
+    const bridge = win.SfogliaNative;
+    if (!bridge || typeof bridge.syncWidgetConfig !== 'function') return;
+    bridge.syncWidgetConfig(JSON.stringify(config));
+  } catch {
+    // Ignore when running outside the Android wrapper
+  }
+}
+
+export function syncNativeWidgetArticleState(
+  readLinks: readonly string[],
+  savedLinks: readonly string[]
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const win = window as unknown as SfogliaNativeGlobal;
+    const bridge = win.SfogliaNative;
+    if (!bridge || typeof bridge.syncWidgetArticleState !== 'function') return;
+    bridge.syncWidgetArticleState(
+      JSON.stringify(readLinks.slice(-1500)),
+      JSON.stringify(savedLinks.slice(-500))
+    );
+  } catch {
+    // Ignore when running outside the Android wrapper
+  }
+}
+
+export interface NativeWidgetActionPayload {
+  action: string;
+  url?: string;
+  title?: string;
+  sourceName?: string;
+  widgetId?: number;
+}
+
+export function consumePendingNativeWidgetAction(): NativeWidgetActionPayload | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const win = window as unknown as SfogliaNativeGlobal;
+    const bridge = win.SfogliaNative;
+    if (!bridge || typeof bridge.consumePendingWidgetAction !== 'function') return null;
+    const raw = bridge.consumePendingWidgetAction();
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed.action !== 'string' || !parsed.action.trim()) return null;
+    return {
+      action: parsed.action.trim(),
+      url: typeof parsed.url === 'string' ? parsed.url : undefined,
+      title: typeof parsed.title === 'string' ? parsed.title : undefined,
+      sourceName: typeof parsed.sourceName === 'string' ? parsed.sourceName : undefined,
+      widgetId: typeof parsed.widgetId === 'number' ? parsed.widgetId : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export interface NativeWidgetSavedMutation {
+  link: string;
+  title: string;
+  sourceName: string;
+  imageUrl: string;
+  publishedAt: string;
+  saved: boolean;
+}
+
+export interface NativeWidgetMutationsPayload {
+  readLinks: string[];
+  savedToggles: NativeWidgetSavedMutation[];
+}
+
+export function consumePendingNativeWidgetMutations(): NativeWidgetMutationsPayload | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const win = window as unknown as SfogliaNativeGlobal;
+    const bridge = win.SfogliaNative;
+    if (!bridge || typeof bridge.consumePendingWidgetMutations !== 'function') return null;
+    const raw = bridge.consumePendingWidgetMutations();
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const readLinks = Array.isArray(parsed.readLinks)
+      ? parsed.readLinks.filter((item): item is string => typeof item === 'string' && item.length > 0)
+      : [];
+    const savedToggles = Array.isArray(parsed.savedToggles)
+      ? parsed.savedToggles
+          .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+          .map((item) => ({
+            link: typeof item.link === 'string' ? item.link : '',
+            title: typeof item.title === 'string' ? item.title : '',
+            sourceName: typeof item.sourceName === 'string' ? item.sourceName : '',
+            imageUrl: typeof item.imageUrl === 'string' ? item.imageUrl : '',
+            publishedAt: typeof item.publishedAt === 'string' ? item.publishedAt : '',
+            saved: Boolean(item.saved),
+          }))
+          .filter((item) => item.link.length > 0)
+      : [];
+    if (readLinks.length === 0 && savedToggles.length === 0) return null;
+    return { readLinks, savedToggles };
+  } catch {
+    return null;
   }
 }
 

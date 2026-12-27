@@ -22,7 +22,8 @@ export interface FeedMiaoDesktopBridge {
   minimize: () => Promise<void>;
   hide: () => Promise<void>;
   openExternal: (url: string) => Promise<boolean>;
-  syncTheme: (theme: 'light' | 'dark') => Promise<void>;
+  syncTheme: (theme: 'light' | 'dark' | 'amoled') => Promise<void>;
+  setOpacity?: (opacity: number) => Promise<void>;
   fetchUrl: (url: string, acceptHeader: string) => Promise<FeedMiaoDesktopFetchResponse>;
   onStateChanged: (callback: (state: FeedMiaoDesktopState) => void) => () => void;
 }

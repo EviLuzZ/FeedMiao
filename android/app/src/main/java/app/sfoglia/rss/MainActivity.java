@@ -126,6 +126,7 @@ public class MainActivity extends BridgeActivity {
     private final List<Runnable> pendingTtsActions = new ArrayList<>();
     private Dialog activeAmazonVerifyDialog = null;
     private volatile String pendingSharedPayloadJson = null;
+    private volatile String pendingWidgetActionJson = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -144,6 +145,7 @@ public class MainActivity extends BridgeActivity {
         }
 
         captureSharedIntent(getIntent(), false);
+        captureWidgetIntent(getIntent(), false);
         setupBackGestureHandler();
     }
 
@@ -152,6 +154,7 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         captureSharedIntent(intent, true);
+        captureWidgetIntent(intent, true);
     }
 
     private void captureSharedIntent(Intent intent, boolean dispatchEvent) {
@@ -187,6 +190,54 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception ignored) {
             // Ignore malformed share payloads
+        }
+    }
+
+    private void captureWidgetIntent(Intent intent, boolean dispatchEvent) {
+        if (intent == null) return;
+        String widgetAction = intent.getStringExtra(FeedWidgetProvider.EXTRA_MAIN_WIDGET_ACTION);
+        if (widgetAction == null || widgetAction.trim().isEmpty()) {
+            return;
+        }
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("action", widgetAction.trim());
+            String url = intent.getStringExtra(FeedWidgetProvider.EXTRA_MAIN_WIDGET_URL);
+            String title = intent.getStringExtra(FeedWidgetProvider.EXTRA_MAIN_WIDGET_TITLE);
+            String source = intent.getStringExtra(FeedWidgetProvider.EXTRA_MAIN_WIDGET_SOURCE);
+            int widgetId = intent.getIntExtra(FeedWidgetProvider.EXTRA_MAIN_WIDGET_ID, -1);
+            if (url != null && !url.trim().isEmpty()) {
+                obj.put("url", url.trim());
+            }
+            if (title != null && !title.trim().isEmpty()) {
+                obj.put("title", title.trim());
+            }
+            if (source != null && !source.trim().isEmpty()) {
+                obj.put("sourceName", source.trim());
+            }
+            if (widgetId > 0) {
+                obj.put("widgetId", widgetId);
+            }
+            pendingWidgetActionJson = obj.toString();
+
+            intent.removeExtra(FeedWidgetProvider.EXTRA_MAIN_WIDGET_ACTION);
+            intent.removeExtra(FeedWidgetProvider.EXTRA_MAIN_WIDGET_URL);
+            intent.removeExtra(FeedWidgetProvider.EXTRA_MAIN_WIDGET_TITLE);
+            intent.removeExtra(FeedWidgetProvider.EXTRA_MAIN_WIDGET_SOURCE);
+            intent.removeExtra(FeedWidgetProvider.EXTRA_MAIN_WIDGET_ID);
+
+            if (dispatchEvent && getBridge() != null && getBridge().getWebView() != null) {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed() && getBridge() != null && getBridge().getWebView() != null) {
+                        getBridge().getWebView().evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('sfoglia-widget-action'));",
+                            null
+                        );
+                    }
+                });
+            }
+        } catch (Exception ignored) {
+            // Ignore malformed widget action payloads
         }
     }
 
@@ -2148,6 +2199,32 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void syncWidgetConfig(String configJson) {
+            android.content.Context appCtx = getApplicationContext();
+            FeedWidgetStore.saveGlobalConfig(appCtx, configJson);
+            FeedWidgetProvider.updateAllWidgets(appCtx);
+        }
+
+        @JavascriptInterface
+        public void syncWidgetArticleState(String readLinksJson, String savedLinksJson) {
+            android.content.Context appCtx = getApplicationContext();
+            FeedWidgetStore.saveArticleStateFromWeb(appCtx, readLinksJson, savedLinksJson);
+            FeedWidgetProvider.updateAllWidgets(appCtx);
+        }
+
+        @JavascriptInterface
+        public String consumePendingWidgetAction() {
+            String payload = pendingWidgetActionJson;
+            pendingWidgetActionJson = null;
+            return payload != null ? payload : "";
+        }
+
+        @JavascriptInterface
+        public String consumePendingWidgetMutations() {
+            return FeedWidgetStore.consumePendingMutationsJson(getApplicationContext());
+        }
+
+        @JavascriptInterface
         public boolean requestPinWidget() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
                 return false;
@@ -2461,6 +2538,51 @@ public class MainActivity extends BridgeActivity {
                             } catch (Exception ignored) {
                                 // Ignore
                             }
+                        }
+                    }
+                });
+                return true;
+            } catch (Exception ex) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public String getPowerDiagnostics() {
+            return BackgroundCheckJobService.getDiagnosticsJson(getApplicationContext());
+        }
+
+        @JavascriptInterface
+        public boolean openAppDetailsSettings() {
+            try {
+                Intent appDetails = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                appDetails.setData(Uri.fromParts("package", getPackageName(), null));
+                appDetails.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        try {
+                            startActivity(appDetails);
+                        } catch (Exception ignored) {
+                            // Ignore
+                        }
+                    }
+                });
+                return true;
+            } catch (Exception ex) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean clearWebCache() {
+            try {
+                BackgroundCheckJobService.clearHttpCache(getApplicationContext());
+                runOnUiThread(() -> {
+                    if (webView != null) {
+                        try {
+                            webView.clearCache(true);
+                        } catch (Exception ignored) {
+                            // Ignore
                         }
                     }
                 });

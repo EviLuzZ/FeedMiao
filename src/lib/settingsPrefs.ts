@@ -1,0 +1,483 @@
+import { useEffect, useState } from 'react';
+
+export type FeedDensity = 'compact' | 'standard' | 'large';
+
+export type SettingsSubViewId =
+  | 'main'
+  | 'cloud'
+  | 'appearance'
+  | 'reading'
+  | 'sources'
+  | 'sites'
+  | 'telegram'
+  | 'notifications'
+  | 'performance'
+  | 'widget'
+  | 'dataPrivacy'
+  | 'stats'
+  | 'about'
+  | 'updates'
+  | 'bugReport';
+
+const LS_FEED_DENSITY_KEY = 'feedmiao_feed_density_v1';
+const LS_AMOLED_KEY = 'feedmiao_amoled_v1';
+
+const densityListeners = new Set<() => void>();
+const amoledListeners = new Set<() => void>();
+
+export const FEED_DENSITY_OPTIONS: ReadonlyArray<{
+  id: FeedDensity;
+  label: string;
+  shortLabel: string;
+  description: string;
+}> = [
+  {
+    id: 'compact',
+    label: 'Compatta',
+    shortLabel: 'Compatta',
+    description: 'Più notizie nella stessa schermata con miniature essenziali.',
+  },
+  {
+    id: 'standard',
+    label: 'Standard',
+    shortLabel: 'Standard',
+    description: 'Equilibrio ideale tra titolo, fonte e miniatura laterale.',
+  },
+  {
+    id: 'large',
+    label: 'Immagini grandi',
+    shortLabel: 'Immagini grandi',
+    description: 'Copertine ampie in stile rivista sopra ogni titolo.',
+  },
+];
+
+export function loadFeedDensity(): FeedDensity {
+  if (typeof window === 'undefined') return 'standard';
+  try {
+    const raw = window.localStorage.getItem(LS_FEED_DENSITY_KEY);
+    if (raw === 'compact' || raw === 'standard' || raw === 'large') return raw;
+    return 'standard';
+  } catch {
+    return 'standard';
+  }
+}
+
+export function saveFeedDensity(next: FeedDensity): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LS_FEED_DENSITY_KEY, next);
+  } catch {
+    // Ignore quota errors
+  }
+  for (const fn of densityListeners) {
+    try {
+      fn();
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+export function useFeedDensity(): FeedDensity {
+  const [density, setDensity] = useState<FeedDensity>(() => loadFeedDensity());
+  useEffect(() => {
+    const sync = () => setDensity(loadFeedDensity());
+    densityListeners.add(sync);
+    return () => {
+      densityListeners.delete(sync);
+    };
+  }, []);
+  return density;
+}
+
+export function loadAmoledEnabled(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(LS_AMOLED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function applyAmoledDomFlag(enabled: boolean): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  if (enabled) {
+    root.dataset.amoled = 'true';
+  } else {
+    delete root.dataset.amoled;
+  }
+}
+
+export function saveAmoledEnabled(enabled: boolean): void {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(LS_AMOLED_KEY, enabled ? '1' : '0');
+    } catch {
+      // Ignore quota errors
+    }
+  }
+  applyAmoledDomFlag(enabled);
+  for (const fn of amoledListeners) {
+    try {
+      fn();
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+export function useAmoledEnabled(): boolean {
+  const [enabled, setEnabled] = useState<boolean>(() => loadAmoledEnabled());
+  useEffect(() => {
+    applyAmoledDomFlag(loadAmoledEnabled());
+    const sync = () => setEnabled(loadAmoledEnabled());
+    amoledListeners.add(sync);
+    return () => {
+      amoledListeners.delete(sync);
+    };
+  }, []);
+  return enabled;
+}
+
+export type AccountSubSection = 'menu' | 'profile' | 'devices' | 'delete';
+export type NotificationSubSection = 'menu' | 'tags' | 'digest' | 'quietHours';
+export type PerformanceSubSection = 'menu' | 'updates';
+export type ReadingSubSection = 'menu' | 'feedOrg' | 'muted';
+
+export interface SettingsSearchEntry {
+  id: string;
+  title: string;
+  categoryLabel: string;
+  description: string;
+  target: SettingsSubViewId;
+  accountSection?: AccountSubSection;
+  notificationSection?: NotificationSubSection;
+  performanceSection?: PerformanceSubSection;
+  readingSection?: ReadingSubSection;
+  keywords: readonly string[];
+}
+
+export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
+  {
+    id: 'appearance-theme',
+    title: 'Tema chiaro, scuro, AMOLED e automatico',
+    categoryLabel: 'Aspetto',
+    description: 'Modalità chiara, scura, nero assoluto AMOLED o automatica',
+    target: 'appearance',
+    keywords: ['tema', 'chiaro', 'scuro', 'dark', 'light', 'amoled', 'nero', 'automatico', 'auto'],
+  },
+  {
+    id: 'appearance-palette',
+    title: 'Palette colori e anteprima',
+    categoryLabel: 'Aspetto',
+    description: 'Scegli i colori dell’app e visualizza l’anteprima dal vivo',
+    target: 'appearance',
+    keywords: ['palette', 'colori', 'viola', 'anteprima', 'aspetto'],
+  },
+  {
+    id: 'appearance-navbar',
+    title: 'Personalizzazione barra di navigazione',
+    categoryLabel: 'Aspetto',
+    description: 'Mostra o nascondi Telegram, YouTube e Amazon',
+    target: 'appearance',
+    keywords: ['barra', 'navigazione', 'menu', 'nascondi', 'sezioni'],
+  },
+  {
+    id: 'reading-font',
+    title: 'Dimensione e stile del font',
+    categoryLabel: 'Lettura e contenuti',
+    description: 'Regola grandezza del testo e carattere tipografico',
+    target: 'reading',
+    readingSection: 'menu',
+    keywords: ['font', 'testo', 'scrittura', 'dimensione', 'carattere', 'lettura', 'grande', 'piccolo'],
+  },
+  {
+    id: 'reading-density',
+    title: 'Densità delle notizie',
+    categoryLabel: 'Lettura e contenuti',
+    description: 'Compatta, standard o immagini grandi nel feed',
+    target: 'reading',
+    readingSection: 'menu',
+    keywords: ['densita', 'compatta', 'standard', 'immagini grandi', 'layout', 'feed', 'card'],
+  },
+  {
+    id: 'reading-voice',
+    title: 'Voce di lettura ad alta voce (TTS)',
+    categoryLabel: 'Lettura e contenuti',
+    description: 'Scegli voce italiana, velocità e sintesi vocale del dispositivo',
+    target: 'reading',
+    readingSection: 'menu',
+    keywords: ['voce', 'audio', 'tts', 'ascolta', 'sintesi', 'velocita', 'lettura'],
+  },
+  {
+    id: 'reading-duplicates',
+    title: 'Organizzazione feed e notizie duplicate',
+    categoryLabel: 'Lettura e contenuti',
+    description: 'Raggruppa la stessa notizia pubblicata da più fonti',
+    target: 'reading',
+    readingSection: 'feedOrg',
+    keywords: ['organizzazione feed', 'duplicati', 'raggruppa', 'simili', 'confronto', 'fonti', 'feed'],
+  },
+  {
+    id: 'reading-muted',
+    title: 'Parole da escludere',
+    categoryLabel: 'Lettura e contenuti',
+    description: 'Filtra articoli contenenti parole indesiderate in titoli e anteprime',
+    target: 'reading',
+    readingSection: 'muted',
+    keywords: ['escludi', 'escludere', 'nascondi', 'parole', 'filtri di esclusione', 'filtro', 'silenziate', 'spoiler', 'muted'],
+  },
+  {
+    id: 'widget-config',
+    title: 'Widget schermata Home',
+    categoryLabel: 'Widget',
+    description: 'Layout 2×2/4×2/4×4, temi, trasparenza, filtri e azioni rapide',
+    target: 'widget',
+    keywords: [
+      'widget',
+      'home',
+      'schermata',
+      'testo',
+      'anteprima',
+      'azioni rapide',
+      'scorciatoie',
+      'trasparenza',
+      'layout',
+      '2x2',
+      '4x2',
+      '4x4',
+      'non lette',
+      'amoled',
+      'windows',
+    ],
+  },
+  {
+    id: 'sources-rss',
+    title: 'Siti RSS e categorie',
+    categoryLabel: 'Fonti',
+    description: 'Gestisci siti seguiti, aggiungi nuovi feed e categorie personalizzate',
+    target: 'sites',
+    keywords: ['siti', 'rss', 'feed', 'fonti', 'categorie', 'aggiungi'],
+  },
+  {
+    id: 'sources-telegram',
+    title: 'Canali Telegram',
+    categoryLabel: 'Fonti',
+    description: 'Gestisci canali pubblici, importazione e tag Telegram',
+    target: 'telegram',
+    keywords: ['telegram', 'canali', 'messaggi', 'tag'],
+  },
+  {
+    id: 'sources-hub',
+    title: 'YouTube, Amazon e gestione fonti',
+    categoryLabel: 'Fonti',
+    description: 'Accesso rapido a canali YouTube, prodotti Amazon e categorie',
+    target: 'sources',
+    keywords: ['youtube', 'video', 'amazon', 'prezzi', 'prodotti', 'fonti', 'tag'],
+  },
+  {
+    id: 'notifications-system',
+    title: 'Notifiche di sistema',
+    categoryLabel: 'Notifiche',
+    description: 'Stato dei permessi di notifica del dispositivo e avvisi in-app',
+    target: 'notifications',
+    notificationSection: 'menu',
+    keywords: ['notifiche', 'sistema', 'permessi', 'avvisi', 'push', 'abilita', 'bloccate'],
+  },
+  {
+    id: 'notifications-tags',
+    title: 'Argomenti seguiti e notifiche per tag',
+    categoryLabel: 'Notifiche',
+    description: 'Gestisci le parole chiave seguite per ricevere avvisi mirati',
+    target: 'notifications',
+    notificationSection: 'tags',
+    keywords: ['argomenti seguiti', 'tag', 'parole chiave', 'avvisi per tag', 'notifiche', 'seguiti'],
+  },
+  {
+    id: 'notifications-digest',
+    title: 'Digest giornaliero',
+    categoryLabel: 'Notifiche',
+    description: 'Configura orario, numero di notizie e anteprima del riepilogo quotidiano',
+    target: 'notifications',
+    notificationSection: 'digest',
+    keywords: ['digest', 'riepilogo', 'giornaliero', 'orario', 'notifiche', 'configura digest'],
+  },
+  {
+    id: 'notifications-quiet-hours',
+    title: 'Orari di silenzio',
+    categoryLabel: 'Notifiche',
+    description: 'Sospendi le notifiche di sistema nelle fasce orarie scelte',
+    target: 'notifications',
+    notificationSection: 'quietHours',
+    keywords: ['silenzio', 'orari di silenzio', 'non disturbare', 'notte', 'notifiche'],
+  },
+  {
+    id: 'account-profile',
+    title: 'Profilo e sincronizzazione cloud',
+    categoryLabel: 'Account',
+    description: 'Informazioni personali, accesso, sincronizzazione automatica ed elementi sincronizzati',
+    target: 'cloud',
+    accountSection: 'profile',
+    keywords: [
+      'account',
+      'profilo',
+      'informazioni personali',
+      'email',
+      'password',
+      'google',
+      'login',
+      'accedi',
+      'cloud',
+      'sync',
+      'sincronizza',
+      'sincronizzazione',
+      'automatica',
+    ],
+  },
+  {
+    id: 'account-devices',
+    title: 'Dispositivi associati',
+    categoryLabel: 'Account',
+    description: 'Stato sessione del dispositivo attuale e sincronizzazione multi-dispositivo',
+    target: 'cloud',
+    accountSection: 'devices',
+    keywords: ['dispositivi', 'associati', 'sessione', 'telefono', 'tablet', 'windows', 'account'],
+  },
+  {
+    id: 'account-signout',
+    title: 'Disconnetti account',
+    categoryLabel: 'Account',
+    description: 'Esci dall’account su questo dispositivo',
+    target: 'cloud',
+    accountSection: 'menu',
+    keywords: ['disconnetti', 'esci', 'logout', 'signout', 'account'],
+  },
+  {
+    id: 'account-delete',
+    title: 'Elimina account',
+    categoryLabel: 'Account',
+    description: 'Cancellazione definitiva dell’account e dei dati sincronizzati',
+    target: 'cloud',
+    accountSection: 'delete',
+    keywords: ['elimina', 'cancella', 'rimuovi', 'account', 'eliminazione', 'chiudi'],
+  },
+  {
+    id: 'performance-updates',
+    title: 'Aggiornamenti automatici e app chiusa',
+    categoryLabel: 'Prestazioni e batteria',
+    description: 'Frequenza in app, controllo in background, solo sotto Wi-Fi e prezzi Amazon',
+    target: 'performance',
+    performanceSection: 'updates',
+    keywords: ['aggiornamenti', 'aggiornamento automatico', 'frequenza', 'app chiusa', 'background', 'wifi', 'wi-fi', 'amazon', 'prezzi', 'smartwatch'],
+  },
+  {
+    id: 'performance-battery',
+    title: 'Profili batteria e immagini su rete',
+    categoryLabel: 'Prestazioni e batteria',
+    description: 'Risparmio, Bilanciato, Reattivo, immagini su rete e diagnostica Android',
+    target: 'performance',
+    performanceSection: 'menu',
+    keywords: ['batteria', 'prestazioni', 'risparmio', 'bilanciato', 'reattivo', 'immagini', 'android', 'diagnostica'],
+  },
+  {
+    id: 'reading-stats',
+    title: 'Statistiche di lettura',
+    categoryLabel: 'Statistiche di lettura',
+    description: 'Tempo di lettura, categorie preferite, fonti più lette e cronologia',
+    target: 'stats',
+    keywords: ['statistiche', 'tempo', 'lettura', 'grafici', 'cronologia', 'categorie', 'fonti'],
+  },
+  {
+    id: 'data-backup-json',
+    title: 'Backup JSON',
+    categoryLabel: 'Dati e privacy',
+    description: 'Esporta una copia completa dei dati in formato JSON',
+    target: 'dataPrivacy',
+    keywords: ['backup', 'json', 'esporta', 'salva', 'copia', 'ripristino'],
+  },
+  {
+    id: 'data-export-opml',
+    title: 'Esporta OPML',
+    categoryLabel: 'Dati e privacy',
+    description: 'Esporta l’elenco dei siti RSS in formato standard OPML',
+    target: 'dataPrivacy',
+    keywords: ['opml', 'esporta', 'rss', 'feed', 'backup'],
+  },
+  {
+    id: 'data-import',
+    title: 'Importa JSON / OPML',
+    categoryLabel: 'Dati e privacy',
+    description: 'Ripristina un backup JSON o importa feed da un file OPML',
+    target: 'dataPrivacy',
+    keywords: ['importa', 'ripristina', 'json', 'opml', 'file', 'backup'],
+  },
+  {
+    id: 'data-cache',
+    title: 'Cache temporanea e pulizia cache',
+    categoryLabel: 'Dati e privacy',
+    description: 'Spazio occupato dalla cache e pulizia sicura senza toccare preferiti o offline',
+    target: 'dataPrivacy',
+    keywords: ['cache', 'pulisci', 'pulizia', 'temporanea', 'spazio', 'memoria', 'archiviazione'],
+  },
+  {
+    id: 'data-offline',
+    title: 'Articoli offline e svuota archivio',
+    categoryLabel: 'Dati e privacy',
+    description: 'Numero di articoli memorizzati offline e svuotamento archivio',
+    target: 'dataPrivacy',
+    keywords: ['offline', 'articoli', 'archivio', 'svuota', 'memoria', 'archiviazione'],
+  },
+  {
+    id: 'data-privacy',
+    title: 'Informativa privacy',
+    categoryLabel: 'Dati e privacy',
+    description: 'Consulta l’informativa sulla privacy di FeedMiao',
+    target: 'dataPrivacy',
+    keywords: ['privacy', 'informativa', 'dati', 'personali', 'gdpr'],
+  },
+  {
+    id: 'about-updates',
+    title: 'Aggiornamenti app e versione',
+    categoryLabel: 'Informazioni e assistenza',
+    description: 'Verifica nuove versioni e stato dell’installazione',
+    target: 'updates',
+    keywords: ['aggiornamenti', 'versione', 'apk', 'github', 'release', 'update'],
+  },
+  {
+    id: 'about-bugs',
+    title: 'Segnalazione bug e assistenza',
+    categoryLabel: 'Informazioni e assistenza',
+    description: 'Invia una segnalazione o consulta il registro errori locale',
+    target: 'bugReport',
+    keywords: ['bug', 'errore', 'segnala', 'assistenza', 'supporto', 'log'],
+  },
+  {
+    id: 'about-info',
+    title: 'Informazioni su FeedMiao',
+    categoryLabel: 'Informazioni e assistenza',
+    description: 'Identità, versione installata e filosofia senza pubblicità',
+    target: 'about',
+    keywords: ['info', 'informazioni', 'feedmiao', 'versione', 'chi siamo', 'supporto'],
+  },
+];
+
+function normalizeSearchToken(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+export function searchSettingsCatalog(rawQuery: string): SettingsSearchEntry[] {
+  const q = normalizeSearchToken(rawQuery);
+  if (!q) return [];
+  const tokens = q.split(/\s+/).filter(Boolean);
+  return SETTINGS_SEARCH_CATALOG.filter((item) => {
+    const haystack = normalizeSearchToken(
+      `${item.title} ${item.categoryLabel} ${item.description} ${item.keywords.join(' ')}`
+    );
+    return tokens.every((tok) => haystack.includes(tok));
+  });
+}

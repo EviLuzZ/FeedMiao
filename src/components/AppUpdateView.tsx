@@ -10,7 +10,8 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import { APP_ICON_URL, APP_NAME } from '../lib/appInfo';
+import { APP_NAME } from '../lib/appInfo';
+import { AppIcon } from './FeedMiaoLogo';
 import {
   buildGitHubReleasesPageUrl,
   canInstallNativeUpdate,
@@ -236,350 +237,335 @@ export function AppUpdateView({
   const noReleasesYet = checkResult?.status === 'no-releases';
 
   return (
-    <section className="max-w-2xl md:max-w-3xl mx-auto space-y-5">
-      {/* Header */}
-      <div className="space-y-4">
+    <section className="max-w-2xl mx-auto space-y-5 pb-6">
+      <header className="flex items-center gap-1.5 min-w-0">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
+          aria-label="Torna indietro"
+          className="inline-flex items-center justify-center min-h-[48px] min-w-[48px] -ml-2.5 rounded-xl text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-white/[0.06] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
         >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Torna alle opzioni</span>
+          <ArrowLeft className="w-5 h-5" strokeWidth={2} />
         </button>
+        <h1 className="font-editorial text-[24px] sm:text-[28px] font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
+          Aggiornamenti app
+        </h1>
+      </header>
 
-        <div>
-          <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
-            Aggiornamenti app
-          </h1>
-          <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
-            Versione installata e aggiornamenti automatici dal tuo repository GitHub.
-          </p>
-        </div>
-      </div>
-
-      {/* Unified Card: Version Status + GitHub Repository */}
-      <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden divide-y divide-pal-lilac/55 dark:divide-pal-amethyst/20">
-        <div className="p-4 sm:p-5 space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <img
-              src={APP_ICON_URL}
-              alt={APP_NAME}
-              width={44}
-              height={44}
-              className="h-11 w-11 rounded-xl shadow-xs shrink-0"
-            />
-            <div className="min-w-0">
-              <p className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist truncate">
-                {APP_NAME}
-              </p>
-              <p className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac">
-                Versione installata: v{currentVersion}
-              </p>
+      {/* VERSIONE */}
+      <div className="space-y-1.5">
+        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
+          Versione installata
+        </h2>
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden divide-y divide-pal-lilac/40 dark:divide-white/[0.07]">
+          <div className="p-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <AppIcon
+                width={40}
+                height={40}
+                className="h-10 w-10 shrink-0 select-none"
+              />
+              <div className="min-w-0">
+                <p className="font-editorial text-[15px] font-semibold text-pal-deep dark:text-pal-mist truncate">
+                  {APP_NAME}
+                </p>
+                <p className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac/80">
+                  v{currentVersion}
+                </p>
+              </div>
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setRepoMessage(null);
+                void runCheck(savedRepo);
+              }}
+              disabled={checking || downloading || !savedRepo}
+              className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 rounded-xl bg-pal-mist/80 dark:bg-pal-dark-bg border border-pal-lilac/70 dark:border-white/[0.1] text-xs font-semibold text-pal-royal dark:text-pal-amethyst hover:bg-pal-lilac/30 dark:hover:bg-white/[0.06] disabled:opacity-50 transition-colors shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
+              <span>{checking ? 'Controllo…' : 'Controlla'}</span>
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setRepoMessage(null);
-              void runCheck(savedRepo);
-            }}
-            disabled={checking || downloading || !savedRepo}
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors shrink-0"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
-            <span>{checking ? 'Controllo…' : 'Controlla'}</span>
-          </button>
-        </div>
+          {(hasUpdate || isUpToDate || noReleasesYet || installNotice || checkError) && (
+            <div className="p-4 space-y-3">
+              {/* Update Available */}
+              {hasUpdate && release && (
+                <div className="rounded-xl bg-pal-royal/8 dark:bg-pal-amethyst/15 border border-pal-royal/25 dark:border-pal-amethyst/30 p-3.5 space-y-3">
+                  <div className="flex items-start gap-2.5">
+                    <Sparkles className="w-4 h-4 text-pal-royal dark:text-pal-amethyst shrink-0 mt-0.5" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist">
+                        Nuova versione v{release.version}
+                      </p>
+                      <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac/80">
+                        {release.apkName ? release.apkName : release.title}
+                        {release.apkSizeBytes ? ` · ${formatBytesIt(release.apkSizeBytes)}` : ''}
+                        {release.publishedAt
+                          ? ` · ${formatRelativeTimeIt(release.publishedAt)}`
+                          : ''}
+                      </p>
+                    </div>
+                  </div>
 
-        {/* Update Available Banner */}
-        {hasUpdate && release && (
-          <div className="rounded-xl bg-pal-royal/10 dark:bg-pal-amethyst/18 border border-pal-royal/35 dark:border-pal-lilac/35 p-4 space-y-3">
-            <div className="flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-pal-royal dark:text-pal-lilac shrink-0 mt-0.5" />
-              <div className="min-w-0 flex-1">
-                <p className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
-                  Nuova versione disponibile: v{release.version}
-                </p>
-                <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac">
-                  {release.apkName ? release.apkName : release.title}
-                  {release.apkSizeBytes ? ` · ${formatBytesIt(release.apkSizeBytes)}` : ''}
-                  {release.publishedAt
-                    ? ` · ${formatRelativeTimeIt(release.publishedAt)}`
-                    : ''}
-                </p>
-              </div>
-            </div>
+                  {release.notes && (
+                    <p className="text-xs leading-relaxed text-pal-deep/90 dark:text-pal-mist/90 whitespace-pre-line">
+                      {release.notes}
+                    </p>
+                  )}
 
-            {release.notes && (
-              <p className="text-xs leading-relaxed text-pal-deep/90 dark:text-pal-mist/90 whitespace-pre-line">
-                {release.notes}
-              </p>
-            )}
+                  {downloading && downloadProgress && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-pal-deep dark:text-pal-mist">
+                        <span>Scaricamento da GitHub…</span>
+                        <span>
+                          {downloadProgress.totalBytes > 0
+                            ? `${downloadProgress.percent}% · ${formatBytesIt(
+                                downloadProgress.downloadedBytes
+                              )} / ${formatBytesIt(downloadProgress.totalBytes)}`
+                            : formatBytesIt(downloadProgress.downloadedBytes) || 'Avvio…'}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-pal-lilac/40 dark:bg-pal-dark-bg overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-pal-royal dark:bg-pal-amethyst transition-all duration-150"
+                          style={{
+                            width: `${Math.max(8, downloadProgress.percent)}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
 
-            {/* Live Native Download Progress */}
-            {downloading && downloadProgress && (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-pal-deep dark:text-pal-mist">
-                  <span>Scaricamento da GitHub…</span>
-                  <span>
-                    {downloadProgress.totalBytes > 0
-                      ? `${downloadProgress.percent}% · ${formatBytesIt(
-                          downloadProgress.downloadedBytes
-                        )} / ${formatBytesIt(downloadProgress.totalBytes)}`
-                      : formatBytesIt(downloadProgress.downloadedBytes) || 'Avvio…'}
-                  </span>
+                  {release.apkUrl ? (
+                    isNativeAndroid ? (
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        {pendingCachedApk ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={handleInstallCached}
+                              className="flex-1 inline-flex items-center justify-center gap-2 min-h-[46px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-white dark:text-pal-dark-bg text-sm font-semibold transition-colors"
+                            >
+                              <Download className="w-4 h-4" />
+                              <span>Installa aggiornamento scaricato</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openNativeInstallPermissionSettings()}
+                              className="inline-flex items-center justify-center gap-1.5 min-h-[46px] px-3.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/70 dark:border-white/[0.1] text-xs font-semibold text-pal-deep dark:text-pal-mist"
+                            >
+                              <ShieldCheck className="w-4 h-4" />
+                              <span>Permessi Android</span>
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={downloading}
+                            onClick={() =>
+                              void handleStartNativeInstall(
+                                release.apkUrl!,
+                                release.apkName
+                              )
+                            }
+                            className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-white dark:text-pal-dark-bg text-sm font-semibold disabled:opacity-60 transition-colors"
+                          >
+                            <Download className="w-4 h-4" />
+                            <span>
+                              {downloading
+                                ? 'Scaricamento in corso…'
+                                : `Scarica e installa v${release.version}`}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <a
+                        href={release.apkUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-white dark:text-pal-dark-bg text-sm font-semibold transition-colors"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>Scarica APK v{release.version} da GitHub</span>
+                      </a>
+                    )
+                  ) : (
+                    <a
+                      href={release.releaseUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-white dark:text-pal-dark-bg text-xs font-semibold transition-colors"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Apri la release v{release.version} su GitHub</span>
+                    </a>
+                  )}
                 </div>
-                <div className="h-2 w-full rounded-full bg-pal-lilac/40 dark:bg-pal-dark-bg overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-pal-royal dark:bg-pal-lilac transition-all duration-150"
-                    style={{
-                      width: `${Math.max(8, downloadProgress.percent)}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            )}
+              )}
 
-            {/* Action Buttons */}
-            {release.apkUrl ? (
-              isNativeAndroid ? (
-                <div className="flex flex-col sm:flex-row gap-2">
-                  {pendingCachedApk ? (
-                    <>
+              {/* Up To Date */}
+              {isUpToDate && (
+                <div className="space-y-2.5">
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-pal-royal dark:text-pal-amethyst shrink-0 mt-0.5" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13.5px] font-medium text-pal-deep dark:text-pal-mist">
+                        {APP_NAME} è aggiornata all’ultima versione (v{currentVersion}).
+                      </p>
+                      {checkResult?.checkedAt && (
+                        <p className="mt-0.5 text-[12px] text-pal-muted dark:text-pal-lilac/80">
+                          Ultimo controllo: {formatRelativeTimeIt(checkResult.checkedAt)}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {release?.apkUrl && (
+                    <div className="pl-6">
+                      {isNativeAndroid ? (
+                        <button
+                          type="button"
+                          disabled={downloading}
+                          onClick={() =>
+                            void handleStartNativeInstall(
+                              release.apkUrl!,
+                              release.apkName
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-semibold text-pal-royal dark:text-pal-amethyst hover:underline disabled:opacity-50"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>
+                            {downloading
+                              ? 'Scaricamento in corso…'
+                              : `Scarica di nuovo APK v${release.version}`}
+                          </span>
+                        </button>
+                      ) : (
+                        <a
+                          href={release.apkUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-semibold text-pal-royal dark:text-pal-amethyst hover:underline"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Scarica APK v{release.version}</span>
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  {downloading && downloadProgress && (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-pal-deep dark:text-pal-mist">
+                        <span>Scaricamento da GitHub…</span>
+                        <span>
+                          {downloadProgress.totalBytes > 0
+                            ? `${downloadProgress.percent}%`
+                            : formatBytesIt(downloadProgress.downloadedBytes) || 'Avvio…'}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-pal-lilac/40 dark:bg-pal-dark-bg overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-pal-royal dark:bg-pal-amethyst transition-all duration-150"
+                          style={{
+                            width: `${Math.max(8, downloadProgress.percent)}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* No Releases Yet */}
+              {noReleasesYet && (
+                <div className="flex items-start gap-2.5">
+                  <GitBranch className="w-4 h-4 text-pal-royal dark:text-pal-amethyst shrink-0 mt-0.5" />
+                  <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac/85">
+                    Repository collegato, ma non risultano ancora release pubblicate su GitHub.
+                  </p>
+                </div>
+              )}
+
+              {/* Install Status / Permission Feedback */}
+              {installNotice && (
+                <div
+                  role="status"
+                  className="rounded-xl bg-pal-mist/75 dark:bg-pal-dark-bg border border-pal-lilac/65 dark:border-white/[0.1] px-3.5 py-3 text-xs leading-relaxed text-pal-deep dark:text-pal-mist space-y-2.5"
+                >
+                  <p>{installNotice.text}</p>
+                  {signatureMismatchUrl && (
+                    <a
+                      href={signatureMismatchUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-2 min-h-[42px] px-3.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-white dark:text-pal-dark-bg text-xs font-semibold transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Scarica APK nel browser</span>
+                    </a>
+                  )}
+                  {pendingCachedApk && isNativeAndroid && !hasUpdate && (
+                    <div className="flex flex-col sm:flex-row gap-2">
                       <button
                         type="button"
                         onClick={handleInstallCached}
-                        className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold transition-colors"
+                        className="flex-1 inline-flex items-center justify-center gap-2 min-h-[42px] px-3.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-white dark:text-pal-dark-bg text-xs font-semibold transition-colors"
                       >
-                        <Download className="w-4 h-4" />
+                        <Download className="w-3.5 h-3.5" />
                         <span>Installa aggiornamento scaricato</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => openNativeInstallPermissionSettings()}
-                        className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist"
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/70 dark:border-white/[0.1] text-xs font-semibold text-pal-deep dark:text-pal-mist"
                       >
-                        <ShieldCheck className="w-4 h-4" />
+                        <ShieldCheck className="w-3.5 h-3.5" />
                         <span>Permessi Android</span>
                       </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={downloading}
-                      onClick={() =>
-                        void handleStartNativeInstall(
-                          release.apkUrl!,
-                          release.apkName
-                        )
-                      }
-                      className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold disabled:opacity-60 transition-colors"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>
-                        {downloading
-                          ? 'Scaricamento in corso…'
-                          : `Scarica e installa v${release.version}`}
-                      </span>
-                    </button>
+                    </div>
                   )}
                 </div>
-              ) : (
-                <a
-                  href={release.apkUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold transition-colors"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Scarica APK v{release.version} da GitHub</span>
-                </a>
-              )
-            ) : (
-              <a
-                href={release.releaseUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
-              >
-                <ExternalLink className="w-4 h-4" />
-                <span>Apri la release v{release.version} su GitHub</span>
-              </a>
-            )}
-          </div>
-        )}
+              )}
 
-        {/* Up To Date Banner */}
-        {isUpToDate && (
-          <div className="rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 p-3.5 space-y-2.5">
-            <div className="flex items-start gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-pal-royal dark:text-pal-lilac shrink-0 mt-0.5" />
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-pal-deep dark:text-pal-mist">
-                  {APP_NAME} è aggiornata all’ultima versione (v{currentVersion}).
-                </p>
-                {checkResult?.checkedAt && (
-                  <p className="mt-0.5 text-[11px] text-pal-muted dark:text-pal-lilac">
-                    Ultimo controllo: {formatRelativeTimeIt(checkResult.checkedAt)}
+              {/* Check Error */}
+              {checkError && (
+                <div
+                  role="alert"
+                  className="rounded-xl bg-rose-500/8 border border-rose-500/25 p-3 flex items-start gap-2.5"
+                >
+                  <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                  <p className="text-xs leading-relaxed text-pal-deep dark:text-pal-mist">
+                    {checkError}
                   </p>
-                )}
-              </div>
-            </div>
-
-            {release?.apkUrl && (
-              <div className="pt-1 flex flex-wrap items-center gap-3">
-                {isNativeAndroid ? (
-                  <button
-                    type="button"
-                    disabled={downloading}
-                    onClick={() =>
-                      void handleStartNativeInstall(
-                        release.apkUrl!,
-                        release.apkName
-                      )
-                    }
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline disabled:opacity-50"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>
-                      {downloading
-                        ? 'Scaricamento in corso…'
-                        : `Scarica di nuovo APK v${release.version}`}
-                    </span>
-                  </button>
-                ) : (
-                  <a
-                    href={release.apkUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Scarica APK v{release.version}</span>
-                  </a>
-                )}
-              </div>
-            )}
-
-            {/* Progress bar when re-downloading current version */}
-            {downloading && downloadProgress && (
-              <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-pal-deep dark:text-pal-mist">
-                  <span>Scaricamento da GitHub…</span>
-                  <span>
-                    {downloadProgress.totalBytes > 0
-                      ? `${downloadProgress.percent}%`
-                      : formatBytesIt(downloadProgress.downloadedBytes) || 'Avvio…'}
-                  </span>
                 </div>
-                <div className="h-2 w-full rounded-full bg-pal-lilac/40 dark:bg-pal-dark-card overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-pal-royal dark:bg-pal-lilac transition-all duration-150"
-                    style={{
-                      width: `${Math.max(8, downloadProgress.percent)}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* No Releases Published Yet */}
-        {noReleasesYet && (
-          <div className="rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-pal-amethyst/25 p-3.5 flex items-start gap-2.5">
-            <GitBranch className="w-4 h-4 text-pal-royal dark:text-pal-lilac shrink-0 mt-0.5" />
-            <p className="text-xs leading-relaxed text-pal-deep dark:text-pal-mist">
-              Repository collegato, ma non risultano ancora release pubblicate su GitHub. Alla prossima sincronizzazione su GitHub l’APK verrà pubblicato automaticamente qui.
-            </p>
-          </div>
-        )}
-
-        {/* Install Status / Permission Feedback */}
-        {installNotice && (
-          <div
-            role="status"
-            className={`rounded-xl px-3.5 py-3 text-xs leading-relaxed border space-y-2.5 ${
-              installNotice.tone === 'error'
-                ? 'bg-pal-royal/12 dark:bg-pal-amethyst/18 border-pal-royal/35 dark:border-pal-lilac/35 text-pal-deep dark:text-pal-mist'
-                : 'bg-pal-mist dark:bg-pal-dark-bg/75 border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist'
-            }`}
-          >
-            <p>{installNotice.text}</p>
-            {signatureMismatchUrl && (
-              <div className="pt-0.5">
-                <a
-                  href={signatureMismatchUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-2 min-h-[40px] px-3.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Scarica APK nel browser</span>
-                </a>
-              </div>
-            )}
-            {pendingCachedApk && isNativeAndroid && !hasUpdate && (
-              <div className="flex flex-col sm:flex-row gap-2 pt-0.5">
-                <button
-                  type="button"
-                  onClick={handleInstallCached}
-                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[40px] px-3.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Installa aggiornamento scaricato</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openNativeInstallPermissionSettings()}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Permessi Android</span>
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Check Error Banner */}
-        {checkError && (
-          <div
-            role="alert"
-            className="rounded-xl bg-pal-royal/12 dark:bg-pal-amethyst/18 border border-pal-royal/35 dark:border-pal-lilac/35 p-3.5 flex items-start gap-2.5"
-          >
-            <AlertCircle className="w-4 h-4 text-pal-royal dark:text-pal-lilac shrink-0 mt-0.5" />
-            <p className="text-xs leading-relaxed text-pal-deep dark:text-pal-mist">
-              {checkError}
-            </p>
-          </div>
-        )}
-        </div>
-
-        {/* GitHub Repository Configuration Section */}
-        <form
-          onSubmit={handleSaveRepo}
-          className="p-4 sm:p-5 space-y-3"
-        >
-          <div className="space-y-0.5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
-                Repository GitHub
-              </h2>
-              {isAutoConfigured && (
-                <span className="text-[11px] font-medium text-pal-royal dark:text-pal-lilac">
-                  Collegato in automatico
-                </span>
               )}
             </div>
-            <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-              Formato <span className="font-mono">utente/repository</span> o link completo del progetto.
-            </p>
-          </div>
+          )}
+        </div>
+      </div>
 
+      {/* REPOSITORY GITHUB */}
+      <div className="space-y-1.5">
+        <div className="px-1 flex items-center justify-between gap-2">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
+            Repository GitHub
+          </h2>
+          {isAutoConfigured && (
+            <span className="text-[11px] font-medium text-pal-royal dark:text-pal-amethyst">
+              Automatico
+            </span>
+          )}
+        </div>
+        <form
+          onSubmit={handleSaveRepo}
+          className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-4 space-y-3"
+        >
           <div className="flex flex-col sm:flex-row gap-2">
             <input
               type="text"
@@ -590,36 +576,40 @@ export function AppUpdateView({
               autoCorrect="off"
               spellCheck={false}
               aria-label="Repository GitHub nel formato utente/repository"
-              className="flex-1 min-w-0 min-h-[42px] px-3.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm font-mono text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-2 focus:outline-pal-royal dark:focus:outline-pal-lilac"
+              className="flex-1 min-w-0 min-h-[46px] px-3.5 rounded-xl bg-pal-mist/70 dark:bg-pal-dark-bg border border-pal-lilac/70 dark:border-white/[0.1] text-sm font-mono text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:border-pal-royal dark:focus:border-pal-amethyst"
             />
             <button
               type="submit"
               disabled={checking || downloading}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-sm font-semibold disabled:opacity-50 transition-colors shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[46px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-white dark:text-pal-dark-bg text-sm font-semibold disabled:opacity-50 transition-colors shrink-0"
             >
-              <span>Salva e controlla</span>
+              <span>Salva</span>
             </button>
           </div>
 
           {repoMessage && (
             <p
               role="status"
-              className="text-xs text-pal-deep dark:text-pal-mist"
+              className={`text-xs font-medium ${
+                repoMessage.tone === 'error'
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-pal-royal dark:text-pal-amethyst'
+              }`}
             >
               {repoMessage.text}
             </p>
           )}
 
           {releasesPageUrl && (
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <span className="text-[11px] font-mono text-pal-muted dark:text-pal-lilac truncate">
+            <div className="flex items-center justify-between gap-2 pt-1 border-t border-pal-lilac/40 dark:border-white/[0.07]">
+              <span className="text-xs font-mono text-pal-muted dark:text-pal-lilac/80 truncate">
                 {savedRepo}
               </span>
               <a
                 href={releasesPageUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline shrink-0"
+                className="inline-flex items-center gap-1 min-h-[36px] text-xs font-semibold text-pal-royal dark:text-pal-amethyst hover:underline shrink-0"
               >
                 <span>Apri release</span>
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -627,6 +617,9 @@ export function AppUpdateView({
             </div>
           )}
         </form>
+        <p className="px-1 pt-0.5 text-[12px] text-pal-muted dark:text-pal-lilac/75">
+          Formato <span className="font-mono">utente/repository</span> o link completo del progetto.
+        </p>
       </div>
     </section>
   );

@@ -25,7 +25,7 @@ import {
   isSafeHttpUrl,
   type Article,
 } from '../types/feed';
-import { APP_ICON_URL, APP_NAME } from '../lib/appInfo';
+import { AppIcon } from './FeedMiaoLogo';
 import { SourceFavicon } from './ArticleImage';
 import { DiscoverCard } from './DiscoverCard';
 import {
@@ -281,9 +281,7 @@ export function TelegramView({
 
           <div className="flex items-center gap-3.5 min-w-0">
             {showAppIcon && channels.length === 0 && (
-              <img
-                src={APP_ICON_URL}
-                alt={APP_NAME}
+              <AppIcon
                 width={46}
                 height={46}
                 className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"
@@ -561,9 +559,7 @@ export function TelegramView({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
           {showAppIcon && (
-            <img
-              src={APP_ICON_URL}
-              alt={APP_NAME}
+            <AppIcon
               width={46}
               height={46}
               className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"

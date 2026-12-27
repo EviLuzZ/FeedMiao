@@ -11,7 +11,8 @@ import {
   ShoppingBag,
   Sparkles,
 } from 'lucide-react';
-import { APP_ICON_URL, APP_NAME } from '../lib/appInfo';
+import { APP_NAME } from '../lib/appInfo';
+import { AppIcon } from './FeedMiaoLogo';
 import { SUGGESTED_FEEDS, type FeedSource } from '../types/feed';
 
 export type StarterFeedInput = Omit<FeedSource, 'id' | 'enabled'> & {
@@ -129,9 +130,7 @@ export function WelcomeOnboarding({
       <div className="p-5 sm:p-7 space-y-6">
         {/* Hero */}
         <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-          <img
-            src={APP_ICON_URL}
-            alt={APP_NAME}
+          <AppIcon
             width={64}
             height={64}
             className="h-14 w-14 sm:h-16 sm:w-16 rounded-2xl shadow-md shrink-0 select-none"

@@ -23,17 +23,17 @@
 
 :root,
 :root[data-palette="violet"] {
-  --pal-mist: #F9F8FC;
-  --pal-lilac: #D9CFF0;
-  --pal-amethyst: #7540D6;
-  --pal-royal: #4F1FA6;
-  --pal-deep: #170F29;
-  --pal-muted: #5E5670;
-  --pal-subtle: #887F9E;
-  --pal-body: #2C2142;
-  --pal-dark-body: #E7E0F8;
-  --pal-dark-card: #171126;
-  --pal-dark-bg: #0E0A18;
+  --pal-mist: #F6F5F9;
+  --pal-lilac: #E5DCF4;
+  --pal-amethyst: #7C4CD6;
+  --pal-royal: #4B1F96;
+  --pal-deep: #15101F;
+  --pal-muted: #5C556B;
+  --pal-subtle: #857D96;
+  --pal-body: #271E36;
+  --pal-dark-body: #ECE6F6;
+  --pal-dark-card: #1F1926;
+  --pal-dark-bg: #120D18;
 
   --app-font-display: "Outfit", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --app-font-sans: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -41,7 +41,8 @@
 
 :root.dark,
 :root.dark[data-palette="violet"] {
-  --pal-amethyst: #B594FF;
+  --pal-amethyst: #D2B2F8;
+  --pal-lilac: #D9C4F7;
 }
 
 :root[data-palette="sage"] {
@@ -281,24 +282,25 @@
 :root[data-design="drawer"],
 :root[data-design="minimal"][data-palette="violet"],
 :root[data-design="drawer"][data-palette="violet"] {
-  --pal-mist: #F9F8FC;
-  --pal-lilac: #E6E2F0;
-  --pal-amethyst: #7540D6;
-  --pal-royal: #4F1FA6;
-  --pal-deep: #170F29;
-  --pal-muted: #5E5670;
-  --pal-subtle: #887F9E;
-  --pal-body: #2C2142;
-  --pal-dark-body: #E7E0F8;
-  --pal-dark-card: #171126;
-  --pal-dark-bg: #0E0A18;
+  --pal-mist: #F6F5F9;
+  --pal-lilac: #E5DCF4;
+  --pal-amethyst: #7C4CD6;
+  --pal-royal: #4B1F96;
+  --pal-deep: #15101F;
+  --pal-muted: #5C556B;
+  --pal-subtle: #857D96;
+  --pal-body: #271E36;
+  --pal-dark-body: #ECE6F6;
+  --pal-dark-card: #1F1926;
+  --pal-dark-bg: #120D18;
 }
 
 :root[data-design="minimal"].dark,
 :root[data-design="drawer"].dark,
 :root[data-design="minimal"].dark[data-palette="violet"],
 :root[data-design="drawer"].dark[data-palette="violet"] {
-  --pal-amethyst: #B594FF;
+  --pal-amethyst: #D2B2F8;
+  --pal-lilac: #D9C4F7;
 }
 
 :root[data-design="minimal"][data-palette="sage"],
@@ -540,33 +542,37 @@
   letter-spacing: -0.015em;
 }
 
-/* Minimal & drawer top divider: crisp 2px brand gradient on FeedMiao violet, hairline on others */
+/* Signature FeedMiao 2.0 multicolor top ribbon across minimal & drawer violet mode */
 :root[data-design="minimal"] .pastel-ribbon,
 :root[data-design="drawer"] .pastel-ribbon {
-  height: 1px;
+  height: 2px;
   background: var(--pal-lilac);
-  opacity: 0.7;
+  opacity: 0.75;
 }
 :root[data-design="minimal"].dark .pastel-ribbon,
 :root[data-design="drawer"].dark .pastel-ribbon {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.1);
   opacity: 1;
 }
 :root[data-design="minimal"]:not([data-palette]) .pastel-ribbon,
 :root[data-design="drawer"]:not([data-palette]) .pastel-ribbon,
 :root[data-design="minimal"][data-palette="violet"] .pastel-ribbon,
-:root[data-design="drawer"][data-palette="violet"] .pastel-ribbon {
-  height: 2px;
-  opacity: 1;
-  background: linear-gradient(90deg, #230D56 0%, #6D35C8 55%, #9C6BFF 100%);
-}
+:root[data-design="drawer"][data-palette="violet"] .pastel-ribbon,
 :root[data-design="minimal"].dark:not([data-palette]) .pastel-ribbon,
 :root[data-design="drawer"].dark:not([data-palette]) .pastel-ribbon,
 :root[data-design="minimal"].dark[data-palette="violet"] .pastel-ribbon,
 :root[data-design="drawer"].dark[data-palette="violet"] .pastel-ribbon {
-  height: 2px;
+  height: 4px;
   opacity: 1;
-  background: linear-gradient(90deg, #341463 0%, #7540D6 55%, #B594FF 100%);
+  background: linear-gradient(
+    90deg,
+    #7B42F6 0%,
+    #C788F5 24%,
+    #EF79A6 46%,
+    #F79C5B 66%,
+    #F2CE5B 82%,
+    #5AD17A 100%
+  );
 }
 
 /* Global font presets — placed after design style tokens so switching always works in both Classic and Minimal modes */
@@ -662,7 +668,15 @@
 
 :root:not([data-palette]) .pastel-ribbon,
 :root[data-palette="violet"] .pastel-ribbon {
-  background: linear-gradient(90deg, #230D56 0%, #6D35C8 55%, #9C6BFF 100%);
+  background: linear-gradient(
+    90deg,
+    #7B42F6 0%,
+    #C788F5 24%,
+    #EF79A6 46%,
+    #F79C5B 66%,
+    #F2CE5B 82%,
+    #5AD17A 100%
+  );
 }
 
 /* Subtle scrollbar for horizontal category bar */
@@ -710,3 +724,31 @@
 .desktop-no-drag {
   -webkit-app-region: no-drag;
 }
+
+/* AMOLED pure-black mode (additive over dark mode + any color palette) */
+:root.dark[data-amoled="true"],
+:root.dark[data-amoled="true"][data-palette] {
+  --pal-dark-bg: #000000;
+  --pal-dark-card: #0B0B0E;
+}
+
+:root.dark[data-amoled="true"] body,
+:root.dark[data-amoled="true"] .dark\:bg-\[\#120D18\],
+:root.dark[data-amoled="true"] .dark\:bg-\[\#120D18\]\/95,
+:root.dark[data-amoled="true"] .dark\:bg-\[\#120D18\]\/96,
+:root.dark[data-amoled="true"] .dark\:bg-\[\#17121E\]\/95,
+:root.dark[data-amoled="true"] .dark\:bg-\[\#16111D\] {
+  background-color: #000000;
+}
+
+:root.dark[data-amoled="true"] .dark\:bg-\[\#1F1926\],
+:root.dark[data-amoled="true"] .dark\:bg-\[\#1B1523\],
+:root.dark[data-amoled="true"] .dark\:bg-\[\#241E2C\] {
+  background-color: #0B0B0E;
+}
+
+:root.dark[data-amoled="true"] .dark\:border-white\/\[0\.06\],
+:root.dark[data-amoled="true"] .dark\:border-white\/\[0\.07\] {
+  border-color: rgba(255, 255, 255, 0.11);
+}
+

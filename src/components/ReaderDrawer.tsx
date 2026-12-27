@@ -68,6 +68,7 @@ interface ReaderDrawerProps {
   relatedArticles?: Article[];
   onOpenRelated?: (article: Article) => void;
   autoSummarize?: boolean;
+  autoSpeak?: boolean;
   ttsVoice?: TtsVoiceId;
   ttsDeviceVoiceUri?: string;
   ttsRate?: TtsRate;
@@ -131,6 +132,7 @@ export function ReaderDrawer({
   relatedArticles = [],
   onOpenRelated,
   autoSummarize = false,
+  autoSpeak = false,
   ttsVoice = DEFAULT_TTS_VOICE,
   ttsDeviceVoiceUri = '',
   ttsRate = DEFAULT_TTS_RATE,
@@ -152,6 +154,7 @@ export function ReaderDrawer({
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [summaryNotice, setSummaryNotice] = useState<string | null>(null);
   const autoSummarizeTriggeredRef = useRef<string | null>(null);
+  const autoSpeakTriggeredRef = useRef<string | null>(null);
 
   const [audioPanelOpen, setAudioPanelOpen] = useState(false);
   const [notesPanelOpen, setNotesPanelOpen] = useState(false);
@@ -409,6 +412,21 @@ export function ReaderDrawer({
     autoSummarizeTriggeredRef.current = article.articleKey;
     computeSummary();
   }, [article, autoSummarize, fullFetchDoneKey, computeSummary]);
+
+  // Trigger voice reading automatically when launched from the widget's TTS quick action
+  useEffect(() => {
+    if (!article || !autoSpeak || fullFetchDoneKey !== article.articleKey) return;
+    if (autoSpeakTriggeredRef.current === article.articleKey) return;
+    autoSpeakTriggeredRef.current = article.articleKey;
+    const speechText = buildArticleSpeechText(article, fullContent);
+    setAudioPanelOpen(true);
+    speech.play(speechText, {
+      voice: ttsVoice,
+      key: article.articleKey,
+      preferDevice: true,
+      deviceVoiceUri: ttsDeviceVoiceUri,
+    });
+  }, [article, autoSpeak, fullFetchDoneKey, fullContent, speech, ttsVoice, ttsDeviceVoiceUri]);
 
   // Upgrade an already-open RSS summary automatically once the full article text arrives
   useEffect(() => {

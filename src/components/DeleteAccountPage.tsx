@@ -12,7 +12,8 @@ import {
   type User,
 } from 'firebase/auth';
 import { AlertCircle, CheckCircle2, Loader2, LogOut, ShieldCheck, Trash2 } from 'lucide-react';
-import { APP_ICON_URL, APP_NAME } from '../lib/appInfo';
+import { APP_NAME } from '../lib/appInfo';
+import { AppIcon } from './FeedMiaoLogo';
 import { clearAllLocalAppData, deleteAllUserCloudData } from '../lib/cloudSync';
 import { auth, googleProvider } from '../lib/firebase';
 
@@ -236,7 +237,7 @@ export function DeleteAccountPage() {
       <div className="max-w-xl mx-auto space-y-6">
         <header className="flex items-center justify-between gap-3">
           <a href="/" className="inline-flex items-center gap-2.5 text-pal-deep dark:text-pal-mist font-semibold">
-            <img src={APP_ICON_URL} alt={APP_NAME} className="w-8 h-8 rounded-lg" />
+            <AppIcon width={32} height={32} className="w-8 h-8 rounded-lg" />
             <span>{APP_NAME}</span>
           </a>
           <div className="inline-flex gap-1 p-1 rounded-xl border border-pal-lilac/80 dark:border-pal-amethyst/30 bg-white dark:bg-pal-dark-card">

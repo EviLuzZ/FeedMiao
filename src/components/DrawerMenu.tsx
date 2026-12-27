@@ -11,7 +11,8 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { APP_ICON_URL, APP_NAME, APP_VERSION } from '../lib/appInfo';
+import { APP_NAME, APP_VERSION } from '../lib/appInfo';
+import { AppIcon } from './FeedMiaoLogo';
 import { useBackHandler } from '../lib/backNavigation';
 import type { NavVisibility } from '../lib/statusFormatting';
 import type { ActiveView } from '../types/feed';
@@ -243,9 +244,7 @@ export function DrawerMenu({
             onClick={() => navigate(onOpenFeed)}
             className="flex items-center gap-3 min-w-0 text-left rounded-xl focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
           >
-            <img
-              src={APP_ICON_URL}
-              alt={APP_NAME}
+            <AppIcon
               width={40}
               height={40}
               className="h-10 w-10 rounded-xl shadow-xs shrink-0 select-none"

@@ -479,7 +479,7 @@ function sanitizeOptionalPrice(val: unknown): number | null {
 
 export function serializePreferences(uid: string, prefs: CloudPreferencesPayload) {
   const safeTheme = VALID_THEMES.includes(prefs.theme) ? prefs.theme : 'light';
-  const safeDesign = VALID_DESIGNS.includes(prefs.designStyle) ? prefs.designStyle : 'minimal';
+  const safeDesign: DesignStyle = VALID_DESIGNS.includes(prefs.designStyle) ? 'minimal' : 'minimal';
   const safePalette = VALID_PALETTES.includes(prefs.colorPalette) ? prefs.colorPalette : 'violet';
   const safeTextSize = VALID_TEXT_SIZES.includes(prefs.textSize) ? prefs.textSize : 'md';
   const safeFont = VALID_FONT_PRESETS.includes(prefs.fontPreset) ? prefs.fontPreset : 'outfit';
@@ -536,8 +536,8 @@ export function deserializePreferences(raw: Record<string, unknown>): CloudPrefe
   const theme = VALID_THEMES.includes(raw.theme as ThemeMode)
     ? (raw.theme as ThemeMode)
     : 'light';
-  const designStyle = VALID_DESIGNS.includes(raw.designStyle as DesignStyle)
-    ? (raw.designStyle as DesignStyle)
+  const designStyle: DesignStyle = VALID_DESIGNS.includes(raw.designStyle as DesignStyle)
+    ? 'minimal'
     : 'minimal';
   const colorPalette = VALID_PALETTES.includes(raw.colorPalette as ColorPalette)
     ? (raw.colorPalette as ColorPalette)

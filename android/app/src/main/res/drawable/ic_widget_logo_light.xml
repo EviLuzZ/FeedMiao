@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp"
+    android:height="28dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Cat head silhouette (exact FeedMiaoLogo geometry, transparent background) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M11.5,28 L12.5,14.5 C12.7,11.6 15.8,10.5 18,12.5 L23.5,18.2 C26.8,17.2 31.2,17.2 34.5,18.2 L40,12.5 C42.2,10.5 45.3,11.6 45.5,14.5 L46.5,28 C48.2,33.5 48.2,41 44.8,45.8 C41.6,50.5 35.8,52.8 29,52.8 C22.2,52.8 16.4,50.5 13.2,45.8 C9.8,41 9.8,33.5 11.5,28 Z"
+        android:strokeColor="#15101F"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.6" />
+    <!-- Left eye -->
+    <path
+        android:fillColor="#15101F"
+        android:pathData="M21.8,34.4 m-2.3,0 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0" />
+    <!-- Right eye -->
+    <path
+        android:fillColor="#15101F"
+        android:pathData="M36.2,34.4 m-2.3,0 a2.3,2.3 0 1,0 4.6,0 a2.3,2.3 0 1,0 -4.6,0" />
+    <!-- Cat w-mouth -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M25.6,41 C26.6,42.7 28.2,42.7 29,40.8 C29.8,42.7 31.4,42.7 32.4,41"
+        android:strokeColor="#15101F"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.9" />
+    <!-- Inner RSS wave -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M48,14.5 C51.6,17.2 53.7,21.4 53.7,26.2"
+        android:strokeColor="#7C4CD6"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.6" />
+    <!-- Outer RSS wave -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M51.5,7.8 C57.2,11.8 60.5,18.2 60.5,26.2"
+        android:strokeColor="#4B1F96"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.6" />
+</vector>

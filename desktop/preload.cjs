@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('FeedMiaoDesktop', {
   hide: () => ipcRenderer.invoke('feedmiao:hide'),
   openExternal: (url) => ipcRenderer.invoke('feedmiao:open-external', url),
   syncTheme: (theme) => ipcRenderer.invoke('feedmiao:sync-theme', theme),
+  setOpacity: (opacity) => ipcRenderer.invoke('feedmiao:set-opacity', opacity),
   fetchUrl: (url, acceptHeader) => ipcRenderer.invoke('feedmiao:fetch-url', url, acceptHeader),
   onStateChanged: (callback) => {
     if (typeof callback !== 'function') return () => {};

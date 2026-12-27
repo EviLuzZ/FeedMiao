@@ -19,7 +19,10 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="/feature-graphic.png" />
     <meta name="apple-mobile-web-app-title" content="FeedMiao" />
-    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon-light.svg" media="(prefers-color-scheme: light)" />
+    <link rel="icon" type="image/svg+xml" href="/favicon-dark.svg" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="/favicon-light.svg" />
+    <link rel="alternate icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -38,6 +41,8 @@
               window.matchMedia &&
               window.matchMedia('(prefers-color-scheme: dark)').matches);
           if (isDark) r.classList.add('dark');
+          var isAmoled = isDark && localStorage.getItem('feedmiao_amoled_v1') === '1';
+          if (isAmoled) r.dataset.amoled = 'true';
           var pal = localStorage.getItem('sfoglia_palette_v1');
           if (/^(violet|sage|ocean|terracotta|graphite|magenta|coral|crimson|amber|lime|cyan|cobalt)$/.test(pal || '')) {
             r.dataset.palette = pal;
@@ -69,7 +74,7 @@
           if (metaTheme && minimalBarColors[pal]) {
             metaTheme.setAttribute(
               'content',
-              minimalBarColors[pal][isDark ? 1 : 0]
+              isAmoled ? '#000000' : minimalBarColors[pal][isDark ? 1 : 0]
             );
           }
           var size = localStorage.getItem('sfoglia_text_size_v1');

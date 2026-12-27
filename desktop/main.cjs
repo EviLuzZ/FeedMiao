@@ -658,7 +658,7 @@ function createMainWindow() {
     fullscreenable: false,
     show: false,
     alwaysOnTop: widgetState.alwaysOnTop,
-    backgroundColor: '#1a1523',
+    backgroundColor: '#120d18',
     title: 'FeedMiao',
     icon: getIconPath('ico') || getIconPath('png'),
     webPreferences: {
@@ -750,7 +750,21 @@ function registerIpcHandlers() {
 
   ipcMain.handle('feedmiao:sync-theme', (_event, theme) => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    mainWindow.setBackgroundColor(theme === 'dark' ? '#1a1523' : '#f4f0fa');
+    if (theme === 'amoled') {
+      mainWindow.setBackgroundColor('#000000');
+    } else if (theme === 'dark') {
+      mainWindow.setBackgroundColor('#120d18');
+    } else {
+      mainWindow.setBackgroundColor('#ffffff');
+    }
+  });
+
+  ipcMain.handle('feedmiao:set-opacity', (_event, rawOpacity) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const numeric = Number(rawOpacity);
+    if (!Number.isFinite(numeric)) return;
+    const clamped = Math.max(0.45, Math.min(1, numeric));
+    mainWindow.setOpacity(clamped);
   });
 
   ipcMain.handle('feedmiao:fetch-url', async (_event, url, acceptHeader) => {

@@ -40,6 +40,7 @@ import {
   type TextSize,
   type ThemeMode,
 } from '../types/feed';
+import { useAmoledEnabled } from '../lib/settingsPrefs';
 
 const LS_THEME_KEY = 'sfoglia_theme_v2';
 const LS_DESIGN_STYLE_KEY = 'sfoglia_design_style_v1';
@@ -239,14 +240,11 @@ export function useFeedLibrary() {
     getSystemDarkPreference()
   );
 
-  const [designStyle, setDesignStyleState] = useState<DesignStyle>(() => {
-    try {
-      const saved = localStorage.getItem(LS_DESIGN_STYLE_KEY) as DesignStyle | null;
-      return saved && VALID_DESIGN_STYLES.includes(saved) ? saved : 'minimal';
-    } catch {
-      return 'minimal';
-    }
-  });
+  // Legacy hamburger drawer layout has been retired: always use the new interface
+  const designStyle = 'minimal' as DesignStyle;
+  const setDesignStyleState = useCallback((_next: DesignStyle) => {
+    // Kept as a no-op for backwards-compatible cloud/backup callers
+  }, []);
 
   const [colorPalette, setColorPaletteState] = useState<ColorPalette>(() => {
     try {
@@ -356,12 +354,14 @@ export function useFeedLibrary() {
     }
   }, [colorPalette]);
 
+  const amoledEnabled = useAmoledEnabled();
+
   // Sync browser theme-color and Android native system bar colors/icons
   useEffect(() => {
     const isDark = resolvedTheme === 'dark';
     const colors =
       MINIMAL_BAR_COLORS[colorPalette] || MINIMAL_BAR_COLORS.violet;
-    const barHex = isDark ? colors.dark : colors.light;
+    const barHex = isDark ? (amoledEnabled ? '#000000' : colors.dark) : colors.light;
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
@@ -378,7 +378,7 @@ export function useFeedLibrary() {
     } catch {
       // Ignore when not running inside the Android wrapper
     }
-  }, [colorPalette, designStyle, resolvedTheme]);
+  }, [colorPalette, designStyle, resolvedTheme, amoledEnabled]);
 
   // Apply global text scale via root data attribute
   useEffect(() => {
@@ -690,7 +690,8 @@ export function useFeedLibrary() {
               typeof obj.designStyle === 'string' &&
               VALID_DESIGN_STYLES.includes(obj.designStyle as DesignStyle)
             ) {
-              importedDesignStyle = obj.designStyle as DesignStyle;
+              // Legacy drawer style is automatically migrated to the current interface
+              importedDesignStyle = 'minimal';
             }
             if (
               typeof obj.colorPalette === 'string' &&

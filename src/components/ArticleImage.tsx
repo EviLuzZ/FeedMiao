@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Newspaper } from 'lucide-react';
+import { ImageDown, Newspaper } from 'lucide-react';
+import { useImageLoadingPolicy } from '../lib/performancePrefs';
 import { getFallbackEditorialImage, isSafeHttpUrl } from '../types/feed';
 
 interface ArticleImageProps {
@@ -17,15 +18,44 @@ export function ArticleImage({
   sourceName,
   className = 'w-full h-full object-cover',
 }: ArticleImageProps) {
+  const { autoLoad } = useImageLoadingPolicy();
   const validPrimary = src && isSafeHttpUrl(src) ? src : '';
   const fallbackAsset = getFallbackEditorialImage(category);
+  const [manualLoad, setManualLoad] = useState(false);
   const [stage, setStage] = useState<'primary' | 'editorial' | 'css'>(
     validPrimary ? 'primary' : 'editorial'
   );
 
   useEffect(() => {
+    setManualLoad(false);
     setStage(validPrimary ? 'primary' : 'editorial');
   }, [validPrimary, fallbackAsset]);
+
+  if (validPrimary && !autoLoad && !manualLoad) {
+    return (
+      <span
+        role="button"
+        tabIndex={0}
+        aria-label={`Carica immagine: ${alt}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          setManualLoad(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.stopPropagation();
+            e.preventDefault();
+            setManualLoad(true);
+          }
+        }}
+        className={`flex flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-[#EDE6F8] to-[#DDD2F2] dark:from-[#2C2338] dark:to-[#1E1728] text-pal-royal dark:text-[#D2B2F8] p-3 text-center cursor-pointer select-none ${className}`}
+      >
+        <ImageDown className="w-5 h-5" aria-hidden="true" />
+        <span className="text-[11px] font-semibold leading-tight">Carica immagine</span>
+      </span>
+    );
+  }
 
   if (stage === 'css') {
     return (

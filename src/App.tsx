@@ -2903,6 +2903,7 @@ export default function App() {
             }}
             onOpenSources={(tab) => handleOpenSourcesView(tab ?? 'rss')}
             onOpenSaved={handleOpenSavedView}
+            onOpenAmazonProduct={id => { handleOpenAmazonView(); handleSelectAmazonProduct(id); }}
             onOpenArticle={handleOpenReader}
             onImageResolved={handleArticleImageResolved}
             onToggleSave={handleToggleSaveArticle}

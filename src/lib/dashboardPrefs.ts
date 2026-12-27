@@ -1,16 +1,20 @@
 import type { AmazonProduct } from './amazon';
 import type { Article, FeedFetchStatus, FeedSource } from '../types/feed';
 
-export type DashboardSectionId = 'unread' | 'sources' | 'digest' | 'highlights' | 'continueReading' | 'shortcuts';
+export type DashboardSectionId = 'unread' | 'sources' | 'digest' | 'highlights' | 'continueReading' | 'shortcuts' | 'saved' | 'amazon' | 'youtube' | 'telegram' | 'topics';
 export type DashboardPlatform = 'rss' | 'telegram' | 'youtube' | 'amazon';
 export type NewsPlatform = Exclude<DashboardPlatform, 'amazon'>;
+export type DashboardSize = 'full' | 'compact' | 'half';
+export type DashboardListId = 'continueReading' | 'shortcuts' | 'saved' | 'amazon' | 'youtube' | 'telegram' | 'topics';
 export interface DashboardPreferences {
   visibleSections: Record<DashboardSectionId, boolean>;
   sectionOrder: DashboardSectionId[];
   visiblePlatforms: Record<DashboardPlatform, boolean>;
   platformOrder: DashboardPlatform[];
+  sizes: Record<DashboardSectionId, DashboardSize>;
+  limits: Record<DashboardListId, number>;
 }
-export const DEFAULT_DASHBOARD_ORDER: DashboardSectionId[] = ['unread', 'sources', 'digest', 'highlights', 'continueReading', 'shortcuts'];
+export const DEFAULT_DASHBOARD_ORDER: DashboardSectionId[] = ['unread', 'sources', 'digest', 'highlights', 'continueReading', 'shortcuts', 'saved', 'amazon', 'youtube', 'telegram', 'topics'];
 export const DEFAULT_PLATFORM_ORDER: DashboardPlatform[] = ['rss', 'telegram', 'youtube', 'amazon'];
 export const PLATFORM_LABELS: Record<DashboardPlatform, string> = { rss:'RSS', telegram:'Telegram', youtube:'YouTube', amazon:'Amazon' };
 export const DASHBOARD_SECTION_META: Record<DashboardSectionId, { label: string; description: string }> = {
@@ -20,14 +24,33 @@ export const DASHBOARD_SECTION_META: Record<DashboardSectionId, { label: string;
   highlights: { label:'In evidenza', description:'Fino a cinque notizie non lette' },
   continueReading: { label:'Continua a leggere', description:'Articoli salvati non ancora letti' },
   shortcuts: { label:'Fonti preferite', description:'Scorciatoie alle singole fonti RSS' },
+  saved: { label:'Salvati', description:'Gli ultimi articoli salvati' },
+  amazon: { label:'Offerte Amazon', description:'Prezzi in calo dei prodotti seguiti' },
+  youtube: { label:'Ultimi video', description:'Video recenti dei tuoi canali' },
+  telegram: { label:'Telegram', description:'Ultimi messaggi dei canali seguiti' },
+  topics: { label:'Argomenti preferiti', description:'Notizie che corrispondono ai tag che segui' },
+};
+export const DASHBOARD_SIZES: Record<DashboardSectionId, readonly DashboardSize[]> = {
+  unread:['full','compact','half'], sources:['full','compact'], digest:['full','compact','half'],
+  highlights:['full','compact'], continueReading:['full','compact','half'], shortcuts:['full','compact','half'],
+  saved:['full','compact','half'], amazon:['full','compact','half'], youtube:['full','compact','half'],
+  telegram:['full','compact','half'], topics:['full','compact','half'],
+};
+export const DASHBOARD_SIZE_LABELS: Record<DashboardSize,string> = {full:'Intero',compact:'Compatto',half:'Metà'};
+export const DASHBOARD_LIMITS: Record<DashboardListId,readonly number[]> = {
+  continueReading:[1,3,5], shortcuts:[3,6,9], saved:[1,3,5], amazon:[1,3,5],
+  youtube:[1,3,5], telegram:[1,3,5], topics:[1,3,5],
 };
 export const DEFAULT_DASHBOARD_PREFS: DashboardPreferences = {
-  visibleSections:{unread:true,sources:true,digest:true,highlights:true,continueReading:false,shortcuts:false},
+  visibleSections:{unread:true,sources:true,digest:true,highlights:true,continueReading:false,shortcuts:false,saved:false,amazon:false,youtube:false,telegram:false,topics:false},
   sectionOrder:[...DEFAULT_DASHBOARD_ORDER],
   visiblePlatforms:{rss:true,telegram:true,youtube:true,amazon:true},
   platformOrder:[...DEFAULT_PLATFORM_ORDER],
+  sizes:Object.fromEntries(DEFAULT_DASHBOARD_ORDER.map(id=>[id,'full'])) as Record<DashboardSectionId,DashboardSize>,
+  limits:{continueReading:3,shortcuts:6,saved:3,amazon:3,youtube:3,telegram:3,topics:3},
 };
-const LS_DASHBOARD_PREFS = 'feedmiao_v3_dashboard_prefs';
+const LS_DASHBOARD_PREFS = 'feedmiao_v4_dashboard_prefs';
+const PREVIOUS_KEY = 'feedmiao_v3_dashboard_prefs';
 const LEGACY_KEY = 'feedmiao_v2_dashboard_prefs';
 
 function sanitizeOrder<T extends string>(raw: unknown, defaults: readonly T[]): T[] {
@@ -51,6 +74,8 @@ export function sanitizeDashboardPrefs(raw: unknown): DashboardPreferences {
     sectionOrder:sanitizeOrder(prefs.sectionOrder,DEFAULT_DASHBOARD_ORDER),
     visiblePlatforms:sanitizeVisibility(prefs.visiblePlatforms,DEFAULT_DASHBOARD_PREFS.visiblePlatforms),
     platformOrder:sanitizeOrder(prefs.platformOrder,DEFAULT_PLATFORM_ORDER),
+    sizes:Object.fromEntries(DEFAULT_DASHBOARD_ORDER.map(id=>{const value=prefs.sizes?.[id];return [id,value!==undefined&&DASHBOARD_SIZES[id].includes(value)?value:'full'];})) as Record<DashboardSectionId,DashboardSize>,
+    limits:Object.fromEntries((Object.keys(DASHBOARD_LIMITS) as DashboardListId[]).map(id=>{const value=prefs.limits?.[id];return [id,value!==undefined&&DASHBOARD_LIMITS[id].includes(value)?value:DEFAULT_DASHBOARD_PREFS.limits[id]];})) as Record<DashboardListId,number>,
   };
 }
 export function migrateDashboardPrefs(raw: unknown): DashboardPreferences {
@@ -66,6 +91,8 @@ export function loadDashboardPrefs(): DashboardPreferences {
   try {
     const raw = window.localStorage.getItem(LS_DASHBOARD_PREFS);
     if (raw) return sanitizeDashboardPrefs(JSON.parse(raw));
+    const previous = window.localStorage.getItem(PREVIOUS_KEY);
+    if (previous) return sanitizeDashboardPrefs(JSON.parse(previous));
     const legacy = window.localStorage.getItem(LEGACY_KEY);
     if (legacy) return migrateDashboardPrefs(JSON.parse(legacy));
   } catch { /* malformed or unavailable */ }
@@ -83,6 +110,34 @@ function move<T>(order: readonly T[], id: T, direction: -1|1): T[] {
 export function moveDashboardSection(prefs:DashboardPreferences,id:DashboardSectionId,direction:-1|1):DashboardPreferences {
   return {...prefs,sectionOrder:move(prefs.sectionOrder,id,direction)};
 }
+/** Reorders a module into the position occupied by another module, retaining hidden IDs. */
+export function moveDashboardSectionTo(prefs:DashboardPreferences,id:DashboardSectionId,target:DashboardSectionId):DashboardPreferences {
+  const sectionOrder=[...prefs.sectionOrder];
+  const from=sectionOrder.indexOf(id), to=sectionOrder.indexOf(target);
+  if(from<0||to<0||from===to)return prefs;
+  sectionOrder.splice(from,1); sectionOrder.splice(to,0,id);
+  return {...prefs,sectionOrder};
+}
+export function moveVisibleDashboardSection(prefs:DashboardPreferences,id:DashboardSectionId,direction:-1|1):DashboardPreferences {
+  const visible=prefs.sectionOrder.filter(key=>prefs.visibleSections[key]);
+  const target=visible[visible.indexOf(id)+direction];
+  return target?moveDashboardSectionTo(prefs,id,target):prefs;
+}
+export function setDashboardModuleVisibility(prefs:DashboardPreferences,id:DashboardSectionId,visible:boolean):DashboardPreferences {
+  if(prefs.visibleSections[id]===visible)return prefs;
+  return {...prefs,visibleSections:{...prefs.visibleSections,[id]:visible},
+    sectionOrder:visible?[...prefs.sectionOrder.filter(key=>key!==id),id]:prefs.sectionOrder};
+}
+export type DashboardPreset = 'essential'|'reader'|'multimedia';
+export function dashboardPreset(preset:DashboardPreset):DashboardPreferences {
+  const prefs=sanitizeDashboardPrefs(null);
+  if(preset==='essential')return prefs;
+  const order:DashboardSectionId[]=preset==='reader'
+    ? ['unread','digest','highlights','continueReading','saved','topics','shortcuts']
+    : ['unread','digest','sources','youtube','telegram','amazon','highlights'];
+  return sanitizeDashboardPrefs({...prefs,sectionOrder:order,visibleSections:Object.fromEntries(DEFAULT_DASHBOARD_ORDER.map(id=>[id,order.includes(id)])),
+    sizes:{...prefs.sizes,unread:'half',digest:'half'}});
+}
 export function moveDashboardPlatform(prefs:DashboardPreferences,id:DashboardPlatform,direction:-1|1):DashboardPreferences {
   return {...prefs,platformOrder:move(prefs.platformOrder,id,direction)};
 }
@@ -90,7 +145,7 @@ export function moveDashboardPlatform(prefs:DashboardPreferences,id:DashboardPla
 export interface TodayHighlight { article: Article; platform: NewsPlatform; keywordBoost: boolean; ts:number }
 export const TODAY_HIGHLIGHT_LIMIT = 5;
 export function summarizeTodayNews(
-  sources: Record<NewsPlatform, readonly Article[]>, readKeys: ReadonlySet<string>, tags: readonly string[]
+  sources: Record<NewsPlatform, readonly Article[]>, readKeys: ReadonlySet<string>, tags: readonly string[], includeHighlights = true
 ): { unreadCount:number; counts:Record<NewsPlatform,number>; highlights:TodayHighlight[] } {
   const counts = {rss:0, telegram:0, youtube:0};
   const seen = new Set<string>();
@@ -104,6 +159,7 @@ export function summarizeTodayNews(
       const key = article.link || article.articleKey;
       if (seen.has(key)) continue;
       seen.add(key); counts[platform]++;
+      if(!includeHighlights)continue;
       const hay = normalizedTags.length ? `${article.title} ${article.excerpt} ${article.sourceName}`.toLowerCase() : '';
       const item = {article,platform,keywordBoost:normalizedTags.some(tag=>hay.includes(tag)),ts:Date.parse(article.publishedAt)||0};
       const best = bestByPlatform.get(platform);
@@ -121,6 +177,26 @@ export function summarizeTodayNews(
   }
   highlights.sort(compare);
   return {unreadCount:seen.size,counts,highlights};
+}
+
+/** Bounded preview: no copy or sort of the full article archive. */
+export function selectDashboardArticles(sources:Record<NewsPlatform,readonly Article[]>,limit:number,tags?:readonly string[]):TodayHighlight[] {
+  const normalized=tags?.map(tag=>tag.trim().toLowerCase()).filter(tag=>tag.length>=2);
+  if(normalized?.length===0)return [];
+  const selected:TodayHighlight[]=[];
+  const max=Math.min(9,Math.max(0,Math.floor(limit)));
+  if(!max)return [];
+  for(const platform of ['rss','telegram','youtube'] as const)for(const article of sources[platform]){
+    if(normalized){const text=`${article.title} ${article.excerpt} ${article.sourceName}`.toLowerCase();if(!normalized.some(tag=>text.includes(tag)))continue;}
+    const ts=Date.parse(article.publishedAt)||0;
+    const duplicate=selected.findIndex(item=>(item.article.link||item.article.articleKey)===(article.link||article.articleKey));
+    if(duplicate>=0){if(selected[duplicate].ts>=ts)continue;selected.splice(duplicate,1);}
+    if(selected.length>=max&&ts<=selected[selected.length-1].ts)continue;
+    selected.push({article,platform,ts,keywordBoost:!!normalized});
+    selected.sort((a,b)=>b.ts-a.ts);
+    if(selected.length>max)selected.pop();
+  }
+  return selected;
 }
 
 export interface AmazonDropSummary {

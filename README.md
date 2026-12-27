@@ -24,6 +24,13 @@
 
 ---
 
+## Novità — 2.1.0
+
+- Oggi modulare: trascina i moduli nella posizione desiderata (oppure usa le frecce), aggiungili o nascondili, scegli larghezza e quantità di anteprime dove compatibile.
+- Nuovi moduli facoltativi per salvati, prezzi Amazon in calo, video YouTube, Telegram e argomenti preferiti; layout Essenziale, Lettore e Multimediale, con ripristino esplicito.
+- Impostazioni locali migrate dalla 2.0.8 senza perdere l'ordine, le fonti o le sezioni attive. Cinque notizie in evidenza quando disponibili; statistiche nell'icona separata.
+- Le anteprime riutilizzano dati esistenti: moduli nascosti non costruiscono le liste, anteprime limitate e nessun nuovo processo di rete; modalità compatta senza copertine.
+
 ## Novità — 2.0.8
 
 - Feed, Salvati e YouTube: gruppi di schede montati vicino alla zona visibile, con altezza conservata nello scorrimento. Feed e scorciatoie da tastiera usano un unico modello filtrato.

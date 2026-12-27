@@ -16,6 +16,7 @@ import {
   amazonDocId,
   clearLocalAccountSnapshot,
   clearLocalTombstones,
+  createDefaultCloudPreferences,
   createEmptyTombstones,
   ensureUserProfileDoc,
   feedDocId,
@@ -616,16 +617,26 @@ export function useCloudSync(
         const isFirstCloudLoginFromGuest = !lastSyncedUid;
 
         // Preserve previous account's unsynced/offline local state before switching to another UID
-        let previousSnapshotSaved = true;
         let restoredTargetSnapshot = null as ReturnType<typeof loadLocalAccountSnapshot>;
         if (isAccountSwitch && lastSyncedUid) {
-          previousSnapshotSaved = saveLocalAccountSnapshot(lastSyncedUid, {
+          const previousSnapshotSaved = saveLocalAccountSnapshot(lastSyncedUid, {
             preferences: local.preferences,
             feeds: local.feeds,
             savedArticles: local.savedArticles,
             telegramChannels: local.telegramChannels,
             amazonProducts: local.amazonProducts,
           });
+          if (!previousSnapshotSaved) {
+            // Abort switch before overwriting any local data, tombstones, or cloud state
+            activeUidRef.current = lastSyncedUid;
+            tombstonesRef.current = loadLocalTombstones(lastSyncedUid);
+            readyToPushRef.current = false;
+            setErrorMessage(
+              'Cambio account interrotto: spazio locale insufficiente per mettere al sicuro i dati del profilo precedente. Nessun dato locale è stato sovrascritto: libera spazio o ricollegati al vecchio account per sincronizzare prima.'
+            );
+            setStatus('error');
+            return;
+          }
           restoredTargetSnapshot = loadLocalAccountSnapshot(uid);
         }
 
@@ -648,8 +659,9 @@ export function useCloudSync(
         const localAmazonForMerge = isAccountSwitch
           ? (restoredTargetSnapshot?.amazonProducts ?? [])
           : local.amazonProducts;
+        // On account switch, never inherit the previous account's preferences
         const localPreferencesForFallback = isAccountSwitch
-          ? (restoredTargetSnapshot?.preferences ?? local.preferences)
+          ? (restoredTargetSnapshot?.preferences ?? createDefaultCloudPreferences())
           : local.preferences;
 
         // Merge remote and this user's own deletion tombstones before merging collections
@@ -676,6 +688,9 @@ export function useCloudSync(
         if (remote.preferences) {
           lastPrefsSigRef.current = JSON.stringify(serializePreferences(uid, remote.preferences));
           handlersRef.current.applyPreferences(remote.preferences);
+        } else if (isAccountSwitch) {
+          lastPrefsSigRef.current = '';
+          handlersRef.current.applyPreferences(localPreferencesForFallback);
         }
 
         const remoteFeedMap = buildFeedMap(uid, remote.feeds);
@@ -770,17 +785,9 @@ export function useCloudSync(
           handlersRef.current.applyAmazonProducts(mergedAmz);
         }
 
-        if (isAccountSwitch && !remote.preferences && restoredTargetSnapshot?.preferences) {
-          handlersRef.current.applyPreferences(restoredTargetSnapshot.preferences);
-        }
-
         writeLastSyncedUid(uid);
         if (isAccountSwitch) {
-          if (!previousSnapshotSaved) {
-            setInfoMessage(
-              'Account cambiato: spazio locale esaurito per salvare una copia del profilo precedente. Ricollegati prima al vecchio account se avevi modifiche non sincronizzate.'
-            );
-          } else if (restoredTargetSnapshot) {
+          if (restoredTargetSnapshot) {
             setInfoMessage(
               'Account cambiato: i dati locali del profilo precedente sono stati salvati e sono stati ripristinati i tuoi dati precedenti di questo account.'
             );

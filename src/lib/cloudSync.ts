@@ -26,6 +26,7 @@ import {
 import type { AmazonPricePoint, AmazonProduct } from './amazon';
 import { OperationType, db, handleFirestoreError } from './firebase';
 import {
+  DEFAULT_NOTIFICATION_SETTINGS,
   normalizeTagLabel,
   type AutoRefreshMinutes,
   type BackgroundIntervalMinutes,
@@ -365,6 +366,28 @@ export interface CloudPreferencesPayload {
   dismissedSiteIds: string[];
   notificationSettings: NotificationSettings;
   trackingEnabled: boolean;
+}
+
+export function createDefaultCloudPreferences(): CloudPreferencesPayload {
+  return {
+    theme: 'light',
+    designStyle: 'minimal',
+    colorPalette: 'violet',
+    textSize: 'md',
+    fontPreset: 'outfit',
+    ttsVoice: DEFAULT_TTS_VOICE,
+    ttsDeviceVoiceUri: '',
+    ttsRate: DEFAULT_TTS_RATE,
+    widgetTextSize: 'md',
+    customCategories: [],
+    dismissedSiteIds: [],
+    notificationSettings: {
+      ...DEFAULT_NOTIFICATION_SETTINGS,
+      tags: [],
+      telegramGlobalTags: [],
+    },
+    trackingEnabled: true,
+  };
 }
 
 export interface CloudSnapshotData {

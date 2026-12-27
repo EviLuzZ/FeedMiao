@@ -2578,11 +2578,12 @@ public class MainActivity extends BridgeActivity {
             try {
                 BackgroundCheckJobService.clearHttpCache(getApplicationContext());
                 runOnUiThread(() -> {
-                    if (webView != null) {
+                    if (!isFinishing() && !isDestroyed() && getBridge() != null
+                            && getBridge().getWebView() != null) {
                         try {
-                            webView.clearCache(true);
+                            getBridge().getWebView().clearCache(true);
                         } catch (Exception ignored) {
-                            // Ignore
+                            // Ignore lifecycle/cache errors; do not clear local storage.
                         }
                     }
                 });

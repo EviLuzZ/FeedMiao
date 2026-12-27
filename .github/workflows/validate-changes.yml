@@ -49,7 +49,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug -PfeedmiaoValidation --no-daemon
+          ./gradlew testDebugUnitTest assembleDebug -PfeedmiaoValidation --no-daemon
       - name: Upload test APK only
         uses: actions/upload-artifact@v6
         with:

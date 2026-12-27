@@ -43,7 +43,12 @@ jobs:
           fi
 
       - name: Install dependencies
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
+
+      - name: Run unit tests and TypeScript check
+        run: |
+          node --test tests/*.test.mjs
+          npm run lint
 
       - name: Build web assets
         env:
@@ -112,32 +117,15 @@ jobs:
           path: ~/.android/debug.keystore
           key: feedmiao-debug-keystore-v2
 
-      - name: Ensure reusable debug keystore exists
+      - name: Use only the existing signing key for upgrades
         if: steps.signing.outputs.has_signing != 'true'
         run: |
-          mkdir -p "$HOME/.android"
-          echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
           if [ ! -s "$HOME/.android/debug.keystore" ]; then
-            echo "Generazione nuova debug.keystore riutilizzabile..."
-            keytool -genkeypair -noprompt \
-              -keystore "$HOME/.android/debug.keystore" \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          else
-            echo "Ripristinata debug.keystore dalla cache."
+            echo '::error::Chiave di firma precedente non disponibile. Impossibile pubblicare un aggiornamento compatibile.'
+            exit 1
           fi
-
-      - name: Save shared debug keystore
-        if: steps.signing.outputs.has_signing != 'true' && steps.debug_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: ~/.android/debug.keystore
-          key: feedmiao-debug-keystore-v2
+          echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
+          echo "ANDROID_DEBUG_KEYSTORE_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
 
       - name: Build Debug APK (fallback without signing secrets)
         if: steps.signing.outputs.has_signing != 'true'
@@ -191,27 +179,36 @@ jobs:
           echo "sign_label=${SIGN_LABEL}" >> "$GITHUB_OUTPUT"
           echo "cert_fp=${CERT_FP}" >> "$GITHUB_OUTPUT"
 
-      - name: Verify that v1.9.7 can update v1.9.6
-        if: steps.apk_meta.outputs.app_version == '1.9.7'
+      - name: Verify upgrade compatibility before publishing
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APK_PATH: ${{ steps.apk_meta.outputs.apk_path }}
+          TAG: ${{ steps.apk_meta.outputs.release_tag }}
+          APP_VERSION: ${{ steps.apk_meta.outputs.app_version }}
         run: |
           set -euo pipefail
           PREVIOUS_DIR="$RUNNER_TEMP/feedmiao-previous"
           mkdir -p "$PREVIOUS_DIR"
-          gh release download v1.9.6 --pattern 'FeedMiao-v1.9.6.apk' --dir "$PREVIOUS_DIR" --clobber
-          PREVIOUS_APK="$PREVIOUS_DIR/FeedMiao-v1.9.6.apk"
+          # 1.9.6 is the last official Android APK; 1.9.7 may contain Windows assets only.
+          if [ "$TAG" = "v2.0.0" ]; then
+            PREVIOUS_TAG="v1.9.6"
+          else
+            PREVIOUS_TAG=$(gh release view --json tagName --jq .tagName)
+          fi
+          gh release download "$PREVIOUS_TAG" --pattern "FeedMiao-${PREVIOUS_TAG}.apk" --dir "$PREVIOUS_DIR" --clobber
+          PREVIOUS_APK="$PREVIOUS_DIR/FeedMiao-${PREVIOUS_TAG}.apk"
           APKSIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner | sort -V | tail -n 1)
           AAPT="$(dirname "$APKSIGNER")/aapt"
           test -x "$APKSIGNER" && test -x "$AAPT"
           certs() {
-            "$APKSIGNER" verify --print-certs "$1" | awk -F': ' '/Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($2)}' | sort
+            "$APKSIGNER" verify --print-certs "$1" | awk -F': ' 'tolower($0) ~ /signer #[0-9]+ certificate sha-256 digest:/ {gsub(/[[:space:]:]/,"",$2); print tolower($2)}' | sort
           }
           OLD_CERTS=$(certs "$PREVIOUS_APK")
           NEW_CERTS=$(certs "$APK_PATH")
-          if [[ -z "$OLD_CERTS" || "$OLD_CERTS" != "$NEW_CERTS" ]]; then
-            echo '::error::Firma APK incompatibile con FeedMiao v1.9.6; pubblicazione bloccata.'
+          if [[ -z "$OLD_CERTS" || -z "$NEW_CERTS" || "$OLD_CERTS" != "$NEW_CERTS" ]]; then
+            echo "::error::Firma APK incompatibile con FeedMiao $PREVIOUS_TAG; pubblicazione bloccata."
+            echo "SHA-256 vecchio APK: $OLD_CERTS"
+            echo "SHA-256 nuovo APK: $NEW_CERTS"
             exit 1
           fi
           apk_metadata() {
@@ -221,10 +218,17 @@ jobs:
           NEW_META=$(apk_metadata "$APK_PATH")
           read -r OLD_ID OLD_CODE <<< "$OLD_META"
           read -r NEW_ID NEW_CODE <<< "$NEW_META"
-          if [[ "$OLD_ID" != app.sfoglia.rss || "$NEW_ID" != "$OLD_ID" || ! "$OLD_CODE" =~ ^[0-9]+$ || ! "$NEW_CODE" =~ ^[0-9]+$ ]] || (( NEW_CODE <= OLD_CODE )); then
-            echo '::error::Identificativo o versionCode non compatibile con FeedMiao v1.9.6; pubblicazione bloccata.'
+          if [[ "$OLD_ID" != app.sfoglia.rss || "$NEW_ID" != "$OLD_ID" || ! "$OLD_CODE" =~ ^[0-9]+$ || ! "$NEW_CODE" =~ ^[0-9]+$ ]]; then
+            echo "::error::Identificativo o versionCode non valido; pubblicazione bloccata."
             exit 1
           fi
+          if [[ "$TAG" == "$PREVIOUS_TAG" ]]; then
+            test "$NEW_CODE" = "$OLD_CODE"
+          else
+            (( NEW_CODE > OLD_CODE )) || { echo "::error::versionCode deve aumentare."; exit 1; }
+          fi
+          NEW_NAME=$("$AAPT" dump badging "$APK_PATH" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")
+          test "$NEW_NAME" = "$APP_VERSION"
           echo "Aggiornamento compatibile: ${OLD_ID}, versionCode ${OLD_CODE} → ${NEW_CODE}, stessa firma SHA-256."
 
       - name: Publish GitHub Release with APK (and AAB if signed)
@@ -254,6 +258,7 @@ jobs:
             gh release create "$TAG" "${ASSETS[@]}" \
               --title "FeedMiao v${APP_VERSION}" \
               --notes "$NOTES" \
+              --target "$GITHUB_SHA" \
               --latest
           fi
 

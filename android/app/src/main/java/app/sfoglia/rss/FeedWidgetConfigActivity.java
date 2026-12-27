@@ -1,9 +1,8 @@
 package app.sfoglia.rss;
 
-import android.app.Activity;
+import androidx.appcompat.app.AppCompatActivity;
 import android.appwidget.AppWidgetManager;
 import android.content.Intent;
-import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -29,7 +28,7 @@ import java.util.Set;
  * Native per-widget configuration screen for FeedMiao Android widgets.
  * Saves settings independently for each installed appWidgetId.
  */
-public class FeedWidgetConfigActivity extends Activity {
+public class FeedWidgetConfigActivity extends AppCompatActivity {
     private int appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
     private FeedWidgetStore.WidgetConfig config;
     private List<String> availableSources = new ArrayList<>();
@@ -99,9 +98,9 @@ public class FeedWidgetConfigActivity extends Activity {
     }
 
     private void resolveActivityTheme() {
-        int nightMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-        isDarkMode = nightMode == Configuration.UI_MODE_NIGHT_YES || "dark".equals(config.theme) || "amoled".equals(config.theme);
-        if ("amoled".equals(config.theme)) {
+        String effectiveTheme = FeedWidgetProvider.resolveEffectiveTheme(this, config);
+        isDarkMode = !"light".equals(effectiveTheme);
+        if ("amoled".equals(effectiveTheme)) {
             colorBg = Color.parseColor("#000000");
             colorSurface = Color.parseColor("#0B0B0E");
             colorBorder = Color.parseColor("#1F1F26");

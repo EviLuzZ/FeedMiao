@@ -1077,36 +1077,40 @@ public final class FeedWidgetStore {
     }
 
     private static long parseDateMs(String raw) {
-        if (raw == null || raw.trim().isEmpty()) {
-            return System.currentTimeMillis();
-        }
-        String s = raw.trim();
-        String[] patterns = new String[] {
+        long parsed = parseDateToMillis(raw);
+        return parsed > 0L ? parsed : System.currentTimeMillis();
+    }
+
+    /** Strict parser for the digest: unknown or malformed publication dates are not recent news. */
+    static long parseDateToMillis(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return 0L;
+        String s = raw.trim().replaceAll("(\\.\\d{3})\\d+", "$1");
+        String[] patterns = {
             "EEE, dd MMM yyyy HH:mm:ss Z",
             "EEE, dd MMM yyyy HH:mm:ss z",
             "dd MMM yyyy HH:mm:ss Z",
-            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "EEE, dd MMM yyyy HH:mm Z",
             "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
-            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ssZ",
             "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
-            "yyyy-MM-dd HH:mm:ss"
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd"
         };
         for (String pattern : patterns) {
             try {
                 SimpleDateFormat fmt = new SimpleDateFormat(pattern, Locale.US);
-                fmt.setLenient(true);
-                if (pattern.endsWith("'Z'")) {
-                    fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
-                }
-                Date parsed = fmt.parse(s);
-                if (parsed != null) {
-                    return parsed.getTime();
-                }
+                fmt.setLenient(false);
+                fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
+                java.text.ParsePosition pos = new java.text.ParsePosition(0);
+                Date parsed = fmt.parse(s, pos);
+                if (parsed != null && pos.getIndex() == s.length()) return parsed.getTime();
             } catch (Exception ignored) {
-                // Try next pattern
+                // Try next pattern.
             }
         }
-        return System.currentTimeMillis();
+        return 0L;
     }
 
     private static List<ArticleItem> sanitizeArticles(String json) {

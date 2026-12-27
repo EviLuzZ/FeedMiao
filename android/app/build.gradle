@@ -22,8 +22,8 @@ android {
         applicationId "app.sfoglia.rss"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 74
-        versionName "1.9.7"
+        versionCode 75
+        versionName "2.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -32,6 +32,16 @@ android {
         }
     }
     signingConfigs {
+        debug {
+            // CI uses the exact restored production debug keystore, never an implicit new key.
+            def sharedDebugStore = System.getenv("ANDROID_DEBUG_KEYSTORE_PATH")
+            if (sharedDebugStore) {
+                storeFile file(sharedDebugStore)
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
         release {
             if (hasReleaseSigning) {
                 storeFile releaseStoreFile

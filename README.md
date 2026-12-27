@@ -24,6 +24,20 @@
 
 ---
 
+## Novità in preparazione — 1.9.7
+
+- **Ricerca universale**: apri «Cerca in FeedMiao» per trovare articoli RSS, post Telegram, video dei canali YouTube seguiti, preferiti e prodotti Amazon. I risultati si basano sui contenuti disponibili, senza inviare il testo della ricerca a un servizio esterno.
+- **Digest giornaliero**: da Impostazioni → Notifiche, scegli orario e numero di notizie. Su Android il riepilogo può arrivare anche ad app chiusa, se i controlli in background sono attivi, le notifiche sono consentite e il sistema operativo esegue il job. Wi-Fi, risparmio energetico e ottimizzazioni della batteria possono ritardarlo. Il digest usa le notizie non lette delle ultime 24 ore ed esclude le parole nascoste.
+- L'anteprima del digest non consuma l'invio programmato.
+
+### Verifica delle nuove funzionalità
+
+```bash
+node --test tests/search-digest.test.mjs
+```
+
+---
+
 ## Download
 
 Trovi sempre le build più recenti nella sezione [Releases](https://github.com/EviLuzZ/FeedMiao/releases):

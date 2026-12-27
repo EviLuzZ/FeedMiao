@@ -148,7 +148,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @files --clobber
           } else {
-            gh release create $tag @files --title "FeedMiao v$ver" --notes $notes --latest
+            gh release create $tag @files --title "FeedMiao v$ver" --notes $notes --latest=false
             if ($LASTEXITCODE -ne 0) {
               # Retry upload in case the Android workflow created the release concurrently
               gh release upload $tag @files --clobber

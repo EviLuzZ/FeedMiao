@@ -191,6 +191,42 @@ jobs:
           echo "sign_label=${SIGN_LABEL}" >> "$GITHUB_OUTPUT"
           echo "cert_fp=${CERT_FP}" >> "$GITHUB_OUTPUT"
 
+      - name: Verify that v1.9.7 can update v1.9.6
+        if: steps.apk_meta.outputs.app_version == '1.9.7'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APK_PATH: ${{ steps.apk_meta.outputs.apk_path }}
+        run: |
+          set -euo pipefail
+          PREVIOUS_DIR="$RUNNER_TEMP/feedmiao-previous"
+          mkdir -p "$PREVIOUS_DIR"
+          gh release download v1.9.6 --pattern 'FeedMiao-v1.9.6.apk' --dir "$PREVIOUS_DIR" --clobber
+          PREVIOUS_APK="$PREVIOUS_DIR/FeedMiao-v1.9.6.apk"
+          APKSIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner | sort -V | tail -n 1)
+          AAPT="$(dirname "$APKSIGNER")/aapt"
+          test -x "$APKSIGNER" && test -x "$AAPT"
+          certs() {
+            "$APKSIGNER" verify --print-certs "$1" | awk -F': ' '/Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($2)}' | sort
+          }
+          OLD_CERTS=$(certs "$PREVIOUS_APK")
+          NEW_CERTS=$(certs "$APK_PATH")
+          if [[ -z "$OLD_CERTS" || "$OLD_CERTS" != "$NEW_CERTS" ]]; then
+            echo '::error::Firma APK incompatibile con FeedMiao v1.9.6; pubblicazione bloccata.'
+            exit 1
+          fi
+          apk_metadata() {
+            "$AAPT" dump badging "$1" | sed -n "s/^package: name='\([^']*\)' versionCode='\([^']*\)'.*/\1 \2/p"
+          }
+          OLD_META=$(apk_metadata "$PREVIOUS_APK")
+          NEW_META=$(apk_metadata "$APK_PATH")
+          read -r OLD_ID OLD_CODE <<< "$OLD_META"
+          read -r NEW_ID NEW_CODE <<< "$NEW_META"
+          if [[ "$OLD_ID" != app.sfoglia.rss || "$NEW_ID" != "$OLD_ID" || ! "$OLD_CODE" =~ ^[0-9]+$ || ! "$NEW_CODE" =~ ^[0-9]+$ ]] || (( NEW_CODE <= OLD_CODE )); then
+            echo '::error::Identificativo o versionCode non compatibile con FeedMiao v1.9.6; pubblicazione bloccata.'
+            exit 1
+          fi
+          echo "Aggiornamento compatibile: ${OLD_ID}, versionCode ${OLD_CODE} → ${NEW_CODE}, stessa firma SHA-256."
+
       - name: Publish GitHub Release with APK (and AAB if signed)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

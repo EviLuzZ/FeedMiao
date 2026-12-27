@@ -2423,6 +2423,11 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public boolean showScheduledDigest(String title, String body) {
+            return BackgroundCheckJobService.showScheduledDigest(getApplicationContext(), title, body);
+        }
+
+        @JavascriptInterface
         public void syncBackgroundConfig(String configJson) {
             BackgroundCheckJobService.saveConfigAndSchedule(getApplicationContext(), configJson);
         }

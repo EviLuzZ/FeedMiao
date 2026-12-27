@@ -813,7 +813,7 @@ public final class FeedWidgetStore {
         }
     }
 
-    private static long parseDateToMillis(String raw) {
+    static long parseDateToMillis(String raw) {
         if (raw == null || raw.trim().isEmpty()) return 0L;
         String trimmed = raw.replaceAll("\\s+", " ").trim();
         trimmed = trimmed

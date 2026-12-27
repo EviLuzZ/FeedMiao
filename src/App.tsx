@@ -26,6 +26,8 @@ import { SourceFavicon } from './components/ArticleImage';
 import { DesktopWidgetBar } from './components/DesktopWidgetBar';
 import { DiscoverCard } from './components/DiscoverCard';
 import { DrawerMenu } from './components/DrawerMenu';
+import { GlobalSearchDialog } from './components/GlobalSearchDialog';
+import { selectDigestArticles } from './lib/digestSelection';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { ReaderDrawer } from './components/ReaderDrawer';
 import { ShareActionModal } from './components/ShareActionModal';
@@ -243,6 +245,7 @@ export default function App() {
   const [selectedCollection, setSelectedCollection] = useState<string>('Tutte');
   const [focusedArticleIndex, setFocusedArticleIndex] = useState<number>(-1);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [incomingShare, setIncomingShare] = useState<IncomingSharedPayload | null>(null);
   const [sharedAddFeedUrl, setSharedAddFeedUrl] = useState<string | null>(null);
   const [youtubeAddChannelOpen, setYoutubeAddChannelOpen] = useState(false);
@@ -1201,6 +1204,9 @@ export default function App() {
             notifyOnAnyDrop: p.notifyOnAnyDrop,
           })),
         notifiedKeys: notifiedKeysRef.current.slice(-350),
+        digest: digestSettings,
+        mutedKeywords,
+        digestReadKeys: readArticleKeys.slice(-2000),
       });
     }, 800);
     return () => {
@@ -1211,6 +1217,9 @@ export default function App() {
     enabledFeeds,
     enabledTelegramChannels,
     amazonProducts,
+    digestSettings,
+    mutedKeywords,
+    readArticleKeys,
   ]);
 
   const availableCategories = useMemo(() => {
@@ -1660,24 +1669,27 @@ export default function App() {
     });
   }, []);
 
-  const handleSendDigestNow = useCallback(() => {
-    const unreadPool = articles.filter(
-      (a) => !readKeySet.has(a.articleKey) && !articleMatchesMutedKeyword(a, mutedKeywords)
-    );
-    const pool = unreadPool.length > 0 ? unreadPool : articles;
-    dispatchDailyDigestNotification(pool, digestSettings.maxItems);
-  }, [articles, readKeySet, mutedKeywords, digestSettings.maxItems]);
+  const digestPool = useMemo(() => {
+    const activeFeedIds = new Set(enabledFeeds.map((f) => f.id));
+    const pool = [
+      ...articles.filter((a) => activeFeedIds.has(a.feedId)),
+      ...enabledTelegramChannels.flatMap((ch) => telegramPostsByChannel[ch.id] ?? []),
+    ];
+    return pool.filter((a) => !articleMatchesMutedKeyword(a, mutedKeywords));
+  }, [articles, enabledFeeds, enabledTelegramChannels, telegramPostsByChannel, mutedKeywords]);
 
-  // Check daily digest schedule once per minute while app is open
+  const handleSendDigestNow = useCallback(() => {
+    // Preview uses the same filters but never consumes the scheduled daily notification.
+    return dispatchDailyDigestNotification(selectDigestArticles(digestPool, readKeySet), digestSettings.maxItems);
+  }, [digestPool, readKeySet, digestSettings.maxItems]);
+
+  // Foreground delivery; Android shares its native once-per-date gate with the background job.
   useEffect(() => {
-    if (!digestSettings.enabled || articles.length === 0) return;
+    if (!digestSettings.enabled || digestPool.length === 0) return;
     const checkDigest = () => {
       if (!shouldTriggerDailyDigest(digestSettings)) return;
-      const unreadPool = articles.filter(
-        (a) => !readKeySet.has(a.articleKey) && !articleMatchesMutedKeyword(a, mutedKeywords)
-      );
-      const pool = unreadPool.length > 0 ? unreadPool : articles;
-      const sent = dispatchDailyDigestNotification(pool, digestSettings.maxItems);
+      const pool = selectDigestArticles(digestPool, readKeySet);
+      const sent = dispatchDailyDigestNotification(pool, digestSettings.maxItems, true);
       if (sent) {
         const updated = { ...digestSettings, lastSentDate: getLocalDateKey() };
         setDigestSettings(updated);
@@ -1687,7 +1699,7 @@ export default function App() {
     checkDigest();
     const timer = window.setInterval(checkDigest, 60_000);
     return () => window.clearInterval(timer);
-  }, [digestSettings, articles, readKeySet, mutedKeywords]);
+  }, [digestSettings, digestPool, readKeySet]);
 
   // Listen for incoming shared URLs (Android ACTION_SEND + web ?share= params)
   useEffect(() => {
@@ -2015,14 +2027,14 @@ export default function App() {
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
         return;
       }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || globalSearchOpen) return;
 
       if (e.key === '?') {
         e.preventDefault();
         setShortcutsOpen((prev) => !prev);
         return;
       }
-      if (readerArticle || shortcutsOpen || incomingShare || sharedAddFeedUrl || youtubeAddChannelOpen) return;
+      if (readerArticle || shortcutsOpen || globalSearchOpen || incomingShare || sharedAddFeedUrl || youtubeAddChannelOpen) return;
       if (activeView !== 'feed') return;
 
       if (e.key === '/') {
@@ -2078,6 +2090,7 @@ export default function App() {
     activeView,
     readerArticle,
     shortcutsOpen,
+    globalSearchOpen,
     incomingShare,
     sharedAddFeedUrl,
     youtubeAddChannelOpen,
@@ -2467,6 +2480,9 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
+              <button type="button" onClick={() => setGlobalSearchOpen(true)} aria-label="Cerca in FeedMiao" title="Ricerca universale" className="inline-flex items-center justify-center min-h-[42px] min-w-[42px] rounded-xl text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-white/[0.07]">
+                <Search className="w-[18px] h-[18px]" />
+              </button>
               {activeView !== 'settings' && (
                 <button
                   type="button"
@@ -2525,6 +2541,11 @@ export default function App() {
 
       <main>
         <div className={`max-w-3xl mx-auto px-4 sm:px-6 ${isDrawerStyle ? 'pt-4 sm:pt-6' : 'pt-5 sm:pt-7'}`}>
+        {!isDrawerStyle && (
+          <button type="button" onClick={() => setGlobalSearchOpen(true)} className="mb-4 w-full flex items-center gap-2 h-10 px-3 rounded-xl border border-pal-lilac/80 dark:border-pal-amethyst/30 bg-white dark:bg-pal-dark-card text-sm text-pal-muted dark:text-pal-lilac">
+            <Search className="w-4 h-4 text-pal-amethyst" /> Cerca in FeedMiao
+          </button>
+        )}
         {/* Non-blocking In-App Tag Notification Banner */}
         {activeToast && (
           <div
@@ -3570,6 +3591,19 @@ export default function App() {
       />
 
       {/* Modals */}
+      {globalSearchOpen && (
+        <GlobalSearchDialog
+          rss={articles.filter((a) => !youtubeFeedIdSet.has(a.feedId) && !isYouTubeUrl(a.link))}
+          telegram={Object.values(telegramPostsByChannel).flat()}
+          saved={savedArticles}
+          amazon={amazonProducts}
+          youtubeFeeds={youtubeFeeds}
+          mutedKeywords={mutedKeywords}
+          onClose={() => setGlobalSearchOpen(false)}
+          onOpenArticle={handleOpenReader}
+          onOpenProduct={(id) => { handleOpenAmazonView(); handleSelectAmazonProduct(id); }}
+        />
+      )}
       <ReaderDrawer
         article={readerArticle}
         onClose={handleCloseReader}

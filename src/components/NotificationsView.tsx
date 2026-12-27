@@ -21,6 +21,7 @@ import {
   BACKGROUND_INTERVAL_OPTIONS,
   getNotificationPermissionState,
   hasNativeBackgroundSync,
+  hasNativeBackgroundDigest,
   normalizeTagLabel,
   openNativeBatterySettings,
   requestNotificationPermission,
@@ -55,7 +56,7 @@ interface NotificationsViewProps {
   showAppIcon?: boolean;
   digestSettings?: DigestSettings;
   onUpdateDigestSettings?: (next: DigestSettings) => void;
-  onSendDigestNow?: () => void;
+  onSendDigestNow?: () => boolean;
   mutedKeywords?: string[];
   onUpdateMutedKeywords?: (next: string[]) => void;
   groupDuplicates?: boolean;
@@ -748,7 +749,8 @@ export function NotificationsView({
                       <span className="font-mono tabular-nums font-semibold">
                         {formatDigestTime(digestSettings.hour, digestSettings.minute)}
                       </span>{' '}
-                      con le notizie principali.
+                      con le notizie non lette delle ultime 24 ore.
+                      {hasNativeBackgroundDigest() && (backgroundEnabled ? ' Anche in background, quando Android consente il controllo.' : ' Attiva i controlli in background per riceverlo a app chiusa.')}
                     </p>
                   </div>
                 </div>
@@ -821,8 +823,8 @@ export function NotificationsView({
                   <button
                     type="button"
                     onClick={() => {
-                      onSendDigestNow();
-                      setDigestTestNotice('Anteprima riepilogo inviata.');
+                      const sent = onSendDigestNow();
+                      setDigestTestNotice(sent ? 'Anteprima riepilogo inviata.' : 'Nessuna notizia recente non letta o notifiche non consentite.');
                       setTimeout(() => setDigestTestNotice(null), 2500);
                     }}
                     className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/30 transition-colors"

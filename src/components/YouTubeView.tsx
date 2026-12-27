@@ -22,12 +22,18 @@ import {
   type SuggestedYouTubeGroup,
   type YouTubeVideoItem,
 } from '../lib/youtube';
+import { formatFriendlyError } from '../lib/statusFormatting';
 import {
   formatRelativeTimeIt,
   isSafeHttpUrl,
   type Article,
   type FeedSource,
 } from '../types/feed';
+import {
+  SectionEmptyState,
+  SectionErrorBanner,
+  SectionLoadingState,
+} from './SectionState';
 
 interface YouTubeViewProps {
   youtubeFeeds: FeedSource[];
@@ -74,6 +80,7 @@ export function YouTubeView({
   const [videos, setVideos] = useState<YouTubeVideoItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [selectedChannelId, setSelectedChannelId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showManageChannels, setShowManageChannels] = useState(false);
@@ -108,7 +115,7 @@ export function YouTubeView({
       setLoading(true);
       setLoadError(null);
       try {
-        const { articles } = await fetchBatchFeeds(enabled, forceRefresh);
+        const { articles, feedStatuses, fetchedAt } = await fetchBatchFeeds(enabled, forceRefresh);
         const mapped: YouTubeVideoItem[] = articles.map((art) => {
           const vidMatch = art.link.match(
             /[?&]v=([a-zA-Z0-9_-]{6,20})|youtu\.be\/([a-zA-Z0-9_-]{6,20})/
@@ -132,11 +139,35 @@ export function YouTubeView({
         });
         mapped.sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
         setVideos(mapped);
+        const okCount = Array.isArray(feedStatuses)
+          ? feedStatuses.filter((s) => s.ok).length
+          : 0;
+        const failedStatuses = Array.isArray(feedStatuses)
+          ? feedStatuses.filter((s) => !s.ok)
+          : [];
+        if (okCount > 0 || !Array.isArray(feedStatuses) || feedStatuses.length === 0) {
+          setLastUpdated(fetchedAt || new Date().toISOString());
+        }
+        if (failedStatuses.length > 0) {
+          if (failedStatuses.length === 1) {
+            setLoadError(
+              formatFriendlyError(
+                failedStatuses[0].error,
+                'Un canale YouTube non ha risposto nell’ultimo aggiornamento.'
+              )
+            );
+          } else {
+            setLoadError(
+              `${failedStatuses.length} canali YouTube non hanno risposto nell’ultimo aggiornamento.`
+            );
+          }
+        }
       } catch (err) {
         setLoadError(
-          err instanceof Error && err.message
-            ? err.message
-            : 'Impossibile aggiornare i canali YouTube in questo momento.'
+          formatFriendlyError(
+            err instanceof Error ? err.message : null,
+            'Impossibile aggiornare i canali YouTube in questo momento.'
+          )
         );
       } finally {
         setLoading(false);
@@ -315,6 +346,14 @@ export function YouTubeView({
               {youtubeFeeds.length > 0
                 ? `${youtubeFeeds.length} ${youtubeFeeds.length === 1 ? 'canale seguito' : 'canali seguiti'}`
                 : 'Podcast e canali YouTube italiani'}
+              {lastUpdated && youtubeFeeds.length > 0 && (
+                <>
+                  <span aria-hidden="true" className="mx-2">
+                    ·
+                  </span>
+                  <span>Aggiornato {formatRelativeTimeIt(lastUpdated)}</span>
+                </>
+              )}
             </p>
             <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
               YouTube
@@ -364,21 +403,11 @@ export function YouTubeView({
 
       {/* Error Banner */}
       {loadError && (
-        <div
-          role="alert"
-          className="rounded-2xl bg-pal-royal/10 dark:bg-pal-amethyst/18 border border-pal-royal/35 dark:border-pal-lilac/35 p-4 flex flex-wrap items-center justify-between gap-3"
-        >
-          <p className="text-xs leading-relaxed text-pal-deep dark:text-pal-mist">
-            {loadError}
-          </p>
-          <button
-            type="button"
-            onClick={() => void loadChannels(true)}
-            className="px-3.5 py-1.5 rounded-lg bg-pal-royal text-pal-mist text-xs font-semibold"
-          >
-            Riprova
-          </button>
-        </div>
+        <SectionErrorBanner
+          message={loadError}
+          onRetry={() => void loadChannels(true)}
+          retryLoading={loading}
+        />
       )}
 
       {/* Manage YouTube RSS channels */}
@@ -486,21 +515,11 @@ export function YouTubeView({
 
       {/* Loading Skeletons */}
       {loading && videos.length === 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {[0, 1, 2, 3].map((n) => (
-            <div
-              key={n}
-              className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/70 dark:border-pal-amethyst/25 overflow-hidden animate-pulse"
-            >
-              <div className="aspect-video bg-pal-lilac/35 dark:bg-pal-deep" />
-              <div className="p-4 space-y-2">
-                <div className="h-3 w-28 rounded bg-pal-lilac/50 dark:bg-pal-amethyst/25" />
-                <div className="h-4 w-full rounded bg-pal-lilac/50 dark:bg-pal-amethyst/25" />
-                <div className="h-4 w-2/3 rounded bg-pal-lilac/35 dark:bg-pal-amethyst/20" />
-              </div>
-            </div>
-          ))}
-        </div>
+        <SectionLoadingState
+          variant="cards"
+          count={4}
+          label="Caricamento video YouTube…"
+        />
       ) : filteredVideos.length > 0 ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {filteredVideos.map((video) => {
@@ -599,18 +618,25 @@ export function YouTubeView({
           })}
         </div>
       ) : youtubeFeeds.length > 0 && !loading ? (
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-8 text-center space-y-2">
-          <p className="font-editorial text-lg font-semibold text-pal-deep dark:text-pal-mist">
-            {searchQuery.trim()
+        <SectionEmptyState
+          title={
+            searchQuery.trim()
               ? 'Nessun video trovato'
-              : 'Nessun video disponibile'}
-          </p>
-          <p className="text-xs text-pal-muted dark:text-pal-lilac">
-            {searchQuery.trim()
+              : 'Nessun video disponibile'
+          }
+          description={
+            searchQuery.trim()
               ? 'Prova a rimuovere la ricerca per vedere tutti i video.'
-              : 'Premi «Aggiorna» oppure verifica che il canale YouTube abbia video pubblici.'}
-          </p>
-        </div>
+              : 'Premi «Aggiorna ora» oppure verifica che il canale YouTube abbia video pubblici.'
+          }
+          actionLabel={searchQuery.trim() ? 'Mostra tutti' : 'Aggiorna ora'}
+          onAction={
+            searchQuery.trim()
+              ? () => setSearchQuery('')
+              : () => void loadChannels(true)
+          }
+          actionLoading={!searchQuery.trim() && loading}
+        />
       ) : null}
     </section>
   );

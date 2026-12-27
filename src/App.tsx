@@ -157,6 +157,21 @@ import {
 } from './lib/notifications';
 import { getRecommendedSites } from './lib/recommendations';
 import {
+  formatFriendlyError,
+  loadAmazonLastSuccessMap,
+  loadFeedLastSuccessMap,
+  loadNavVisibility,
+  saveAmazonLastSuccessMap,
+  saveFeedLastSuccessMap,
+  saveNavVisibility,
+  type NavVisibility,
+} from './lib/statusFormatting';
+import {
+  SectionEmptyState,
+  SectionErrorBanner,
+  SectionLoadingState,
+} from './components/SectionState';
+import {
   formatRelativeTimeIt,
   getSwatchByIndex,
   getSwatchForCategory,
@@ -236,6 +251,16 @@ export default function App() {
   const [loadingFeeds, setLoadingFeeds] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+  const [navVisibility, setNavVisibility] = useState<NavVisibility>(() =>
+    loadNavVisibility()
+  );
+  const [feedLastSuccessMap, setFeedLastSuccessMap] = useState<Record<string, string>>(
+    () => loadFeedLastSuccessMap()
+  );
+  const [amazonLastSuccessMap, setAmazonLastSuccessMap] = useState<Record<string, string>>(
+    () => loadAmazonLastSuccessMap()
+  );
+  const [telegramLastUpdated, setTelegramLastUpdated] = useState<string | null>(null);
 
   const [selectedCategory, setSelectedCategory] = useState<string>('Tutti');
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
@@ -585,11 +610,17 @@ export default function App() {
           processTagNotifications(hasSeededKeysRef.current ? newlyAdded : merged);
         }
 
+        const nowIso = data.fetchedAt || new Date().toISOString();
         const statusMap: Record<string, FeedFetchStatus> = {};
+        let succeededCount = 0;
+        const okUpdates: Record<string, string> = {};
         if (Array.isArray(data.feedStatuses)) {
           for (const st of data.feedStatuses as FeedFetchStatus[]) {
             statusMap[st.feedId] = st;
-            if (!st.ok && st.error) {
+            if (st.ok) {
+              succeededCount += 1;
+              okUpdates[st.feedId] = nowIso;
+            } else if (st.error) {
               const failedFeed = enabledFeeds.find((f) => f.id === st.feedId);
               logAppError({
                 source: 'rss',
@@ -600,9 +631,17 @@ export default function App() {
           }
         }
         setFeedStatuses(statusMap);
-        const nowIso = data.fetchedAt || new Date().toISOString();
-        setLastUpdated(nowIso);
-        lastUpdatedMsRef.current = Date.now();
+        if (Object.keys(okUpdates).length > 0) {
+          setFeedLastSuccessMap((prev) => {
+            const next = { ...prev, ...okUpdates };
+            saveFeedLastSuccessMap(next);
+            return next;
+          });
+        }
+        if (succeededCount > 0 || !Array.isArray(data.feedStatuses) || data.feedStatuses.length === 0) {
+          setLastUpdated(nowIso);
+          lastUpdatedMsRef.current = Date.now();
+        }
         setFetchError(null);
       } catch (err) {
         if (controller.signal.aborted || requestSeq !== fetchSeqRef.current) {
@@ -691,6 +730,9 @@ export default function App() {
       );
 
       setTelegramStatuses((prev) => ({ ...prev, ...nextStatuses }));
+      if (Object.values(nextStatuses).some((st) => st.ok)) {
+        setTelegramLastUpdated(new Date().toISOString());
+      }
       if (Object.keys(postsMap).length > 0) {
         const nextPosts = { ...telegramPostsRef.current, ...postsMap };
         telegramPostsRef.current = nextPosts;
@@ -853,6 +895,13 @@ export default function App() {
         notifyAmazonPriceDrop(ev.product, ev.prevPrice, ev.newPrice, ev.hitTarget);
       }
 
+      if (result.ok && result.price !== null) {
+        setAmazonLastSuccessMap((prev) => {
+          const next = { ...prev, [productId]: nowIso };
+          saveAmazonLastSuccessMap(next);
+          return next;
+        });
+      }
       setAmazonStatuses((prev) => ({
         ...prev,
         [productId]: { productId, checking: false, ok: true },
@@ -1230,6 +1279,20 @@ export default function App() {
     setActiveView('amazon');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
+
+  const handleUpdateNavVisibility = useCallback(
+    (next: NavVisibility) => {
+      setNavVisibility(next);
+      saveNavVisibility(next);
+      setActiveView((prev) => {
+        if (prev === 'telegram' && !next.telegram) return 'feed';
+        if (prev === 'youtube' && !next.youtube) return 'feed';
+        if (prev === 'amazon' && !next.amazon) return 'feed';
+        return prev;
+      });
+    },
+    []
+  );
 
   const handleCloseDrawer = useCallback(() => {
     setDrawerOpen(false);
@@ -2848,40 +2911,55 @@ export default function App() {
 
               {/* Fetch Error */}
               {fetchError && (
-                <div
-                  role="alert"
-                  className="rounded-2xl bg-pal-royal/10 dark:bg-pal-amethyst/18 border border-pal-royal/35 dark:border-pal-lilac/35 p-4 flex items-center justify-between gap-4"
-                >
-                  <p className="text-sm text-pal-deep dark:text-pal-mist">
-                    {fetchError}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => fetchAllFeeds(true)}
-                    className="px-3.5 py-1.5 rounded-lg bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold whitespace-nowrap shrink-0"
-                  >
-                    Riprova
-                  </button>
-                </div>
+                <SectionErrorBanner
+                  message={formatFriendlyError(
+                    fetchError,
+                    'Impossibile aggiornare i feed in questo momento.'
+                  )}
+                  onRetry={() => void fetchAllFeeds(true)}
+                  retryLoading={loadingFeeds}
+                />
               )}
+
+              {/* Partial feed errors */}
+              {!fetchError &&
+                enabledFeeds.some(
+                  (f) => feedStatuses[f.id] && !feedStatuses[f.id].ok
+                ) && (() => {
+                  const failedFeeds = enabledFeeds.filter(
+                    (f) => feedStatuses[f.id] && !feedStatuses[f.id].ok
+                  );
+                  const firstErr = failedFeeds[0]
+                    ? formatFriendlyError(
+                        feedStatuses[failedFeeds[0].id]?.error,
+                        'Feed temporaneamente non raggiungibile.'
+                      )
+                    : undefined;
+                  return (
+                    <SectionErrorBanner
+                      message={
+                        failedFeeds.length === 1
+                          ? `Impossibile aggiornare ${failedFeeds[0].name}.`
+                          : `${failedFeeds.length} feed non si sono aggiornati correttamente.`
+                      }
+                      detail={
+                        failedFeeds.length === 1
+                          ? firstErr
+                          : `${failedFeeds.map((f) => f.name).slice(0, 3).join(', ')}${failedFeeds.length > 3 ? '…' : ''}`
+                      }
+                      onRetry={() => void fetchAllFeeds(true)}
+                      retryLoading={loadingFeeds}
+                    />
+                  );
+                })()}
 
               {/* Loading Skeletons or Article Stream */}
               {loadingFeeds && articles.length === 0 ? (
-                <div className="space-y-4">
-                  {[0, 1, 2, 3].map((n) => (
-                    <div
-                      key={n}
-                      className={`rounded-2xl border overflow-hidden animate-pulse ${getSwatchByIndex(n).cardClass}`}
-                    >
-                      <div className="bg-pal-lilac/35 dark:bg-pal-deep aspect-[16/9]" />
-                      <div className="space-y-2.5 p-5">
-                        <div className="h-3 w-36 rounded bg-pal-lilac/55 dark:bg-pal-amethyst/25" />
-                        <div className="h-5 w-11/12 rounded bg-pal-lilac/55 dark:bg-pal-amethyst/25" />
-                        <div className="h-5 w-2/3 rounded bg-pal-lilac/40 dark:bg-pal-amethyst/20" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <SectionLoadingState
+                  variant="articles"
+                  count={4}
+                  label="Caricamento articoli…"
+                />
               ) : !showSavedOnly && library.feeds.length === 0 ? (
                 <WelcomeOnboarding
                   onAddStarterFeeds={handleAddStarterFeeds}
@@ -2890,42 +2968,39 @@ export default function App() {
                   onOpenAmazon={handleOpenAmazonView}
                 />
               ) : filteredArticles.length === 0 ? (
-                <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 p-10 text-center">
-                  <h2 className="font-editorial text-xl font-semibold text-pal-deep dark:text-pal-mist">
-                    {showSavedOnly
+                <SectionEmptyState
+                  title={
+                    showSavedOnly
                       ? searchQuery.trim()
                         ? 'Nessun articolo salvato trovato'
                         : 'Nessun articolo salvato'
-                      : 'Nessun articolo trovato'}
-                  </h2>
-                  <p className="mt-2 text-sm text-pal-muted dark:text-pal-lilac">
-                    {showSavedOnly
+                      : 'Nessun articolo trovato'
+                  }
+                  description={
+                    showSavedOnly
                       ? searchQuery.trim()
                         ? 'Prova a rimuovere la ricerca per rivedere tutti gli articoli salvati.'
                         : 'Tocca l’icona del segnalibro su un articolo per ritrovarlo qui in qualsiasi momento.'
-                      : 'Prova a cambiare filtro o a rimuovere la ricerca.'}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (showSavedOnly && searchQuery.trim()) {
-                        setSearchQuery('');
-                      } else {
-                        setShowSavedOnly(false);
-                        setSelectedCategory('Tutti');
-                        setSelectedSourceId(null);
-                        setSearchQuery('');
-                      }
-                    }}
-                    className="mt-4 px-4 py-2 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-sm font-medium text-pal-mist dark:text-pal-dark-bg transition-colors"
-                  >
-                    {showSavedOnly
+                      : 'Prova a cambiare filtro o a rimuovere la ricerca.'
+                  }
+                  actionLabel={
+                    showSavedOnly
                       ? searchQuery.trim()
                         ? 'Mostra tutti i salvati'
                         : 'Torna al feed'
-                      : 'Mostra tutto'}
-                  </button>
-                </div>
+                      : 'Mostra tutto'
+                  }
+                  onAction={() => {
+                    if (showSavedOnly && searchQuery.trim()) {
+                      setSearchQuery('');
+                    } else {
+                      setShowSavedOnly(false);
+                      setSelectedCategory('Tutti');
+                      setSelectedSourceId(null);
+                      setSearchQuery('');
+                    }
+                  }}
+                />
               ) : (
                 /* Unified Discover Infinite Stream (same layout on smartphone and tablet) */
                 <div className={isMinimal ? 'space-y-0' : 'space-y-4'}>
@@ -3020,6 +3095,7 @@ export default function App() {
             statuses={telegramStatuses}
             postsByChannel={telegramPostsByChannel}
             loading={loadingTelegram}
+            lastUpdated={telegramLastUpdated}
             globalTags={Array.from(
               new Set([
                 ...(notificationSettings.telegramGlobalTags ?? []),
@@ -3071,6 +3147,7 @@ export default function App() {
           <AmazonView
             products={amazonProducts}
             statuses={amazonStatuses}
+            lastSuccessMap={amazonLastSuccessMap}
             checkingAll={checkingAmazonAll}
             openedProductId={openedAmazonProductId}
             onSelectProduct={handleSelectAmazonProduct}
@@ -3133,6 +3210,8 @@ export default function App() {
             onSetTextSize={library.setTextSize}
             fontPreset={library.fontPreset}
             onSetFontPreset={library.setFontPreset}
+            navVisibility={navVisibility}
+            onUpdateNavVisibility={handleUpdateNavVisibility}
             ttsVoice={library.ttsVoice}
             onSetTtsVoice={library.setTtsVoice}
             ttsDeviceVoiceUri={library.ttsDeviceVoiceUri}
@@ -3205,6 +3284,8 @@ export default function App() {
               <SitesView
                 feeds={library.feeds}
                 feedStatuses={feedStatuses}
+                lastSuccessMap={feedLastSuccessMap}
+                onRetryAll={handleRefreshFeeds}
                 allCategories={library.allCategories}
                 customCategories={library.customCategories}
                 onAddFeed={library.requestAddFeed}
@@ -3270,7 +3351,24 @@ export default function App() {
             : 'bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-md border-pal-lilac/65 dark:border-pal-amethyst/25'
         }`}
       >
-        <div className="max-w-xl mx-auto grid grid-cols-6 h-16 px-1 items-center gap-0.5">
+        <div
+          className={`max-w-xl mx-auto grid ${
+            (() => {
+              const count =
+                3 +
+                (navVisibility.telegram ? 1 : 0) +
+                (navVisibility.youtube ? 1 : 0) +
+                (navVisibility.amazon ? 1 : 0);
+              return count === 3
+                ? 'grid-cols-3'
+                : count === 4
+                  ? 'grid-cols-4'
+                  : count === 5
+                    ? 'grid-cols-5'
+                    : 'grid-cols-6';
+            })()
+          } h-16 px-1 items-center gap-0.5`}
+        >
           <button
             type="button"
             onClick={handleOpenFeedView}
@@ -3293,79 +3391,85 @@ export default function App() {
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={handleOpenTelegramView}
-            aria-current={activeView === 'telegram' ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
-              activeView === 'telegram'
-                ? isMinimal
-                  ? 'font-bold text-pal-royal dark:text-pal-amethyst'
-                  : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
-                : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
-            }`}
-          >
-            <Send className="w-5 h-5" />
-            <span>Telegram</span>
-            {isMinimal && activeView === 'telegram' && (
-              <span
-                aria-hidden="true"
-                className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
-              />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleOpenYouTubeView}
-            aria-current={activeView === 'youtube' ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
-              activeView === 'youtube'
-                ? isMinimal
-                  ? 'font-bold text-pal-royal dark:text-pal-amethyst'
-                  : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
-                : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
-            }`}
-          >
-            <Video className="w-5 h-5" />
-            <span>YouTube</span>
-            {isMinimal && activeView === 'youtube' && (
-              <span
-                aria-hidden="true"
-                className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
-              />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleOpenAmazonView}
-            aria-current={activeView === 'amazon' ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
-              activeView === 'amazon'
-                ? isMinimal
-                  ? 'font-bold text-pal-royal dark:text-pal-amethyst'
-                  : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
-                : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
-            }`}
-          >
-            <div className="relative">
-              <ShoppingBag className="w-5 h-5" />
-              {unreadAmazonDropsCount > 0 && (
+          {navVisibility.telegram && (
+            <button
+              type="button"
+              onClick={handleOpenTelegramView}
+              aria-current={activeView === 'telegram' ? 'page' : undefined}
+              className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
+                activeView === 'telegram'
+                  ? isMinimal
+                    ? 'font-bold text-pal-royal dark:text-pal-amethyst'
+                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
+                  : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
+              }`}
+            >
+              <Send className="w-5 h-5" />
+              <span>Telegram</span>
+              {isMinimal && activeView === 'telegram' && (
                 <span
-                  aria-label={`${unreadAmazonDropsCount} prezzi in calo`}
-                  className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-emerald-600 ring-2 ring-pal-mist dark:ring-pal-dark-bg"
+                  aria-hidden="true"
+                  className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
                 />
               )}
-            </div>
-            <span>Amazon</span>
-            {isMinimal && activeView === 'amazon' && (
-              <span
-                aria-hidden="true"
-                className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
-              />
-            )}
-          </button>
+            </button>
+          )}
+
+          {navVisibility.youtube && (
+            <button
+              type="button"
+              onClick={handleOpenYouTubeView}
+              aria-current={activeView === 'youtube' ? 'page' : undefined}
+              className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
+                activeView === 'youtube'
+                  ? isMinimal
+                    ? 'font-bold text-pal-royal dark:text-pal-amethyst'
+                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
+                  : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
+              }`}
+            >
+              <Video className="w-5 h-5" />
+              <span>YouTube</span>
+              {isMinimal && activeView === 'youtube' && (
+                <span
+                  aria-hidden="true"
+                  className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
+                />
+              )}
+            </button>
+          )}
+
+          {navVisibility.amazon && (
+            <button
+              type="button"
+              onClick={handleOpenAmazonView}
+              aria-current={activeView === 'amazon' ? 'page' : undefined}
+              className={`relative flex flex-col items-center justify-center min-h-[46px] rounded-xl gap-0.5 text-[10px] sm:text-[11px] whitespace-nowrap transition-colors ${
+                activeView === 'amazon'
+                  ? isMinimal
+                    ? 'font-bold text-pal-royal dark:text-pal-amethyst'
+                    : 'font-semibold text-pal-royal dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-royal/55'
+                  : 'font-medium text-pal-muted dark:text-pal-lilac/75 hover:text-pal-deep dark:hover:text-pal-mist'
+              }`}
+            >
+              <div className="relative">
+                <ShoppingBag className="w-5 h-5" />
+                {unreadAmazonDropsCount > 0 && (
+                  <span
+                    aria-label={`${unreadAmazonDropsCount} prezzi in calo`}
+                    className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-emerald-600 ring-2 ring-pal-mist dark:ring-pal-dark-bg"
+                  />
+                )}
+              </div>
+              <span>Amazon</span>
+              {isMinimal && activeView === 'amazon' && (
+                <span
+                  aria-hidden="true"
+                  className="h-1 w-1 rounded-full bg-pal-royal dark:bg-pal-amethyst"
+                />
+              )}
+            </button>
+          )}
 
           <button
             type="button"
@@ -3454,6 +3558,7 @@ export default function App() {
           onOpenAmazon={handleOpenAmazonView}
           onOpenAlerts={handleOpenAlertsView}
           onOpenSettings={handleOpenSettingsView}
+          navVisibility={navVisibility}
         />
       )}
 

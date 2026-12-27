@@ -19,8 +19,10 @@ import {
 import { discoverFeed } from '../lib/clientRss';
 import { logAppError } from '../lib/errorLogger';
 import { DISCOVERY_CATALOG, type CatalogPublication } from '../lib/recommendations';
+import { formatFriendlyError } from '../lib/statusFormatting';
 import {
   CATEGORIES,
+  formatRelativeTimeIt,
   getSwatchForCategory,
   isSafeHttpUrl,
   type DiscoveredFeed,
@@ -29,10 +31,13 @@ import {
 } from '../types/feed';
 import { AddSiteModal } from './AddSiteModal';
 import { SourceFavicon } from './ArticleImage';
+import { SectionEmptyState, SectionErrorBanner } from './SectionState';
 
 interface SitesViewProps {
   feeds: FeedSource[];
   feedStatuses: Record<string, FeedFetchStatus>;
+  lastSuccessMap?: Record<string, string>;
+  onRetryAll?: () => void;
   allCategories: string[];
   customCategories: string[];
   onAddFeed: (
@@ -69,6 +74,8 @@ function extractHostSafe(rawUrl: string): string {
 export function SitesView({
   feeds,
   feedStatuses,
+  lastSuccessMap,
+  onRetryAll,
   allCategories,
   customCategories,
   onAddFeed,
@@ -376,6 +383,14 @@ export function SitesView({
     );
   };
 
+  const failedEnabledFeeds = useMemo(
+    () =>
+      feeds.filter(
+        (f) => f.enabled && feedStatuses[f.id] && !feedStatuses[f.id].ok
+      ),
+    [feeds, feedStatuses]
+  );
+
   const trimmedQuery = siteQuery.trim();
   const canTryManualAddress =
     Boolean(trimmedQuery) &&
@@ -429,6 +444,25 @@ export function SitesView({
           </div>
         </div>
       </div>
+
+      {failedEnabledFeeds.length > 0 && (
+        <SectionErrorBanner
+          message={
+            failedEnabledFeeds.length === 1
+              ? `Il feed «${failedEnabledFeeds[0].name}» non ha risposto nell’ultimo aggiornamento.`
+              : `${failedEnabledFeeds.length} feed attivi non hanno risposto nell’ultimo aggiornamento.`
+          }
+          detail={
+            failedEnabledFeeds.length === 1
+              ? formatFriendlyError(
+                  feedStatuses[failedEnabledFeeds[0].id]?.error,
+                  'Feed temporaneamente non raggiungibile.'
+                )
+              : 'Tocca una riga con «Errore» per vedere i dettagli e l’ultimo aggiornamento riuscito.'
+          }
+          onRetry={onRetryAll}
+        />
+      )}
 
       {/* Inline Site Search & Quick-Add Engine */}
       <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/85 dark:border-pal-amethyst/30 p-4 space-y-3">
@@ -804,24 +838,33 @@ export function SitesView({
 
       {/* Sites Grouped by Category (Compact Rows) */}
       {feeds.length === 0 ? (
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-6">
-          <p className="text-sm text-pal-muted dark:text-pal-lilac">
-            Qui appariranno i siti che aggiungi, divisi automaticamente nelle categorie che scegli.
-          </p>
-        </div>
+        <SectionEmptyState
+          title="Nessun sito salvato"
+          description="Qui appariranno i siti che aggiungi, divisi automaticamente nelle categorie che scegli."
+          actionLabel="Aggiungi sito"
+          onAction={() => setAddModalOpen(true)}
+        />
       ) : groupedFeeds.length === 0 ? (
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-6 space-y-2">
-          <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist">
-            {normalizedListFilter
+        <SectionEmptyState
+          title={
+            normalizedListFilter
               ? `Nessun sito trovato per «${listFilter.trim()}»`
-              : `Nessun sito in «${effectiveCategory}»`}
-          </p>
-          <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-            {normalizedListFilter
+              : `Nessun sito in «${effectiveCategory}»`
+          }
+          description={
+            normalizedListFilter
               ? 'Prova a cambiare o rimuovere il filtro qui sopra.'
-              : 'Torna su «Tutte» per spostare un sito esistente in questa categoria, oppure aggiungine uno nuovo con il tasto «+ Aggiungi sito» qui sopra.'}
-          </p>
-        </div>
+              : 'Torna su «Tutte» per spostare un sito esistente in questa categoria, oppure aggiungine uno nuovo.'
+          }
+          actionLabel={normalizedListFilter ? 'Rimuovi filtro' : 'Mostra tutte'}
+          onAction={() => {
+            if (normalizedListFilter) {
+              setListFilter('');
+            } else {
+              setActiveCategory('Tutte');
+            }
+          }}
+        />
       ) : (
         <div className="space-y-3.5">
           {groupedFeeds.map((group) => {
@@ -998,18 +1041,27 @@ export function SitesView({
                                 )}
                               </div>
 
-                              {status && feed.enabled && (
-                                <p className="text-[11px] text-pal-muted dark:text-pal-lilac">
-                                  {status.ok ? (
-                                    <span className="font-mono tabular-nums">
+                              {feed.enabled && (status || lastSuccessMap?.[feed.id]) && (
+                                <div className="text-[11px] space-y-0.5 text-pal-muted dark:text-pal-lilac">
+                                  {status?.ok ? (
+                                    <p className="font-mono tabular-nums">
                                       {status.count} articoli caricati
-                                    </span>
-                                  ) : (
-                                    <span className="text-amber-700 dark:text-amber-400 font-medium">
-                                      {status.error || 'Feed non raggiungibile'}
-                                    </span>
+                                    </p>
+                                  ) : status && !status.ok ? (
+                                    <p className="text-amber-700 dark:text-amber-400 font-medium">
+                                      {formatFriendlyError(
+                                        status.error,
+                                        'Feed temporaneamente non raggiungibile.'
+                                      )}
+                                    </p>
+                                  ) : null}
+                                  {lastSuccessMap?.[feed.id] && (
+                                    <p>
+                                      Ultimo aggiornamento riuscito:{' '}
+                                      {formatRelativeTimeIt(lastSuccessMap[feed.id])}
+                                    </p>
                                   )}
-                                </p>
+                                </div>
                               )}
 
                               <div className="flex flex-wrap items-center gap-2">

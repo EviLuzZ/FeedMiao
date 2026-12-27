@@ -39,12 +39,19 @@ import {
 } from '../lib/amazon';
 import { APP_ICON_URL, APP_NAME } from '../lib/appInfo';
 import { useBackHandler } from '../lib/backNavigation';
+import { formatFriendlyError } from '../lib/statusFormatting';
 import { formatRelativeTimeIt, isSafeHttpUrl } from '../types/feed';
 import { AmazonMiniSparkline, AmazonPriceChart } from './AmazonPriceChart';
+import {
+  SectionEmptyState,
+  SectionErrorBanner,
+  SectionLoadingState,
+} from './SectionState';
 
 interface AmazonViewProps {
   products: AmazonProduct[];
   statuses: Record<string, AmazonProductStatus>;
+  lastSuccessMap?: Record<string, string>;
   checkingAll: boolean;
   openedProductId: string | null;
   onSelectProduct: (productId: string | null) => void;
@@ -133,6 +140,7 @@ function ProductThumb({
 export function AmazonView({
   products,
   statuses,
+  lastSuccessMap,
   checkingAll,
   openedProductId,
   onSelectProduct,
@@ -238,6 +246,11 @@ export function AmazonView({
 
   const targetCount = useMemo(
     () => products.filter((p) => computePriceStats(p).hitTarget).length,
+    [products]
+  );
+
+  const failedProducts = useMemo(
+    () => products.filter((p) => Boolean(p.lastError)),
     [products]
   );
 
@@ -1011,6 +1024,15 @@ export function AmazonView({
                     </span>
                   </>
                 )}
+                {lastSuccessMap?.[openedProduct.id] && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      Ultimo aggiornamento riuscito{' '}
+                      {formatRelativeTimeIt(lastSuccessMap[openedProduct.id])}
+                    </span>
+                  </>
+                )}
               </div>
 
               <h1 className="font-editorial text-xl sm:text-2xl font-semibold leading-snug text-pal-deep dark:text-pal-mist">
@@ -1156,9 +1178,23 @@ export function AmazonView({
             </form>
           )}
 
-          {(openedProduct.lastError || detailFeedback) && (
-            <p className="text-xs leading-relaxed text-pal-royal dark:text-pal-lilac">
-              {detailFeedback || openedProduct.lastError}
+          {openedProduct.lastError && (
+            <SectionErrorBanner
+              message={formatFriendlyError(
+                openedProduct.lastError,
+                'Prezzo momentaneamente non leggibile su questa pagina.'
+              )}
+              onRetry={() => void triggerRefreshWithVerify(openedProduct)}
+              retryLoading={Boolean(st?.checking)}
+            />
+          )}
+
+          {detailFeedback && (
+            <p
+              role="status"
+              className="text-xs leading-relaxed text-pal-royal dark:text-pal-lilac"
+            >
+              {detailFeedback}
             </p>
           )}
         </div>
@@ -1680,6 +1716,33 @@ export function AmazonView({
       {/* Add form (always open on empty state, toggleable otherwise) */}
       {(products.length === 0 || showAddForm) && addCard}
 
+      {checkingAll && products.length > 0 && (
+        <SectionLoadingState
+          variant="compact"
+          label="Controllo prezzi Amazon in corso…"
+        />
+      )}
+
+      {!checkingAll && failedProducts.length > 0 && (
+        <SectionErrorBanner
+          message={
+            failedProducts.length === 1
+              ? `Impossibile aggiornare il prezzo di «${failedProducts[0].title}».`
+              : `${failedProducts.length} prodotti Amazon hanno avuto un errore nell’ultimo controllo.`
+          }
+          detail={
+            failedProducts.length === 1
+              ? formatFriendlyError(
+                  failedProducts[0].lastError,
+                  'Prezzo momentaneamente non leggibile.'
+                )
+              : 'L’ultimo prezzo noto rimane salvato. Tocca un prodotto per vedere i dettagli o aggiornarlo manualmente.'
+          }
+          onRetry={() => void onRefreshAll()}
+          retryLoading={checkingAll}
+        />
+      )}
+
       {/* Filter Tabs */}
       {products.length > 0 && (
         <div
@@ -1730,14 +1793,15 @@ export function AmazonView({
 
       {/* Product List */}
       {products.length > 0 && filteredProducts.length === 0 ? (
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 p-10 text-center space-y-2">
-          <h2 className="font-editorial text-lg font-semibold text-pal-deep dark:text-pal-mist">
-            Nessun articolo corrisponde al filtro
-          </h2>
-          <p className="text-xs text-pal-muted dark:text-pal-lilac">
-            Prova a cambiare scheda o a rimuovere la ricerca.
-          </p>
-        </div>
+        <SectionEmptyState
+          title="Nessun articolo corrisponde al filtro"
+          description="Prova a cambiare scheda o a rimuovere la ricerca."
+          actionLabel="Mostra tutti"
+          onAction={() => {
+            setFilterMode('all');
+            setSearchQuery('');
+          }}
+        />
       ) : (
         <div className="grid grid-cols-1 gap-3.5">
           {filteredProducts.map((product) => {
@@ -1859,6 +1923,12 @@ export function AmazonView({
                             ? `Obiettivo ${formatAmazonPrice(product.targetPrice, product.currency)}`
                             : 'Grafico attivo dal prossimo controllo'}
                     </p>
+                    {lastSuccessMap?.[product.id] && (
+                      <p className="text-[10.5px] text-pal-subtle dark:text-pal-lilac/75 truncate">
+                        Ultimo aggiornamento riuscito:{' '}
+                        {formatRelativeTimeIt(lastSuccessMap[product.id])}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">

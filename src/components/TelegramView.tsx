@@ -19,6 +19,7 @@ import {
   type TelegramChannel,
   type TelegramChannelStatus,
 } from '../lib/telegram';
+import { formatFriendlyError } from '../lib/statusFormatting';
 import {
   formatRelativeTimeIt,
   isSafeHttpUrl,
@@ -27,6 +28,11 @@ import {
 import { APP_ICON_URL, APP_NAME } from '../lib/appInfo';
 import { SourceFavicon } from './ArticleImage';
 import { DiscoverCard } from './DiscoverCard';
+import {
+  SectionEmptyState,
+  SectionErrorBanner,
+  SectionLoadingState,
+} from './SectionState';
 import { TelegramImportModal } from './TelegramImportModal';
 import { TelegramManagePanel } from './TelegramManagePanel';
 
@@ -35,6 +41,7 @@ interface TelegramViewProps {
   statuses: Record<string, TelegramChannelStatus>;
   postsByChannel: Record<string, Article[]>;
   loading: boolean;
+  lastUpdated?: string | null;
   globalTags: string[];
   notificationSettings: NotificationSettings;
   onUpdateNotificationSettings: (next: NotificationSettings) => void;
@@ -66,6 +73,7 @@ export function TelegramView({
   statuses,
   postsByChannel,
   loading,
+  lastUpdated,
   globalTags,
   notificationSettings,
   onUpdateNotificationSettings,
@@ -116,6 +124,12 @@ export function TelegramView({
   const activeChannels = useMemo(
     () => channels.filter((ch) => ch.enabled),
     [channels]
+  );
+
+  const failedActiveChannels = useMemo(
+    () =>
+      activeChannels.filter((ch) => statuses[ch.id] && !statuses[ch.id].ok),
+    [activeChannels, statuses]
   );
 
   const openedChannel = useMemo(
@@ -466,62 +480,52 @@ export function TelegramView({
         </div>
 
         {st && !st.ok && openedChannel.enabled && (
-          <div
-            role="alert"
-            className="rounded-2xl bg-pal-royal/10 dark:bg-pal-amethyst/18 border border-pal-royal/35 dark:border-pal-lilac/35 p-4 flex items-center justify-between gap-4"
-          >
-            <p className="text-xs sm:text-sm text-pal-deep dark:text-pal-mist">
-              {st.error || 'Canale temporaneamente non raggiungibile.'}
-            </p>
-            <button
-              type="button"
-              onClick={onRefreshAll}
-              disabled={loading}
-              className="px-3.5 py-1.5 rounded-lg bg-pal-deep dark:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold whitespace-nowrap shrink-0"
-            >
-              Riprova
-            </button>
-          </div>
+          <SectionErrorBanner
+            message={formatFriendlyError(
+              st.error,
+              'Canale temporaneamente non raggiungibile.'
+            )}
+            onRetry={onRefreshAll}
+            retryLoading={loading}
+          />
         )}
 
         {loading && allChannelPosts.length === 0 ? (
-          <div className="grid grid-cols-1 gap-4">
-            {[0, 1, 2].map((n) => (
-              <div
-                key={n}
-                className="rounded-2xl border border-pal-lilac/65 dark:border-pal-amethyst/20 bg-white dark:bg-pal-dark-card p-5 animate-pulse space-y-3"
-              >
-                <div className="h-32 w-full rounded-xl bg-pal-lilac/40 dark:bg-pal-amethyst/20" />
-                <div className="h-3 w-28 rounded bg-pal-lilac/50 dark:bg-pal-amethyst/25" />
-                <div className="h-4 w-11/12 rounded bg-pal-lilac/50 dark:bg-pal-amethyst/25" />
-                <div className="h-4 w-3/4 rounded bg-pal-lilac/35 dark:bg-pal-amethyst/18" />
-              </div>
-            ))}
-          </div>
+          <SectionLoadingState
+            variant="cards"
+            count={3}
+            label="Caricamento post Telegram…"
+          />
         ) : openedChannelPosts.length === 0 ? (
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 p-10 text-center space-y-2">
-            <h2 className="font-editorial text-xl font-semibold text-pal-deep dark:text-pal-mist">
-              {postSearch.trim()
+          <SectionEmptyState
+            title={
+              postSearch.trim()
                 ? 'Nessun articolo trovato'
-                : 'Nessun articolo disponibile'}
-            </h2>
-            <p className="text-sm text-pal-muted dark:text-pal-lilac">
-              {postSearch.trim()
+                : 'Nessun articolo disponibile'
+            }
+            description={
+              postSearch.trim()
                 ? 'Prova a modificare o rimuovere la ricerca.'
                 : !openedChannel.enabled
                   ? 'Questo canale è in pausa. Riattivalo dalle Opzioni per scaricare nuovi post.'
-                  : 'Tocca Aggiorna per scaricare gli ultimi post pubblicati dal canale.'}
-            </p>
-            {postSearch.trim() && (
-              <button
-                type="button"
-                onClick={() => setPostSearch('')}
-                className="mt-2 px-4 py-2 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-xs font-semibold text-pal-mist dark:text-pal-dark-bg transition-colors"
-              >
-                Mostra tutti i post
-              </button>
-            )}
-          </div>
+                  : 'Tocca Aggiorna per scaricare gli ultimi post pubblicati dal canale.'
+            }
+            actionLabel={
+              postSearch.trim()
+                ? 'Mostra tutti i post'
+                : openedChannel.enabled
+                  ? 'Aggiorna ora'
+                  : undefined
+            }
+            onAction={
+              postSearch.trim()
+                ? () => setPostSearch('')
+                : openedChannel.enabled
+                  ? onRefreshAll
+                  : undefined
+            }
+            actionLoading={!postSearch.trim() && loading}
+          />
         ) : (
           <div className={minimal ? 'space-y-0' : 'space-y-4'}>
             {openedChannelPosts.map((post, idx) => {
@@ -587,6 +591,14 @@ export function TelegramView({
                   <span className="font-mono tabular-nums">
                     {allConfiguredTags.length} tag
                   </span>
+                </>
+              )}
+              {lastUpdated && (
+                <>
+                  <span aria-hidden="true" className="mx-2">
+                    ·
+                  </span>
+                  <span>Aggiornato {formatRelativeTimeIt(lastUpdated)}</span>
                 </>
               )}
             </p>
@@ -666,6 +678,26 @@ export function TelegramView({
         </div>
       </div>
 
+      {failedActiveChannels.length > 0 && (
+        <SectionErrorBanner
+          message={
+            failedActiveChannels.length === 1
+              ? `Il canale «${failedActiveChannels[0].name}» non ha risposto nell’ultimo aggiornamento.`
+              : `${failedActiveChannels.length} canali Telegram non hanno risposto nell’ultimo aggiornamento.`
+          }
+          detail={
+            failedActiveChannels.length === 1
+              ? formatFriendlyError(
+                  statuses[failedActiveChannels[0].id]?.error,
+                  'Canale temporaneamente non raggiungibile.'
+                )
+              : 'Gli ultimi messaggi salvati restano disponibili qui sotto.'
+          }
+          onRetry={onRefreshAll}
+          retryLoading={loading}
+        />
+      )}
+
       {/* Section Tabs: Canali vs Risultati tag */}
       <div
         role="tablist"
@@ -732,15 +764,18 @@ export function TelegramView({
       </div>
 
       {section === 'channels' ? (
-        filteredChannels.length === 0 ? (
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 p-10 text-center space-y-2">
-            <h2 className="font-editorial text-lg font-semibold text-pal-deep dark:text-pal-mist">
-              Nessun canale trovato
-            </h2>
-            <p className="text-xs text-pal-muted dark:text-pal-lilac">
-              Prova a rimuovere la ricerca per rivedere tutti i canali.
-            </p>
-          </div>
+        loading && Object.keys(postsByChannel).length === 0 ? (
+          <SectionLoadingState
+            variant="compact"
+            label="Aggiornamento canali Telegram…"
+          />
+        ) : filteredChannels.length === 0 ? (
+          <SectionEmptyState
+            title="Nessun canale trovato"
+            description="Prova a rimuovere la ricerca per rivedere tutti i canali."
+            actionLabel="Mostra tutti"
+            onAction={() => setChannelSearch('')}
+          />
         ) : (
           <div className="grid grid-cols-1 gap-3.5">
             {filteredChannels.map((ch) => {
@@ -925,37 +960,26 @@ export function TelegramView({
               )}
 
               {filteredTagEntries.length === 0 ? (
-                <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 p-10 text-center space-y-2">
-                  <h2 className="font-editorial text-xl font-semibold text-pal-deep dark:text-pal-mist">
-                    {tagSearch.trim()
+                <SectionEmptyState
+                  title={
+                    tagSearch.trim()
                       ? 'Nessun risultato trovato'
-                      : 'Nessun post corrisponde ai tuoi tag'}
-                  </h2>
-                  <p className="text-sm text-pal-muted dark:text-pal-lilac">
-                    {tagSearch.trim()
+                      : 'Nessun post corrisponde ai tuoi tag'
+                  }
+                  description={
+                    tagSearch.trim()
                       ? 'Prova a modificare o rimuovere la ricerca.'
-                      : 'Appena un canale attivo pubblica un post con uno dei tuoi tag, apparirà qui.'}
-                  </p>
-                  {tagSearch.trim() ? (
-                    <button
-                      type="button"
-                      onClick={() => setTagSearch('')}
-                      className="mt-2 px-4 py-2 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-xs font-semibold text-pal-mist dark:text-pal-dark-bg transition-colors"
-                    >
-                      Mostra tutti i risultati
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={onRefreshAll}
-                      disabled={loading || activeChannels.length === 0}
-                      className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac disabled:opacity-50 text-xs font-semibold text-pal-mist dark:text-pal-dark-bg transition-colors"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                      <span>Aggiorna ora</span>
-                    </button>
-                  )}
-                </div>
+                      : 'Appena un canale attivo pubblica un post con uno dei tuoi tag, apparirà qui.'
+                  }
+                  actionLabel={
+                    tagSearch.trim() ? 'Mostra tutti i risultati' : 'Aggiorna ora'
+                  }
+                  onAction={
+                    tagSearch.trim() ? () => setTagSearch('') : onRefreshAll
+                  }
+                  actionDisabled={!tagSearch.trim() && activeChannels.length === 0}
+                  actionLoading={!tagSearch.trim() && loading}
+                />
               ) : (
                 <div className={minimal ? 'space-y-0' : 'space-y-4'}>
                   {filteredTagEntries.map(({ post, matchedTags }, idx) => (

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { APP_ICON_URL, APP_NAME, APP_VERSION } from '../lib/appInfo';
 import { useBackHandler } from '../lib/backNavigation';
+import type { NavVisibility } from '../lib/statusFormatting';
 import type { ActiveView } from '../types/feed';
 
 interface DrawerMenuProps {
@@ -36,6 +37,7 @@ interface DrawerMenuProps {
   onOpenAmazon: () => void;
   onOpenAlerts: () => void;
   onOpenSettings: () => void;
+  navVisibility?: NavVisibility;
 }
 
 export function DrawerMenu({
@@ -59,6 +61,7 @@ export function DrawerMenu({
   onOpenAmazon,
   onOpenAlerts,
   onOpenSettings,
+  navVisibility,
 }: DrawerMenuProps) {
   const touchStartXRef = useRef<number | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -144,15 +147,19 @@ export function DrawerMenu({
           },
         ]
       : []),
-    {
-      key: 'telegram',
-      label: 'Telegram',
-      icon: Send,
-      active: activeView === 'telegram',
-      count: telegramActiveCount > 0 ? telegramActiveCount : undefined,
-      onClick: () => navigate(onOpenTelegram),
-    },
-    ...(onOpenYouTube
+    ...(navVisibility?.telegram !== false
+      ? [
+          {
+            key: 'telegram',
+            label: 'Telegram',
+            icon: Send,
+            active: activeView === 'telegram',
+            count: telegramActiveCount > 0 ? telegramActiveCount : undefined,
+            onClick: () => navigate(onOpenTelegram),
+          },
+        ]
+      : []),
+    ...(onOpenYouTube && navVisibility?.youtube !== false
       ? [
           {
             key: 'youtube',
@@ -164,19 +171,23 @@ export function DrawerMenu({
           },
         ]
       : []),
-    {
-      key: 'amazon',
-      label: 'Amazon',
-      icon: ShoppingBag,
-      active: activeView === 'amazon',
-      count: amazonCount > 0 ? amazonCount : undefined,
-      dotColor: unreadAmazonDropsCount > 0 ? 'emerald' : undefined,
-      dotLabel:
-        unreadAmazonDropsCount > 0
-          ? `${unreadAmazonDropsCount} prezzi in calo`
-          : undefined,
-      onClick: () => navigate(onOpenAmazon),
-    },
+    ...(navVisibility?.amazon !== false
+      ? [
+          {
+            key: 'amazon',
+            label: 'Amazon',
+            icon: ShoppingBag,
+            active: activeView === 'amazon',
+            count: amazonCount > 0 ? amazonCount : undefined,
+            dotColor: unreadAmazonDropsCount > 0 ? ('emerald' as const) : undefined,
+            dotLabel:
+              unreadAmazonDropsCount > 0
+                ? `${unreadAmazonDropsCount} prezzi in calo`
+                : undefined,
+            onClick: () => navigate(onOpenAmazon),
+          },
+        ]
+      : []),
     {
       key: 'alerts',
       label: 'Avvisi',

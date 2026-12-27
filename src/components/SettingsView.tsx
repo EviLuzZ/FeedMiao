@@ -96,6 +96,7 @@ import {
   type TagNotificationItem,
 } from '../lib/notifications';
 import { downloadOpmlFile, type DigestSettings } from '../lib/readerTools';
+import { type NavVisibility } from '../lib/statusFormatting';
 import { AppUpdateView } from './AppUpdateView';
 import { SourceFavicon } from './ArticleImage';
 import { BugReportView } from './BugReportView';
@@ -122,6 +123,8 @@ interface SettingsViewProps {
   onSetTextSize: (size: TextSize) => void;
   fontPreset: FontPreset;
   onSetFontPreset: (font: FontPreset) => void;
+  navVisibility?: NavVisibility;
+  onUpdateNavVisibility?: (next: NavVisibility) => void;
   ttsVoice: TtsVoiceId;
   onSetTtsVoice: (voice: TtsVoiceId) => void;
   ttsDeviceVoiceUri: string;
@@ -327,6 +330,8 @@ export function SettingsView({
   onSetTextSize,
   fontPreset,
   onSetFontPreset,
+  navVisibility,
+  onUpdateNavVisibility,
   ttsVoice,
   onSetTtsVoice,
   ttsDeviceVoiceUri,
@@ -1171,6 +1176,79 @@ export function SettingsView({
             })}
           </div>
         </div>
+
+        {/* Barra di navigazione: mostra/nascondi sezioni opzionali */}
+        {navVisibility && onUpdateNavVisibility && (
+          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden divide-y divide-pal-lilac/55 dark:divide-pal-amethyst/20">
+            <div className="p-4 sm:p-5 space-y-1">
+              <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
+                Sezioni nella barra in basso
+              </h2>
+              <p className="text-xs text-pal-muted dark:text-pal-lilac leading-relaxed">
+                Feed, Avvisi e Opzioni restano sempre visibili. Nascondere una sezione non cancella i suoi dati.
+              </p>
+            </div>
+            {(
+              [
+                {
+                  key: 'telegram' as const,
+                  label: 'Telegram',
+                  desc: 'Canali pubblici e tag Telegram',
+                },
+                {
+                  key: 'youtube' as const,
+                  label: 'YouTube',
+                  desc: 'Video dei canali YouTube seguiti',
+                },
+                {
+                  key: 'amazon' as const,
+                  label: 'Amazon',
+                  desc: 'Monitoraggio prezzi e avvisi di ribasso',
+                },
+              ]
+            ).map((item) => {
+              const enabled = navVisibility[item.key];
+              return (
+                <div
+                  key={item.key}
+                  className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-4"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-pal-deep dark:text-pal-mist">
+                      {item.label}
+                    </p>
+                    <p className="text-xs text-pal-muted dark:text-pal-lilac">
+                      {item.desc}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={enabled}
+                    aria-label={`${enabled ? 'Nascondi' : 'Mostra'} ${item.label} dalla barra di navigazione`}
+                    onClick={() =>
+                      onUpdateNavVisibility({
+                        ...navVisibility,
+                        [item.key]: !enabled,
+                      })
+                    }
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                      enabled
+                        ? 'bg-pal-royal dark:bg-pal-amethyst'
+                        : 'bg-pal-lilac/80 dark:bg-pal-deep'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 rounded-full bg-white dark:bg-pal-mist shadow-xs transition-transform ${
+                        enabled ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
     );
   }

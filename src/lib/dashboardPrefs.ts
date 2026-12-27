@@ -1,142 +1,126 @@
 import type { AmazonProduct } from './amazon';
-import type { FeedFetchStatus, FeedSource } from '../types/feed';
+import type { Article, FeedFetchStatus, FeedSource } from '../types/feed';
 
-export type DashboardSectionId =
-  | 'stats'
-  | 'highlights'
-  | 'digest'
-  | 'drops'
-  | 'social'
-  | 'continueReading'
-  | 'shortcuts';
-
+export type DashboardSectionId = 'unread' | 'sources' | 'digest' | 'highlights' | 'continueReading' | 'shortcuts';
+export type DashboardPlatform = 'rss' | 'telegram' | 'youtube' | 'amazon';
+export type NewsPlatform = Exclude<DashboardPlatform, 'amazon'>;
 export interface DashboardPreferences {
   visibleSections: Record<DashboardSectionId, boolean>;
   sectionOrder: DashboardSectionId[];
+  visiblePlatforms: Record<DashboardPlatform, boolean>;
+  platformOrder: DashboardPlatform[];
 }
-
-export const DEFAULT_DASHBOARD_ORDER: DashboardSectionId[] = [
-  'stats',
-  'highlights',
-  'digest',
-  'drops',
-  'social',
-  'continueReading',
-  'shortcuts',
-];
-
-export const DASHBOARD_SECTION_META: Record<
-  DashboardSectionId,
-  { label: string; description: string }
-> = {
-  stats: {
-    label: 'Riepilogo rapido',
-    description: 'Notizie da leggere, letture e tempo di lettura di oggi',
-  },
-  highlights: {
-    label: 'Da non perdere',
-    description: 'Ultime notizie non lette e articoli legati alle tue parole chiave',
-  },
-  digest: {
-    label: 'Il tuo digest',
-    description: 'Ultimo riepilogo ricevuto, anche dopo aver chiuso la notifica',
-  },
-  drops: {
-    label: 'Prezzi in calo',
-    description: 'Prodotti Amazon scesi di prezzo rispetto alla rilevazione precedente',
-  },
-  social: {
-    label: 'Telegram e YouTube',
-    description: 'Ultimi aggiornamenti dai canali seguiti su Telegram e YouTube',
-  },
-  continueReading: {
-    label: 'Da continuare a leggere',
-    description: 'Articoli salvati non ancora letti',
-  },
-  shortcuts: {
-    label: 'Fonti preferite',
-    description: 'Accesso veloce alle tue fonti RSS, Telegram e YouTube',
-  },
+export const DEFAULT_DASHBOARD_ORDER: DashboardSectionId[] = ['unread', 'sources', 'digest', 'highlights', 'continueReading', 'shortcuts'];
+export const DEFAULT_PLATFORM_ORDER: DashboardPlatform[] = ['rss', 'telegram', 'youtube', 'amazon'];
+export const PLATFORM_LABELS: Record<DashboardPlatform, string> = { rss:'RSS', telegram:'Telegram', youtube:'YouTube', amazon:'Amazon' };
+export const DASHBOARD_SECTION_META: Record<DashboardSectionId, { label: string; description: string }> = {
+  unread: { label:'Notizie da leggere', description:'Accesso rapido al feed non letto' },
+  sources: { label:'Le tue fonti', description:'Accessi rapidi RSS, Telegram, YouTube e Amazon' },
+  digest: { label:'Il tuo digest', description:'Ultimo riepilogo ricevuto' },
+  highlights: { label:'In evidenza', description:'Fino a cinque notizie non lette' },
+  continueReading: { label:'Continua a leggere', description:'Articoli salvati non ancora letti' },
+  shortcuts: { label:'Fonti preferite', description:'Scorciatoie alle singole fonti RSS' },
 };
-
 export const DEFAULT_DASHBOARD_PREFS: DashboardPreferences = {
-  visibleSections: {
-    stats: true,
-    highlights: true,
-    digest: true,
-    drops: true,
-    social: true,
-    continueReading: false,
-    shortcuts: true,
-  },
-  sectionOrder: [...DEFAULT_DASHBOARD_ORDER],
+  visibleSections:{unread:true,sources:true,digest:true,highlights:true,continueReading:false,shortcuts:false},
+  sectionOrder:[...DEFAULT_DASHBOARD_ORDER],
+  visiblePlatforms:{rss:true,telegram:true,youtube:true,amazon:true},
+  platformOrder:[...DEFAULT_PLATFORM_ORDER],
 };
+const LS_DASHBOARD_PREFS = 'feedmiao_v3_dashboard_prefs';
+const LEGACY_KEY = 'feedmiao_v2_dashboard_prefs';
 
-const LS_DASHBOARD_PREFS = 'feedmiao_v2_dashboard_prefs';
-
+function sanitizeOrder<T extends string>(raw: unknown, defaults: readonly T[]): T[] {
+  const values = Array.isArray(raw) ? raw.filter((v): v is T => defaults.includes(v as T)) : [];
+  return [...new Set([...values, ...defaults])];
+}
+function sanitizeVisibility<T extends string>(raw: unknown, defaults: Record<T, boolean>): Record<T, boolean> {
+  const clean = {...defaults};
+  if (raw && typeof raw === 'object') {
+    for (const key of Object.keys(defaults) as T[]) {
+      const value = (raw as Record<string, unknown>)[key];
+      if (typeof value === 'boolean') clean[key] = value;
+    }
+  }
+  return clean;
+}
+export function sanitizeDashboardPrefs(raw: unknown): DashboardPreferences {
+  const prefs = raw && typeof raw === 'object' ? raw as Partial<DashboardPreferences> : {};
+  return {
+    visibleSections:sanitizeVisibility(prefs.visibleSections, DEFAULT_DASHBOARD_PREFS.visibleSections),
+    sectionOrder:sanitizeOrder(prefs.sectionOrder,DEFAULT_DASHBOARD_ORDER),
+    visiblePlatforms:sanitizeVisibility(prefs.visiblePlatforms,DEFAULT_DASHBOARD_PREFS.visiblePlatforms),
+    platformOrder:sanitizeOrder(prefs.platformOrder,DEFAULT_PLATFORM_ORDER),
+  };
+}
+export function migrateDashboardPrefs(raw: unknown): DashboardPreferences {
+  const old = raw && typeof raw === 'object' ? (raw as { visibleSections?: Record<string,unknown> }).visibleSections : undefined;
+  // The new compact layout replaces the old product/social lists. Keep actual
+  // content settings and never migrate hidden old lists into disabled source buttons.
+  return sanitizeDashboardPrefs({visibleSections:{
+    unread:old?.stats, highlights:old?.highlights, digest:old?.digest,
+    continueReading:old?.continueReading, shortcuts:false,
+  }});
+}
 export function loadDashboardPrefs(): DashboardPreferences {
-  if (typeof window === 'undefined') return DEFAULT_DASHBOARD_PREFS;
   try {
     const raw = window.localStorage.getItem(LS_DASHBOARD_PREFS);
-    if (!raw) return DEFAULT_DASHBOARD_PREFS;
-    const parsed = JSON.parse(raw) as Partial<DashboardPreferences>;
-    const vis: Record<DashboardSectionId, boolean> = {
-      ...DEFAULT_DASHBOARD_PREFS.visibleSections,
-    };
-    if (parsed.visibleSections && typeof parsed.visibleSections === 'object') {
-      for (const id of DEFAULT_DASHBOARD_ORDER) {
-        if (typeof parsed.visibleSections[id] === 'boolean') {
-          vis[id] = parsed.visibleSections[id];
-        }
-      }
-    }
-    const orderSet = new Set<DashboardSectionId>();
-    const order: DashboardSectionId[] = [];
-    if (Array.isArray(parsed.sectionOrder)) {
-      for (const item of parsed.sectionOrder) {
-        if (
-          typeof item === 'string' &&
-          DEFAULT_DASHBOARD_ORDER.includes(item as DashboardSectionId) &&
-          !orderSet.has(item as DashboardSectionId)
-        ) {
-          orderSet.add(item as DashboardSectionId);
-          order.push(item as DashboardSectionId);
-        }
-      }
-    }
-    for (const id of DEFAULT_DASHBOARD_ORDER) {
-      if (!orderSet.has(id)) {
-        const highlightIndex = order.indexOf('highlights');
-        if (id === 'digest' && highlightIndex >= 0) order.splice(highlightIndex + 1, 0, id);
-        else order.push(id);
-      }
-    }
-    return { visibleSections: vis, sectionOrder: order };
-  } catch {
-    return DEFAULT_DASHBOARD_PREFS;
-  }
+    if (raw) return sanitizeDashboardPrefs(JSON.parse(raw));
+    const legacy = window.localStorage.getItem(LEGACY_KEY);
+    if (legacy) return migrateDashboardPrefs(JSON.parse(legacy));
+  } catch { /* malformed or unavailable */ }
+  return sanitizeDashboardPrefs(null);
 }
-
 export function saveDashboardPrefs(prefs: DashboardPreferences): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(LS_DASHBOARD_PREFS, JSON.stringify(prefs));
-  } catch {
-    // Ignore storage errors
-  }
+  try { window.localStorage.setItem(LS_DASHBOARD_PREFS,JSON.stringify(sanitizeDashboardPrefs(prefs))); }
+  catch { /* unavailable */ }
+}
+function move<T>(order: readonly T[], id: T, direction: -1|1): T[] {
+  const next = [...order]; const idx = next.indexOf(id); const target = idx + direction;
+  if (idx >= 0 && target >= 0 && target < next.length) [next[idx],next[target]]=[next[target],next[idx]];
+  return next;
+}
+export function moveDashboardSection(prefs:DashboardPreferences,id:DashboardSectionId,direction:-1|1):DashboardPreferences {
+  return {...prefs,sectionOrder:move(prefs.sectionOrder,id,direction)};
+}
+export function moveDashboardPlatform(prefs:DashboardPreferences,id:DashboardPlatform,direction:-1|1):DashboardPreferences {
+  return {...prefs,platformOrder:move(prefs.platformOrder,id,direction)};
 }
 
-export function moveDashboardSection(
-  prefs: DashboardPreferences,
-  id: DashboardSectionId,
-  direction: -1 | 1
-): DashboardPreferences {
-  const nextOrder = [...prefs.sectionOrder];
-  const idx = nextOrder.indexOf(id);
-  const targetIdx = idx + direction;
-  if (idx < 0 || targetIdx < 0 || targetIdx >= nextOrder.length) return prefs;
-  [nextOrder[idx], nextOrder[targetIdx]] = [nextOrder[targetIdx], nextOrder[idx]];
-  return { ...prefs, sectionOrder: nextOrder };
+export interface TodayHighlight { article: Article; platform: NewsPlatform; keywordBoost: boolean; ts:number }
+export const TODAY_HIGHLIGHT_LIMIT = 5;
+export function summarizeTodayNews(
+  sources: Record<NewsPlatform, readonly Article[]>, readKeys: ReadonlySet<string>, tags: readonly string[]
+): { unreadCount:number; counts:Record<NewsPlatform,number>; highlights:TodayHighlight[] } {
+  const counts = {rss:0, telegram:0, youtube:0};
+  const seen = new Set<string>();
+  const normalizedTags = tags.map(t=>t.toLowerCase().trim()).filter(t=>t.length>=2);
+  const overall: TodayHighlight[] = [];
+  const bestByPlatform = new Map<NewsPlatform,TodayHighlight>();
+  const compare = (a:TodayHighlight,b:TodayHighlight) => Number(b.keywordBoost)-Number(a.keywordBoost) || b.ts-a.ts;
+  for (const platform of ['rss','telegram','youtube'] as const) {
+    for (const article of sources[platform]) {
+      if (readKeys.has(article.articleKey)) continue;
+      const key = article.link || article.articleKey;
+      if (seen.has(key)) continue;
+      seen.add(key); counts[platform]++;
+      const hay = normalizedTags.length ? `${article.title} ${article.excerpt} ${article.sourceName}`.toLowerCase() : '';
+      const item = {article,platform,keywordBoost:normalizedTags.some(tag=>hay.includes(tag)),ts:Date.parse(article.publishedAt)||0};
+      const best = bestByPlatform.get(platform);
+      if (!best || compare(item,best)<0) bestByPlatform.set(platform,item);
+      // Keep at most five candidates rather than sorting and retaining the whole archive.
+      if (overall.length<TODAY_HIGHLIGHT_LIMIT || compare(item,overall[overall.length-1])<0) {
+        overall.push(item); overall.sort(compare); if(overall.length>TODAY_HIGHLIGHT_LIMIT) overall.pop();
+      }
+    }
+  }
+  const highlights = [...bestByPlatform.values()];
+  for (const item of overall) {
+    if (highlights.length>=TODAY_HIGHLIGHT_LIMIT) break;
+    if (!highlights.some(h=>h.article.articleKey===item.article.articleKey)) highlights.push(item);
+  }
+  highlights.sort(compare);
+  return {unreadCount:seen.size,counts,highlights};
 }
 
 export interface AmazonDropSummary {

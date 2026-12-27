@@ -1,4 +1,4 @@
-import type { FeedSource } from '../types/feed';
+import type { Article, FeedSource } from '../types/feed';
 
 export interface YouTubeVideoItem {
   videoId: string;
@@ -181,4 +181,25 @@ export function saveCachedYouTubeVideos(videos: readonly YouTubeVideoItem[]): vo
   } catch {
     // Ignore storage quota errors
   }
+}
+
+/** Replace successful channels, retain the last cached videos on transient errors. */
+export function mergeYouTubeVideos(cached: readonly YouTubeVideoItem[], articles: readonly Article[], enabledIds: readonly string[], failedIds: readonly string[]): YouTubeVideoItem[] {
+  const enabled = new Set(enabledIds), failed = new Set(failedIds);
+  const result = new Map<string,YouTubeVideoItem>();
+  for (const video of cached) {
+    if (enabled.has(video.channelId) && failed.has(video.channelId)) result.set(video.videoId,video);
+  }
+  for (const art of articles) {
+    if (!enabled.has(art.feedId)) continue;
+    const match = art.link.match(/[?&]v=([a-zA-Z0-9_-]{6,20})|youtu\.be\/([a-zA-Z0-9_-]{6,20})/);
+    const id = match?.[1] || match?.[2] || art.articleKey;
+    result.set(id, {
+      videoId:id, channelId:art.feedId, channelTitle:art.sourceName,
+      title:art.title, description:art.excerpt,
+      thumbnailUrl:art.imageUrl || (match ? `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg` : ''),
+      publishedAt:art.publishedAt, url:art.link,
+    });
+  }
+  return [...result.values()].sort((a,b)=>(Date.parse(b.publishedAt)||0)-(Date.parse(a.publishedAt)||0)).slice(0,MAX_CACHED_YT_VIDEOS);
 }

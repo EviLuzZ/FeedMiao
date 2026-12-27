@@ -4,7 +4,8 @@ import { lockGestureAxis, swipeAction, sanitizeHiddenKeys, loadHiddenArticleKeys
 import { summarizeTodayReading } from '../src/lib/readingStatsPresentation.ts';
 import { buildDigestSnapshot, loadLatestDigest, rememberLatestDigest, DIGEST_SAVED_EVENT } from '../src/lib/digestNotification.ts';
 import { dispatchDailyDigestNotification } from '../src/lib/readerTools.ts';
-import { loadDashboardPrefs } from '../src/lib/dashboardPrefs.ts';
+import { loadDashboardPrefs, saveDashboardPrefs, moveDashboardSection, moveDashboardPlatform, summarizeTodayNews, DEFAULT_DASHBOARD_ORDER } from '../src/lib/dashboardPrefs.ts';
+import { mergeYouTubeVideos } from '../src/lib/youtube.ts';
 
 const today = new Date(2026, 11, 27, 16, 0);
 const snap = (time, scheduled = true) => buildDigestSnapshot([{articleKey:'a',feedId:'rss',title:'Notizia',link:'https://example.com/news',sourceName:'Fonte',category:'Generale'}], 5, scheduled, time);
@@ -84,15 +85,51 @@ test('only successful native delivery becomes the latest digest',()=>{
     assert.equal(loadLatestDigest().items[0].title,'Notizia');
   }, {showDigestNotification:()=>allowed});
 });
-test('dashboard changes retain existing visibility/order preferences and insert digest after highlights',()=>{
+test('compact dashboard migrates content visibility and resets legacy layout, persisting new order',()=>{
   withWindow(values => {
-    values.set('feedmiao_v2_dashboard_prefs',JSON.stringify({visibleSections:{stats:false,shortcuts:false},sectionOrder:['shortcuts','highlights','stats','social','drops','continueReading']}));
+    values.set('feedmiao_v2_dashboard_prefs',JSON.stringify({visibleSections:{stats:false,shortcuts:false,highlights:true,continueReading:true},sectionOrder:['shortcuts','highlights','stats','social','drops','continueReading']}));
     const prefs=loadDashboardPrefs();
-    assert.equal(prefs.visibleSections.stats,false);
+    assert.equal(prefs.visibleSections.unread,false);
     assert.equal(prefs.visibleSections.shortcuts,false);
     assert.equal(prefs.visibleSections.digest,true);
-    assert.deepEqual(prefs.sectionOrder,['shortcuts','highlights','digest','stats','social','drops','continueReading']);
+    assert.equal(prefs.visibleSections.continueReading,true);
+    assert.deepEqual(prefs.sectionOrder,DEFAULT_DASHBOARD_ORDER);
+    const reordered=moveDashboardPlatform(moveDashboardSection(prefs,'highlights',-1),'amazon',-1);
+    saveDashboardPrefs(reordered);
+    assert.deepEqual(loadDashboardPrefs(),reordered);
+    assert.equal(reordered.platformOrder[2],'amazon');
+    assert.equal(reordered.sectionOrder[2],'highlights');
   });
+});
+const art = (n,platform='rss',title='News '+n) => ({
+  articleKey:platform+':'+n, feedId:platform, title,
+  sourceName:platform, excerpt:'', link:'https://example.com/'+platform+'/'+n,
+  publishedAt:new Date(2026,11,27,10,0,n).toISOString()
+});
+test('Oggi selects five distinct unread highlights, prioritizes followed keywords and represents active platforms',()=>{
+  const rss = Array.from({length:50},(_,n)=>art(n));
+  const tag=art(1,'telegram','Tecnologia AI');
+  const video=art(2,'youtube');
+  const summary=summarizeTodayNews({rss,telegram:[tag,{...tag,articleKey:'copy'}],youtube:[video]},new Set(['rss:49']),['AI']);
+  assert.deepEqual(summary.counts,{rss:49,telegram:1,youtube:1});
+  assert.equal(summary.unreadCount,51);
+  assert.equal(summary.highlights.length,5);
+  assert.equal(summary.highlights[0].article.articleKey,tag.articleKey);
+  assert.equal(summary.highlights.some(i=>i.article.articleKey===video.articleKey),true);
+  assert.equal(summary.highlights.some(i=>i.article.articleKey==='rss:49'),false);
+  assert.equal(new Set(summary.highlights.map(i=>i.article.articleKey)).size,5);
+});
+test('Oggi never pads the five highlights with old/read entries when fewer are available',()=>{
+  const summary=summarizeTodayNews({rss:[art(1),art(2)],telegram:[],youtube:[]},new Set(['rss:1']),[]);
+  assert.deepEqual(summary.highlights.map(i=>i.article.articleKey),['rss:2']);
+  assert.equal(summarizeTodayNews({rss:[],telegram:[],youtube:[]},new Set(),[]).highlights.length,0);
+});
+test('YouTube refresh keeps videos from temporarily failing channels and drops disabled sources',()=>{
+  const cached=['ok','failed','disabled'].map(channelId=>({videoId:channelId,channelId,title:channelId,publishedAt:'2026-12-26T12:00:00Z'}));
+  const incoming={...art(5),feedId:'ok',link:'https://www.youtube.com/watch?v=abc12345678'};
+  const merged=mergeYouTubeVideos(cached,[incoming],['ok','failed'],['failed']);
+  assert.deepEqual(merged.map(v=>v.videoId),['abc12345678','failed']);
+  assert.equal(merged[0].thumbnailUrl,'https://i.ytimg.com/vi/abc12345678/hqdefault.jpg');
 });
 test('native archive is saved after successful post, retrieved without consuming a click and reset with local data', async()=>{
   const {readFile}=await import('node:fs/promises');

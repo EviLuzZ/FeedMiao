@@ -14,17 +14,13 @@ import {
   X,
 } from 'lucide-react';
 import { AppIcon } from './FeedMiaoLogo';
-import { fetchBatchFeeds } from '../lib/clientRss';
 import {
-  loadCachedYouTubeVideos,
-  saveCachedYouTubeVideos,
   SUGGESTED_YOUTUBE_CHANNELS,
   SUGGESTED_YOUTUBE_GROUPS,
   type SuggestedYouTubeChannel,
   type SuggestedYouTubeGroup,
   type YouTubeVideoItem,
 } from '../lib/youtube';
-import { formatFriendlyError } from '../lib/statusFormatting';
 import {
   formatRelativeTimeIt,
   isSafeHttpUrl,
@@ -44,7 +40,11 @@ interface YouTubeViewProps {
   onAddManualChannel: () => void;
   onAddSuggestedChannel: (channel: SuggestedYouTubeChannel) => void;
   onRemoveFeed: (feedId: string) => void;
-  onVideosLoaded?: (videos: YouTubeVideoItem[]) => void;
+  videos: YouTubeVideoItem[];
+  loading: boolean;
+  loadError: string | null;
+  lastUpdated: string | null;
+  onRefresh: (force?: boolean) => Promise<void>;
   minimal?: boolean;
   showAppIcon?: boolean;
 }
@@ -77,16 +77,10 @@ export function YouTubeView({
   onAddManualChannel,
   onAddSuggestedChannel,
   onRemoveFeed,
-  onVideosLoaded,
+  videos, loading, loadError, lastUpdated, onRefresh: loadChannels,
   minimal = false,
   showAppIcon = true,
 }: YouTubeViewProps) {
-  const [videos, setVideos] = useState<YouTubeVideoItem[]>(() =>
-    youtubeFeeds.length > 0 ? loadCachedYouTubeVideos() : []
-  );
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [selectedChannelId, setSelectedChannelId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showManageChannels, setShowManageChannels] = useState(false);
@@ -109,86 +103,6 @@ export function YouTubeView({
       youtubeFeeds.some((f) => f.id === `yt_${ch.channelId}`),
     [followedFeedUrlSet, youtubeFeeds]
   );
-
-  const loadChannels = useCallback(
-    async (forceRefresh = false) => {
-      const enabled = youtubeFeeds.filter((f) => f.enabled);
-      if (enabled.length === 0) {
-        setVideos([]);
-        saveCachedYouTubeVideos([]);
-        onVideosLoaded?.([]);
-        setLoadError(null);
-        return;
-      }
-      setLoading(true);
-      setLoadError(null);
-      try {
-        const { articles, feedStatuses, fetchedAt } = await fetchBatchFeeds(enabled, forceRefresh);
-        const mapped: YouTubeVideoItem[] = articles.map((art) => {
-          const vidMatch = art.link.match(
-            /[?&]v=([a-zA-Z0-9_-]{6,20})|youtu\.be\/([a-zA-Z0-9_-]{6,20})/
-          );
-          const videoId = vidMatch?.[1] || vidMatch?.[2] || art.articleKey;
-          const thumb =
-            art.imageUrl ||
-            (vidMatch?.[1] || vidMatch?.[2]
-              ? `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`
-              : '');
-          return {
-            videoId,
-            channelId: art.feedId,
-            channelTitle: art.sourceName,
-            title: art.title,
-            description: art.excerpt,
-            thumbnailUrl: thumb,
-            publishedAt: art.publishedAt,
-            url: art.link,
-          };
-        });
-        mapped.sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
-        setVideos(mapped);
-        saveCachedYouTubeVideos(mapped);
-        onVideosLoaded?.(mapped);
-        const okCount = Array.isArray(feedStatuses)
-          ? feedStatuses.filter((s) => s.ok).length
-          : 0;
-        const failedStatuses = Array.isArray(feedStatuses)
-          ? feedStatuses.filter((s) => !s.ok)
-          : [];
-        if (okCount > 0 || !Array.isArray(feedStatuses) || feedStatuses.length === 0) {
-          setLastUpdated(fetchedAt || new Date().toISOString());
-        }
-        if (failedStatuses.length > 0) {
-          if (failedStatuses.length === 1) {
-            setLoadError(
-              formatFriendlyError(
-                failedStatuses[0].error,
-                'Un canale YouTube non ha risposto nell’ultimo aggiornamento.'
-              )
-            );
-          } else {
-            setLoadError(
-              `${failedStatuses.length} canali YouTube non hanno risposto nell’ultimo aggiornamento.`
-            );
-          }
-        }
-      } catch (err) {
-        setLoadError(
-          formatFriendlyError(
-            err instanceof Error ? err.message : null,
-            'Impossibile aggiornare i canali YouTube in questo momento.'
-          )
-        );
-      } finally {
-        setLoading(false);
-      }
-    },
-    [youtubeFeeds, onVideosLoaded]
-  );
-
-  useEffect(() => {
-    void loadChannels(false);
-  }, [loadChannels]);
 
   useEffect(() => {
     if (

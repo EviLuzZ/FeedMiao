@@ -85,6 +85,8 @@ const YouTubeView = lazy(() =>
 import { useCloudSync } from './hooks/useCloudSync';
 import { useFeedLibrary } from './hooks/useFeedLibrary';
 import { usePullToRefresh } from './hooks/usePullToRefresh';
+import { useYouTubeContent } from './hooks/useYouTubeContent';
+import { useImageLoadingPolicy } from './lib/performancePrefs';
 import { useReadingStats } from './hooks/useReadingStats';
 import { useKeyboardViewport } from './hooks/useKeyboardViewport';
 import {
@@ -139,8 +141,6 @@ import {
 import {
   isYouTubeFeed,
   isYouTubeUrl,
-  loadCachedYouTubeVideos,
-  type YouTubeVideoItem,
 } from './lib/youtube';
 import {
   fetchTelegramChannel,
@@ -272,9 +272,6 @@ export default function App() {
   const [unifiedPlatformFilter, setUnifiedPlatformFilter] =
     useState<UnifiedPlatformFilter>('all');
   const [sourcesHubTab, setSourcesHubTab] = useState<SourcesHubTab>('rss');
-  const [youtubeVideoItems, setYoutubeVideoItems] = useState<YouTubeVideoItem[]>(() =>
-    loadCachedYouTubeVideos()
-  );
   const [settingsNav, setSettingsNav] = useState<{
     subView: 'main' | 'notifications' | 'cloud';
     nonce: number;
@@ -418,7 +415,6 @@ export default function App() {
   notifSettingsRef.current = notificationSettings;
   const notifiedKeysRef = useRef<string[]>(readNotifiedArticleKeys());
   const hasSeededKeysRef = useRef<boolean>(notifiedKeysRef.current.length > 0);
-  const lastUpdatedMsRef = useRef<number>(0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cloudPreferences = useMemo(
@@ -537,6 +533,9 @@ export default function App() {
     [library.feeds]
   );
 
+  const {videos:youtubeVideoItems, loading:loadingYouTube, loadError:youtubeError, lastUpdated:youtubeLastUpdated, refresh:refreshYouTube, clear:clearYouTube} = useYouTubeContent(youtubeFeeds);
+  const enabledYouTubeCount = youtubeFeeds.filter(f=>f.enabled).length;
+
   const youtubeFeedIdSet = useMemo(
     () => new Set(youtubeFeeds.map((f) => f.id)),
     [youtubeFeeds]
@@ -555,7 +554,7 @@ export default function App() {
   const enabledTelegramSignature = useMemo(
     () =>
       enabledTelegramChannels
-        .map((c) => c.id)
+        .map((c) => JSON.stringify([c.id,c.username,c.category]))
         .sort()
         .join(';;'),
     [enabledTelegramChannels]
@@ -572,6 +571,11 @@ export default function App() {
 
   const fetchAbortRef = useRef<AbortController | null>(null);
   const fetchSeqRef = useRef(0);
+  const fetchScopeRef = useRef('');
+  const telegramRequestRef = useRef<{scope:string}|null>(null);
+  const amazonCheckingRef = useRef(false);
+  const amazonProductRequests = useRef(new Set<string>());
+  const lastForegroundRefreshRef = useRef(Date.now());
 
   const processTagNotifications = useCallback((candidates: Article[]) => {
     const settings = notifSettingsRef.current;
@@ -674,7 +678,9 @@ export default function App() {
 
   const fetchAllFeeds = useCallback(
     async (forceRefresh = false, silent = false) => {
+      if (fetchAbortRef.current && !fetchAbortRef.current.signal.aborted && fetchScopeRef.current === enabledFeedsSignature) return;
       fetchAbortRef.current?.abort();
+      fetchScopeRef.current = enabledFeedsSignature;
       const requestSeq = ++fetchSeqRef.current;
 
       if (enabledFeeds.length === 0) {
@@ -754,7 +760,6 @@ export default function App() {
         }
         if (succeededCount > 0 || !Array.isArray(data.feedStatuses) || data.feedStatuses.length === 0) {
           setLastUpdated(nowIso);
-          lastUpdatedMsRef.current = Date.now();
         }
         setFetchError(null);
       } catch (err) {
@@ -774,11 +779,12 @@ export default function App() {
         });
       } finally {
         if (requestSeq === fetchSeqRef.current) {
+          fetchAbortRef.current = null;
           setLoadingFeeds(false);
         }
       }
     },
-    [enabledFeeds, processTagNotifications]
+    [enabledFeeds, enabledFeedsSignature, processTagNotifications]
   );
 
   useEffect(() => {
@@ -789,6 +795,10 @@ export default function App() {
   const fetchTelegramChannels = useCallback(
     async (forceRefresh = false) => {
       const activeChannels = telegramChannelsRef.current.filter((c) => c.enabled);
+      const scope = activeChannels.map(c=>JSON.stringify([c.id,c.username,c.category])).sort().join(';;');
+      if (telegramRequestRef.current?.scope === scope) return;
+      telegramRequestRef.current = activeChannels.length ? {scope} : null;
+      const request = telegramRequestRef.current;
       if (activeChannels.length === 0) {
         setTelegramStatuses({});
         setLoadingTelegram(false);
@@ -843,6 +853,8 @@ export default function App() {
         })
       );
 
+      if (telegramRequestRef.current !== request) return;
+      telegramRequestRef.current = null;
       setTelegramStatuses((prev) => ({ ...prev, ...nextStatuses }));
       if (Object.values(nextStatuses).some((st) => st.ok)) {
         setTelegramLastUpdated(new Date().toISOString());
@@ -874,7 +886,6 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (enabledTelegramChannels.length === 0) return;
     void fetchTelegramChannels(false);
   }, [enabledTelegramSignature]);
 
@@ -1032,7 +1043,8 @@ export default function App() {
       forceRefresh = true
     ): Promise<AmazonFetchResult | null> => {
       const target = amazonProductsRef.current.find((p) => p.id === productId);
-      if (!target) return null;
+      if (!target || amazonProductRequests.current.has(productId)) return null;
+      amazonProductRequests.current.add(productId);
 
       setAmazonStatuses((prev) => ({
         ...prev,
@@ -1092,6 +1104,8 @@ export default function App() {
           [productId]: { productId, checking: false, ok: false, error: msg },
         }));
         return null;
+      } finally {
+        amazonProductRequests.current.delete(productId);
       }
     },
     [applyAmazonFetchResult]
@@ -1100,7 +1114,8 @@ export default function App() {
   const refreshAllAmazonProducts = useCallback(
     async (forceRefresh = true) => {
       const targets = amazonProductsRef.current.filter((p) => p.enabled);
-      if (targets.length === 0) return;
+      if (targets.length === 0 || amazonCheckingRef.current) return;
+      amazonCheckingRef.current = true;
       lastAmazonRefreshMsRef.current = Date.now();
       setCheckingAmazonAll(true);
       try {
@@ -1109,6 +1124,7 @@ export default function App() {
           await refreshAmazonProduct(p.id, forceRefresh);
         }
       } finally {
+        amazonCheckingRef.current = false;
         setCheckingAmazonAll(false);
       }
     },
@@ -1122,31 +1138,31 @@ export default function App() {
       !minutes ||
       (enabledFeeds.length === 0 &&
         enabledTelegramChannels.length === 0 &&
+        enabledYouTubeCount === 0 &&
         amazonProducts.length === 0)
     ) {
       return;
     }
 
     const intervalMs = minutes * 60 * 1000;
-    const timer = window.setInterval(() => {
-      void fetchAllFeeds(true, true);
+    const refreshNews = () => {
+      lastForegroundRefreshRef.current = Date.now();
+      if (enabledFeeds.length) void fetchAllFeeds(true, true);
       if (telegramChannelsRef.current.some((c) => c.enabled)) {
         void fetchTelegramChannels(true);
       }
-      if (amazonProductsRef.current.some((p) => p.enabled)) {
-        void refreshAllAmazonProducts(true);
-      }
+      if (enabledYouTubeCount) void refreshYouTube(true);
+    };
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      refreshNews();
+      if (amazonProductsRef.current.some((p) => p.enabled)) void refreshAllAmazonProducts(true);
     }, intervalMs);
 
     const handleVisibility = () => {
       if (document.visibilityState !== 'visible') return;
       const now = Date.now();
-      if (lastUpdatedMsRef.current > 0 && now - lastUpdatedMsRef.current >= intervalMs) {
-        void fetchAllFeeds(true, true);
-        if (telegramChannelsRef.current.some((c) => c.enabled)) {
-          void fetchTelegramChannels(true);
-        }
-      }
+      if (now - lastForegroundRefreshRef.current >= intervalMs) refreshNews();
       const amazonCooldownMs = Math.max(intervalMs, 30 * 60 * 1000);
       if (
         amazonProductsRef.current.some((p) => p.enabled) &&
@@ -1166,6 +1182,8 @@ export default function App() {
     notificationSettings.autoRefreshMinutes,
     enabledFeeds.length,
     enabledTelegramChannels.length,
+    enabledYouTubeCount,
+    refreshYouTube,
     amazonProducts.length,
     fetchAllFeeds,
     fetchTelegramChannels,
@@ -1175,6 +1193,8 @@ export default function App() {
   useEffect(() => {
     return () => {
       fetchAbortRef.current?.abort();
+      fetchSeqRef.current++;
+      telegramRequestRef.current = null;
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
@@ -1737,16 +1757,19 @@ export default function App() {
   }, []);
 
   const handleRefreshFeeds = useCallback(() => {
-    void fetchAllFeeds(true);
-  }, [fetchAllFeeds]);
+    lastForegroundRefreshRef.current = Date.now();
+    if (enabledFeeds.length) void fetchAllFeeds(true);
+    if (telegramChannelsRef.current.some(c=>c.enabled)) void fetchTelegramChannels(true);
+    if (enabledYouTubeCount) void refreshYouTube(true);
+  }, [fetchAllFeeds, fetchTelegramChannels, refreshYouTube, enabledFeeds.length, enabledYouTubeCount]);
 
   const pullToRefresh = usePullToRefresh({
     enabled:
       (activeView === 'feed' || activeView === 'today') &&
       !gestureTutorialMode &&
       !readerArticle &&
-      enabledFeeds.length > 0,
-    isRefreshing: loadingFeeds,
+      (enabledFeeds.length > 0 || enabledTelegramChannels.length > 0 || enabledYouTubeCount > 0),
+    isRefreshing: loadingFeeds || loadingTelegram || loadingYouTube,
     onRefresh: handleRefreshFeeds,
   });
 
@@ -2272,7 +2295,6 @@ export default function App() {
     setArticles([]);
     setVisibleCount(INFINITE_PAGE_SIZE);
     setLastUpdated(null);
-    lastUpdatedMsRef.current = 0;
   }, []);
 
   const handleOpenNotificationItem = useCallback((item: TagNotificationItem) => {
@@ -2418,7 +2440,7 @@ export default function App() {
     const enabledIds = new Set(enabledTelegramChannels.map((c) => c.id));
     const list: Article[] = [];
     for (const [channelId, posts] of Object.entries(telegramPostsByChannel)) {
-      if (enabledIds.size > 0 && !enabledIds.has(channelId)) continue;
+      if (!enabledIds.has(channelId)) continue;
       for (const post of posts) {
         if (mutedKeywords.length > 0 && articleMatchesMutedKeyword(post, mutedKeywords)) continue;
         list.push(post);
@@ -2428,15 +2450,18 @@ export default function App() {
   }, [enabledTelegramChannels, telegramPostsByChannel, mutedKeywords]);
 
   const rssOnlyArticles = useMemo(() => {
+    const enabledIds = new Set(enabledFeeds.map(f=>f.id));
     return articles.filter((art) => {
-      if (youtubeFeedIdSet.has(art.feedId) || isYouTubeUrl(art.link)) return false;
+      if (!enabledIds.has(art.feedId) || youtubeFeedIdSet.has(art.feedId) || isYouTubeUrl(art.link)) return false;
       if (mutedKeywords.length > 0 && articleMatchesMutedKeyword(art, mutedKeywords)) return false;
       return true;
     });
-  }, [articles, youtubeFeedIdSet, mutedKeywords]);
+  }, [articles, youtubeFeedIdSet, mutedKeywords, enabledFeeds]);
 
   const youtubeAsArticles = useMemo<Article[]>(() => {
+    const enabled = new Set(youtubeFeeds.filter(f=>f.enabled).map(f=>f.id));
     return youtubeVideoItems
+      .filter(video=>enabled.has(video.channelId))
       .map((video) => {
         const safeUrl = isSafeHttpUrl(video.url) ? video.url : '';
         return {
@@ -2460,7 +2485,7 @@ export default function App() {
       .filter((art) =>
         mutedKeywords.length > 0 ? !articleMatchesMutedKeyword(art, mutedKeywords) : true
       );
-  }, [youtubeVideoItems, mutedKeywords]);
+  }, [youtubeVideoItems, mutedKeywords, youtubeFeeds]);
 
   const visibleRss = useMemo(() => rssOnlyArticles.filter(a => !hiddenKeys.has(a.articleKey)), [rssOnlyArticles, hiddenKeys]);
   const visibleTelegram = useMemo(() => allTelegramPosts.filter(a => !hiddenKeys.has(a.articleKey)), [allTelegramPosts, hiddenKeys]);
@@ -2583,6 +2608,9 @@ export default function App() {
   const ogQueueRef = useRef<Array<{ articleKey: string; link: string }>>([]);
   const ogWorkersRef = useRef(0);
   const ogMountedRef = useRef(true);
+  const {autoLoad: autoLoadOg} = useImageLoadingPolicy();
+  const ogAllowedRef = useRef(false);
+  ogAllowedRef.current = activeView === 'feed' && autoLoadOg;
 
   useEffect(() => {
     ogMountedRef.current = true;
@@ -2592,7 +2620,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (activeView !== 'feed' || visibleArticles.length === 0) return;
+    if (!ogAllowedRef.current || visibleArticles.length === 0) {
+      for (const item of ogQueueRef.current) ogInFlightRef.current.delete(item.articleKey);
+      ogQueueRef.current = [];
+      return;
+    }
 
     for (const art of visibleArticles) {
       if (art.imageUrl || !art.link || isTelegramPostUrl(art.link)) continue;
@@ -2615,7 +2647,7 @@ export default function App() {
     const drainNext = async () => {
       ogWorkersRef.current += 1;
       try {
-        while (ogMountedRef.current && ogQueueRef.current.length > 0) {
+        while (ogMountedRef.current && ogAllowedRef.current && ogQueueRef.current.length > 0) {
           const item = ogQueueRef.current.shift();
           if (!item) break;
           try {
@@ -2639,7 +2671,7 @@ export default function App() {
     while (ogWorkersRef.current < maxConcurrency && ogQueueRef.current.length > 0) {
       void drainNext();
     }
-  }, [activeView, visibleArticles, handleArticleImageResolved]);
+  }, [activeView, autoLoadOg, visibleArticles, handleArticleImageResolved]);
 
   const selectedSourceObj = selectedSourceId
     ? library.feeds.find((f) => f.id === selectedSourceId) || null
@@ -2925,17 +2957,17 @@ export default function App() {
           <TodayView
             articles={visibleRss}
             telegramPosts={visibleTelegram}
-            telegramChannels={enabledTelegramChannels}
+            telegramChannelsCount={enabledTelegramChannels.length}
+            youtubeChannelsCount={enabledYouTubeCount}
             youtubeVideos={visibleYouTube}
-            feeds={library.feeds}
+            feeds={enabledFeeds}
+            navVisibility={navVisibility}
             feedStatuses={feedStatuses}
             amazonProducts={amazonProducts}
             savedArticles={visibleSavedToday}
             savedKeySet={savedKeySet}
             readKeySet={readKeySet}
             highlightTags={highlightTags}
-            sessions={readingStats.sessions}
-            trackingEnabled={readingStats.trackingEnabled}
             latestDigest={latestDigest}
             onOpenDigest={digest => handleOpenDigest(digest, 'today')}
             onToggleRead={handleToggleReadArticle}
@@ -2945,8 +2977,8 @@ export default function App() {
             onOpenSearch={() => setGlobalSearchOpen(true)}
             onOpenReadingStats={handleOpenReadingStats}
             onOpenSettings={handleOpenSettingsView}
-            onOpenUnread={() => {
-              setUnifiedPlatformFilter('all');
+            onOpenUnread={(platform = 'all') => {
+              setUnifiedPlatformFilter(platform);
               setShowSavedOnly(false);
               setSelectedSourceId(null);
               setSelectedCategory('Tutti');
@@ -2967,10 +2999,6 @@ export default function App() {
             onOpenSaved={handleOpenSavedView}
             onOpenArticle={handleOpenReader}
             onToggleSave={handleToggleSaveArticle}
-            onOpenAmazonProduct={(productId) => {
-              handleOpenSourcesView('amazon');
-              handleSelectAmazonProduct(productId);
-            }}
             onSelectSourceShortcut={(feedId) => {
               setUnifiedPlatformFilter('rss');
               setShowSavedOnly(false);
@@ -3006,7 +3034,7 @@ export default function App() {
             savedKeySet={savedKeySet}
             readKeySet={readKeySet}
             loading={loadingFeeds && articles.length === 0}
-            refreshing={loadingFeeds}
+            refreshing={loadingFeeds || loadingTelegram || loadingYouTube}
             errorMessage={fetchError ? formatFriendlyError(fetchError) : null}
             onRefresh={handleRefreshFeeds}
             onOpenSearch={() => setGlobalSearchOpen(true)}
@@ -3149,7 +3177,11 @@ export default function App() {
                     const target = youtubeFeeds.find((f) => f.id === feedId);
                     if (target) library.requestRemoveFeed(target);
                   }}
-                  onVideosLoaded={setYoutubeVideoItems}
+                  videos={youtubeVideoItems}
+                  loading={loadingYouTube}
+                  loadError={youtubeError}
+                  lastUpdated={youtubeLastUpdated}
+                  onRefresh={refreshYouTube}
                   minimal={isMinimal}
                   showAppIcon={false}
                 />
@@ -3242,7 +3274,11 @@ export default function App() {
               const target = youtubeFeeds.find((f) => f.id === feedId);
               if (target) library.requestRemoveFeed(target);
             }}
-            onVideosLoaded={setYoutubeVideoItems}
+            videos={youtubeVideoItems}
+            loading={loadingYouTube}
+            loadError={youtubeError}
+            lastUpdated={youtubeLastUpdated}
+            onRefresh={refreshYouTube}
             minimal={isMinimal}
             showAppIcon
           />
@@ -3338,8 +3374,11 @@ export default function App() {
             savedKeySet={savedKeySet}
             resolvedTheme={library.resolvedTheme}
             onAfterClearCache={() => {
+              telegramRequestRef.current = null;
+              telegramPostsRef.current = {};
+              setLoadingTelegram(false);
               setTelegramPostsByChannel({});
-              setYoutubeVideoItems([]);
+              clearYouTube();
             }}
             digestSettings={digestSettings}
             onUpdateDigestSettings={handleUpdateDigestSettings}

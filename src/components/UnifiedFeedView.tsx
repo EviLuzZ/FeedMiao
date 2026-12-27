@@ -98,13 +98,14 @@ function FeedCardThumb({
   alt,
   platform,
   density = 'standard',
+  autoLoad,
 }: {
   src?: string;
   alt: string;
   platform: MediaPlatform;
   density?: FeedDensity;
+  autoLoad: boolean;
 }) {
-  const { autoLoad } = useImageLoadingPolicy();
   const [broken, setBroken] = useState(false);
   const [manualLoad, setManualLoad] = useState(false);
   const safeSrc = src && isSafeHttpUrl(src) && !broken ? src : '';
@@ -206,6 +207,7 @@ export function UnifiedFeedView({
   const [visibleCount, setVisibleCount] = useState(24);
   const [expandedClusterKey, setExpandedClusterKey] = useState<string | null>(null);
   const feedDensity = useFeedDensity();
+  const {autoLoad} = useImageLoadingPolicy();
   const isRefreshing = refreshing ?? loading;
   const showTelegram = navVisibility?.telegram ?? true;
   const showYouTube = navVisibility?.youtube ?? true;
@@ -492,6 +494,7 @@ export function UnifiedFeedView({
                       alt={primary.title}
                       platform={platform}
                       density={feedDensity}
+                      autoLoad={autoLoad}
                     />
                   </button>
 

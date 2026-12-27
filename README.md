@@ -24,6 +24,12 @@
 
 ---
 
+## Novità — 2.0.7
+
+- Oggi: dashboard essenziale con conteggio non letti, quattro schede delle fonti, ultimo digest e fino a cinque contenuti in evidenza. Le statistiche dettagliate si aprono dall’icona in alto.
+- Personalizza la visibilità e l’ordine delle sezioni e delle schede, anche in modalità scura; preferenze precedenti migrate al nuovo layout.
+- Aggiornamenti RSS, Telegram e Amazon non sovrapposti; cache YouTube condivisa, recupero immagini automatico conforme alle preferenze di rete.
+
 ## Novità — 2.0.6
 
 - Tutorial dei tre gesti mostrato una sola volta sui dispositivi touch, al primo accesso a Oggi o Feed; prova i gesti su una scheda dimostrativa, oppure salta.

@@ -180,6 +180,7 @@ jobs:
           echo "cert_fp=${CERT_FP}" >> "$GITHUB_OUTPUT"
 
       - name: Verify upgrade compatibility before publishing
+        id: upgrade_compatibility
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APK_PATH: ${{ steps.apk_meta.outputs.apk_path }}
@@ -200,17 +201,13 @@ jobs:
           APKSIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner | sort -V | tail -n 1)
           AAPT="$(dirname "$APKSIGNER")/aapt"
           test -x "$APKSIGNER" && test -x "$AAPT"
-          certs() {
-            "$APKSIGNER" verify --print-certs "$1" | awk -F': ' 'tolower($0) ~ /signer #[0-9]+ certificate sha-256 digest:/ {gsub(/[[:space:]:]/,"",$2); print tolower($2)}' | sort
-          }
-          OLD_CERTS=$(certs "$PREVIOUS_APK")
-          NEW_CERTS=$(certs "$APK_PATH")
-          if [[ -z "$OLD_CERTS" || -z "$NEW_CERTS" || "$OLD_CERTS" != "$NEW_CERTS" ]]; then
-            echo "::error::Firma APK incompatibile con FeedMiao $PREVIOUS_TAG; pubblicazione bloccata."
-            echo "SHA-256 vecchio APK: $OLD_CERTS"
-            echo "SHA-256 nuovo APK: $NEW_CERTS"
-            exit 1
-          fi
+          # Use the APK verification API itself, not a fragile match of CLI output.
+          APKSIGNER_JAR="$(dirname "$APKSIGNER")/lib/apksigner.jar"
+          test -s "$APKSIGNER_JAR"
+          java --class-path "$APKSIGNER_JAR" scripts/VerifyApkUpgrade.java "$PREVIOUS_APK" "$APK_PATH" | tee "$PREVIOUS_DIR/verified-signers.txt"
+          FULL_FP=$(sed -n 's/^Verified signer SHA-256: //p' "$PREVIOUS_DIR/verified-signers.txt")
+          [[ "$FULL_FP" =~ ^[0-9a-f]{64}$ ]]
+          echo "cert_fp=${FULL_FP:0:8}" | tr 'a-f' 'A-F' | sed 's/^[^=]*=/cert_fp=/' >> "$GITHUB_OUTPUT"
           apk_metadata() {
             "$AAPT" dump badging "$1" | sed -n "s/^package: name='\([^']*\)' versionCode='\([^']*\)'.*/\1 \2/p"
           }
@@ -239,7 +236,7 @@ jobs:
           APK_PATH: ${{ steps.apk_meta.outputs.apk_path }}
           AAB_PATH: ${{ steps.apk_meta.outputs.aab_path }}
           SIGN_LABEL: ${{ steps.apk_meta.outputs.sign_label }}
-          CERT_FP: ${{ steps.apk_meta.outputs.cert_fp }}
+          CERT_FP: ${{ steps.upgrade_compatibility.outputs.cert_fp }}
         run: |
           ASSETS=("$APK_PATH")
           if [ -n "$AAB_PATH" ] && [ -f "$AAB_PATH" ]; then

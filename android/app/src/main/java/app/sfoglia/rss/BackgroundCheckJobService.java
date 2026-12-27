@@ -16,9 +16,12 @@ import java.text.Normalizer;
 import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Currency;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -38,6 +41,8 @@ import org.xmlpull.v1.XmlPullParser;
 public class BackgroundCheckJobService extends JobService {
     public static final int JOB_ID = 4107;
     private static final String PREFS_NAME = "feedmiao_bg_sync_prefs";
+    private static final String KEY_LAST_DIGEST_ATTEMPT_MS = "last_digest_attempt_ms";
+    private static final String KEY_LAST_DIGEST_DATE = "last_digest_date";
     private static final String KEY_CONFIG_JSON = "config_json";
     private static final String KEY_SCHEDULE_SIG = "schedule_sig";
     private static final String KEY_NOTIFIED_KEYS = "notified_keys_json";
@@ -230,7 +235,10 @@ public class BackgroundCheckJobService extends JobService {
                     || (cfg.optBoolean("tagsEnabled", true) && hasNonEmptyArray(cfg, "tags"))
                     || anyTelegramChannelHasTags(cfg.optJSONArray("telegramChannels")));
         boolean hasAmazonWork = hasNonEmptyArray(cfg, "amazonProducts");
-        boolean hasAnyWork = hasRssWork || hasTgWork || hasAmazonWork;
+        JSONObject digest = cfg.optJSONObject("digest");
+        boolean hasDigestWork = digest != null && digest.optBoolean("enabled", false)
+            && (hasNonEmptyArray(cfg, "feeds") || hasNonEmptyArray(cfg, "telegramChannels"));
+        boolean hasAnyWork = hasRssWork || hasTgWork || hasAmazonWork || hasDigestWork;
 
         if (!bgEnabled || !hasAnyWork) {
             scheduler.cancel(JOB_ID);
@@ -357,6 +365,92 @@ public class BackgroundCheckJobService extends JobService {
         return false; // Wait for next battery-friendly scheduled window
     }
 
+    private static String localDateKey(long nowMs) {
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(nowMs));
+    }
+
+    private static boolean digestDue(JSONObject cfg, SharedPreferences prefs, long nowMs) {
+        JSONObject digest = cfg.optJSONObject("digest");
+        if (digest == null || !digest.optBoolean("enabled", false)) return false;
+        String today = localDateKey(nowMs);
+        if (today.equals(prefs.getString(KEY_LAST_DIGEST_DATE, ""))
+            || today.equals(digest.optString("lastSentDate", ""))) return false;
+        Calendar now = Calendar.getInstance();
+        now.setTimeInMillis(nowMs);
+        int current = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
+        int hour = Math.max(0, Math.min(23, digest.optInt("hour", 8)));
+        int minute = Math.max(0, Math.min(59, digest.optInt("minute", 30)));
+        return current >= hour * 60 + minute;
+    }
+
+    // Shared by the WebView's foreground timer and the JobScheduler worker.
+    // A preview never calls this method, and therefore never consumes the daily slot.
+    public static synchronized boolean showScheduledDigest(Context context, String title, String body) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String today = localDateKey(System.currentTimeMillis());
+        if (today.equals(prefs.getString(KEY_LAST_DIGEST_DATE, ""))) return true;
+        JSONObject current = readJsonObject(prefs.getString(KEY_CONFIG_JSON, "{}"));
+        JSONObject digest = current.optJSONObject("digest");
+        if (digest != null && today.equals(digest.optString("lastSentDate", ""))) return true;
+        if (!MainActivity.postWatchFriendlyNotification(context, 8801, title, body,
+                "Digest giornaliero", "", false, false)) return false;
+        prefs.edit().putString(KEY_LAST_DIGEST_DATE, today).apply();
+        return true;
+    }
+
+    private static boolean isDigestMuted(CandidateItem art, List<String> keywords) {
+        String haystack = normalizeForMatch(art.title + " " + art.excerpt + " " + art.sourceName);
+        for (String keyword : keywords) {
+            String norm = normalizeForMatch(keyword);
+            if (norm.isEmpty()) continue;
+            if (norm.length() <= 3) {
+                Pattern pattern = Pattern.compile("(?:^|[^a-z0-9])" + Pattern.quote(norm) + "(?:$|[^a-z0-9])");
+                if (pattern.matcher(haystack).find()) return true;
+            } else if (haystack.contains(norm)) return true;
+        }
+        return false;
+    }
+
+    private static void dispatchDigest(Context context, SharedPreferences prefs, List<CandidateItem> candidates, long nowMs) {
+        // Settings may have changed during network requests. Recheck before posting.
+        JSONObject current = readJsonObject(prefs.getString(KEY_CONFIG_JSON, "{}"));
+        if (!current.optBoolean("backgroundEnabled", true) || !digestDue(current, prefs, System.currentTimeMillis())) return;
+        if (current.optBoolean("backgroundWifiOnly", false) && MainActivity.isNetworkMetered(context)) return;
+        List<String> excluded = readStringList(current.optJSONArray("mutedKeywords"), 60);
+        Set<String> readKeys = new LinkedHashSet<>(readStringList(current.optJSONArray("digestReadKeys"), 2000));
+        List<CandidateItem> selected = new ArrayList<>();
+        Map<CandidateItem, Long> dates = new HashMap<>();
+        long oldest = nowMs - 24L * 60L * 60L * 1000L;
+        for (CandidateItem item : candidates) {
+            long date = FeedWidgetStore.parseDateToMillis(item.publishedAt);
+            if (date < oldest || date > nowMs + 5L * 60L * 1000L || readKeys.contains(item.articleKey)
+                    || isDigestMuted(item, excluded)) continue;
+            selected.add(item);
+            dates.put(item, date);
+        }
+        selected.sort((a, b) -> Long.compare(dates.get(b), dates.get(a)));
+        int max = current.optJSONObject("digest").optInt("maxItems", 5);
+        max = max == 8 || max == 10 ? max : 5;
+        Set<String> seen = new LinkedHashSet<>();
+        List<CandidateItem> unique = new ArrayList<>();
+        for (CandidateItem item : selected) {
+            String key = item.link.isEmpty() ? item.articleKey : item.link;
+            if (!seen.add(key)) continue;
+            unique.add(item);
+            if (unique.size() >= max) break;
+        }
+        if (unique.isEmpty()) return;
+        String title = "Riepilogo del giorno · " + unique.size() + (unique.size() == 1 ? " notizia" : " notizie");
+        StringBuilder body = new StringBuilder();
+        for (int i = 0; i < Math.min(3, unique.size()); i++) {
+            if (i > 0) body.append(" ");
+            String itemTitle = unique.get(i).title;
+            body.append("• ").append(itemTitle.substring(0, Math.min(75, itemTitle.length())));
+        }
+        if (unique.size() > 3) body.append(" (+").append(unique.size() - 3).append(" altre)");
+        showScheduledDigest(context, title, body.toString());
+    }
+
     private static void runCheckCycle(Context context, AtomicBoolean cancelled) {
         if (!MainActivity.hasNotificationPermission(context)) {
             return; // Zero network/battery use if user blocked OS notifications
@@ -399,12 +493,17 @@ public class BackgroundCheckJobService extends JobService {
         JSONArray tgChannels = cfg.optJSONArray("telegramChannels");
         JSONArray amazonProducts = cfg.optJSONArray("amazonProducts");
 
-        boolean checkRss = !globalTags.isEmpty() && feeds != null && feeds.length() > 0;
-        boolean checkTg =
-            tgPushEnabled
-                && tgChannels != null
-                && tgChannels.length() > 0
-                && (!tgGlobalTags.isEmpty() || !globalTags.isEmpty() || anyTelegramChannelHasTags(tgChannels));
+        // Retry at most hourly after an empty or unsuccessful digest attempt.
+        long lastDigestAttempt = prefs.getLong(KEY_LAST_DIGEST_ATTEMPT_MS, 0L);
+        boolean collectDigest = digestDue(cfg, prefs, nowMs)
+            && (lastDigestAttempt <= 0L || nowMs - lastDigestAttempt >= 60L * 60L * 1000L
+                || !localDateKey(nowMs).equals(localDateKey(lastDigestAttempt)));
+        boolean rssTagWork = !globalTags.isEmpty();
+        boolean tgTagWork = tgPushEnabled && (!tgGlobalTags.isEmpty() || !globalTags.isEmpty()
+            || anyTelegramChannelHasTags(tgChannels));
+        boolean checkRss = feeds != null && feeds.length() > 0 && (rssTagWork || collectDigest);
+        boolean checkTg = tgChannels != null && tgChannels.length() > 0 && (tgTagWork || collectDigest);
+        List<CandidateItem> digestCandidates = new ArrayList<>();
         long lastAmazonMs = prefs.getLong(KEY_LAST_AMAZON_CHECK_MS, 0L);
         boolean checkAmazon =
             amazonProducts != null
@@ -415,8 +514,10 @@ public class BackgroundCheckJobService extends JobService {
             return;
         }
 
-        // Record run timestamp early
-        prefs.edit().putLong(KEY_LAST_BG_RUN_MS, nowMs).apply();
+        // Record run timestamp early.
+        SharedPreferences.Editor runEditor = prefs.edit().putLong(KEY_LAST_BG_RUN_MS, nowMs);
+        if (collectDigest) runEditor.putLong(KEY_LAST_DIGEST_ATTEMPT_MS, nowMs);
+        runEditor.apply();
 
         // Load seen keys & HTTP cache headers (ETag / Last-Modified)
         JSONArray seenArr = readJsonArray(prefs.getString(KEY_NOTIFIED_KEYS, "[]"));
@@ -451,8 +552,8 @@ public class BackgroundCheckJobService extends JobService {
                 if (!FeedWidgetStore.isSafeHttpUrl(url)) continue;
 
                 JSONObject cond = cacheHeaders.optJSONObject(url);
-                String etag = cond != null ? cond.optString("etag", "") : "";
-                String lastMod = cond != null ? cond.optString("lastModified", "") : "";
+                String etag = !collectDigest && cond != null ? cond.optString("etag", "") : "";
+                String lastMod = !collectDigest && cond != null ? cond.optString("lastModified", "") : "";
 
                 JSONObject res = MainActivity.performConditionalFetch(
                     url,
@@ -476,6 +577,8 @@ public class BackgroundCheckJobService extends JobService {
                 if (xml.isEmpty()) continue;
 
                 List<CandidateItem> items = parseRssXml(xml, feedName, feedCat);
+                if (collectDigest) digestCandidates.addAll(items);
+                if (!rssTagWork) continue;
                 for (CandidateItem art : items) {
                     if (seenSet.contains(art.articleKey)) continue;
                     seenSet.add(art.articleKey);
@@ -509,13 +612,13 @@ public class BackgroundCheckJobService extends JobService {
                 effectiveSet.addAll(tgGlobalTags);
                 effectiveSet.addAll(globalTags);
                 effectiveSet.addAll(chTags);
-                if (effectiveSet.isEmpty()) continue;
+                if ((!tgTagWork || effectiveSet.isEmpty()) && !collectDigest) continue;
                 List<String> effectiveTags = new ArrayList<>(effectiveSet);
 
                 String url = "https://t.me/s/" + username;
                 JSONObject cond = cacheHeaders.optJSONObject(url);
-                String etag = cond != null ? cond.optString("etag", "") : "";
-                String lastMod = cond != null ? cond.optString("lastModified", "") : "";
+                String etag = !collectDigest && cond != null ? cond.optString("etag", "") : "";
+                String lastMod = !collectDigest && cond != null ? cond.optString("lastModified", "") : "";
 
                 JSONObject res = MainActivity.performConditionalFetch(
                     url,
@@ -539,6 +642,8 @@ public class BackgroundCheckJobService extends JobService {
                 if (html.isEmpty()) continue;
 
                 List<CandidateItem> posts = parseTelegramHtml(html, username, chName, chCat);
+                if (collectDigest) digestCandidates.addAll(posts);
+                if (!tgTagWork || effectiveTags.isEmpty()) continue;
                 for (CandidateItem post : posts) {
                     if (seenSet.contains(post.articleKey)) continue;
                     seenSet.add(post.articleKey);
@@ -554,6 +659,10 @@ public class BackgroundCheckJobService extends JobService {
                     }
                 }
             }
+        }
+
+        if (collectDigest && !cancelled.get() && !sForegroundActive) {
+            dispatchDigest(context, prefs, digestCandidates, nowMs);
         }
 
         // --- 3. Amazon Price Drop Check (conservative 3h cooldown + stop on CAPTCHA) ---

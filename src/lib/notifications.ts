@@ -55,6 +55,9 @@ export interface BackgroundSyncConfigPayload {
     notifyOnAnyDrop: boolean;
   }>;
   notifiedKeys: string[];
+  digest?: { enabled: boolean; hour: number; minute: number; maxItems: number; lastSentDate: string };
+  mutedKeywords?: string[];
+  digestReadKeys?: string[];
 }
 
 export interface BackgroundAmazonUpdate {
@@ -90,6 +93,7 @@ interface SfogliaNotificationBridgeGlobal {
       isPromo: boolean
     ) => boolean;
     syncBackgroundConfig?: (configJson: string) => void;
+    showScheduledDigest?: (title: string, body: string) => boolean;
     drainBackgroundEvents?: () => string;
     openBatterySettings?: () => boolean;
   };
@@ -410,6 +414,12 @@ export function hasNativeBackgroundSync(): boolean {
   if (typeof window === 'undefined') return false;
   const win = window as unknown as SfogliaNotificationBridgeGlobal;
   return typeof win.SfogliaNative?.syncBackgroundConfig === 'function';
+}
+
+export function hasNativeBackgroundDigest(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as unknown as SfogliaNotificationBridgeGlobal;
+  return typeof win.SfogliaNative?.showScheduledDigest === 'function' && hasNativeBackgroundSync();
 }
 
 export function syncNativeBackgroundConfig(payload: BackgroundSyncConfigPayload): void {

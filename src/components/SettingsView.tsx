@@ -146,7 +146,7 @@ interface SettingsViewProps {
   onClearArchive: () => void;
   digestSettings?: DigestSettings;
   onUpdateDigestSettings?: (next: DigestSettings) => void;
-  onSendDigestNow?: () => void;
+  onSendDigestNow?: () => boolean;
   mutedKeywords?: string[];
   onUpdateMutedKeywords?: (next: string[]) => void;
   groupDuplicates?: boolean;

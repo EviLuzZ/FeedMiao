@@ -312,22 +312,24 @@ export function shouldTriggerDailyDigest(
 
 export function dispatchDailyDigestNotification(
   articles: readonly Article[],
-  maxItems: number
+  maxItems: number,
+  scheduled = false
 ): boolean {
   if (typeof window === 'undefined' || articles.length === 0) return false;
-  const selected = articles.slice(0, maxItems);
-  const title = `Riepilogo del giorno · ${selected.length} ${
+  const selected = articles.slice(0, Math.max(1, Math.min(10, maxItems)));
+  const title = `${scheduled ? 'Riepilogo del giorno' : 'Anteprima riepilogo'} · ${selected.length} ${
     selected.length === 1 ? 'notizia' : 'notizie'
   }`;
   const body = selected
     .slice(0, 3)
-    .map((a) => `• ${a.title}`)
+    .map((a) => `• ${a.title.slice(0, 75)}`)
     .join(' ');
   const extraCount = selected.length - 3;
   const finalBody = extraCount > 0 ? `${body} (+${extraCount} altre)` : body;
 
   const win = window as unknown as {
     SfogliaNative?: {
+      showScheduledDigest?: (title: string, body: string) => boolean;
       showTagNotificationWithUrl?: (
         id: number,
         t: string,
@@ -340,15 +342,20 @@ export function dispatchDailyDigestNotification(
     };
   };
 
+  if (scheduled && typeof win.SfogliaNative?.showScheduledDigest === 'function') {
+    try { return Boolean(win.SfogliaNative.showScheduledDigest(title, finalBody)); }
+    catch { return false; }
+  }
+
   if (typeof win.SfogliaNative?.showTagNotificationWithUrl === 'function') {
     try {
       return Boolean(
         win.SfogliaNative.showTagNotificationWithUrl(
-          8801,
+          scheduled ? 8801 : 8802,
           title,
           finalBody,
           'Digest giornaliero',
-          selected[0]?.link || '',
+          '',
           false
         )
       );
@@ -359,7 +366,7 @@ export function dispatchDailyDigestNotification(
   if (typeof win.SfogliaNative?.showTagNotification === 'function') {
     try {
       return Boolean(
-        win.SfogliaNative.showTagNotification(8801, title, finalBody, 'Digest giornaliero')
+        win.SfogliaNative.showTagNotification(scheduled ? 8801 : 8802, title, finalBody, 'Digest giornaliero')
       );
     } catch {
       return false;
@@ -370,7 +377,7 @@ export function dispatchDailyDigestNotification(
       const n = new Notification(title, {
         body: finalBody,
         icon: '/app-icon.png',
-        tag: `feedmiao_digest_${getLocalDateKey()}`,
+        tag: scheduled ? `feedmiao_digest_${getLocalDateKey()}` : 'feedmiao_digest_preview',
       });
       n.onclick = () => {
         window.focus();

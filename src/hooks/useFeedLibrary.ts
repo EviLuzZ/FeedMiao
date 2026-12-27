@@ -41,6 +41,7 @@ import {
   type ThemeMode,
 } from '../types/feed';
 import { useAmoledEnabled } from '../lib/settingsPrefs';
+import { exportBackupExtras, restoreBackupExtras, MAX_BACKUP_CHARS } from '../lib/backupExtras';
 
 const LS_THEME_KEY = 'sfoglia_theme_v2';
 const LS_DESIGN_STYLE_KEY = 'sfoglia_design_style_v1';
@@ -548,7 +549,8 @@ export function useFeedLibrary() {
       const savedGitHubRepo = getSavedGitHubRepo();
       const notificationSettings = readNotificationSettings();
       const payload = {
-        version: 2,
+        version: 3,
+        extras: exportBackupExtras(),
         app: APP_NAME,
         appVersion: APP_VERSION,
         exportedAt: now.toISOString(),
@@ -574,7 +576,8 @@ export function useFeedLibrary() {
             ? extra.trackingEnabled
             : true,
       };
-      const json = JSON.stringify(payload, null, 2);
+      const json = JSON.stringify(payload);
+      if (json.length > MAX_BACKUP_CHARS) return { ok: false, method: 'download', message: 'Backup troppo grande: esporta OPML per conservare almeno le fonti.' };
       const filename = `feedmiao-backup-${dateStamp}.json`;
 
       if (shareNativeBackupFile(filename, json)) {
@@ -616,11 +619,11 @@ export function useFeedLibrary() {
       rawText: string,
       onRestoreStats?: (sessions: unknown, trackingEnabled?: boolean) => number
     ): { ok: boolean; addedCount: number; message: string } => {
-      if (rawText.length > 2_000_000) {
+      if (rawText.length > MAX_BACKUP_CHARS) {
         return {
           ok: false,
           addedCount: 0,
-          message: 'Il file selezionato supera la dimensione massima consentita (2 MB).',
+          message: 'Il file selezionato supera la dimensione massima consentita (8 MB).',
         };
       }
 
@@ -651,6 +654,7 @@ export function useFeedLibrary() {
       let importedAmazonProductsRaw: unknown = undefined;
       let importedRawSessions: unknown = undefined;
       let importedTrackingEnabled: boolean | undefined = undefined;
+      let importedExtras: unknown;
 
       if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
         try {
@@ -661,6 +665,7 @@ export function useFeedLibrary() {
             rawList = parsed;
           } else if (parsed && typeof parsed === 'object') {
             const obj = parsed as Record<string, unknown>;
+            importedExtras = obj.extras;
             if (Array.isArray(obj.feeds)) {
               rawList = obj.feeds;
             }
@@ -871,7 +876,7 @@ export function useFeedLibrary() {
         };
       }
 
-      const prefsUpdated = Boolean(
+      const prefsUpdated = restoreBackupExtras(importedExtras) || Boolean(
         importedTheme ||
           importedDesignStyle ||
           importedPalette ||

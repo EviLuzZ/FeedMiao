@@ -86,6 +86,10 @@ export function SettingsDataPrivacyView({
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    if (file.size > 24 * 1024 * 1024) {
+      setBackupNotice({ tone: 'error', text: 'Il file selezionato è troppo grande.' });
+      return;
+    }
     try {
       const text = await file.text();
       const res = onImportBackupText(text);

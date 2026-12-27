@@ -1,5 +1,5 @@
-import { APP_NAME } from './appInfo';
-import { isSafeHttpUrl, type Article, type FeedSource } from '../types/feed';
+import { APP_NAME } from './appInfo.ts';
+import { isSafeHttpUrl, type Article, type FeedSource } from '../types/feed.ts';
 
 // ---------------------------------------------------------------------------
 // 1. Read / Unread tracking

@@ -25,6 +25,7 @@ interface SfogliaNativeGlobal {
     syncSystemBars?: (hex: string, dark: boolean) => void;
     fetchUrl?: (reqId: string, url: string, acceptHeader: string) => void;
     syncWidgetData?: (articlesJson: string, feedsJson: string) => void;
+    clearWidgetArchive?: () => boolean;
     setWidgetTextSize?: (sizeId: string) => void;
     syncWidgetConfig?: (configJson: string) => void;
     syncWidgetArticleState?: (readLinksJson: string, savedLinksJson: string) => void;
@@ -1353,6 +1354,14 @@ export async function fetchFullArticle(
     }
     throw err;
   }
+}
+
+export function clearNativeWidgetArchive(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const bridge = (window as unknown as SfogliaNativeGlobal).SfogliaNative;
+    return bridge?.clearWidgetArchive?.() ?? true;
+  } catch { return false; }
 }
 
 export function syncNativeWidget(articles: Article[], feeds: FeedSource[]): void {

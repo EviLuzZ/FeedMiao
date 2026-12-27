@@ -24,6 +24,13 @@
 
 ---
 
+## Novità — 2.0.1
+
+- Orari di silenzio rispettati anche da notifiche Amazon, digest programmato e controlli in background.
+- Pulizia dell'archivio e dei dati del widget, senza ripristinare file da un aggiornamento già in corso.
+- Ricerca aggiornamenti Android limitata alle release stabili con APK installabile.
+- Backup JSON v3 con configurazione predefinita del widget, preferenze di lettura, batteria, digest, filtri, letture, raccolte e annotazioni; compatibile con i vecchi backup.
+
 ## Novità — 2.0.0
 
 - Impostazioni riorganizzate: menu compatto, statistiche separate, account e privacy distinti; notifiche, aggiornamenti e organizzazione del feed nelle sezioni dedicate.

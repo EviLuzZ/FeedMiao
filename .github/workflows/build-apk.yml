@@ -107,7 +107,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease bundleRelease --no-daemon
+          ./gradlew testDebugUnitTest assembleRelease bundleRelease --no-daemon
 
       - name: Restore shared debug keystore
         id: debug_cache
@@ -132,7 +132,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew testDebugUnitTest assembleDebug --no-daemon
 
       - name: Prepare APK and AAB with app name and version
         id: apk_meta
@@ -193,6 +193,8 @@ jobs:
           # 1.9.6 is the last official Android APK; 1.9.7 may contain Windows assets only.
           if [ "$TAG" = "v2.0.0" ]; then
             PREVIOUS_TAG="v1.9.6"
+          elif [ "$TAG" = "v2.0.1" ]; then
+            PREVIOUS_TAG="v2.0.0"
           else
             PREVIOUS_TAG=$(gh release view --json tagName --jq .tagName)
           fi

@@ -87,6 +87,7 @@ public final class FeedWidgetStore {
     );
 
     private static final Object STATE_LOCK = new Object();
+    private static long archiveGeneration = 0;
 
     public static final class ArticleItem {
         public final String title;
@@ -503,6 +504,7 @@ public final class FeedWidgetStore {
         List<ArticleItem> sanitizedArticles = sanitizeArticles(articlesJson);
         List<FeedItem> sanitizedFeeds = sanitizeFeeds(feedsJson);
 
+        synchronized (STATE_LOCK) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         SharedPreferences.Editor editor = prefs.edit();
         if (!sanitizedArticles.isEmpty() || sanitizedFeeds.isEmpty()) {
@@ -514,6 +516,30 @@ public final class FeedWidgetStore {
             editor.putString(KEY_FEEDS, serializeFeeds(sanitizedFeeds));
         }
         editor.apply();
+        }
+    }
+
+    // Explicit deletion must work even when feeds remain enabled.
+    public static boolean clearArchive(Context context, boolean clearAll) {
+        synchronized (STATE_LOCK) {
+            archiveGeneration++;
+            SharedPreferences.Editor editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit();
+            if (clearAll) editor.clear();
+            else editor.remove(KEY_ARTICLES).remove(KEY_UPDATED_AT);
+            editor.apply();
+            boolean ok = true;
+            File file = new File(context.getFilesDir(), ARTICLES_FILE_NAME);
+            File tmp = new File(context.getFilesDir(), ARTICLES_FILE_NAME + ".tmp");
+            if (file.exists() && !file.delete()) ok = false;
+            if (tmp.exists() && !tmp.delete()) ok = false;
+            File dir = getThumbDir(context);
+            File[] files = dir.listFiles();
+            if (files != null) {
+                for (File child : files) if (!child.delete()) ok = false;
+            }
+            if (dir.exists() && !dir.delete()) ok = false;
+            return ok;
+        }
     }
 
     public static List<ArticleItem> loadArticles(Context context) {
@@ -556,7 +582,12 @@ public final class FeedWidgetStore {
     }
 
     public static boolean refreshFromFeeds(Context context) {
-        List<FeedItem> feeds = loadFeeds(context);
+        final List<FeedItem> feeds;
+        final long generation;
+        synchronized (STATE_LOCK) {
+            feeds = loadFeeds(context);
+            generation = archiveGeneration;
+        }
         if (feeds.isEmpty()) {
             return false;
         }
@@ -597,12 +628,15 @@ public final class FeedWidgetStore {
             }
         }
 
-        writeArticlesFile(context, serializeArticles(deduped));
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        prefs.edit()
-            .remove(KEY_ARTICLES)
-            .putLong(KEY_UPDATED_AT, System.currentTimeMillis())
-            .apply();
+        synchronized (STATE_LOCK) {
+            if (generation != archiveGeneration) return false;
+            writeArticlesFile(context, serializeArticles(deduped));
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit()
+                .remove(KEY_ARTICLES)
+                .putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+                .apply();
+        }
 
         prefetchThumbnails(context);
         return true;
@@ -614,11 +648,16 @@ public final class FeedWidgetStore {
 
     public static boolean prefetchThumbnailsForRange(Context context, int startIndex, int count) {
         if (context == null || count <= 0) return false;
-        List<ArticleItem> articles = loadArticles(context);
-        if (articles.isEmpty() || startIndex >= articles.size()) return false;
-
-        File dir = getThumbDir(context);
-        if (!dir.exists() && !dir.mkdirs()) return false;
+        final List<ArticleItem> articles;
+        final long generation;
+        final File dir;
+        synchronized (STATE_LOCK) {
+            articles = loadArticles(context);
+            generation = archiveGeneration;
+            if (articles.isEmpty() || startIndex >= articles.size()) return false;
+            dir = getThumbDir(context);
+            if (!dir.exists() && !dir.mkdirs()) return false;
+        }
 
         int endIndex = Math.min(articles.size(), Math.max(0, startIndex) + count);
         boolean downloadedAny = false;
@@ -632,7 +671,7 @@ public final class FeedWidgetStore {
                     continue;
                 }
             }
-            if (downloadAndCacheThumbnail(item.imageUrl, target)) {
+            if (downloadAndCacheThumbnail(item.imageUrl, target, generation)) {
                 downloadedAny = true;
             }
         }
@@ -709,7 +748,7 @@ public final class FeedWidgetStore {
         return out;
     }
 
-    private static boolean downloadAndCacheThumbnail(String imageUrl, File targetFile) {
+    private static boolean downloadAndCacheThumbnail(String imageUrl, File targetFile, long generation) {
         try {
             byte[] bytes = fetchUrlBytes(imageUrl, "image/*,*/*;q=0.8", MAX_IMAGE_BYTES);
             if (bytes == null || bytes.length < 256) return false;
@@ -724,6 +763,11 @@ public final class FeedWidgetStore {
             Bitmap decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
             if (decoded == null) return false;
 
+            synchronized (STATE_LOCK) {
+            if (generation != archiveGeneration) {
+                decoded.recycle();
+                return false;
+            }
             File tmp = new File(targetFile.getParentFile(), targetFile.getName() + ".tmp");
             try (FileOutputStream fos = new FileOutputStream(tmp)) {
                 decoded.compress(Bitmap.CompressFormat.JPEG, 82, fos);
@@ -736,6 +780,7 @@ public final class FeedWidgetStore {
                 targetFile.delete();
             }
             return tmp.renameTo(targetFile);
+            }
         } catch (Exception ignored) {
             return false;
         }

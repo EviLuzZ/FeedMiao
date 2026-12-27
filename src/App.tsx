@@ -157,6 +157,7 @@ import {
   type TelegramChannelStatus,
 } from './lib/telegram';
 import {
+  clearNativeWidgetArchive,
   consumePendingNativeWidgetAction,
   consumePendingNativeWidgetMutations,
   fetchArticleOgImage,
@@ -859,7 +860,9 @@ export default function App() {
         return next;
       });
 
-      dispatchSystemPriceDropNotification({
+      if (!(notifSettingsRef.current.quietHoursEnabled && isWithinQuietHours(
+        notifSettingsRef.current.quietHoursStart, notifSettingsRef.current.quietHoursEnd
+      ))) dispatchSystemPriceDropNotification({
         productId: product.id,
         productTitle: product.title,
         previousPrice,
@@ -1246,6 +1249,9 @@ export default function App() {
         respectBatterySaver: true,
         tagsEnabled: notificationSettings.enabled,
         telegramPushEnabled: notificationSettings.telegramPushEnabled !== false,
+        quietHoursEnabled: notificationSettings.quietHoursEnabled === true,
+        quietHoursStart: notificationSettings.quietHoursStart,
+        quietHoursEnd: notificationSettings.quietHoursEnd,
         tags: notificationSettings.tags,
         telegramGlobalTags: notificationSettings.telegramGlobalTags ?? [],
         feeds: enabledFeeds.slice(0, 20).map((f) => ({
@@ -1764,6 +1770,9 @@ export default function App() {
     if (!digestSettings.enabled || digestPool.length === 0) return;
     const checkDigest = () => {
       if (!shouldTriggerDailyDigest(digestSettings)) return;
+      if (notifSettingsRef.current.quietHoursEnabled && isWithinQuietHours(
+        notifSettingsRef.current.quietHoursStart, notifSettingsRef.current.quietHoursEnd
+      )) return;
       const pool = selectDigestArticles(digestPool, readKeySet);
       const sent = dispatchDailyDigestNotification(pool, digestSettings.maxItems, true);
       if (sent) {
@@ -2082,6 +2091,14 @@ export default function App() {
         setSavedArticles(loadSavedArticles());
         setTelegramChannels(loadTelegramChannels());
         setAmazonProducts(loadAmazonProducts());
+        setReadArticleKeys(loadReadArticleKeys());
+        setMutedKeywords(loadMutedKeywords());
+        setGroupDuplicates(loadGroupDuplicates());
+        setDigestSettings(loadDigestSettings());
+        setAnnotations(loadArticleAnnotations());
+        setSavedCollections(loadSavedCollections());
+        syncNativeWidgetConfig(readWidgetConfig() as unknown as Record<string, unknown>);
+        syncNativeWidgetTextSize(readWidgetTextSize());
       }
       return res;
     },
@@ -2124,7 +2141,14 @@ export default function App() {
   }, []);
 
   const handleClearArchive = useCallback(() => {
+    // A response already in flight must not repopulate the archive after deletion.
+    fetchAbortRef.current?.abort();
+    fetchAbortRef.current = null;
+    fetchSeqRef.current++;
+    setLoadingFeeds(false);
     clearArchivedArticles();
+    clearNativeWidgetArchive();
+    articlesRef.current = [];
     setArticles([]);
     setVisibleCount(INFINITE_PAGE_SIZE);
     setLastUpdated(null);

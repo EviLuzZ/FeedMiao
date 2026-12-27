@@ -56,7 +56,7 @@ export function saveSavedCollections(collections: readonly string[]): void {
   }
 }
 
-function sanitizeAnnotation(raw: unknown): ArticleAnnotation | null {
+export function sanitizeAnnotation(raw: unknown): ArticleAnnotation | null {
   if (!raw || typeof raw !== 'object') return null;
   const rec = raw as Partial<ArticleAnnotation>;
   const note = typeof rec.note === 'string' ? rec.note.slice(0, 2000) : '';

@@ -1,4 +1,4 @@
-import { APP_VERSION, DEFAULT_GITHUB_REPO } from './appInfo';
+import { APP_VERSION, DEFAULT_GITHUB_REPO } from './appInfo.ts';
 
 const STORAGE_REPO_KEY = 'feedmiao-github-repo-v1';
 const STORAGE_LAST_CHECK_KEY = 'feedmiao-update-check-v1';
@@ -78,6 +78,7 @@ interface RawGitHubRelease {
   published_at?: unknown;
   html_url?: unknown;
   draft?: unknown;
+  prerelease?: unknown;
   assets?: unknown;
 }
 
@@ -250,6 +251,9 @@ export function getCachedUpdateCheck(expectedRepo?: string): UpdateCheckResult |
     // Re-evaluate status against the currently installed version (in case user already updated!)
     const currentVersion = getEffectiveInstalledVersion();
     if (parsed.release) {
+      if (!isStableReleaseTag(parsed.release.tagName) || !parsed.release.apkUrl ||
+          !isTrustedGitHubUrl(parsed.release.apkUrl) || !parsed.release.apkName ||
+          !SAFE_APK_NAME_REGEX.test(parsed.release.apkName)) return null;
       const hasNewer = compareSemver(parsed.release.version, currentVersion) > 0;
       return {
         ...parsed,
@@ -323,9 +327,13 @@ export function compareSemver(aRaw: string, bRaw: string): number {
   return 0;
 }
 
+function isStableReleaseTag(tag: unknown): tag is string {
+  return typeof tag === 'string' && /^[vV]?\d+\.\d+\.\d+(?:\+[-A-Za-z0-9.]+)?$/.test(tag.trim());
+}
+
 function parseReleasePayload(repo: string, raw: RawGitHubRelease): GitHubReleaseInfo | null {
-  const tagName = typeof raw.tag_name === 'string' ? raw.tag_name.trim() : '';
-  if (!tagName) return null;
+  if (!raw || raw.draft === true || raw.prerelease === true || !isStableReleaseTag(raw.tag_name)) return null;
+  const tagName = raw.tag_name.trim();
 
   const version = cleanVersionString(tagName) || tagName;
   const title =
@@ -354,13 +362,14 @@ function parseReleasePayload(repo: string, raw: RawGitHubRelease): GitHubRelease
     })
     .filter(
       (a) =>
-        a.name.toLowerCase().endsWith('.apk') && isTrustedGitHubUrl(a.url)
+        SAFE_APK_NAME_REGEX.test(a.name) && isTrustedGitHubUrl(a.url)
     );
 
   const chosenApk =
     validApkAssets.find((a) => a.name.toLowerCase().startsWith('feedmiao')) ??
     validApkAssets[0] ??
     null;
+  if (!chosenApk) return null;
 
   return {
     repo,
@@ -401,11 +410,12 @@ export async function checkGitHubUpdate(
   if (latestRes.ok) {
     const data = (await latestRes.json()) as RawGitHubRelease;
     release = parseReleasePayload(repo, data);
-  } else if (latestRes.status === 404) {
-    // Either no published releases yet, or repo is private/missing -> check /releases list
+  }
+  if (!release && (latestRes.ok || latestRes.status === 404)) {
+    // Find a stable installable Android release if latest is Windows-only or absent.
     const listEndpoint = `https://api.github.com/repos/${encodeURIComponent(
       owner
-    )}/${encodeURIComponent(name)}/releases?per_page=5`;
+    )}/${encodeURIComponent(name)}/releases?per_page=30`;
     const listRes = await fetch(listEndpoint, { headers, signal });
     if (listRes.status === 404) {
       throw new Error(
@@ -422,16 +432,17 @@ export async function checkGitHubUpdate(
     }
     const items = (await listRes.json()) as RawGitHubRelease[];
     if (Array.isArray(items)) {
-      const firstPublished = items.find((item) => item && item.draft !== true);
-      if (firstPublished) {
-        release = parseReleasePayload(repo, firstPublished);
-      }
+      const installable = items
+        .map((item) => parseReleasePayload(repo, item))
+        .filter((item): item is GitHubReleaseInfo => item !== null)
+        .sort((a, b) => compareSemver(b.version, a.version));
+      release = installable[0] ?? null;
     }
   } else if (latestRes.status === 403) {
     throw new Error(
       'Limite di richieste GitHub raggiunto temporaneamente. Riprova tra qualche minuto.'
     );
-  } else {
+  } else if (!latestRes.ok) {
     throw new Error(`GitHub ha risposto con errore HTTP ${latestRes.status}.`);
   }
 

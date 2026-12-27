@@ -58,6 +58,9 @@ export interface BackgroundSyncConfigPayload {
     notifyOnAnyDrop: boolean;
   }>;
   notifiedKeys: string[];
+  quietHoursEnabled?: boolean;
+  quietHoursStart?: string;
+  quietHoursEnd?: string;
   digest?: { enabled: boolean; hour: number; minute: number; maxItems: number; lastSentDate: string };
   mutedKeywords?: string[];
   digestReadKeys?: string[];

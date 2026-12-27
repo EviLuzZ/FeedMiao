@@ -1329,7 +1329,7 @@ export function clearAllLocalAppData(): void {
     const keysToRemove: string[] = [];
     for (let i = 0; i < window.localStorage.length; i += 1) {
       const key = window.localStorage.key(i);
-      if (key && (key.startsWith('feedmiao_') || key.startsWith('sfoglia_'))) {
+      if (key && (key.startsWith('feedmiao_') || key.startsWith('sfoglia_') || key === 'feedmiao-github-repo-v1' || key === 'feedmiao-update-check-v1')) {
         keysToRemove.push(key);
       }
     }

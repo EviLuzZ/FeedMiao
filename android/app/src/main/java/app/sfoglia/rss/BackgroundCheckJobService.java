@@ -126,6 +126,7 @@ public class BackgroundCheckJobService extends JobService {
     );
 
     private static volatile boolean sForegroundActive = false;
+    private static volatile long sDataGeneration = 0;
     private static final AtomicBoolean sJobRunning = new AtomicBoolean(false);
     private final AtomicBoolean mCancelled = new AtomicBoolean(false);
 
@@ -133,7 +134,7 @@ public class BackgroundCheckJobService extends JobService {
         sForegroundActive = active;
     }
 
-    public static void saveConfigAndSchedule(Context context, String configJson) {
+    public static synchronized void saveConfigAndSchedule(Context context, String configJson) {
         if (context == null || configJson == null || configJson.trim().isEmpty()) return;
         final Context appContext = context.getApplicationContext();
         try {
@@ -336,6 +337,18 @@ public class BackgroundCheckJobService extends JobService {
         return out.toString();
     }
 
+    /** Invalidate workers started before account deletion. */
+    public static synchronized void clearStoredData(Context context) {
+        sDataGeneration++;
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply();
+    }
+
+    private static synchronized void recordStatus(SharedPreferences prefs, long generation, String status) {
+        if (generation == sDataGeneration && prefs.contains(KEY_CONFIG_JSON)) {
+            prefs.edit().putString(KEY_LAST_BG_STATUS, status).apply();
+        }
+    }
+
     public static void clearHttpCache(Context context) {
         if (context == null) return;
         try {
@@ -450,9 +463,10 @@ public class BackgroundCheckJobService extends JobService {
             return false;
         }
         final Context appContext = getApplicationContext();
+        final long generation = sDataGeneration;
         Thread worker = new Thread(() -> {
             try {
-                runCheckCycle(appContext, mCancelled);
+                runCheckCycle(appContext, mCancelled, generation);
             } catch (Exception ignored) {
                 // Swallow unexpected errors cleanly to protect battery
             } finally {
@@ -480,7 +494,17 @@ public class BackgroundCheckJobService extends JobService {
         return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(nowMs));
     }
 
+    private static boolean quietHoursActive(JSONObject cfg, long nowMs) {
+        if (!cfg.optBoolean("quietHoursEnabled", false)) return false;
+        Calendar now = Calendar.getInstance();
+        now.setTimeInMillis(nowMs);
+        return QuietHours.contains(cfg.optString("quietHoursStart", "22:30"),
+            cfg.optString("quietHoursEnd", "07:30"),
+            now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE));
+    }
+
     private static boolean digestDue(JSONObject cfg, SharedPreferences prefs, long nowMs) {
+        if (quietHoursActive(cfg, nowMs)) return false;
         JSONObject digest = cfg.optJSONObject("digest");
         if (digest == null || !digest.optBoolean("enabled", false)) return false;
         String today = localDateKey(nowMs);
@@ -501,6 +525,7 @@ public class BackgroundCheckJobService extends JobService {
         String today = localDateKey(System.currentTimeMillis());
         if (today.equals(prefs.getString(KEY_LAST_DIGEST_DATE, ""))) return true;
         JSONObject current = readJsonObject(prefs.getString(KEY_CONFIG_JSON, "{}"));
+        if (quietHoursActive(current, System.currentTimeMillis())) return false;
         JSONObject digest = current.optJSONObject("digest");
         if (digest != null && today.equals(digest.optString("lastSentDate", ""))) return true;
         if (!MainActivity.postWatchFriendlyNotification(context, 8801, title, body,
@@ -562,14 +587,15 @@ public class BackgroundCheckJobService extends JobService {
         showScheduledDigest(context, title, body.toString());
     }
 
-    private static void runCheckCycle(Context context, AtomicBoolean cancelled) {
+    private static void runCheckCycle(Context context, AtomicBoolean cancelled, long generation) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (generation != sDataGeneration || !prefs.contains(KEY_CONFIG_JSON)) return;
         if (!MainActivity.hasNotificationPermission(context)) {
-            prefs.edit().putString(KEY_LAST_BG_STATUS, "skipped_notifications").apply();
+            recordStatus(prefs, generation, "skipped_notifications");
             return; // Zero network/battery use if user blocked OS notifications
         }
         if (isPowerSaveActive(context)) {
-            prefs.edit().putString(KEY_LAST_BG_STATUS, "skipped_battery_saver").apply();
+            recordStatus(prefs, generation, "skipped_battery_saver");
             return; // Respect Android Battery Saver mode automatically
         }
 
@@ -589,13 +615,13 @@ public class BackgroundCheckJobService extends JobService {
             return;
         }
         if (cfg.optBoolean("backgroundWifiOnly", false) && MainActivity.isNetworkMetered(context)) {
-            prefs.edit().putString(KEY_LAST_BG_STATUS, "skipped_network").apply();
+            recordStatus(prefs, generation, "skipped_network");
             return;
         }
 
         boolean respectBatterySaver = cfg.optBoolean("respectBatterySaver", true);
         if (respectBatterySaver && isPowerSaveActive(context)) {
-            prefs.edit().putString(KEY_LAST_BG_STATUS, "skipped_battery_saver").apply();
+            recordStatus(prefs, generation, "skipped_battery_saver");
             return;
         }
 
@@ -630,9 +656,12 @@ public class BackgroundCheckJobService extends JobService {
         }
 
         // Record run timestamp early.
-        SharedPreferences.Editor runEditor = prefs.edit().putLong(KEY_LAST_BG_RUN_MS, nowMs);
-        if (collectDigest) runEditor.putLong(KEY_LAST_DIGEST_ATTEMPT_MS, nowMs);
-        runEditor.apply();
+        synchronized (BackgroundCheckJobService.class) {
+            if (generation != sDataGeneration || cancelled.get()) return;
+            SharedPreferences.Editor runEditor = prefs.edit().putLong(KEY_LAST_BG_RUN_MS, nowMs);
+            if (collectDigest) runEditor.putLong(KEY_LAST_DIGEST_ATTEMPT_MS, nowMs);
+            runEditor.apply();
+        }
 
         // Load seen keys & HTTP cache headers (ETag / Last-Modified)
         JSONArray seenArr = readJsonArray(prefs.getString(KEY_NOTIFIED_KEYS, "[]"));
@@ -777,12 +806,19 @@ public class BackgroundCheckJobService extends JobService {
         }
 
         if (collectDigest && !cancelled.get() && !sForegroundActive) {
-            dispatchDigest(context, prefs, digestCandidates, nowMs);
+            synchronized (BackgroundCheckJobService.class) {
+                if (generation == sDataGeneration && !cancelled.get()) {
+                    dispatchDigest(context, prefs, digestCandidates, nowMs);
+                }
+            }
         }
 
         // --- 3. Amazon Price Drop Check (conservative 3h cooldown + stop on CAPTCHA) ---
         if (checkAmazon && !cancelled.get()) {
-            prefs.edit().putLong(KEY_LAST_AMAZON_CHECK_MS, nowMs).apply();
+            synchronized (BackgroundCheckJobService.class) {
+                if (generation != sDataGeneration || cancelled.get()) return;
+                prefs.edit().putLong(KEY_LAST_AMAZON_CHECK_MS, nowMs).apply();
+            }
             int limit = Math.min(amazonProducts.length(), MAX_AMAZON_PRODUCTS);
             for (int i = 0; i < limit && !cancelled.get() && !sForegroundActive; i++) {
                 JSONObject prod = amazonProducts.optJSONObject(i);
@@ -897,6 +933,9 @@ public class BackgroundCheckJobService extends JobService {
             }
         }
 
+        synchronized (BackgroundCheckJobService.class) {
+        if (generation != sDataGeneration || cancelled.get() || !prefs.contains(KEY_CONFIG_JSON)) return;
+
         // Persist updated seen keys & HTTP cache headers
         SharedPreferences.Editor editor = prefs.edit();
         if (dirtySeen || !wasSeeded) {
@@ -932,7 +971,11 @@ public class BackgroundCheckJobService extends JobService {
         editor.apply();
 
         // Dispatch up to 3 watch-friendly notifications per cycle
-        if (!newAlerts.isEmpty() && !sForegroundActive && MainActivity.hasNotificationPermission(context)) {
+        JSONObject latestConfig = readJsonObject(prefs.getString(KEY_CONFIG_JSON, "{}"));
+        if (!newAlerts.isEmpty() && !sForegroundActive && !cancelled.get()
+                && latestConfig.optBoolean("backgroundEnabled", false)
+                && !quietHoursActive(latestConfig, System.currentTimeMillis())
+                && MainActivity.hasNotificationPermission(context)) {
             int toNotify = Math.min(newAlerts.size(), MAX_ALERTS_PER_RUN);
             for (int i = 0; i < toNotify; i++) {
                 JSONObject alert = newAlerts.get(i);
@@ -959,6 +1002,7 @@ public class BackgroundCheckJobService extends JobService {
                     : newAlerts.size() + " nuovi avvisi su FeedMiao";
                 MainActivity.postGroupSummaryNotification(context, summaryText);
             }
+        }
         }
     }
 

@@ -2243,7 +2243,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public boolean shareBackupFile(String filename, String jsonContent) {
-            if (jsonContent == null || jsonContent.isEmpty() || jsonContent.length() > 2 * 1024 * 1024) {
+            if (jsonContent == null || jsonContent.isEmpty() || jsonContent.length() > 8 * 1024 * 1024) {
                 return false;
             }
             String safeName = (filename != null && filename.matches("^[a-zA-Z0-9._-]{1,64}$"))
@@ -2728,17 +2728,26 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public boolean clearWidgetArchive() {
+            Context appCtx = getApplicationContext();
+            boolean ok = FeedWidgetStore.clearArchive(appCtx, false);
+            FeedWidgetProvider.updateAllWidgets(appCtx);
+            return ok;
+        }
+
+        @JavascriptInterface
         public boolean clearLocalNativeData() {
             try {
                 Context appCtx = getApplicationContext();
-                appCtx.getSharedPreferences("feedmiao_widget_prefs", Context.MODE_PRIVATE)
-                    .edit()
-                    .clear()
-                    .apply();
-                appCtx.getSharedPreferences("feedmiao_bg_sync_prefs", Context.MODE_PRIVATE)
-                    .edit()
-                    .clear()
-                    .apply();
+                boolean widgetCleared = FeedWidgetStore.clearArchive(appCtx, true);
+                NotificationManagerCompat.from(appCtx).cancelAll();
+                BackgroundCheckJobService.clearStoredData(appCtx);
+                // Only remove temporary copies produced by the app, not user-exported files.
+                File[] backupCopies = appCtx.getCacheDir().listFiles((dir, name) ->
+                    name.startsWith("feedmiao-backup") && name.endsWith(".json"));
+                if (backupCopies != null) {
+                    for (File backup : backupCopies) if (!backup.delete()) widgetCleared = false;
+                }
                 android.app.job.JobScheduler scheduler =
                     (android.app.job.JobScheduler) appCtx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
                 if (scheduler != null) {
@@ -2746,7 +2755,7 @@ public class MainActivity extends BridgeActivity {
                 }
                 DailyDigestReceiver.cancelAlarm(appCtx);
                 FeedWidgetProvider.updateAllWidgets(appCtx);
-                return true;
+                return widgetCleared;
             } catch (Exception ex) {
                 return false;
             }

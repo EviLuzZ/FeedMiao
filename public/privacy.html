@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#F9F8FC" />
+    <title>Privacy Policy — FeedMiao</title>
+    <meta
+      name="description"
+      content="Informativa sulla privacy di FeedMiao in italiano e inglese: dati locali, sincronizzazione cloud facoltativa, segnalazioni bug, servizi esterni ed eliminazione account."
+    />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <style>
+      :root {
+        --bg: #f9f8fc;
+        --card: #ffffff;
+        --text: #22143d;
+        --muted: #5d5175;
+        --border: #dfd6ef;
+        --accent: #5e35b1;
+        --accent-soft: #efeaf9;
+        --warn-bg: #fff8ea;
+        --warn-border: #ead2a0;
+        --warn-text: #63440d;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0e0a18;
+          --card: #181128;
+          --text: #f3effa;
+          --muted: #c2b6dc;
+          --border: #33254f;
+          --accent: #b79ced;
+          --accent-soft: #261b3d;
+          --warn-bg: #261d0f;
+          --warn-border: #59431d;
+          --warn-text: #f2d59b;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 24px 16px 56px;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.65;
+      }
+      .wrap {
+        max-width: 780px;
+        margin: 0 auto;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 24px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: var(--text);
+        font-weight: 700;
+        font-size: 1.05rem;
+      }
+      .brand img {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+      }
+      .lang-switch {
+        display: inline-flex;
+        gap: 4px;
+        padding: 4px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--card);
+      }
+      .lang-switch button {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        padding: 6px 12px;
+        border-radius: 7px;
+        font-weight: 600;
+        font-size: 0.82rem;
+        cursor: pointer;
+      }
+      .lang-switch button[aria-pressed='true'] {
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+      article {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 28px 24px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 1.7rem;
+        line-height: 1.2;
+      }
+      .updated {
+        margin: 0 0 20px;
+        color: var(--muted);
+        font-size: 0.86rem;
+      }
+      h2 {
+        margin: 26px 0 8px;
+        font-size: 1.12rem;
+        line-height: 1.3;
+      }
+      p,
+      li {
+        color: var(--text);
+        font-size: 0.94rem;
+      }
+      ul {
+        margin: 8px 0 12px;
+        padding-left: 20px;
+      }
+      li {
+        margin-bottom: 6px;
+      }
+      a {
+        color: var(--accent);
+      }
+      .note {
+        margin: 14px 0;
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: 1px solid var(--warn-border);
+        background: var(--warn-bg);
+        color: var(--warn-text);
+        font-size: 0.88rem;
+      }
+      .actions {
+        margin-top: 26px;
+        padding-top: 18px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.86em;
+        background: var(--accent-soft);
+        padding: 1px 5px;
+        border-radius: 5px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <a class="brand" href="/">
+          <img src="/favicon.png" alt="FeedMiao" />
+          <span>FeedMiao</span>
+        </a>
+        <div class="lang-switch" role="group" aria-label="Lingua / Language">
+          <button type="button" data-lang-btn="it" aria-pressed="true">Italiano</button>
+          <button type="button" data-lang-btn="en" aria-pressed="false">English</button>
+        </div>
+      </header>
+
+      <article id="policy-it" lang="it">
+        <h1>Informativa sulla Privacy di FeedMiao</h1>
+        <p class="updated">Ultimo aggiornamento: 27 dicembre 2026</p>
+
+        <p>
+          FeedMiao è un lettore di notizie RSS/Atom, canali Telegram pubblici, feed YouTube e monitoraggio prezzi Amazon, privo di pubblicità e senza SDK di tracciamento o profilazione di terze parti. Questa informativa descrive quali dati vengono trattati realmente dall'applicazione e come puoi gestirli o eliminarli.
+        </p>
+
+        <div class="note">
+          <strong>Contatto titolare del trattamento:</strong> <code>[INSERIRE_EMAIL_CONTATTO_PRIVACY]</code>
+          (placeholder da sostituire con l'indirizzo email dedicato prima della pubblicazione su Google Play).
+        </div>
+
+        <h2>1. Dati salvati solo in locale sul dispositivo</h2>
+        <p>
+          Senza creare un account, FeedMiao funziona interamente in locale. Sul dispositivo vengono memorizzati (tramite <code>localStorage</code> e, su Android, tramite <code>SharedPreferences</code> private dell'app per il widget e i controlli in background):
+        </p>
+        <ul>
+          <li>Elenco dei feed RSS/Atom e canali YouTube configurati, categorie personalizzate e siti suggeriti nascosti.</li>
+          <li>Articoli salvati nei preferiti, archivio articoli offline, note/evidenziazioni, raccolte, articoli già letti, parole silenziate e preferenze sul riepilogo.</li>
+          <li>Canali Telegram pubblici seguiti e cache recente dei messaggi letti.</li>
+          <li>Prodotti Amazon monitorati e storico locale dei prezzi.</li>
+          <li>Impostazioni grafiche (tema, palette, font, dimensione testo), voce e velocità di lettura vocale, impostazioni e cronologia notifiche.</li>
+          <li>Statistiche di lettura locali (disattivabili nelle impostazioni) e registro locale degli errori tecnici.</li>
+        </ul>
+        <p>
+          Su Android il backup automatico di sistema (<code>android:allowBackup="false"</code>) è disattivato.
+        </p>
+
+        <h2>2. Account e sincronizzazione cloud facoltativa (Firebase)</h2>
+        <p>
+          Se decidi volontariamente di creare un account o accedere tramite Google per sincronizzare i tuoi dati tra più dispositivi, FeedMiao utilizza <strong>Firebase Authentication</strong> e <strong>Cloud Firestore</strong> (forniti da Google LLC). I dati trattati sono:
+        </p>
+        <ul>
+          <li>Identificativo account (UID Firebase), indirizzo email e, se accedi con Google, nome visualizzato e URL della foto profilo.</li>
+          <li>Feed RSS/YouTube, articoli salvati (metadati ed estratto breve, non l'archivio offline completo), canali Telegram pubblici, prodotti Amazon monitorati (con gli ultimi 60 punti prezzo) e relative preferenze.</li>
+          <li>Preferenze dell'app (tema, stile, palette, font, dimensione testo, impostazioni notifiche e tag, preferenze voce TTS) e registro tecnico delle eliminazioni recenti (tombstone) per evitare il ripristino di voci cancellate.</li>
+        </ul>
+        <p>
+          Ogni utente può leggere, modificare ed eliminare solo i propri dati grazie alle regole di sicurezza lato server di Firestore.
+        </p>
+
+        <h2>3. Segnalazioni bug (invio volontario)</h2>
+        <p>
+          L'invio online di una segnalazione bug richiede un account autenticato con email verificata. Quando invii volontariamente una segnalazione vengono registrati su Firestore: categoria, descrizione, versione dell'app, piattaforma (Android/Windows/Web), contesto grafico essenziale (tema, palette, font, dimensione testo, numero di feed), fino a 15 righe di log errori ripuliti da eventuali token o chiavi, UID ed email dell'utente. Le segnalazioni sono accessibili solo all'amministratore per risolvere i problemi tecnici e vengono eliminate insieme al tuo account se richiedi la cancellazione.
+        </p>
+
+        <h2>4. Servizi di terze parti e comunicazioni di rete</h2>
+        <p>Per erogare le sue funzioni l'app effettua richieste di rete verso:</p>
+        <ul>
+          <li><strong>Fonti scelte da te:</strong> feed RSS/Atom, feed RSS YouTube, anteprime pubbliche Telegram (<code>t.me/s/</code>) e pagine prodotto Amazon. Queste terze parti ricevono la normale richiesta HTTP (incluso l'indirizzo IP del dispositivo o del server proxy dell'app).</li>
+          <li><strong>Server applicativo FeedMiao (opzionale/web):</strong> utilizzato per recuperare e ripulire i contenuti RSS/articoli/Amazon evitando limiti CORS e per la sintesi vocale AI opzionale (<code>POST /api/tts/speak</code>). Quando avvii manualmente la lettura vocale AI, il testo del brano selezionato viene inviato al server e al servizio TTS configurato; la voce integrata del dispositivo non invia testo al server FeedMiao.</li>
+          <li><strong>Google Fonts e Google Favicon Service:</strong> caricamento dei font grafici e delle icone (favicon) dei siti seguiti.</li>
+          <li><strong>GitHub API (<code>api.github.com</code>):</strong> controllo periodico o manuale della presenza di nuove versioni dell'app.</li>
+        </ul>
+
+        <h2>5. Pubblicità, tracciamento e cessione dati</h2>
+        <p>
+          FeedMiao non mostra pubblicità, non utilizza cookie di profilazione pubblicitaria, non include librerie di analytics di terze parti e non vende né cede dati personali a soggetti esterni.
+        </p>
+
+        <h2>6. Conservazione e sicurezza</h2>
+        <p>
+          Tutte le comunicazioni con Firebase, GitHub e il server applicativo avvengono su connessione cifrata HTTPS. I dati locali restano sul dispositivo finché non li cancelli o disinstalli l'app. I dati sincronizzati nel cloud restano memorizzati finché non elimini il tuo account.
+        </p>
+
+        <h2>7. Eliminazione dell'account e dei dati</h2>
+        <p>Puoi eliminare definitivamente il tuo account Firebase e tutti i dati associati in due modi:</p>
+        <ul>
+          <li><strong>Dentro l'app:</strong> Impostazioni → Sincronizzazione cloud → <em>Elimina il mio account</em> (con nuova autenticazione e conferma esplicita).</li>
+          <li><strong>Via web (anche dopo aver disinstallato l'app):</strong> dalla <a href="/delete-account.html">pagina web di eliminazione account</a>.</li>
+        </ul>
+        <p>
+          L'eliminazione rimuove il profilo utente, feed, preferiti, canali Telegram, prodotti Amazon, preferenze, tombstone, segnalazioni bug associate all'account e i dati locali dell'app sul dispositivo utilizzato.
+        </p>
+
+        <h2>8. Diritti dell'utente (GDPR)</h2>
+        <p>
+          In conformità alla normativa applicabile (incluso il Regolamento UE 2016/679 — GDPR), puoi accedere ai tuoi dati, esportarli (funzione Backup e ripristino in JSON dentro l'app), rettificarli, revocare il consenso alla sincronizzazione cloud e richiederne la cancellazione scrivendo a <code>[INSERIRE_EMAIL_CONTATTO_PRIVACY]</code>.
+        </p>
+
+        <div class="actions">
+          <a href="/delete-account.html">Elimina account e dati</a>
+          <a href="/">Torna a FeedMiao</a>
+        </div>
+      </article>
+
+      <article id="policy-en" lang="en" hidden>
+        <h1>FeedMiao Privacy Policy</h1>
+        <p class="updated">Last updated: December 27, 2026</p>
+
+        <p>
+          FeedMiao is an RSS/Atom news reader, public Telegram channel viewer, YouTube RSS reader, and Amazon price tracker with no ads and no third-party analytics or tracking SDKs. This policy explains what data the app actually processes and how you can manage or delete it.
+        </p>
+
+        <div class="note">
+          <strong>Data controller contact:</strong> <code>[INSERT_PRIVACY_CONTACT_EMAIL]</code>
+          (placeholder to be replaced with a dedicated contact email before Google Play submission).
+        </div>
+
+        <h2>1. Data stored locally on your device</h2>
+        <p>
+          You can use FeedMiao completely without an account. On your device the app stores data locally (using <code>localStorage</code> and, on Android, private app <code>SharedPreferences</code> for the home-screen widget and background checks):
+        </p>
+        <ul>
+          <li>Your configured RSS/Atom and YouTube feeds, custom categories, and dismissed suggested sites.</li>
+          <li>Saved articles, offline article archive, notes/highlights, collections, read status, muted keywords, and digest preferences.</li>
+          <li>Followed public Telegram channels and recent cached messages.</li>
+          <li>Tracked Amazon products and local price history.</li>
+          <li>Appearance settings (theme, palette, font, text size), text-to-speech voice and speed settings, notification preferences, and notification history.</li>
+          <li>Local reading statistics (which can be disabled in Settings) and a local technical error log.</li>
+        </ul>
+        <p>
+          On Android, automatic system backup is disabled (<code>android:allowBackup="false"</code>).
+        </p>
+
+        <h2>2. Optional account and cloud sync (Firebase)</h2>
+        <p>
+          If you voluntarily create an account or sign in with Google to sync across devices, FeedMiao uses <strong>Firebase Authentication</strong> and <strong>Cloud Firestore</strong> (provided by Google LLC). The following data is processed:
+        </p>
+        <ul>
+          <li>Firebase user ID (UID), email address, and — if you sign in with Google — display name and profile photo URL.</li>
+          <li>RSS/YouTube feeds, saved article metadata and short excerpts (not the full offline archive), public Telegram channels, tracked Amazon products (with up to the 60 most recent price points), and related settings.</li>
+          <li>App preferences (theme, layout, palette, font, text size, notification settings and tags, TTS voice preferences) and a compact list of recent deletions (tombstones) so deleted items do not reappear across devices.</li>
+        </ul>
+        <p>
+          Firestore security rules strictly isolate each account so only you can read, modify, or delete your own synced data.
+        </p>
+
+        <h2>3. Bug reports (voluntary submission)</h2>
+        <p>
+          Submitting a bug report online requires a signed-in account with a verified email address. When you choose to submit a report, Firestore stores: category, description, app version, platform (Android/Windows/Web), basic display context (theme, palette, font, text size, feed count), up to 15 scrubbed technical error log lines (tokens/keys removed), your UID, and your email. Reports are accessible only to the administrator for troubleshooting and are deleted along with your account if you delete it.
+        </p>
+
+        <h2>4. Third-party services and network requests</h2>
+        <p>To provide its features, the app connects to:</p>
+        <ul>
+          <li><strong>Sources you choose:</strong> RSS/Atom feeds, YouTube RSS feeds, public Telegram previews (<code>t.me/s/</code>), and Amazon product pages. Those services receive standard HTTP requests (including the requesting IP address).</li>
+          <li><strong>FeedMiao app server (optional/web):</strong> fetches and parses RSS/article/Amazon pages and provides optional AI text-to-speech (<code>POST /api/tts/speak</code>). When you explicitly use AI read-aloud, the selected passage is sent to the server and configured TTS service. On-device system speech does not send text to the FeedMiao server.</li>
+          <li><strong>Google Fonts and Google Favicon Service:</strong> loads display fonts and site favicons.</li>
+          <li><strong>GitHub API (<code>api.github.com</code>):</strong> checks for newer app releases when requested or enabled.</li>
+        </ul>
+
+        <h2>5. Advertising, tracking, and data sharing</h2>
+        <p>
+          FeedMiao displays no ads, uses no advertising or behavioral tracking cookies, contains no third-party analytics SDKs, and does not sell or rent personal data to third parties.
+        </p>
+
+        <h2>6. Retention and security</h2>
+        <p>
+          Communications with Firebase, GitHub, and the app server use encrypted HTTPS connections. Local data remains on your device until you clear it or uninstall the app. Cloud-synced data is kept until you delete your account.
+        </p>
+
+        <h2>7. Account and data deletion</h2>
+        <p>You can permanently delete your Firebase account and associated data in two ways:</p>
+        <ul>
+          <li><strong>In the app:</strong> Settings → Cloud sync → <em>Delete my account</em> (requires re-authentication and explicit confirmation).</li>
+          <li><strong>On the web (even after uninstalling the app):</strong> via the <a href="/delete-account.html">web account deletion page</a>.</li>
+        </ul>
+        <p>
+          Deletion removes your user profile, feeds, saved articles, Telegram channels, Amazon products, preferences, tombstones, bug reports submitted by your account, and local app data on the device used.
+        </p>
+
+        <h2>8. Your privacy rights (GDPR)</h2>
+        <p>
+          Under applicable privacy law (including EU Regulation 2016/679 — GDPR), you may access, export (via in-app JSON backup), rectify, stop cloud sync, or request deletion of your data by contacting <code>[INSERT_PRIVACY_CONTACT_EMAIL]</code>.
+        </p>
+
+        <div class="actions">
+          <a href="/delete-account.html">Delete account and data</a>
+          <a href="/">Back to FeedMiao</a>
+        </div>
+      </article>
+    </div>
+
+    <script>
+      (function () {
+        var itEl = document.getElementById('policy-it');
+        var enEl = document.getElementById('policy-en');
+        var buttons = document.querySelectorAll('[data-lang-btn]');
+        function setLang(lang) {
+          var isEn = lang === 'en';
+          itEl.hidden = isEn;
+          enEl.hidden = !isEn;
+          document.documentElement.lang = isEn ? 'en' : 'it';
+          buttons.forEach(function (btn) {
+            btn.setAttribute('aria-pressed', btn.getAttribute('data-lang-btn') === lang ? 'true' : 'false');
+          });
+        }
+        buttons.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            setLang(btn.getAttribute('data-lang-btn'));
+          });
+        });
+        var param = new URLSearchParams(window.location.search).get('lang');
+        if (param === 'en' || param === 'it') {
+          setLang(param);
+        } else if ((navigator.language || '').toLowerCase().indexOf('it') !== 0) {
+          setLang('en');
+        }
+      })();
+    </script>
+  </body>
+</html>

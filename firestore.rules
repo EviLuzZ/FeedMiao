@@ -468,10 +468,11 @@ service cloud.firestore {
       }
     }
 
-    // --- 7. In-App Bug Reports (user submit, strictly admin-only read/manage) ---
+    // --- 7. In-App Bug Reports (user submit + list/delete own reports on account deletion, admin full read/manage) ---
     match /bugReports/{reportId} {
       allow get: if isValidId(reportId) && isAdmin();
-      allow list: if isAdmin();
+      allow list: if isAdmin()
+        || (isVerifiedUser() && existing().reporterUid == request.auth.uid);
 
       allow create: if isVerifiedUser()
         && isValidId(reportId)
@@ -508,7 +509,8 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
 
-      allow delete: if isAdmin() && isValidId(reportId);
+      allow delete: if isValidId(reportId)
+        && (isAdmin() || (isVerifiedUser() && existing().reporterUid == request.auth.uid));
     }
   }
 }

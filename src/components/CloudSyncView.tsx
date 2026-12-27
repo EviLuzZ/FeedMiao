@@ -11,6 +11,8 @@ import {
   LogOut,
   Mail,
   RefreshCw,
+  ShieldCheck,
+  Trash2,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { CloudSyncStatus } from '../hooks/useCloudSync';
@@ -35,6 +37,7 @@ interface CloudSyncViewProps {
   onSendPasswordReset: (email: string) => Promise<boolean>;
   onSignOut: () => void;
   onSyncNow: () => void;
+  onDeleteAccount: (options?: { password?: string }) => Promise<boolean>;
   counts: {
     feeds: number;
     saved: number;
@@ -63,12 +66,45 @@ export function CloudSyncView({
   onSendPasswordReset,
   onSignOut,
   onSyncNow,
+  onDeleteAccount,
   counts,
 }: CloudSyncViewProps) {
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
+  const hasPasswordProvider = Boolean(
+    user?.providerData.some((p) => p.providerId === 'password')
+  );
+  const hasGoogleProvider = Boolean(
+    user?.providerData.some((p) => p.providerId === 'google.com')
+  );
+  const canConfirmDelete =
+    deleteConfirmText.trim().toUpperCase() === 'ELIMINA' &&
+    (!hasPasswordProvider || hasGoogleProvider || deletePassword.length > 0);
+
+  const handleDeleteAccount = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!canConfirmDelete || deleting) return;
+    setDeleting(true);
+    try {
+      const ok = await onDeleteAccount({
+        password: deletePassword || undefined,
+      });
+      if (ok) {
+        setShowDeleteConfirm(false);
+        setDeletePassword('');
+        setDeleteConfirmText('');
+      }
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const isBusy = status === 'connecting' || status === 'syncing';
   const isAndroidWebView =
@@ -506,6 +542,135 @@ export function CloudSyncView({
         <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
           Si sincronizzano anche tema, palette colori, stile grafica, font, dimensione del testo, voce di lettura e impostazioni delle notifiche. L’archivio articoli offline resta locale su ogni dispositivo per risparmiare dati e spazio.
         </p>
+      </div>
+
+      {/* Account deletion danger zone (visible when signed in, verified or unverified) */}
+      {user && (
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-rose-300/70 dark:border-rose-500/30 p-5 space-y-3.5">
+          <div className="flex items-start gap-3">
+            <div className="h-9 w-9 rounded-xl bg-rose-500/12 text-rose-700 dark:text-rose-300 flex items-center justify-center shrink-0">
+              <Trash2 className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
+                Elimina account
+              </h2>
+              <p className="mt-0.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+                Cancella definitivamente il tuo account Firebase, tutti i dati sincronizzati nel cloud (feed, salvati, canali Telegram, prodotti Amazon, preferenze e segnalazioni bug inviate) e tutti i dati locali di questo dispositivo. Operazione irreversibile.
+              </p>
+            </div>
+          </div>
+
+          {!showDeleteConfirm ? (
+            <button
+              type="button"
+              disabled={isBusy || deleting}
+              onClick={() => {
+                setShowDeleteConfirm(true);
+                setDeletePassword('');
+                setDeleteConfirmText('');
+              }}
+              className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 rounded-xl border border-rose-400/70 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/20 transition-colors disabled:opacity-50"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Elimina il mio account</span>
+            </button>
+          ) : (
+            <form onSubmit={(e) => void handleDeleteAccount(e)} className="space-y-3 pt-2 border-t border-rose-200/70 dark:border-rose-500/20">
+              {hasPasswordProvider && (
+                <div className="space-y-1">
+                  <label
+                    htmlFor="delete-account-password"
+                    className="block text-xs font-medium text-pal-deep dark:text-pal-mist"
+                  >
+                    Conferma la tua password attuale
+                  </label>
+                  <input
+                    id="delete-account-password"
+                    type="password"
+                    autoComplete="current-password"
+                    required={!hasGoogleProvider}
+                    value={deletePassword}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                    placeholder="Password del tuo account"
+                    className="w-full min-h-[42px] px-3.5 rounded-xl bg-pal-mist/65 dark:bg-pal-dark-bg/70 border border-rose-300/80 dark:border-rose-500/35 text-sm text-pal-deep dark:text-pal-mist focus:outline-none focus:ring-2 focus:ring-rose-400/40"
+                  />
+                </div>
+              )}
+
+              {hasGoogleProvider && !hasPasswordProvider && (
+                <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
+                  Premendo il pulsante ti verrà chiesto di confermare di nuovo l’accesso con Google.
+                  {isAndroidWebView
+                    ? ' Se Google blocca la finestra nell’app Android, apri la pagina web di eliminazione nel browser qui sotto.'
+                    : ''}
+                </p>
+              )}
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="delete-account-confirm"
+                  className="block text-xs font-medium text-pal-deep dark:text-pal-mist"
+                >
+                  Scrivi <span className="font-mono font-semibold">ELIMINA</span> per confermare
+                </label>
+                <input
+                  id="delete-account-confirm"
+                  type="text"
+                  autoComplete="off"
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  placeholder="ELIMINA"
+                  className="w-full min-h-[42px] px-3.5 rounded-xl bg-pal-mist/65 dark:bg-pal-dark-bg/70 border border-rose-300/80 dark:border-rose-500/35 text-sm font-mono text-pal-deep dark:text-pal-mist focus:outline-none focus:ring-2 focus:ring-rose-400/40"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="submit"
+                  disabled={!canConfirmDelete || deleting || isBusy}
+                  className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors disabled:opacity-50"
+                >
+                  {deleting ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>{deleting ? 'Eliminazione in corso…' : 'Elimina definitivamente'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => {
+                    setShowDeleteConfirm(false);
+                    setDeletePassword('');
+                    setDeleteConfirmText('');
+                  }}
+                  className="inline-flex items-center justify-center min-h-[42px] px-4 rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 transition-colors disabled:opacity-50"
+                >
+                  Annulla
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+
+      {/* Privacy & Web Account Deletion Links */}
+      <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 pt-1 pb-2 text-xs">
+        <a
+          href="/privacy.html"
+          className="inline-flex items-center gap-1.5 font-medium text-pal-royal dark:text-pal-lilac hover:underline"
+        >
+          <ShieldCheck className="w-3.5 h-3.5" />
+          <span>Privacy Policy</span>
+        </a>
+        <a
+          href="/delete-account.html"
+          className="inline-flex items-center gap-1.5 font-medium text-pal-muted dark:text-pal-lilac/80 hover:underline"
+        >
+          <span>Richiedi eliminazione via web</span>
+        </a>
       </div>
     </section>
   );

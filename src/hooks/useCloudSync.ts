@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  EmailAuthProvider,
   browserPopupRedirectResolver,
   createUserWithEmailAndPassword,
+  deleteUser,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
@@ -14,10 +18,12 @@ import type { FeedSource } from '../types/feed';
 import type { AmazonProduct } from '../lib/amazon';
 import {
   amazonDocId,
+  clearAllLocalAppData,
   clearLocalAccountSnapshot,
   clearLocalTombstones,
   createDefaultCloudPreferences,
   createEmptyTombstones,
+  deleteAllUserCloudData,
   ensureUserProfileDoc,
   feedDocId,
   fetchAllCloudData,
@@ -1199,6 +1205,110 @@ export function useCloudSync(
     await pushChangesNow(uid);
   }, [uid, emailVerified, pushChangesNow]);
 
+  const deleteAccount = useCallback(
+    async (options?: { password?: string }): Promise<boolean> => {
+      const current = auth.currentUser;
+      if (!current) {
+        setErrorMessage('Nessun account collegato da eliminare.');
+        return false;
+      }
+
+      setErrorMessage(null);
+      setInfoMessage(null);
+      setStatus('syncing');
+
+      const providerIds = current.providerData.map((p) => p.providerId);
+      const hasPassword = providerIds.includes('password');
+      const hasGoogle = providerIds.includes('google.com');
+      const trimmedPassword = options?.password ?? '';
+
+      try {
+        // Step 1: mandatory re-authentication before destructive deletion
+        if (hasPassword && trimmedPassword && current.email) {
+          const cred = EmailAuthProvider.credential(current.email, trimmedPassword);
+          await reauthenticateWithCredential(current, cred);
+        } else if (hasGoogle) {
+          await reauthenticateWithPopup(current, googleProvider, browserPopupRedirectResolver);
+        } else if (hasPassword) {
+          setErrorMessage('Inserisci la tua password attuale per confermare l’eliminazione.');
+          setStatus(current.emailVerified ? 'synced' : 'unverified_email');
+          return false;
+        } else {
+          setErrorMessage('Riaccedi al tuo account prima di procedere con l’eliminazione.');
+          setStatus(current.emailVerified ? 'synced' : 'unverified_email');
+          return false;
+        }
+
+        // Stop any pending background sync before wiping data
+        readyToPushRef.current = false;
+        if (pushTimerRef.current !== null) {
+          window.clearTimeout(pushTimerRef.current);
+          pushTimerRef.current = null;
+        }
+
+        // Step 2: delete all Firestore user data (while still authenticated & verified)
+        if (current.emailVerified) {
+          await deleteAllUserCloudData(current.uid);
+        }
+
+        // Step 3: delete the Firebase Auth user itself
+        await deleteUser(current);
+
+        // Step 4: wipe all localStorage & Android native widget/background prefs
+        activeUidRef.current = null;
+        tombstonesRef.current = createEmptyTombstones();
+        lastFeedSigsRef.current = new Map();
+        lastSavedSigsRef.current = new Map();
+        lastTelegramSigsRef.current = new Map();
+        lastAmazonSigsRef.current = new Map();
+        lastPrefsSigRef.current = '';
+        lastTombstonesSigRef.current = '';
+        clearAllLocalAppData();
+
+        setEmailVerified(false);
+        setLastSyncedAt(null);
+        setStatus('signed_out');
+        setInfoMessage('Account e dati eliminati definitivamente.');
+
+        // Reload immediately so stale in-memory React state cannot write back to localStorage
+        if (typeof window !== 'undefined') {
+          window.location.reload();
+        }
+        return true;
+      } catch (err) {
+        const code =
+          err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+            ? err.code
+            : '';
+        if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+          setErrorMessage('Password non corretta. Riprova per eliminare l’account.');
+        } else if (
+          code === 'auth/popup-closed-by-user' ||
+          code === 'auth/cancelled-popup-request'
+        ) {
+          setErrorMessage('Conferma identità annullata. L’account non è stato eliminato.');
+        } else if (code === 'auth/requires-recent-login') {
+          setErrorMessage(
+            'Per sicurezza devi accedere di nuovo prima di eliminare l’account.'
+          );
+        } else if (
+          code === 'auth/popup-blocked' ||
+          code === 'auth/web-storage-unsupported' ||
+          code === 'auth/operation-not-supported-in-this-environment'
+        ) {
+          setErrorMessage(
+            'La conferma Google è bloccata nella WebView Android: completa l’eliminazione dalla pagina web nel browser.'
+          );
+        } else {
+          setErrorMessage(formatUserError(err));
+        }
+        setStatus(current.emailVerified ? 'error' : 'unverified_email');
+        return false;
+      }
+    },
+    []
+  );
+
   return {
     authReady,
     user,
@@ -1217,5 +1327,6 @@ export function useCloudSync(
     sendPasswordReset,
     signOutCloud,
     syncNow,
+    deleteAccount,
   };
 }

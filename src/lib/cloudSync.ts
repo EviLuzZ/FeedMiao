@@ -1239,3 +1239,114 @@ export function subscribeCloudSync(
     }
   };
 }
+
+async function deleteQueryInBatches(
+  buildQuery: () => ReturnType<typeof query>,
+  path: string
+): Promise<void> {
+  const BATCH_LIMIT = 150;
+  for (let round = 0; round < 20; round += 1) {
+    let snap;
+    try {
+      snap = await getDocs(buildQuery());
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+    if (snap.empty) {
+      return;
+    }
+    const docs = snap.docs;
+    for (let i = 0; i < docs.length; i += BATCH_LIMIT) {
+      const batch = writeBatch(db);
+      for (const d of docs.slice(i, i + BATCH_LIMIT)) {
+        batch.delete(d.ref);
+      }
+      try {
+        await batch.commit();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, path);
+      }
+    }
+    if (docs.length < BATCH_LIMIT) {
+      return;
+    }
+  }
+}
+
+export async function deleteAllUserCloudData(uid: string): Promise<void> {
+  if (!uid || !SAFE_ID_RE.test(uid)) {
+    throw new Error('Identificativo utente non valido.');
+  }
+
+  // Delete all subcollections owned by the user first while still authenticated
+  const subcollections: SyncCollectionName[] = ['feeds', 'saved', 'telegram', 'amazon'];
+  for (const col of subcollections) {
+    const colPath = `users/${uid}/${col}`;
+    await deleteQueryInBatches(
+      () =>
+        query(
+          collection(db, 'users', uid, col),
+          where('ownerId', '==', uid),
+          limit(150)
+        ),
+      colPath
+    );
+  }
+
+  // Delete sync documents (preferences & tombstones)
+  for (const docId of ['preferences', 'tombstones'] as const) {
+    const syncPath = `users/${uid}/sync/${docId}`;
+    try {
+      await deleteDoc(doc(db, 'users', uid, 'sync', docId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, syncPath);
+    }
+  }
+
+  // Delete bug reports submitted by this user (authorized by updated firestore.rules)
+  await deleteQueryInBatches(
+    () =>
+      query(
+        collection(db, 'bugReports'),
+        where('reporterUid', '==', uid),
+        limit(150)
+      ),
+    'bugReports'
+  );
+
+  // Finally delete the user profile root document
+  const profilePath = `users/${uid}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, profilePath);
+  }
+}
+
+export function clearAllLocalAppData(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (key && (key.startsWith('feedmiao_') || key.startsWith('sfoglia_'))) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage removal errors
+  }
+
+  try {
+    const win = window as unknown as {
+      SfogliaNative?: { clearLocalNativeData?: () => boolean };
+    };
+    win.SfogliaNative?.clearLocalNativeData?.();
+  } catch {
+    // Ignore native cleanup errors
+  }
+}
+

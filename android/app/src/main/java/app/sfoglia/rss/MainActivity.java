@@ -747,7 +747,28 @@ public class MainActivity extends BridgeActivity {
             root.addView(progress, progLp);
             root.addView(webView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
             dialog.setContentView(root);
+            Window dialogWindow = dialog.getWindow();
+            if (dialogWindow != null) {
+                WindowCompat.setDecorFitsSystemWindows(dialogWindow, false);
+                View dialogDecor = dialogWindow.getDecorView();
+                WindowInsetsControllerCompat dialogCtrl = WindowCompat.getInsetsController(dialogWindow, dialogDecor);
+                if (dialogCtrl != null) {
+                    dialogCtrl.setAppearanceLightStatusBars(false);
+                    dialogCtrl.setAppearanceLightNavigationBars(true);
+                }
+            }
+            ViewCompat.setOnApplyWindowInsetsListener(root, (v, windowInsets) -> {
+                Insets insets = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+                        | WindowInsetsCompat.Type.displayCutout()
+                        | WindowInsetsCompat.Type.ime()
+                );
+                topBar.setPadding(padH, padV + insets.top, padH, padV);
+                v.setPadding(insets.left, 0, insets.right, insets.bottom);
+                return WindowInsetsCompat.CONSUMED;
+            });
             dialog.show();
+            ViewCompat.requestApplyInsets(root);
             webView.loadUrl(safeUrl);
         });
     }
@@ -2381,6 +2402,30 @@ public class MainActivity extends BridgeActivity {
             String value = pendingSharedPayloadJson;
             pendingSharedPayloadJson = null;
             return value != null ? value : "";
+        }
+
+        @JavascriptInterface
+        public boolean clearLocalNativeData() {
+            try {
+                Context appCtx = getApplicationContext();
+                appCtx.getSharedPreferences("feedmiao_widget_prefs", Context.MODE_PRIVATE)
+                    .edit()
+                    .clear()
+                    .apply();
+                appCtx.getSharedPreferences("feedmiao_bg_sync_prefs", Context.MODE_PRIVATE)
+                    .edit()
+                    .clear()
+                    .apply();
+                android.app.job.JobScheduler scheduler =
+                    (android.app.job.JobScheduler) appCtx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+                if (scheduler != null) {
+                    scheduler.cancel(BackgroundCheckJobService.JOB_ID);
+                }
+                FeedWidgetProvider.updateAllWidgets(appCtx);
+                return true;
+            } catch (Exception ex) {
+                return false;
+            }
         }
     }
 }

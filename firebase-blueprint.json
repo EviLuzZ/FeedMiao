@@ -669,7 +669,7 @@
     },
     "/bugReports/{reportId}": {
       "schema": { "$ref": "#/entities/BugReport" },
-      "description": "Segnalazioni bug inviate da utenti autenticati con email verificata; lettura, aggiornamento ed eliminazione riservati all'amministratore."
+      "description": "Segnalazioni bug inviate da utenti autenticati con email verificata; lettura/aggiornamento riservati all'amministratore, eliminazione consentita all'amministratore o al proprietario durante la cancellazione account."
     }
   }
 }

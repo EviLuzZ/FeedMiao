@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Rss,
   Send,
+  ShieldCheck,
   Smartphone,
   Square,
   Sun,
@@ -172,6 +173,7 @@ interface SettingsViewProps {
     onSendPasswordReset: (email: string) => Promise<boolean>;
     onSignOut: () => void;
     onSyncNow: () => void;
+    onDeleteAccount: (options?: { password?: string }) => Promise<boolean>;
     counts: {
       feeds: number;
       saved: number;
@@ -1937,6 +1939,7 @@ export function SettingsView({
         onSendPasswordReset={cloudSync.onSendPasswordReset}
         onSignOut={cloudSync.onSignOut}
         onSyncNow={cloudSync.onSyncNow}
+        onDeleteAccount={cloudSync.onDeleteAccount}
         counts={cloudSync.counts}
       />
     );
@@ -2204,13 +2207,35 @@ export function SettingsView({
           }
           onClick={() => setSubView('bugReport')}
         />
+        <SettingsRow
+          icon={<ShieldCheck className="w-[18px] h-[18px]" />}
+          title="Privacy e dati"
+          subtitle="Informativa sulla privacy (IT / EN)"
+          onClick={() => {
+            window.location.href = '/privacy.html';
+          }}
+        />
       </SettingsGroup>
 
       {/* Minimal Version Footer */}
-      <footer className="pt-2 pb-2 text-center">
+      <footer className="pt-2 pb-2 text-center space-y-1.5">
         <p className="text-xs text-pal-subtle dark:text-pal-lilac/70 font-mono tabular-nums">
           {APP_NAME} · Versione {installedVersion}
         </p>
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px]">
+          <a
+            href="/privacy.html"
+            className="text-pal-royal dark:text-pal-lilac hover:underline"
+          >
+            Privacy Policy
+          </a>
+          <a
+            href="/delete-account.html"
+            className="text-pal-muted dark:text-pal-lilac/80 hover:underline"
+          >
+            Eliminazione account
+          </a>
+        </div>
       </footer>
     </section>
   );

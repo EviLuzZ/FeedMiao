@@ -3190,6 +3190,7 @@ export default function App() {
               onSyncNow: () => {
                 void cloudSync.syncNow();
               },
+              onDeleteAccount: cloudSync.deleteAccount,
               counts: {
                 feeds: library.feeds.length,
                 saved: savedArticles.length,

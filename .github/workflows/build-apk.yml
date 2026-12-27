@@ -39,7 +39,7 @@ jobs:
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           if [ -x "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-            "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+            "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" > /dev/null
           fi
 
       - name: Install dependencies
@@ -51,8 +51,8 @@ jobs:
           VITE_GITHUB_REPO: ${{ github.repository }}
         run: npm run build
 
-      - name: Install Capacitor 7 Android tooling
-        run: npm install --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+      - name: Install Capacitor 8 Android tooling
+        run: npm install --legacy-peer-deps @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
 
       - name: Configure Capacitor Android project
         env:

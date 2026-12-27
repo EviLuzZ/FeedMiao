@@ -10,6 +10,7 @@ import {
   type FullArticleContent,
 } from '../types/feed';
 import { API_BASE_URL, apiUrl } from './api';
+import { ResourceCache, SharedRequests } from './resourceBudget';
 
 interface NativeFetchResponse {
   ok: boolean;
@@ -52,19 +53,22 @@ const pendingNativeRequests = new Map<
   }
 >();
 
-const localFeedCache = new Map<
-  string,
-  { fetchedAt: number; articles: Article[]; siteTitle: string; siteUrl: string; faviconUrl: string }
->();
-
-const localArticleCache = new Map<
-  string,
-  { fetchedAt: number; data: FullArticleContent }
->();
-
+type NativeText = {text:string; finalUrl:string; contentType:string};
+const nativeRequests = new SharedRequests<NativeText>(3, false);
+const batchRequests = new SharedRequests<BatchFeedResponse>(2);
+const articleRequests = new SharedRequests<FullArticleContent>(2);
+const ogRequests = new SharedRequests<string>(2);
+const localFeedCache = new ResourceCache<Article[]>(40, 3 * 1024 * 1024);
+const localArticleCache = new ResourceCache<FullArticleContent>(24, 2 * 1024 * 1024);
 const LOCAL_CACHE_TTL_MS = 3 * 60 * 1000;
 const LOCAL_ARTICLE_TTL_MS = 15 * 60 * 1000;
-const NATIVE_FETCH_TIMEOUT_MS = 12000;
+const NATIVE_FETCH_TIMEOUT_MS = 20_000;
+const HTML_ACCEPT = 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5';
+let cacheGeneration = 0;
+
+function articleWeight(articles: readonly Article[]) {
+  return articles.reduce((sum,a)=>sum+512+2*(a.title.length+a.excerpt.length+a.link.length+(a.imageUrl||'').length+a.paragraphs.reduce((n,p)=>n+p.length,0)),0);
+}
 
 let nativeReqCounter = 0;
 
@@ -97,10 +101,10 @@ export function hasNativeAndroidFetcher(): boolean {
   return typeof win.SfogliaNative?.fetchUrl === 'function';
 }
 
-export function nativeFetchText(
-  url: string,
-  acceptHeader: string
-): Promise<{ text: string; finalUrl: string; contentType: string }> {
+export function nativeFetchText(url: string, acceptHeader: string, signal?:AbortSignal):Promise<NativeText> {
+  return nativeRequests.run(JSON.stringify([url.trim(),acceptHeader]),()=>performNativeFetchText(url,acceptHeader),signal);
+}
+function performNativeFetchText(url:string,acceptHeader:string):Promise<NativeText> {
   if (typeof window !== 'undefined' && typeof window.FeedMiaoDesktop?.fetchUrl === 'function') {
     return window.FeedMiaoDesktop.fetchUrl(url, acceptHeader).then((res) => {
       if (!res || !res.ok || typeof res.text !== 'string') {
@@ -619,16 +623,17 @@ function parseFeedXml(
 
 async function fetchBatchFeedsNatively(
   feeds: Array<Pick<FeedSource, 'id' | 'url' | 'name' | 'siteUrl' | 'category' | 'faviconUrl'>>,
-  forceRefresh: boolean
+  forceRefresh: boolean, signal?: AbortSignal
 ): Promise<BatchFeedResponse> {
+  const generation = cacheGeneration;
   const results = await Promise.allSettled(
     feeds.slice(0, 30).map(async (f) => {
       const cacheKey = f.url.trim();
       const cached = localFeedCache.get(cacheKey);
-      if (!forceRefresh && cached && Date.now() - cached.fetchedAt < LOCAL_CACHE_TTL_MS) {
+      if (!forceRefresh && cached) {
         return {
           feedId: f.id,
-          articles: cached.articles.map((art) => ({
+          articles: cached.map((art) => ({
             ...art,
             feedId: f.id,
             sourceName: f.name || art.sourceName,
@@ -640,8 +645,9 @@ async function fetchBatchFeedsNatively(
 
       const { text, finalUrl } = await nativeFetchText(
         f.url,
-        'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5'
+        'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5', signal
       );
+      if (signal?.aborted) throw new DOMException('Annullato','AbortError');
 
       const parsed = parseFeedXml(text, finalUrl, {
         feedId: f.id,
@@ -651,22 +657,7 @@ async function fetchBatchFeedsNatively(
         faviconUrl: f.faviconUrl,
       });
 
-      if (localFeedCache.has(cacheKey)) {
-        localFeedCache.delete(cacheKey);
-      }
-      localFeedCache.set(cacheKey, {
-        fetchedAt: Date.now(),
-        articles: parsed.articles,
-        siteTitle: parsed.siteTitle,
-        siteUrl: parsed.siteUrl,
-        faviconUrl: parsed.faviconUrl,
-      });
-      while (localFeedCache.size > 80) {
-        const oldestKey = localFeedCache.keys().next().value;
-        if (oldestKey === undefined) break;
-        localFeedCache.delete(oldestKey);
-      }
-
+      if (generation === cacheGeneration) localFeedCache.set(cacheKey,parsed.articles,LOCAL_CACHE_TTL_MS,articleWeight(parsed.articles));
       return { feedId: f.id, articles: parsed.articles };
     })
   );
@@ -797,14 +788,20 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
 }
 
-export async function fetchBatchFeeds(
+export function fetchBatchFeeds(
   feeds: Array<Pick<FeedSource, 'id' | 'url' | 'name' | 'siteUrl' | 'category' | 'faviconUrl'>>,
   forceRefresh: boolean,
   signal?: AbortSignal
 ): Promise<BatchFeedResponse> {
+  const key = JSON.stringify(feeds.map(f=>[f.id,f.url,f.name,f.siteUrl,f.category,f.faviconUrl]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
+  return batchRequests.run(key, sharedSignal=>fetchBatchFeedsUnshared(feeds,forceRefresh,sharedSignal),signal);
+}
+async function fetchBatchFeedsUnshared(
+  feeds:Array<Pick<FeedSource,'id'|'url'|'name'|'siteUrl'|'category'|'faviconUrl'>>, forceRefresh:boolean, signal:AbortSignal
+):Promise<BatchFeedResponse> {
   // On standalone Android APK (no remote API_BASE_URL configured), fetch directly on-device
   if (hasNativeAndroidFetcher() && !API_BASE_URL) {
-    return fetchBatchFeedsNatively(feeds, forceRefresh);
+    return fetchBatchFeedsNatively(feeds, forceRefresh, signal);
   }
 
   try {
@@ -828,7 +825,7 @@ export async function fetchBatchFeeds(
     if (signal?.aborted) throw err;
     if (err instanceof Error && err.message === 'NON_JSON_RESPONSE') {
       if (hasNativeAndroidFetcher()) {
-        return fetchBatchFeedsNatively(feeds, forceRefresh);
+        return fetchBatchFeedsNatively(feeds, forceRefresh, signal);
       }
       throw new Error(
         'Il server RSS non è raggiungibile in questo momento. Aggiorna l’app o riprova più tardi.'
@@ -1293,39 +1290,28 @@ function sanitizeServerArticlePayload(
   };
 }
 
-function cacheArticleContent(cacheKey: string, data: FullArticleContent) {
-  if (localArticleCache.has(cacheKey)) {
-    localArticleCache.delete(cacheKey);
-  }
-  localArticleCache.set(cacheKey, { fetchedAt: Date.now(), data });
-  while (localArticleCache.size > 60) {
-    const oldest = localArticleCache.keys().next().value;
-    if (oldest === undefined) break;
-    localArticleCache.delete(oldest);
-  }
+function cacheArticleContent(cacheKey:string,data:FullArticleContent,generation:number) {
+  if (generation !== cacheGeneration) return;
+  localArticleCache.set(cacheKey,data,LOCAL_ARTICLE_TTL_MS,512+JSON.stringify(data).length*2);
 }
-
-export async function fetchFullArticle(
-  articleUrl: string,
-  signal?: AbortSignal
-): Promise<FullArticleContent> {
-  const cleanUrl = articleUrl.trim();
-  if (!isSafeHttpUrl(cleanUrl)) {
-    throw new Error('Indirizzo articolo non valido.');
-  }
-
-  const cached = localArticleCache.get(cleanUrl);
-  if (cached && Date.now() - cached.fetchedAt < LOCAL_ARTICLE_TTL_MS) {
-    return cached.data;
-  }
-
+export function fetchFullArticle(articleUrl:string,signal?:AbortSignal):Promise<FullArticleContent> {
+  const cleanUrl=articleUrl.trim();
+  if (!isSafeHttpUrl(cleanUrl)) return Promise.reject(new Error('Indirizzo articolo non valido.'));
+  if (signal?.aborted) return Promise.reject(new DOMException('Annullato','AbortError'));
+  const cached=localArticleCache.get(cleanUrl);
+  if (cached) return Promise.resolve(cached);
+  return articleRequests.run(cleanUrl,sharedSignal=>fetchFullArticleUnshared(cleanUrl,sharedSignal),signal);
+}
+async function fetchFullArticleUnshared(cleanUrl:string,signal:AbortSignal):Promise<FullArticleContent> {
+  const generation=cacheGeneration;
   const fetchNatively = async (): Promise<FullArticleContent> => {
     const { text, finalUrl } = await nativeFetchText(
       cleanUrl,
-      'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5'
+      HTML_ACCEPT, signal
     );
+    if (signal.aborted) throw new DOMException('Annullato','AbortError');
     const extracted = extractFullArticleFromDom(text, finalUrl);
-    cacheArticleContent(cleanUrl, extracted);
+    cacheArticleContent(cleanUrl, extracted,generation);
     return extracted;
   };
 
@@ -1345,7 +1331,7 @@ export async function fetchFullArticle(
       throw new Error(data.error || 'Impossibile caricare il testo completo dell’articolo.');
     }
     const clean = sanitizeServerArticlePayload(data, cleanUrl);
-    cacheArticleContent(cleanUrl, clean);
+    cacheArticleContent(cleanUrl, clean,generation);
     return clean;
   } catch (err) {
     if (signal?.aborted) throw err;
@@ -1356,7 +1342,9 @@ export async function fetchFullArticle(
   }
 }
 
+let lastWidgetPayload:string|undefined;
 export function clearNativeWidgetArchive(): boolean {
+  lastWidgetPayload=undefined;
   if (typeof window === 'undefined') return true;
   try {
     const bridge = (window as unknown as SfogliaNativeGlobal).SfogliaNative;
@@ -1364,7 +1352,7 @@ export function clearNativeWidgetArchive(): boolean {
   } catch { return false; }
 }
 
-export function syncNativeWidget(articles: Article[], feeds: FeedSource[]): void {
+export function syncNativeWidget(articles: Article[], feeds: FeedSource[], force=false): void {
   if (typeof window === 'undefined') return;
   try {
     const win = window as unknown as SfogliaNativeGlobal;
@@ -1391,7 +1379,11 @@ export function syncNativeWidget(articles: Article[], feeds: FeedSource[]): void
         category: f.category || '',
       }));
 
-    bridge.syncWidgetData(JSON.stringify(compactArticles), JSON.stringify(enabledFeedSources));
+    const articleJson=JSON.stringify(compactArticles), feedJson=JSON.stringify(enabledFeedSources);
+    const payload=articleJson+"\n"+feedJson;
+    if(!force&&lastWidgetPayload===payload)return;
+    bridge.syncWidgetData(articleJson,feedJson);
+    lastWidgetPayload=payload;
   } catch {
     // Ignore when running outside the Android wrapper
   }
@@ -1608,16 +1600,23 @@ export async function shareArticle(
 }
 
 const OG_IMAGE_CACHE_HIT_TTL_MS = 24 * 60 * 60 * 1000;
-const OG_IMAGE_CACHE_MISS_TTL_MS = 2 * 60 * 60 * 1000;
-const OG_IMAGE_CACHE_MAX = 300;
-const ogImageMemoryCache = new Map<string, { url: string; fetchedAt: number }>();
-
-function setOgCache(key: string, url: string) {
-  if (ogImageMemoryCache.size >= OG_IMAGE_CACHE_MAX) {
-    const oldest = ogImageMemoryCache.keys().next().value;
-    if (oldest) ogImageMemoryCache.delete(oldest);
-  }
-  ogImageMemoryCache.set(key, { url, fetchedAt: Date.now() });
+const OG_IMAGE_CACHE_MISS_TTL_MS = 15 * 60 * 1000;
+const ogImageMemoryCache = new ResourceCache<string>(240,256*1024);
+function setOgCache(key:string,url:string,generation:number) {
+  if (generation !== cacheGeneration) return;
+  ogImageMemoryCache.set(key,url,url?OG_IMAGE_CACHE_HIT_TTL_MS:OG_IMAGE_CACHE_MISS_TTL_MS,128+2*(key.length+url.length));
+}
+/** Only temporary network data; never touches saved articles or offline archive. */
+export function clearTemporaryNetworkCaches() {
+  cacheGeneration++;
+  localFeedCache.clear();
+  localArticleCache.clear();
+  ogImageMemoryCache.clear();
+}
+export function pruneTemporaryNetworkCaches() {
+  localFeedCache.prune();
+  localArticleCache.prune();
+  ogImageMemoryCache.prune();
 }
 
 function extractOgImageFromHtml(html: string, finalUrl: string): string {
@@ -1691,29 +1690,24 @@ function extractOgImageFromHtml(html: string, finalUrl: string): string {
   return '';
 }
 
-export async function fetchArticleOgImage(
-  articleUrl: string,
-  signal?: AbortSignal
-): Promise<string> {
-  if (typeof window === 'undefined' || !isSafeHttpUrl(articleUrl)) return '';
-  const key = articleUrl.trim();
-  const cached = ogImageMemoryCache.get(key);
-  if (cached) {
-    const ttl = cached.url ? OG_IMAGE_CACHE_HIT_TTL_MS : OG_IMAGE_CACHE_MISS_TTL_MS;
-    if (Date.now() - cached.fetchedAt < ttl) {
-      return cached.url;
-    }
-  }
-
+export function fetchArticleOgImage(articleUrl:string,signal?:AbortSignal):Promise<string> {
+  if (typeof window==='undefined'||!isSafeHttpUrl(articleUrl)||signal?.aborted) return Promise.resolve('');
+  const key=articleUrl.trim();
+  const cached=ogImageMemoryCache.get(key);
+  if (cached!==undefined) return Promise.resolve(cached);
+  return ogRequests.run(key,sharedSignal=>fetchArticleOgImageUnshared(key,sharedSignal),signal);
+}
+async function fetchArticleOgImageUnshared(key:string,signal:AbortSignal):Promise<string> {
+  const generation=cacheGeneration;
   try {
     if (hasNativeAndroidFetcher() && !API_BASE_URL) {
       const { text, finalUrl } = await nativeFetchText(
         key,
-        'text/html,application/xhtml+xml,*/*;q=0.5'
+        HTML_ACCEPT, signal
       );
       if (signal?.aborted) return '';
       const found = extractOgImageFromHtml(text, finalUrl);
-      setOgCache(key, found);
+      setOgCache(key, found,generation);
       return found;
     }
 
@@ -1722,7 +1716,7 @@ export async function fetchArticleOgImage(
       { signal }
     );
     if (!res.ok) {
-      setOgCache(key, '');
+      setOgCache(key, '',generation);
       return '';
     }
     const data = await parseJsonOrThrow<{ imageUrl?: string }>(res);
@@ -1732,12 +1726,10 @@ export async function fetchArticleOgImage(
       !isPlaceholderOrTrackingImage(data.imageUrl)
         ? data.imageUrl
         : '';
-    setOgCache(key, safe);
+    setOgCache(key, safe,generation);
     return safe;
   } catch {
-    if (!signal?.aborted) {
-      setOgCache(key, '');
-    }
+    // Network failures are not a permanent missing-image result. A new tap may retry.
     return '';
   }
 }

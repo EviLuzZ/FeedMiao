@@ -184,9 +184,10 @@ export function saveCachedYouTubeVideos(videos: readonly YouTubeVideoItem[]): vo
 }
 
 /** Replace successful channels, retain the last cached videos on transient errors. */
-export function mergeYouTubeVideos(cached: readonly YouTubeVideoItem[], articles: readonly Article[], enabledIds: readonly string[], failedIds: readonly string[]): YouTubeVideoItem[] {
+export function mergeYouTubeVideos(cached: YouTubeVideoItem[], articles: readonly Article[], enabledIds: readonly string[], failedIds: readonly string[]): YouTubeVideoItem[] {
   const enabled = new Set(enabledIds), failed = new Set(failedIds);
   const result = new Map<string,YouTubeVideoItem>();
+  const previous=new Map(cached.map(v=>[v.videoId,v]));
   for (const video of cached) {
     if (enabled.has(video.channelId) && failed.has(video.channelId)) result.set(video.videoId,video);
   }
@@ -194,12 +195,15 @@ export function mergeYouTubeVideos(cached: readonly YouTubeVideoItem[], articles
     if (!enabled.has(art.feedId)) continue;
     const match = art.link.match(/[?&]v=([a-zA-Z0-9_-]{6,20})|youtu\.be\/([a-zA-Z0-9_-]{6,20})/);
     const id = match?.[1] || match?.[2] || art.articleKey;
-    result.set(id, {
+    const fresh={
       videoId:id, channelId:art.feedId, channelTitle:art.sourceName,
       title:art.title, description:art.excerpt,
       thumbnailUrl:art.imageUrl || (match ? `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg` : ''),
       publishedAt:art.publishedAt, url:art.link,
-    });
+    };
+    const old=previous.get(id);
+    result.set(id,old&&(Object.keys(fresh) as Array<keyof YouTubeVideoItem>).every(key=>old[key]===fresh[key])?old:fresh);
   }
-  return [...result.values()].sort((a,b)=>(Date.parse(b.publishedAt)||0)-(Date.parse(a.publishedAt)||0)).slice(0,MAX_CACHED_YT_VIDEOS);
+  const next=[...result.values()].sort((a,b)=>(Date.parse(b.publishedAt)||0)-(Date.parse(a.publishedAt)||0)).slice(0,MAX_CACHED_YT_VIDEOS);
+  return next.length===cached.length&&next.every((v,i)=>v===cached[i])?cached:next;
 }

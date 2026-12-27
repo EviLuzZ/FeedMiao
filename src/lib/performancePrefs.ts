@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import {useSyncExternalStore} from 'react';
 import type {
   AutoRefreshMinutes,
   BackgroundIntervalMinutes,
@@ -589,50 +589,52 @@ export async function clearSafeCaches(): Promise<ClearCacheResult> {
   };
 }
 
-function readLiveNetworkSummary(): NetworkConnectionSummary {
-  const diag = readPowerDiagnostics();
-  return diag.network;
+type ImagePolicy = {mode:ImageLoadingMode;autoLoad:boolean;network:NetworkConnectionSummary};
+const serverPolicy:ImagePolicy={mode:DEFAULT_PERFORMANCE_PREFS.imageLoadingMode,autoLoad:false,network:{online:false,isMetered:false,transport:'unknown',saveData:false}};
+let livePolicy:ImagePolicy|null=null;
+const policySubscribers=new Set<()=>void>();
+let stopPolicyListeners:(()=>void)|null=null;
+function readImagePolicy():ImagePolicy {
+  const mode=loadPerformancePrefs().imageLoadingMode;
+  const network=readPowerDiagnostics().network;
+  return {mode,network,autoLoad:shouldAutoLoadImages(mode,network)};
 }
-
-export function useImageLoadingPolicy(): {
-  mode: ImageLoadingMode;
-  autoLoad: boolean;
-  network: NetworkConnectionSummary;
-} {
-  const [state, setState] = useState(() => {
-    const prefs = loadPerformancePrefs();
-    const network = readLiveNetworkSummary();
-    return {
-      mode: prefs.imageLoadingMode,
-      network,
-      autoLoad: shouldAutoLoadImages(prefs.imageLoadingMode, network),
-    };
-  });
-
-  useEffect(() => {
-    const refresh = () => {
-      const prefs = loadPerformancePrefs();
-      const network = readLiveNetworkSummary();
-      setState({
-        mode: prefs.imageLoadingMode,
-        network,
-        autoLoad: shouldAutoLoadImages(prefs.imageLoadingMode, network),
-      });
-    };
-
-    const unsub = subscribePerformancePrefs(refresh);
-    window.addEventListener('online', refresh);
-    window.addEventListener('offline', refresh);
-    const conn = (navigator as unknown as { connection?: NavigatorConnectionLike }).connection;
-    conn?.addEventListener?.('change', refresh);
-
-    return () => {
+function getPolicy():ImagePolicy {
+  if(typeof window==='undefined')return serverPolicy;
+  return livePolicy??(livePolicy=readImagePolicy());
+}
+function refreshPolicy() {
+  const next=readImagePolicy();
+  if(livePolicy&&livePolicy.mode===next.mode&&livePolicy.autoLoad===next.autoLoad&&livePolicy.network.online===next.network.online&&livePolicy.network.isMetered===next.network.isMetered&&livePolicy.network.transport===next.network.transport&&livePolicy.network.saveData===next.network.saveData)return;
+  livePolicy=next;
+  for(const notify of policySubscribers)notify();
+}
+function subscribePolicy(notify:()=>void):()=>void {
+  policySubscribers.add(notify);
+  if(!stopPolicyListeners&&typeof window!=='undefined'){
+    const unsub=subscribePerformancePrefs(refreshPolicy);
+    const onVisible=()=>{if(document.visibilityState==='visible')refreshPolicy();};
+    window.addEventListener('online',refreshPolicy);
+    window.addEventListener('offline',refreshPolicy);
+    window.addEventListener('focus',refreshPolicy);
+    document.addEventListener('visibilitychange',onVisible);
+    const conn=(navigator as unknown as {connection?:NavigatorConnectionLike}).connection;
+    conn?.addEventListener?.('change',refreshPolicy);
+    stopPolicyListeners=()=>{
       unsub();
-      window.removeEventListener('online', refresh);
-      window.removeEventListener('offline', refresh);
-      conn?.removeEventListener?.('change', refresh);
+      window.removeEventListener('online',refreshPolicy);
+      window.removeEventListener('offline',refreshPolicy);
+      window.removeEventListener('focus',refreshPolicy);
+      document.removeEventListener('visibilitychange',onVisible);
+      conn?.removeEventListener?.('change',refreshPolicy);
     };
-  }, []);
-
-  return state;
+    refreshPolicy();
+  }
+  return ()=>{
+    policySubscribers.delete(notify);
+    if(!policySubscribers.size){stopPolicyListeners?.();stopPolicyListeners=null;livePolicy=null;}
+  };
+}
+export function useImageLoadingPolicy():ImagePolicy {
+  return useSyncExternalStore(subscribePolicy,getPolicy,()=>serverPolicy);
 }

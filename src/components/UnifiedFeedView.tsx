@@ -1,10 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bookmark,
   CheckCheck,
   ChevronDown,
   ChevronUp,
-  ImageDown,
   Layers,
   MoreHorizontal,
   EyeOff,
@@ -16,12 +15,14 @@ import {
   X,
 } from 'lucide-react';
 import { useImageLoadingPolicy } from '../lib/performancePrefs';
-import { clusterSimilarArticles } from '../lib/readerTools';
-import { useFeedDensity, type FeedDensity } from '../lib/settingsPrefs';
+import { ArticleCover } from './ArticleCover';
+import { WindowedGrid } from './WindowedGrid';
+import type {UnifiedFeedModel,UnifiedPlatformFilter} from '../lib/unifiedFeed';
+export type {UnifiedPlatformFilter} from '../lib/unifiedFeed';
+import { useFeedDensity } from '../lib/settingsPrefs';
 import type { NavVisibility } from '../lib/statusFormatting';
 import {
   formatRelativeTimeIt,
-  isSafeHttpUrl,
   type Article,
   type FeedSource,
 } from '../types/feed';
@@ -30,18 +31,11 @@ import { SectionErrorBanner } from './SectionState';
 import type { MediaPlatform } from './TodayView';
 import { SwipeArticleCard } from './SwipeArticleCard';
 
-export type UnifiedPlatformFilter = 'all' | MediaPlatform;
-
-interface UnifiedFeedItem {
-  article: Article;
-  platform: MediaPlatform;
-  ts: number;
-}
-
 interface UnifiedFeedViewProps {
-  rssArticles: readonly Article[];
-  telegramPosts: readonly Article[];
-  youtubeVideos: readonly Article[];
+  model:UnifiedFeedModel;
+  visibleCount:number;
+  onLoadMore:()=>void;
+  focusedIndex:number;
   navVisibility?: NavVisibility;
   availableCategories: readonly string[];
   selectedCategory: string;
@@ -62,6 +56,7 @@ interface UnifiedFeedViewProps {
   onRefresh: () => void;
   onOpenSearch: () => void;
   onOpenArticle: (article: Article) => void;
+  onImageResolved?:(key:string,url:string)=>void;
   onToggleSave: (article: Article) => void;
   onMarkAllRead: (keys: string[]) => void;
   onToggleRead: (article: Article) => void;
@@ -93,94 +88,8 @@ function PlatformBadgeIcon({
   return <Rss className={`${className} text-[#F28C28] shrink-0`} aria-hidden="true" />;
 }
 
-function FeedCardThumb({
-  src,
-  alt,
-  platform,
-  density = 'standard',
-  autoLoad,
-}: {
-  src?: string;
-  alt: string;
-  platform: MediaPlatform;
-  density?: FeedDensity;
-  autoLoad: boolean;
-}) {
-  const [broken, setBroken] = useState(false);
-  const [manualLoad, setManualLoad] = useState(false);
-  const safeSrc = src && isSafeHttpUrl(src) && !broken ? src : '';
-  const sizeClass =
-    density === 'large'
-      ? 'w-full h-[184px] sm:h-[204px] rounded-2xl'
-      : density === 'compact'
-        ? 'w-[78px] sm:w-[92px] h-[58px] sm:h-[66px] rounded-xl'
-        : 'w-[126px] sm:w-[164px] h-[88px] sm:h-[108px] rounded-2xl';
-
-  if (!safeSrc) {
-    return (
-      <div className={`${sizeClass} shrink-0 flex items-center justify-center bg-gradient-to-br from-[#EDE6F8] to-[#DDD2F2] dark:from-[#2C2338] dark:to-[#1E1728]`}>
-        <PlatformBadgeIcon platform={platform} className={density === 'compact' ? 'w-5 h-5' : 'w-7 h-7'} />
-      </div>
-    );
-  }
-
-  if (!autoLoad && !manualLoad) {
-    return (
-      <span
-        role="button"
-        tabIndex={0}
-        aria-label={`Carica immagine: ${alt}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          e.preventDefault();
-          setManualLoad(true);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.stopPropagation();
-            e.preventDefault();
-            setManualLoad(true);
-          }
-        }}
-        className={`${sizeClass} shrink-0 flex flex-col items-center justify-center gap-1 bg-gradient-to-br from-[#EDE6F8] to-[#DDD2F2] dark:from-[#2C2338] dark:to-[#1E1728] text-pal-royal dark:text-[#D2B2F8] cursor-pointer select-none px-2 text-center`}
-      >
-        <ImageDown className={density === 'compact' ? 'w-4 h-4' : 'w-5 h-5'} aria-hidden="true" />
-        {density !== 'compact' && (
-          <span className="text-[11px] font-semibold leading-tight">Carica immagine</span>
-        )}
-      </span>
-    );
-  }
-
-  return (
-    <div className={`${sizeClass} overflow-hidden shrink-0 relative bg-black/[0.04] dark:bg-white/[0.05]`}>
-      <img
-        src={safeSrc}
-        alt={alt}
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        onError={() => setBroken(true)}
-        className="w-full h-full object-cover"
-      />
-      {platform === 'youtube' && (
-        <span
-          aria-hidden="true"
-          className="absolute inset-0 flex items-center justify-center bg-black/22"
-        >
-          <span className="w-10 h-10 rounded-full bg-black/60 text-white flex items-center justify-center backdrop-blur-[1px]">
-            <Play className="w-4 h-4 fill-current ml-0.5" />
-          </span>
-        </span>
-      )}
-    </div>
-  );
-}
-
 export function UnifiedFeedView({
-  rssArticles,
-  telegramPosts,
-  youtubeVideos,
+  model, visibleCount, onLoadMore, focusedIndex,
   navVisibility,
   availableCategories,
   selectedCategory,
@@ -200,11 +109,10 @@ export function UnifiedFeedView({
   errorMessage,
   onRefresh,
   onOpenSearch,
-  onOpenArticle,
+  onOpenArticle, onImageResolved,
   onToggleSave,
   onMarkAllRead, onToggleRead, onArticleActions, hiddenCount, onRestoreHidden,
 }: UnifiedFeedViewProps) {
-  const [visibleCount, setVisibleCount] = useState(24);
   const [expandedClusterKey, setExpandedClusterKey] = useState<string | null>(null);
   const feedDensity = useFeedDensity();
   const {autoLoad} = useImageLoadingPolicy();
@@ -217,84 +125,13 @@ export function UnifiedFeedView({
       ? 'all'
       : platformFilter;
 
-  const platformByArticleKey = useMemo(() => {
-    const map = new Map<string, MediaPlatform>();
-    for (const a of rssArticles) map.set(a.articleKey, 'rss');
-    for (const t of telegramPosts) map.set(t.articleKey, 'telegram');
-    for (const y of youtubeVideos) map.set(y.articleKey, 'youtube');
-    return map;
-  }, [rssArticles, telegramPosts, youtubeVideos]);
-
-  const filteredItems = useMemo(() => {
-    const list: UnifiedFeedItem[] = [];
-    const seen = new Set<string>();
-
-    const push = (article: Article, platform: MediaPlatform) => {
-      if (effectivePlatformFilter !== 'all' && effectivePlatformFilter !== platform) return;
-      if (selectedSource && article.feedId !== selectedSource.id) return;
-      if (selectedCategory !== 'Tutti' && article.category !== selectedCategory && platform === 'rss') {
-        return;
-      }
-      if (unreadOnly && readKeySet.has(article.articleKey)) return;
-      const dedupeKey = article.link || article.articleKey;
-      if (seen.has(dedupeKey)) return;
-      seen.add(dedupeKey);
-      list.push({
-        article,
-        platform,
-        ts: Date.parse(article.publishedAt) || 0,
-      });
-    };
-
-    if (effectivePlatformFilter === 'all' || effectivePlatformFilter === 'rss') {
-      for (const a of rssArticles) push(a, 'rss');
-    }
-    if (showTelegram && (effectivePlatformFilter === 'all' || effectivePlatformFilter === 'telegram')) {
-      for (const t of telegramPosts) push(t, 'telegram');
-    }
-    if (showYouTube && (effectivePlatformFilter === 'all' || effectivePlatformFilter === 'youtube')) {
-      for (const y of youtubeVideos) push(y, 'youtube');
-    }
-
-    list.sort((a, b) => b.ts - a.ts);
-    return list;
-  }, [
-    rssArticles,
-    telegramPosts,
-    youtubeVideos,
-    showTelegram,
-    showYouTube,
-    effectivePlatformFilter,
-    selectedSource,
-    selectedCategory,
-    unreadOnly,
-    readKeySet,
-  ]);
-
-  const clusters = useMemo(() => {
-    if (!groupDuplicates) {
-      return filteredItems.map(({ article, platform }) => ({
-        primary: article,
-        platform,
-        related: [] as Article[],
-      }));
-    }
-    return clusterSimilarArticles(filteredItems.map((i) => i.article)).map((c) => ({
-      primary: c.primary,
-      platform: platformByArticleKey.get(c.primary.articleKey) ?? 'rss',
-      related: c.related,
-    }));
-  }, [filteredItems, groupDuplicates, platformByArticleKey]);
-
-  const visibleClusters = clusters.slice(0, visibleCount);
-  const unreadVisibleKeys = useMemo(
-    () =>
-      filteredItems
-        .filter((i) => !readKeySet.has(i.article.articleKey))
-        .map((i) => i.article.articleKey),
-    [filteredItems, readKeySet]
-  );
-
+  const {clusters,unreadKeys:unreadVisibleKeys}=model;
+  const visibleClusters=clusters.slice(0,visibleCount);
+  useEffect(()=>{
+    if(focusedIndex<0)return;
+    const frame=requestAnimationFrame(()=>document.querySelector('[data-feed-index="'+focusedIndex+'"]')?.scrollIntoView({block:'nearest'}));
+    return()=>cancelAnimationFrame(frame);
+  },[focusedIndex,visibleCount]);
   const filterButtons: ReadonlyArray<{
     id: UnifiedPlatformFilter;
     label: string;
@@ -352,7 +189,6 @@ export function UnifiedFeedView({
               type="button"
               onClick={() => {
                 onChangePlatformFilter(id);
-                setVisibleCount(24);
               }}
               aria-pressed={isActive}
               className={`inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-2xl text-[13.5px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
@@ -462,12 +298,11 @@ export function UnifiedFeedView({
           </p>
         </div>
       ) : (
-        <div
-          className={`grid grid-cols-1 lg:grid-cols-2 ${
-            feedDensity === 'compact' ? 'gap-2.5' : 'gap-3.5'
-          }`}
-        >
-          {visibleClusters.map(({ primary, platform, related }) => {
+        <WindowedGrid items={visibleClusters} itemKey={item=>item.primary.articleKey}
+          gridClassName={`grid grid-cols-1 lg:grid-cols-2 ${feedDensity==='compact'?'gap-2.5':'gap-3.5'}`}
+          gapClassName={feedDensity==='compact'?'gap-2.5':'gap-3.5'}
+          estimatedRowHeight={feedDensity==='large'?330:feedDensity==='compact'?110:145} focusIndex={focusedIndex}
+          renderItem={({primary,platform,related},index)=>{
             const isSaved = savedKeySet.has(primary.articleKey);
             const isRead = readKeySet.has(primary.articleKey);
             const isExpanded = expandedClusterKey === primary.articleKey;
@@ -476,28 +311,19 @@ export function UnifiedFeedView({
 
             return (
               <SwipeArticleCard key={primary.articleKey} read={isRead} saved={isSaved} onToggleRead={() => onToggleRead(primary)} onToggleSave={() => onToggleSave(primary)} onLongPress={() => onArticleActions(primary)}>
-              <article
+              <article data-feed-index={index}
                 className={`${
                   isCompact ? 'rounded-2xl p-2.5 sm:p-3' : 'rounded-3xl p-3.5 sm:p-4'
                 } bg-white dark:bg-[#1F1926] border border-black/[0.06] dark:border-white/[0.06] transition-colors hover:border-pal-amethyst/35 ${
-                  isRead ? 'opacity-78' : ''
+                  (isRead ? 'opacity-78 ' : '')+(focusedIndex===index?' ring-2 ring-pal-amethyst':'')
                 }`}
               >
                 <div className={isLarge ? 'flex flex-col gap-3' : 'flex items-start gap-3'}>
-                  <button
-                    type="button"
-                    onClick={() => onOpenArticle(primary)}
-                    className={`${isLarge ? 'w-full' : 'shrink-0'} focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst rounded-2xl`}
-                  >
-                    <FeedCardThumb
-                      src={primary.imageUrl}
-                      alt={primary.title}
-                      platform={platform}
-                      density={feedDensity}
-                      autoLoad={autoLoad}
-                    />
-                  </button>
-
+                  <ArticleCover key={primary.link} src={primary.imageUrl} link={primary.link} title={primary.title}
+                    autoLoad={autoLoad} allowDiscovery={platform==='rss'} onOpen={()=>onOpenArticle(primary)} onResolved={url=>onImageResolved?.(primary.articleKey,url)}
+                    className={`shrink-0 overflow-hidden ${isLarge?'w-full h-[184px] sm:h-[204px] rounded-2xl':isCompact?'w-[78px] sm:w-[92px] h-[58px] sm:h-[66px] rounded-xl':'w-[126px] sm:w-[164px] h-[88px] sm:h-[108px] rounded-2xl'}`}
+                    fallback={<PlatformBadgeIcon platform={platform} className="w-6 h-6"/>}
+                    overlay={platform==='youtube'?<span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-black/20"><Play className="w-5 h-5 fill-current text-white"/></span>:undefined}/>
                   <div className="min-w-0 flex-1 flex flex-col">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0 text-[12px] text-pal-muted dark:text-[#C4BBD0]">
@@ -596,15 +422,14 @@ export function UnifiedFeedView({
               </article>
               </SwipeArticleCard>
             );
-          })}
-        </div>
+          }} />
       )}
 
       {visibleCount < clusters.length && (
         <div className="pt-2 flex justify-center">
           <button
             type="button"
-            onClick={() => setVisibleCount((prev) => prev + 24)}
+            onClick={onLoadMore}
             className="min-h-[44px] px-6 rounded-2xl bg-white dark:bg-[#1F1926] border border-black/[0.08] dark:border-white/[0.1] text-sm font-semibold text-pal-deep dark:text-[#ECE6F6] hover:border-pal-amethyst/45 transition-colors"
           >
             Mostra altri ({clusters.length - visibleCount})

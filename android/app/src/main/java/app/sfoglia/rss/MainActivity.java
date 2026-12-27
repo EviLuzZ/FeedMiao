@@ -119,6 +119,7 @@ public class MainActivity extends BridgeActivity {
 
     private boolean hasJsBarStyle = false;
     private ExecutorService fetchExecutor;
+    private final java.util.concurrent.atomic.AtomicBoolean widgetThumbsRunning = new java.util.concurrent.atomic.AtomicBoolean(false);
     private OnBackPressedCallback backPressedCallback;
     private TextToSpeech textToSpeech;
     private boolean ttsReady = false;
@@ -2255,16 +2256,22 @@ public class MainActivity extends BridgeActivity {
         public void syncWidgetData(String articlesJson, String feedsJson) {
             android.content.Context appCtx = getApplicationContext();
             FeedWidgetStore.saveFromWeb(appCtx, articlesJson, feedsJson);
+            AppWidgetManager manager = AppWidgetManager.getInstance(appCtx);
+            if (manager == null || manager.getAppWidgetIds(new ComponentName(appCtx, FeedWidgetProvider.class)).length == 0) return;
             FeedWidgetProvider.updateAllWidgets(appCtx);
-
             ExecutorService exec = fetchExecutor;
-            if (exec != null && !exec.isShutdown()) {
-                exec.execute(() -> {
-                    boolean downloaded = FeedWidgetStore.prefetchThumbnails(appCtx);
-                    if (downloaded) {
-                        FeedWidgetProvider.updateAllWidgets(appCtx);
-                    }
-                });
+            if (exec != null && !exec.isShutdown() && widgetThumbsRunning.compareAndSet(false, true)) {
+                try {
+                    exec.execute(() -> {
+                        try {
+                            if (FeedWidgetStore.prefetchThumbnails(appCtx)) FeedWidgetProvider.updateAllWidgets(appCtx);
+                        } finally {
+                            widgetThumbsRunning.set(false);
+                        }
+                    });
+                } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                    widgetThumbsRunning.set(false);
+                }
             }
         }
 

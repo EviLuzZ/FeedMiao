@@ -2,7 +2,7 @@ import {
   isSafeHttpUrl,
   sortArticlesByDateDesc,
   type Article,
-} from '../types/feed';
+} from '../types/feed.ts';
 
 const LS_ARCHIVE_KEY = 'feedmiao_article_archive_v1';
 const MAX_ARCHIVE_ARTICLES = 450;
@@ -105,19 +105,32 @@ export function saveArchivedArticles(articles: Article[]): void {
   }
 }
 
+/** Avoid re-rendering and serializing archives when a poll returned the same articles. */
+export function sameArticle(a:Article,b:Article):boolean {
+  if(a===b)return true;
+  const ap=Array.isArray(a.paragraphs)?a.paragraphs:[],bp=Array.isArray(b.paragraphs)?b.paragraphs:[];
+  return a.id===b.id&&a.articleKey===b.articleKey&&a.feedId===b.feedId&&a.title===b.title&&a.link===b.link&&
+    a.sourceName===b.sourceName&&a.sourceUrl===b.sourceUrl&&a.faviconUrl===b.faviconUrl&&a.category===b.category&&
+    a.author===b.author&&a.publishedAt===b.publishedAt&&a.excerpt===b.excerpt&&a.imageUrl===b.imageUrl&&a.readMinutes===b.readMinutes&&
+    ap.length===bp.length&&ap.every((p,i)=>p===bp[i]);
+}
+export function reuseArticleList(previous:Article[],incoming:Article[]):Article[] {
+  const prior=new Map(previous.map(a=>[a.articleKey,a]));
+  const updated=incoming.map(a=>{const old=prior.get(a.articleKey);return old&&sameArticle(old,a)?old:a;});
+  return previous.length===updated.length&&updated.every((a,i)=>previous[i]===a)?previous:updated;
+}
+
 export function mergeArticlesWithArchive(
   existing: Article[],
   incoming: Article[],
   enabledFeedIds: ReadonlySet<string>
 ): { merged: Article[]; newlyAdded: Article[] } {
   const byKey = new Map<string, Article>();
-  const existingKeys = new Set<string>();
 
   for (const art of existing) {
     if (enabledFeedIds.size > 0 && art.feedId && !enabledFeedIds.has(art.feedId)) {
       continue;
     }
-    existingKeys.add(art.articleKey);
     byKey.set(art.articleKey, art);
   }
 
@@ -135,10 +148,8 @@ export function mergeArticlesWithArchive(
           : prev.imageUrl && isSafeHttpUrl(prev.imageUrl)
             ? prev.imageUrl
             : '';
-      byKey.set(art.articleKey, {
-        ...art,
-        imageUrl: resolvedImage,
-      });
+      const fresh = {...art,imageUrl:resolvedImage};
+      byKey.set(art.articleKey,sameArticle(prev,fresh)?prev:fresh);
     }
   }
 
@@ -146,7 +157,7 @@ export function mergeArticlesWithArchive(
     0,
     MAX_ARCHIVE_ARTICLES
   );
-  return { merged, newlyAdded };
+  return { merged:merged.length===existing.length&&merged.every((a,i)=>a===existing[i])?existing:merged, newlyAdded };
 }
 
 export function getArchiveStorageBytes(): number {

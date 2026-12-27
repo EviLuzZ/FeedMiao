@@ -1,65 +1,14 @@
 import { useMemo, useState } from 'react';
-import { Bookmark, FolderPlus, ImageDown, Plus, Trash2 } from 'lucide-react';
+import { Bookmark, FolderPlus, Plus, Trash2 } from 'lucide-react';
 import type { AnnotationsMap } from '../lib/articleAnnotations';
 import { useImageLoadingPolicy } from '../lib/performancePrefs';
 import {
   formatRelativeTimeIt,
-  isSafeHttpUrl,
   type Article,
 } from '../types/feed';
+import { ArticleCover } from './ArticleCover';
+import { WindowedGrid } from './WindowedGrid';
 import { AppIcon } from './FeedMiaoLogo';
-
-function SavedThumb({ src, alt }: { src: string; alt: string }) {
-  const { autoLoad } = useImageLoadingPolicy();
-  const [broken, setBroken] = useState(false);
-  const [manualLoad, setManualLoad] = useState(false);
-
-  if (!src || broken) {
-    return (
-      <div className="w-[96px] h-[72px] rounded-2xl shrink-0 flex items-center justify-center bg-gradient-to-br from-[#EDE6F8] to-[#DDD2F2] dark:from-[#2C2338] dark:to-[#1E1728]">
-        <Bookmark className="w-5 h-5 text-pal-royal dark:text-[#D2B2F8]" />
-      </div>
-    );
-  }
-
-  if (!autoLoad && !manualLoad) {
-    return (
-      <span
-        role="button"
-        tabIndex={0}
-        aria-label={`Carica immagine: ${alt}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          e.preventDefault();
-          setManualLoad(true);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.stopPropagation();
-            e.preventDefault();
-            setManualLoad(true);
-          }
-        }}
-        className="w-[96px] h-[72px] rounded-2xl shrink-0 flex flex-col items-center justify-center gap-1 bg-gradient-to-br from-[#EDE6F8] to-[#DDD2F2] dark:from-[#2C2338] dark:to-[#1E1728] text-pal-royal dark:text-[#D2B2F8] cursor-pointer select-none"
-      >
-        <ImageDown className="w-4 h-4" aria-hidden="true" />
-        <span className="text-[10.5px] font-semibold">Carica</span>
-      </span>
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt={alt}
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      onError={() => setBroken(true)}
-      className="w-[96px] h-[72px] rounded-2xl object-cover shrink-0 bg-black/[0.04] dark:bg-white/[0.05]"
-    />
-  );
-}
 
 interface SavedViewProps {
   savedArticles: readonly Article[];
@@ -69,6 +18,7 @@ interface SavedViewProps {
   onSelectCollection: (col: string) => void;
   onCreateCollection: (name: string) => void;
   onOpenArticle: (article: Article) => void;
+  onImageResolved?:(key:string,url:string)=>void;
   onToggleSave: (article: Article) => void;
 }
 
@@ -79,9 +29,10 @@ export function SavedView({
   selectedCollection,
   onSelectCollection,
   onCreateCollection,
-  onOpenArticle,
+  onOpenArticle,onImageResolved,
   onToggleSave,
 }: SavedViewProps) {
+  const {autoLoad}=useImageLoadingPolicy();
   const [newCollectionName, setNewCollectionName] = useState('');
   const [addingCollection, setAddingCollection] = useState(false);
 
@@ -189,21 +140,15 @@ export function SavedView({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-          {visibleArticles.map((art) => {
-            const safeImg = art.imageUrl && isSafeHttpUrl(art.imageUrl) ? art.imageUrl : '';
+        <WindowedGrid items={visibleArticles} itemKey={a=>a.articleKey} gridClassName="grid grid-cols-1 lg:grid-cols-2 gap-3.5" estimatedRowHeight={116} renderItem={art=>{
             const colName = annotations[art.articleKey]?.collection;
             return (
               <article
                 key={art.articleKey}
                 className="rounded-3xl bg-white dark:bg-[#1F1926] border border-black/[0.06] dark:border-white/[0.06] p-3.5 sm:p-4 flex items-start gap-3.5"
               >
-                <button
-                  type="button"
-                  onClick={() => onOpenArticle(art)}
-                  className="flex items-start gap-3.5 min-w-0 flex-1 text-left group"
-                >
-                  <SavedThumb src={safeImg} alt={art.title} />
+                <ArticleCover key={art.link} src={art.imageUrl} link={art.link} title={art.title} autoLoad={autoLoad} allowDiscovery={!art.articleKey.startsWith('yt:')&&!art.feedId.startsWith('telegram:')&&!art.feedId.startsWith('tg_')} onOpen={()=>onOpenArticle(art)} onResolved={url=>onImageResolved?.(art.articleKey,url)} className="w-[96px] h-[72px] rounded-2xl shrink-0 overflow-hidden" fallback={<Bookmark className="w-5 h-5 text-pal-royal"/>}/>
+                <button type="button" onClick={()=>onOpenArticle(art)} className="min-w-0 flex-1 text-left group">
                   <div className="min-w-0 flex-1">
                     <h2 className="text-[15.5px] font-semibold leading-snug text-pal-deep dark:text-white line-clamp-2 group-hover:text-pal-royal dark:group-hover:text-[#D2B2F8] transition-colors">
                       {art.title}
@@ -224,8 +169,7 @@ export function SavedView({
                 </button>
               </article>
             );
-          })}
-        </div>
+          }} />
       )}
     </div>
   );

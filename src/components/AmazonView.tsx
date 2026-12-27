@@ -1,3 +1,4 @@
+import { useImageLoadingPolicy } from '../lib/performancePrefs';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -90,6 +91,8 @@ function ProductThumb({
   url?: string;
   size?: 'md' | 'lg';
 }) {
+  const {autoLoad}=useImageLoadingPolicy();
+  const [manual,setManual]=useState(false);
   const candidates = useMemo(
     () => getAmazonImageCandidates(src, asin, domain, url),
     [src, asin, domain, url]
@@ -99,6 +102,7 @@ function ProductThumb({
 
   useEffect(() => {
     setCandidateIdx(0);
+    setManual(false);
   }, [candidatesKey]);
 
   const boxClass = size === 'lg' ? 'h-24 w-24 sm:h-28 sm:w-28 rounded-2xl' : 'h-16 w-16 rounded-xl';
@@ -114,6 +118,7 @@ function ProductThumb({
     );
   }
 
+  if(!autoLoad&&!manual) return <button type="button" onClick={e=>{e.preventDefault();e.stopPropagation();setManual(true);}} aria-label={'Carica immagine: '+alt} className={boxClass+' shrink-0 rounded-xl bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-xs font-medium text-pal-royal dark:text-pal-amethyst'}>Carica</button>;
   return (
     <div
       className={`${boxClass} bg-white overflow-hidden shrink-0 border border-pal-lilac/60 dark:border-pal-amethyst/25 flex items-center justify-center p-1.5`}
@@ -122,6 +127,7 @@ function ProductThumb({
         key={activeSrc}
         src={activeSrc}
         alt={alt}
+        loading="lazy" decoding="async"
         referrerPolicy="no-referrer"
         onLoad={(e) => {
           const img = e.currentTarget;
@@ -1823,9 +1829,8 @@ export function AmazonView({
               : null;
 
             return (
-              <button
+              <article
                 key={product.id}
-                type="button"
                 onClick={() => {
                   onSelectProduct(product.id);
                   setDetailFeedback(null);
@@ -1848,7 +1853,7 @@ export function AmazonView({
                     url={product.url}
                   />
 
-                  <div className="min-w-0 flex-1 space-y-1">
+                  <button type="button" className="min-w-0 flex-1 space-y-1 text-left" aria-label={'Apri prodotto: '+product.title}>
                     <div className="flex items-center justify-between gap-2 text-[11px] text-pal-muted dark:text-pal-lilac">
                       <span className="truncate">
                         {product.domain}
@@ -1874,7 +1879,7 @@ export function AmazonView({
                             : 'Prezzo in calo'}
                       </p>
                     )}
-                  </div>
+                  </button>
                 </div>
 
                 {/* Price + Sparkline row */}
@@ -1937,7 +1942,7 @@ export function AmazonView({
                     <ChevronRight className="w-4 h-4 text-pal-amethyst dark:text-pal-lilac group-hover:translate-x-0.5 transition-transform" />
                   </div>
                 </div>
-              </button>
+              </article>
             );
           })}
         </div>

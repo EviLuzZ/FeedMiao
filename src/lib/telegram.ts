@@ -1,3 +1,4 @@
+import {SharedRequests} from './resourceBudget';
 import { isSafeHttpUrl, type Article } from '../types/feed';
 import { API_BASE_URL, apiUrl } from './api';
 import { hasNativeAndroidFetcher, nativeFetchText } from './clientRss';
@@ -517,23 +518,21 @@ function parseTelegramHtmlInBrowser(
   };
 }
 
-export async function fetchTelegramChannel(
-  rawChannel: string,
-  options?: { forceRefresh?: boolean; category?: string; signal?: AbortSignal }
-): Promise<TelegramChannelFetchResult> {
-  const username = normalizeTelegramUsername(rawChannel);
-  if (!username) {
-    throw new Error(
-      'Inserisci un nome canale o link Telegram pubblico valido (es. @nomecanale o https://t.me/nomecanale).'
-    );
-  }
+const channelRequests=new SharedRequests<TelegramChannelFetchResult>(3);
+export function fetchTelegramChannel(rawChannel:string,options?:{forceRefresh?:boolean;category?:string;signal?:AbortSignal}):Promise<TelegramChannelFetchResult>{
+  const username=normalizeTelegramUsername(rawChannel);
+  if(!username)return Promise.reject(new Error('Inserisci un nome canale o link Telegram pubblico valido.'));
+  const category=options?.category||'Telegram';
+  return channelRequests.run(JSON.stringify([username.toLowerCase(),category]),signal=>fetchTelegramChannelUnshared(username,{...options,signal}),options?.signal);
+}
+async function fetchTelegramChannelUnshared(username:string,options?:{forceRefresh?:boolean;category?:string;signal?:AbortSignal}):Promise<TelegramChannelFetchResult>{
   const category = options?.category || 'Telegram';
 
   // Standalone Android APK: fetch directly on-device via native bridge
   if (hasNativeAndroidFetcher() && !API_BASE_URL) {
     const { text } = await nativeFetchText(
       `https://t.me/s/${username}`,
-      'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5'
+      'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', options?.signal
     );
     return parseTelegramHtmlInBrowser(text, username, category);
   }
@@ -560,7 +559,7 @@ export async function fetchTelegramChannel(
     if (hasNativeAndroidFetcher()) {
       const { text } = await nativeFetchText(
         `https://t.me/s/${username}`,
-        'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5'
+        'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', options?.signal
       );
       return parseTelegramHtmlInBrowser(text, username, category);
     }

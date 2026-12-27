@@ -96,6 +96,7 @@ interface SourceFaviconProps {
 }
 
 export function SourceFavicon({ src, name, size = 'sm' }: SourceFaviconProps) {
+  const {autoLoad}=useImageLoadingPolicy();
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -105,7 +106,7 @@ export function SourceFavicon({ src, name, size = 'sm' }: SourceFaviconProps) {
   const dims = size === 'md' ? 'w-6 h-6 text-xs' : 'w-4 h-4 text-[10px]';
   const initial = (name || 'R').trim().charAt(0).toUpperCase();
 
-  if (!src || !isSafeHttpUrl(src) || failed) {
+  if (!autoLoad || !src || !isSafeHttpUrl(src) || failed) {
     return (
       <span
         aria-hidden="true"

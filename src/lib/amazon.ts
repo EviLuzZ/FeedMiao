@@ -1,3 +1,4 @@
+import {SharedRequests} from './resourceBudget';
 import { isSafeHttpUrl } from '../types/feed';
 import { API_BASE_URL, apiUrl } from './api';
 import { hasNativeAndroidFetcher, nativeFetchText } from './clientRss';
@@ -861,22 +862,20 @@ function parseAmazonHtmlInBrowser(html: string, finalUrl: string): AmazonFetchRe
   };
 }
 
-export async function fetchAmazonProduct(
-  rawUrl: string,
-  options?: { forceRefresh?: boolean; signal?: AbortSignal }
-): Promise<AmazonFetchResult> {
-  const normalizedUrl = normalizeAmazonInputUrl(rawUrl);
-  if (!normalizedUrl) {
-    throw new Error(
-      'Incolla un link prodotto Amazon valido (es. https://www.amazon.it/dp/… oppure amzn.eu/…).'
-    );
-  }
-
+const productRequests=new SharedRequests<AmazonFetchResult>(2);
+export function fetchAmazonProduct(rawUrl:string,options?:{forceRefresh?:boolean;signal?:AbortSignal}):Promise<AmazonFetchResult>{
+  const normalizedUrl=normalizeAmazonInputUrl(rawUrl);
+  if(!normalizedUrl)return Promise.reject(new Error('Incolla un link prodotto Amazon valido.'));
+  const asin=extractAmazonAsin(normalizedUrl);
+  const key=asin?canonicalDomain(new URL(normalizedUrl).hostname)+':'+asin:normalizedUrl;
+  return productRequests.run(key,signal=>fetchAmazonProductUnshared(normalizedUrl,{...options,signal}),options?.signal);
+}
+async function fetchAmazonProductUnshared(normalizedUrl:string,options?:{forceRefresh?:boolean;signal?:AbortSignal}):Promise<AmazonFetchResult>{
   // Standalone Android APK: fetch directly on-device via native bridge
   if (hasNativeAndroidFetcher() && !API_BASE_URL) {
     const { text, finalUrl } = await nativeFetchText(
       normalizedUrl,
-      'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+      'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', options?.signal
     );
     return parseAmazonHtmlInBrowser(text, finalUrl);
   }
@@ -902,7 +901,7 @@ export async function fetchAmazonProduct(
     if (hasNativeAndroidFetcher()) {
       const { text, finalUrl } = await nativeFetchText(
         normalizedUrl,
-        'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+        'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', options?.signal
       );
       return parseAmazonHtmlInBrowser(text, finalUrl);
     }

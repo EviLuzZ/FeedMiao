@@ -45,9 +45,7 @@ export function useYouTubeContent(feeds: FeedSource[]) {
       if (request.current !== running || running.controller.signal.aborted) return;
       const failed = Array.isArray(feedStatuses) ? feedStatuses.filter(s=>!s.ok) : [];
       const next = mergeYouTubeVideos(cacheRef.current, articles, enabled.map(f=>f.id), failed.map(f=>f.feedId));
-      cacheRef.current = next;
-      setCached(next);
-      saveCachedYouTubeVideos(next);
+      if(next!==cacheRef.current){cacheRef.current=next;setCached(next);saveCachedYouTubeVideos(next);}
       if (failed.length < enabled.length) setLastUpdated(fetchedAt || new Date().toISOString());
       if (failed.length) setLoadError(failed.length===1 ? formatFriendlyError(failed[0].error,'Un canale YouTube non ha risposto.') : `${failed.length} canali YouTube non hanno risposto.`);
     } catch (error) {

@@ -258,7 +258,7 @@ export function SettingsWidgetView({
   }, [lastUpdated]);
 
   const handlePinWidget = () => {
-    syncNativeWidget(articles, feeds);
+    syncNativeWidget(articles, feeds, true);
     syncNativeWidgetConfig(config as unknown as Record<string, unknown>);
     syncNativeWidgetTextSize(config.textSize);
     const ok = requestPinNativeWidget();

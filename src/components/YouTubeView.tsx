@@ -13,6 +13,9 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import { ArticleCover } from './ArticleCover';
+import { WindowedGrid } from './WindowedGrid';
+import {useImageLoadingPolicy} from '../lib/performancePrefs';
 import { AppIcon } from './FeedMiaoLogo';
 import {
   SUGGESTED_YOUTUBE_CHANNELS,
@@ -81,6 +84,7 @@ export function YouTubeView({
   minimal = false,
   showAppIcon = true,
 }: YouTubeViewProps) {
+  const {autoLoad}=useImageLoadingPolicy();
   const [selectedChannelId, setSelectedChannelId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showManageChannels, setShowManageChannels] = useState(false);
@@ -443,8 +447,7 @@ export function YouTubeView({
           label="Caricamento video YouTube…"
         />
       ) : filteredVideos.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {filteredVideos.map((video) => {
+        <WindowedGrid items={filteredVideos} itemKey={video=>video.videoId} gridClassName="grid grid-cols-1 sm:grid-cols-2 gap-4" gapClassName="gap-4" estimatedRowHeight={300} twoColumnBreakpoint="sm" renderItem={video=>{
             const art = videoToArticle(video);
             const saved = savedKeySet.has(art.articleKey);
             const safeUrl = isSafeHttpUrl(video.url) ? video.url : '';
@@ -457,35 +460,7 @@ export function YouTubeView({
                     : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28'
                 }`}
               >
-                <a
-                  href={safeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block relative aspect-video bg-pal-deep overflow-hidden"
-                >
-                  {video.thumbnailUrl ? (
-                    <img
-                      src={video.thumbnailUrl}
-                      alt={video.title}
-                      loading="lazy"
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-pal-mist/60">
-                      <Video className="w-10 h-10" />
-                    </div>
-                  )}
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-0 flex items-center justify-center bg-black/15 group-hover:bg-black/30 transition-colors"
-                  >
-                    <span className="h-11 w-11 rounded-full bg-black/70 text-white flex items-center justify-center shadow-lg">
-                      <Play className="w-5 h-5 fill-current ml-0.5" />
-                    </span>
-                  </span>
-                </a>
+                <ArticleCover key={video.url} src={video.thumbnailUrl} title={video.title} autoLoad={autoLoad} href={safeUrl} className="block aspect-video bg-pal-deep overflow-hidden" fallback={<Video className="w-10 h-10 text-pal-mist/60"/>} overlay={<span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-black/15"><span className="h-11 w-11 rounded-full bg-black/70 text-white flex items-center justify-center"><Play className="w-5 h-5 fill-current ml-0.5"/></span></span>}/>
 
                 <div className="p-3.5 space-y-2">
                   <div className="flex items-center justify-between gap-2 text-[11px] text-pal-muted dark:text-pal-lilac">
@@ -537,8 +512,7 @@ export function YouTubeView({
                 </div>
               </article>
             );
-          })}
-        </div>
+          }} />
       ) : youtubeFeeds.length > 0 && !loading ? (
         <SectionEmptyState
           title={

@@ -1642,7 +1642,7 @@ async function fetchAndParseFeed(
     return attachFeedMetadata(cached, feedId, sourceName, category, faviconUrl);
   }
 
-  let pending = !bypassCache ? inFlightFeeds.get(cacheKey) : undefined;
+  let pending = inFlightFeeds.get(cacheKey);
   if (!pending) {
     pending = (async () => {
       const { text, finalUrl } = await safeFetchText(

@@ -24,6 +24,14 @@
 
 ---
 
+## Novità — 2.0.8
+
+- Feed, Salvati e YouTube: gruppi di schede montati vicino alla zona visibile, con altezza conservata nello scorrimento. Feed e scorciatoie da tastiera usano un unico modello filtrato.
+- Richieste identiche in corso condivise e accodate con concorrenza limitata. Cache temporanee LRU con scadenza e budget stimato, senza modificare archivio offline o salvati.
+- Le copertine mancanti si cercano solo al tocco; le immagini disponibili rispettano il criterio scelto (sempre, Wi-Fi o su richiesta), anche in YouTube, Amazon e lettore.
+- Timer di aggiornamento sospeso quando l’app non è visibile; controlli Amazon automatici in primo piano ad almeno 30 minuti di distanza, manuali sempre disponibili. Nessun pre-caricamento miniature del widget quando non sono installati widget.
+- Rimossi tre componenti legacy non referenziati (menu, ricerca, impostazioni fonti); verifica statica di import e variabili inutilizzati nella pipeline di build.
+
 ## Novità — 2.0.7
 
 - Oggi: dashboard essenziale con conteggio non letti, quattro schede delle fonti, ultimo digest e fino a cinque contenuti in evidenza. Le statistiche dettagliate si aprono dall’icona in alto.

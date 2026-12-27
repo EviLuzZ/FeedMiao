@@ -46,6 +46,7 @@ import {
   type ArticleBlock,
   type FullArticleContent,
 } from '../types/feed';
+import {useImageLoadingPolicy} from '../lib/performancePrefs';
 import { ArticleImage, SourceFavicon } from './ArticleImage';
 
 interface ReaderDrawerProps {
@@ -92,12 +93,14 @@ function InlineArticleImage({
   alt: string;
   caption?: string;
 }) {
+  const {autoLoad}=useImageLoadingPolicy();
+  const [manual,setManual]=useState(false);
   const [failed, setFailed] = useState(false);
   if (failed || !isSafeHttpUrl(src)) return null;
 
   return (
     <figure className="my-5 space-y-2">
-      <img
+      {!autoLoad&&!manual?<button type="button" onClick={()=>setManual(true)} className="w-full min-h-[72px] rounded-xl bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-sm font-medium text-pal-royal dark:text-pal-amethyst">Carica immagine</button>:<img
         src={src}
         alt={alt}
         loading="lazy"
@@ -105,7 +108,7 @@ function InlineArticleImage({
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
         className="w-full rounded-xl object-cover max-h-[420px] bg-pal-lilac/25 dark:bg-pal-deep"
-      />
+      />}
       {caption && (
         <figcaption className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
           {caption}

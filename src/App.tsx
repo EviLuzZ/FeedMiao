@@ -20,6 +20,8 @@ import { DigestView } from './components/DigestView';
 import { consumePendingNativeDigest, DIGEST_OPEN_EVENT, DIGEST_SAVED_EVENT, loadLatestDigest, rememberLatestDigest, resolveDigestArticle, sanitizeDigestSnapshot, type DigestSnapshot } from './lib/digestNotification';
 import { SourcesHubView, type SourcesHubTab } from './components/SourcesHubView';
 import { TodayView } from './components/TodayView';
+import {clearManualCoverLoads} from './components/ArticleCover';
+import {buildUnifiedFeed,EMPTY_FEED_MODEL,NO_READ_FILTER} from './lib/unifiedFeed';
 import { ReadingStatsView } from './components/ReadingStatsView';
 import {
   UnifiedFeedView,
@@ -86,13 +88,12 @@ import { useCloudSync } from './hooks/useCloudSync';
 import { useFeedLibrary } from './hooks/useFeedLibrary';
 import { usePullToRefresh } from './hooks/usePullToRefresh';
 import { useYouTubeContent } from './hooks/useYouTubeContent';
-import { useImageLoadingPolicy } from './lib/performancePrefs';
 import { useReadingStats } from './hooks/useReadingStats';
 import { useKeyboardViewport } from './hooks/useKeyboardViewport';
 import {
   clearArchivedArticles,
   loadArchivedArticles,
-  mergeArticlesWithArchive,
+  mergeArticlesWithArchive, reuseArticleList,
   saveArchivedArticles,
 } from './lib/articleArchive';
 import {
@@ -119,7 +120,6 @@ import {
 } from './lib/articleAnnotations';
 import {
   articleMatchesMutedKeyword,
-  clusterSimilarArticles,
   dispatchDailyDigestNotification,
   getLocalDateKey,
   loadDigestSettings,
@@ -145,7 +145,6 @@ import {
 import {
   fetchTelegramChannel,
   isTelegramFeedId,
-  isTelegramPostUrl,
   loadTelegramChannels,
   loadTelegramPostsCache,
   saveTelegramChannels,
@@ -155,9 +154,9 @@ import {
 } from './lib/telegram';
 import {
   clearNativeWidgetArchive,
+  clearTemporaryNetworkCaches, pruneTemporaryNetworkCaches,
   consumePendingNativeWidgetAction,
   consumePendingNativeWidgetMutations,
-  fetchArticleOgImage,
   fetchBatchFeeds,
   syncNativeWidget,
   syncNativeWidgetArticleState,
@@ -217,7 +216,7 @@ import {
   type FeedSource,
 } from './types/feed';
 
-const INFINITE_PAGE_SIZE = 12;
+const INFINITE_PAGE_SIZE = 24;
 
 export default function App() {
   const library = useFeedLibrary();
@@ -304,7 +303,6 @@ export default function App() {
   const [openedAmazonProductId, setOpenedAmazonProductId] = useState<string | null>(
     null
   );
-  const [showSavedOnly, setShowSavedOnly] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [readArticleKeys, setReadArticleKeys] = useState<string[]>(() =>
     loadReadArticleKeys()
@@ -348,7 +346,6 @@ export default function App() {
 
   const [selectedCategory, setSelectedCategory] = useState<string>('Tutti');
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState<number>(INFINITE_PAGE_SIZE);
 
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(
@@ -572,7 +569,7 @@ export default function App() {
   const fetchAbortRef = useRef<AbortController | null>(null);
   const fetchSeqRef = useRef(0);
   const fetchScopeRef = useRef('');
-  const telegramRequestRef = useRef<{scope:string}|null>(null);
+  const telegramRequestRef = useRef<{scope:string;controller:AbortController}|null>(null);
   const amazonCheckingRef = useRef(false);
   const amazonProductRequests = useRef(new Set<string>());
   const lastForegroundRefreshRef = useRef(Date.now());
@@ -723,8 +720,11 @@ export default function App() {
           enabledIds
         );
 
-        setArticles(merged);
-        saveArchivedArticles(merged);
+        if(merged!==articlesRef.current){
+          articlesRef.current=merged;
+          setArticles(merged);
+          saveArchivedArticles(merged);
+        }
 
         if (newlyAdded.length > 0 || !hasSeededKeysRef.current) {
           processTagNotifications(hasSeededKeysRef.current ? newlyAdded : merged);
@@ -797,7 +797,8 @@ export default function App() {
       const activeChannels = telegramChannelsRef.current.filter((c) => c.enabled);
       const scope = activeChannels.map(c=>JSON.stringify([c.id,c.username,c.category])).sort().join(';;');
       if (telegramRequestRef.current?.scope === scope) return;
-      telegramRequestRef.current = activeChannels.length ? {scope} : null;
+      telegramRequestRef.current?.controller.abort();
+      telegramRequestRef.current = activeChannels.length ? {scope,controller:new AbortController()} : null;
       const request = telegramRequestRef.current;
       if (activeChannels.length === 0) {
         setTelegramStatuses({});
@@ -818,6 +819,7 @@ export default function App() {
             const res = await fetchTelegramChannel(ch.username, {
               forceRefresh,
               category: ch.category || 'Telegram',
+              signal:request?.controller.signal,
             });
             nextStatuses[ch.id] = {
               channelId: ch.id,
@@ -860,10 +862,20 @@ export default function App() {
         setTelegramLastUpdated(new Date().toISOString());
       }
       if (Object.keys(postsMap).length > 0) {
-        const nextPosts = { ...telegramPostsRef.current, ...postsMap };
-        telegramPostsRef.current = nextPosts;
-        setTelegramPostsByChannel(nextPosts);
-        saveTelegramPostsCache(nextPosts);
+        const current=telegramPostsRef.current;
+        let nextPosts=current;
+        for(const [id,posts] of Object.entries(postsMap)){
+          const next=reuseArticleList(current[id]??[],posts);
+          if(next!==current[id]){
+            if(nextPosts===current)nextPosts={...current};
+            nextPosts[id]=next;
+          }
+        }
+        if(nextPosts!==current){
+          telegramPostsRef.current=nextPosts;
+          setTelegramPostsByChannel(nextPosts);
+          saveTelegramPostsCache(nextPosts);
+        }
       }
 
       if (metaChanged) {
@@ -1153,31 +1165,40 @@ export default function App() {
       }
       if (enabledYouTubeCount) void refreshYouTube(true);
     };
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
-      refreshNews();
-      if (amazonProductsRef.current.some((p) => p.enabled)) void refreshAllAmazonProducts(true);
-    }, intervalMs);
-
-    const handleVisibility = () => {
-      if (document.visibilityState !== 'visible') return;
-      const now = Date.now();
-      if (now - lastForegroundRefreshRef.current >= intervalMs) refreshNews();
-      const amazonCooldownMs = Math.max(intervalMs, 30 * 60 * 1000);
-      if (
-        amazonProductsRef.current.some((p) => p.enabled) &&
-        (lastAmazonRefreshMsRef.current === 0 ||
-          now - lastAmazonRefreshMsRef.current >= amazonCooldownMs)
-      ) {
+    let timer:number|undefined;
+    const schedule=()=>{
+      if(timer!==undefined)window.clearTimeout(timer);
+      timer=undefined;
+      if(document.visibilityState!=='visible')return;
+      const elapsed=Date.now()-lastForegroundRefreshRef.current;
+      timer=window.setTimeout(tick,Math.max(500,intervalMs-elapsed));
+    };
+    const checkAmazon=()=>{
+      const now=Date.now();
+      if(amazonProductsRef.current.some(p=>p.enabled)&&
+        (!lastAmazonRefreshMsRef.current||now-lastAmazonRefreshMsRef.current>=Math.max(intervalMs,30*60_000)))
         void refreshAllAmazonProducts(true);
+    };
+    function tick(){
+      if(document.visibilityState!=='visible')return;
+      refreshNews();
+      checkAmazon();
+      schedule();
+    }
+    const handleVisibility=()=>{
+      if(document.visibilityState==='visible'){
+        if(Date.now()-lastForegroundRefreshRef.current>=intervalMs)refreshNews();
+        checkAmazon();
       }
+      schedule();
     };
-    document.addEventListener('visibilitychange', handleVisibility);
+    schedule();
+    document.addEventListener('visibilitychange',handleVisibility);
+    return()=>{
+      if(timer!==undefined)window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange',handleVisibility);
+    };
 
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', handleVisibility);
-    };
   }, [
     notificationSettings.autoRefreshMinutes,
     enabledFeeds.length,
@@ -1194,20 +1215,30 @@ export default function App() {
     return () => {
       fetchAbortRef.current?.abort();
       fetchSeqRef.current++;
+      telegramRequestRef.current?.controller.abort();
       telegramRequestRef.current = null;
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
 
+  useEffect(()=>{
+    const onVisibility=()=>{if(document.visibilityState!=='visible')pruneTemporaryNetworkCaches();};
+    document.addEventListener('visibilitychange',onVisibility);
+    return()=>document.removeEventListener('visibilitychange',onVisibility);
+  },[]);
+
   // Keep Android home screen widget updated without wiping cached items during cold-start loading
   useEffect(() => {
     if (articles.length > 0 || enabledFeeds.length === 0) {
       syncNativeWidget(articles, library.feeds);
-      const cfg = readWidgetConfig('default');
-      syncNativeWidgetConfig(cfg as unknown as Record<string, unknown>);
-      syncNativeWidgetTextSize(readWidgetTextSize());
     }
   }, [articles, enabledFeeds.length, library.feeds]);
+
+  useEffect(()=>{
+    const cfg=readWidgetConfig('default');
+    syncNativeWidgetConfig(cfg as unknown as Record<string,unknown>);
+    syncNativeWidgetTextSize(readWidgetTextSize());
+  },[]);
 
   // Sync read & saved article links down to Android widget so unread-only filter & bookmark icons stay accurate
   useEffect(() => {
@@ -1416,32 +1447,32 @@ export default function App() {
   }, []);
 
   const handleOpenTodayView = useCallback(() => {
-    setShowSavedOnly(false);
+
     setActiveView('today');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenReadingStats = useCallback(() => {
-    setShowSavedOnly(false);
+
     setActiveView('readingStats');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenFeedView = useCallback(() => {
-    setShowSavedOnly(false);
+
     setActiveView('feed');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenSourcesView = useCallback((tab: SourcesHubTab = 'rss') => {
-    setShowSavedOnly(false);
+
     setSourcesHubTab(tab);
     setActiveView('sources');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenAmazonView = useCallback(() => {
-    setShowSavedOnly(false);
+
     setSourcesHubTab('amazon');
     setActiveView('sources');
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1602,26 +1633,26 @@ export default function App() {
   const handleOpenSavedView = useCallback(() => {
     setSelectedSourceId(null);
     setSelectedCategory('Tutti');
-    setShowSavedOnly(false);
+
     setActiveView('saved');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenAlertsView = useCallback(() => {
-    setShowSavedOnly(false);
+
     setActiveView('alerts');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenSettingsView = useCallback(() => {
-    setShowSavedOnly(false);
+
     setSettingsNav((prev) => ({ subView: 'main', nonce: prev.nonce + 1 }));
     setActiveView('settings');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenNotificationSettings = useCallback(() => {
-    setShowSavedOnly(false);
+
     setSettingsNav((prev) => ({ subView: 'notifications', nonce: prev.nonce + 1 }));
     setActiveView('settings');
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1852,7 +1883,9 @@ export default function App() {
   // Foreground delivery; Android shares its native once-per-date gate with the background job.
   useEffect(() => {
     if (!digestSettings.enabled || digestPool.length === 0) return;
+    const nativeOwnsBackground=notificationSettings.backgroundEnabled!==false&&typeof (window as unknown as {SfogliaNative?:{showDigestNotification?:unknown}}).SfogliaNative?.showDigestNotification==='function';
     const checkDigest = () => {
+      if (document.visibilityState!=='visible' && nativeOwnsBackground) return;
       if (!shouldTriggerDailyDigest(digestSettings)) return;
       if (notifSettingsRef.current.quietHoursEnabled && isWithinQuietHours(
         notifSettingsRef.current.quietHoursStart, notifSettingsRef.current.quietHoursEnd
@@ -1865,10 +1898,18 @@ export default function App() {
         saveDigestSettings(updated);
       }
     };
-    checkDigest();
-    const timer = window.setInterval(checkDigest, 60_000);
-    return () => window.clearInterval(timer);
-  }, [digestSettings, digestPool, readKeySet]);
+    let timer:number|undefined;
+    const schedule=()=>{
+      if(timer!==undefined)window.clearInterval(timer);
+      timer=undefined;
+      if(document.visibilityState!=='visible'&&nativeOwnsBackground)return;
+      checkDigest();
+      timer=window.setInterval(checkDigest,60_000);
+    };
+    schedule();
+    document.addEventListener('visibilitychange',schedule);
+    return()=>{if(timer!==undefined)window.clearInterval(timer);document.removeEventListener('visibilitychange',schedule);};
+  }, [digestSettings, digestPool, readKeySet, notificationSettings.backgroundEnabled]);
 
   // Listen for incoming shared URLs (Android ACTION_SEND + web ?share= params)
   useEffect(() => {
@@ -1934,7 +1975,7 @@ export default function App() {
     setDigestBackView(from);
     setGlobalSearchOpen(false);
     setIncomingShare(null);
-    setShowSavedOnly(false);
+
     setOpenedDigest(digest);
     setActiveView('digest');
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1943,11 +1984,11 @@ export default function App() {
   useEffect(() => {
     const updateLatest = () => {
       const latest = loadLatestDigest();
-      if (latest) setLatestDigest(prev => !prev || latest.createdAt >= prev.createdAt ? latest : prev);
+      if (latest) setLatestDigest(prev => !prev || latest.createdAt > prev.createdAt ? latest : prev);
     };
     const onSaved = (event: Event) => {
       const digest = sanitizeDigestSnapshot((event as CustomEvent).detail);
-      if (digest) setLatestDigest(prev => !prev || digest.createdAt >= prev.createdAt ? digest : prev);
+      if (digest) setLatestDigest(prev => !prev || digest.createdAt > prev.createdAt ? digest : prev);
     };
     const drain = () => {
       updateLatest();
@@ -1963,7 +2004,6 @@ export default function App() {
     window.addEventListener(DIGEST_OPEN_EVENT, onWebDigest);
     window.addEventListener(DIGEST_SAVED_EVENT, onSaved);
     window.addEventListener('storage', updateLatest);
-    const refreshLatest = window.setInterval(updateLatest, 60_000);
     window.addEventListener('focus', drain);
     document.addEventListener('visibilitychange', onVisibility);
     drain();
@@ -1974,7 +2014,6 @@ export default function App() {
       window.removeEventListener(DIGEST_OPEN_EVENT, onWebDigest);
       window.removeEventListener(DIGEST_SAVED_EVENT, onSaved);
       window.removeEventListener('storage', updateLatest);
-      window.clearInterval(refreshLatest);
       window.removeEventListener('focus', drain);
       document.removeEventListener('visibilitychange', onVisibility);
     };
@@ -1991,7 +2030,7 @@ export default function App() {
         return;
       }
       if (action === 'saved') {
-        setShowSavedOnly(false);
+
         setActiveView('saved');
         window.scrollTo({ top: 0, behavior: 'auto' });
         return;
@@ -2159,10 +2198,8 @@ export default function App() {
 
   const hasTopLevelBackTarget =
     activeView !== 'today' ||
-    showSavedOnly ||
     Boolean(selectedSourceId) ||
-    selectedCategory !== 'Tutti' ||
-    Boolean(searchQuery.trim());
+    selectedCategory !== 'Tutti';
 
   useBackHandler(hasTopLevelBackTarget, 10, () => {
     if (activeView === 'digest') {
@@ -2185,20 +2222,12 @@ export default function App() {
       setActiveView('today');
       return true;
     }
-    if (showSavedOnly) {
-      setShowSavedOnly(false);
-      return true;
-    }
     if (selectedSourceId) {
       setSelectedSourceId(null);
       return true;
     }
     if (selectedCategory !== 'Tutti') {
       setSelectedCategory('Tutti');
-      return true;
-    }
-    if (searchQuery.trim()) {
-      setSearchQuery('');
       return true;
     }
     return false;
@@ -2355,74 +2384,6 @@ export default function App() {
     [amazonProducts]
   );
 
-  const { filteredArticles, relatedByArticleKey } = useMemo(() => {
-    const queryLower = searchQuery.trim().toLowerCase();
-    const baseList: Article[] = showSavedOnly ? savedArticles : articles;
-
-    const afterBasic = baseList.filter((art) => {
-      if (!showSavedOnly && (youtubeFeedIdSet.has(art.feedId) || isYouTubeUrl(art.link))) {
-        return false;
-      }
-      if (!showSavedOnly && mutedKeywords.length > 0 && articleMatchesMutedKeyword(art, mutedKeywords)) {
-        return false;
-      }
-      if (!showSavedOnly && selectedCategory !== 'Tutti' && art.category !== selectedCategory) {
-        return false;
-      }
-      if (!showSavedOnly && selectedSourceId && art.feedId !== selectedSourceId) {
-        return false;
-      }
-      if (showSavedOnly && selectedCollection !== 'Tutte') {
-        const col = annotations[art.articleKey]?.collection || '';
-        if (col !== selectedCollection) return false;
-      }
-      if (queryLower) {
-        const hay = `${art.title} ${art.excerpt} ${art.sourceName} ${art.category}`.toLowerCase();
-        if (!hay.includes(queryLower)) return false;
-      }
-      return true;
-    });
-
-    const afterUnread = unreadOnly
-      ? afterBasic.filter((art) => !readKeySet.has(art.articleKey))
-      : afterBasic;
-
-    if (!showSavedOnly && groupDuplicates && afterUnread.length > 1) {
-      const clusters = clusterSimilarArticles(afterUnread);
-      const relMap: Record<string, Article[]> = {};
-      const primaries: Article[] = [];
-      for (const c of clusters) {
-        primaries.push(c.primary);
-        if (c.related.length > 0) {
-          relMap[c.primary.articleKey] = c.related;
-        }
-      }
-      return {
-        filteredArticles: primaries,
-        relatedByArticleKey: relMap,
-      };
-    }
-
-    return {
-      filteredArticles: afterUnread,
-      relatedByArticleKey: {} as Record<string, Article[]>,
-    };
-  }, [
-    articles,
-    savedArticles,
-    showSavedOnly,
-    selectedCategory,
-    selectedSourceId,
-    searchQuery,
-    mutedKeywords,
-    unreadOnly,
-    readKeySet,
-    groupDuplicates,
-    selectedCollection,
-    annotations,
-    youtubeFeedIdSet,
-  ]);
-
   const handleBulkMarkRead = useCallback((keys: string[]) => {
     if (keys.length === 0) return;
     setReadArticleKeys((prev) => {
@@ -2503,11 +2464,32 @@ export default function App() {
     [notificationSettings.enabled, notificationSettings.tags, notificationSettings.telegramGlobalTags]
   );
 
+  const needsFeedModel=activeView==='feed'||Boolean(readerArticle);
+  const readFilter=activeView==='feed'&&unreadOnly?readKeySet:NO_READ_FILTER;
+  const baseFeedModel=useMemo(()=>{
+    if(!needsFeedModel)return EMPTY_FEED_MODEL;
+    return buildUnifiedFeed({rss:visibleRss,telegram:visibleTelegram,youtube:visibleYouTube},{
+      platform:activeView==='feed'?unifiedPlatformFilter:'all',
+      sourceId:activeView==='feed'?selectedSourceId:null,
+      category:activeView==='feed'?selectedCategory:'Tutti',
+      unreadOnly:activeView==='feed'&&unreadOnly,
+      groupDuplicates,showTelegram:navVisibility.telegram,showYouTube:navVisibility.youtube,
+    },readFilter);
+  },[activeView,needsFeedModel,visibleRss,visibleTelegram,visibleYouTube,unifiedPlatformFilter,selectedSourceId,selectedCategory,unreadOnly,groupDuplicates,navVisibility.telegram,navVisibility.youtube,readFilter]);
+  const feedModel=useMemo(()=>({...baseFeedModel,unreadKeys:baseFeedModel.unreadKeys.filter(key=>!readKeySet.has(key))}),[baseFeedModel,readKeySet]);
+  const filteredArticles=useMemo(()=>baseFeedModel.clusters.map(c=>c.primary),[baseFeedModel]);
+  const relatedArticles=useMemo(()=>{
+    if(!readerArticle)return [];
+    const key=readerArticle.articleKey;
+    const cluster=baseFeedModel.clusters.find(c=>c.primary.articleKey===key||c.related.some(a=>a.articleKey===key));
+    return cluster?[cluster.primary,...cluster.related].filter(a=>a.articleKey!==key):[];
+  },[baseFeedModel,readerArticle]);
+
   // Reset pagination chunk and keyboard focus when filters change
   useEffect(() => {
     setVisibleCount(INFINITE_PAGE_SIZE);
     setFocusedArticleIndex(-1);
-  }, [showSavedOnly, selectedCategory, selectedSourceId, searchQuery, unreadOnly, selectedCollection]);
+  }, [activeView, selectedCategory, selectedSourceId, unifiedPlatformFilter, unreadOnly, groupDuplicates]);
 
   // Web & Desktop keyboard shortcuts (j/k, Enter, s, m, o, u, r, /, ?)
   useEffect(() => {
@@ -2538,7 +2520,7 @@ export default function App() {
         return;
       }
       if (e.key === 'r' || e.key === 'R') {
-        if (enabledFeeds.length > 0 && !loadingFeeds) {
+        if ((enabledFeeds.length>0||enabledTelegramChannels.length>0||enabledYouTubeCount>0) && !loadingFeeds && !loadingTelegram && !loadingYouTube) {
           e.preventDefault();
           handleRefreshFeeds();
         }
@@ -2586,8 +2568,8 @@ export default function App() {
     incomingShare,
     sharedAddFeedUrl,
     youtubeAddChannelOpen,
-    enabledFeeds.length,
-    loadingFeeds,
+    enabledFeeds.length, enabledTelegramChannels.length, enabledYouTubeCount,
+    loadingFeeds, loadingTelegram, loadingYouTube,
     handleRefreshFeeds,
     filteredArticles,
     visibleCount,
@@ -2596,82 +2578,6 @@ export default function App() {
     handleToggleSaveArticle,
     handleToggleReadArticle,
   ]);
-
-  const visibleArticles = useMemo(
-    () => filteredArticles.slice(0, visibleCount),
-    [filteredArticles, visibleCount]
-  );
-
-  // Persistent background queue fetching OpenGraph/article cover images for visible articles lacking one in RSS
-  const ogDoneRef = useRef<Set<string>>(new Set());
-  const ogInFlightRef = useRef<Set<string>>(new Set());
-  const ogQueueRef = useRef<Array<{ articleKey: string; link: string }>>([]);
-  const ogWorkersRef = useRef(0);
-  const ogMountedRef = useRef(true);
-  const {autoLoad: autoLoadOg} = useImageLoadingPolicy();
-  const ogAllowedRef = useRef(false);
-  ogAllowedRef.current = activeView === 'feed' && autoLoadOg;
-
-  useEffect(() => {
-    ogMountedRef.current = true;
-    return () => {
-      ogMountedRef.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!ogAllowedRef.current || visibleArticles.length === 0) {
-      for (const item of ogQueueRef.current) ogInFlightRef.current.delete(item.articleKey);
-      ogQueueRef.current = [];
-      return;
-    }
-
-    for (const art of visibleArticles) {
-      if (art.imageUrl || !art.link || isTelegramPostUrl(art.link)) continue;
-      if (ogDoneRef.current.has(art.articleKey) || ogInFlightRef.current.has(art.articleKey)) {
-        continue;
-      }
-      if (ogQueueRef.current.length >= 48) break;
-      ogInFlightRef.current.add(art.articleKey);
-      ogQueueRef.current.push({ articleKey: art.articleKey, link: art.link });
-    }
-
-    const markOgDone = (key: string) => {
-      if (ogDoneRef.current.size >= 1000) {
-        const oldest = ogDoneRef.current.values().next().value;
-        if (oldest !== undefined) ogDoneRef.current.delete(oldest);
-      }
-      ogDoneRef.current.add(key);
-    };
-
-    const drainNext = async () => {
-      ogWorkersRef.current += 1;
-      try {
-        while (ogMountedRef.current && ogAllowedRef.current && ogQueueRef.current.length > 0) {
-          const item = ogQueueRef.current.shift();
-          if (!item) break;
-          try {
-            const found = await fetchArticleOgImage(item.link);
-            markOgDone(item.articleKey);
-            if (ogMountedRef.current && found) {
-              handleArticleImageResolved(item.articleKey, found);
-            }
-          } catch {
-            markOgDone(item.articleKey);
-          } finally {
-            ogInFlightRef.current.delete(item.articleKey);
-          }
-        }
-      } finally {
-        ogWorkersRef.current = Math.max(0, ogWorkersRef.current - 1);
-      }
-    };
-
-    const maxConcurrency = 3;
-    while (ogWorkersRef.current < maxConcurrency && ogQueueRef.current.length > 0) {
-      void drainNext();
-    }
-  }, [activeView, autoLoadOg, visibleArticles, handleArticleImageResolved]);
 
   const selectedSourceObj = selectedSourceId
     ? library.feeds.find((f) => f.id === selectedSourceId) || null
@@ -2979,7 +2885,7 @@ export default function App() {
             onOpenSettings={handleOpenSettingsView}
             onOpenUnread={(platform = 'all') => {
               setUnifiedPlatformFilter(platform);
-              setShowSavedOnly(false);
+
               setSelectedSourceId(null);
               setSelectedCategory('Tutti');
               setUnreadOnly(true);
@@ -2988,7 +2894,7 @@ export default function App() {
             }}
             onOpenFeed={(platform) => {
               if (platform) setUnifiedPlatformFilter(platform);
-              setShowSavedOnly(false);
+
               setSelectedSourceId(null);
               setSelectedCategory('Tutti');
               setUnreadOnly(false);
@@ -2998,10 +2904,11 @@ export default function App() {
             onOpenSources={(tab) => handleOpenSourcesView(tab ?? 'rss')}
             onOpenSaved={handleOpenSavedView}
             onOpenArticle={handleOpenReader}
+            onImageResolved={handleArticleImageResolved}
             onToggleSave={handleToggleSaveArticle}
             onSelectSourceShortcut={(feedId) => {
               setUnifiedPlatformFilter('rss');
-              setShowSavedOnly(false);
+
               setSelectedCategory('Tutti');
               setSelectedSourceId(feedId);
               setActiveView('feed');
@@ -3013,9 +2920,10 @@ export default function App() {
 
         {activeView === 'feed' && (
           <UnifiedFeedView
-            rssArticles={visibleRss}
-            telegramPosts={visibleTelegram}
-            youtubeVideos={visibleYouTube}
+            model={feedModel}
+            visibleCount={visibleCount}
+            onLoadMore={()=>setVisibleCount(n=>n+INFINITE_PAGE_SIZE)}
+            focusedIndex={focusedArticleIndex}
             navVisibility={navVisibility}
             availableCategories={availableCategories}
             selectedCategory={selectedCategory}
@@ -3039,6 +2947,7 @@ export default function App() {
             onRefresh={handleRefreshFeeds}
             onOpenSearch={() => setGlobalSearchOpen(true)}
             onOpenArticle={handleOpenReader}
+            onImageResolved={handleArticleImageResolved}
             onToggleSave={handleToggleSaveArticle}
             onMarkAllRead={handleBulkMarkRead}
             onToggleRead={handleToggleReadArticle}
@@ -3064,6 +2973,7 @@ export default function App() {
               onSelectCollection={setSelectedCollection}
               onCreateCollection={handleCreateCollection}
               onOpenArticle={handleOpenReader}
+              onImageResolved={handleArticleImageResolved}
               onToggleSave={handleToggleSaveArticle}
             />
           </Suspense>
@@ -3374,11 +3284,14 @@ export default function App() {
             savedKeySet={savedKeySet}
             resolvedTheme={library.resolvedTheme}
             onAfterClearCache={() => {
+              telegramRequestRef.current?.controller.abort();
               telegramRequestRef.current = null;
               telegramPostsRef.current = {};
               setLoadingTelegram(false);
               setTelegramPostsByChannel({});
               clearYouTube();
+              clearTemporaryNetworkCaches();
+              clearManualCoverLoads();
             }}
             digestSettings={digestSettings}
             onUpdateDigestSettings={handleUpdateDigestSettings}
@@ -3450,7 +3363,7 @@ export default function App() {
           else if (view === 'feed') handleOpenFeedView();
           else if (view === 'sources') handleOpenSourcesView(sourcesHubTab);
           else if (view === 'saved') {
-            setShowSavedOnly(false);
+
             setActiveView('saved');
             window.scrollTo({ top: 0, behavior: 'auto' });
           } else handleOpenAlertsView();
@@ -3500,7 +3413,7 @@ export default function App() {
             collections={savedCollections}
             onUpdateAnnotation={handleUpdateAnnotation}
             onCreateCollection={handleCreateCollection}
-            relatedArticles={relatedByArticleKey[readerArticle.articleKey] ?? []}
+            relatedArticles={relatedArticles}
             onOpenRelated={handleOpenReader}
             autoSummarize={readerAutoSummarize}
             autoSpeak={readerAutoSpeak}

@@ -658,6 +658,9 @@ public class MainActivity extends BridgeActivity {
 
             final boolean[] dialogClosed = { false };
             final Runnable[] pollHolder = new Runnable[1];
+            final int[] waitChecks = { 0 };
+            final String[] lastWaitUrl = { "" };
+            final int maxWaitChecks = 15;
 
             dialog.setOnDismissListener(d -> {
                 dialogClosed[0] = true;
@@ -703,6 +706,10 @@ public class MainActivity extends BridgeActivity {
                     } catch (Exception ignored) {
                         // Ignore
                     }
+                    if (!loadedUrl.equals(lastWaitUrl[0])) {
+                        lastWaitUrl[0] = loadedUrl;
+                        waitChecks[0] = 0;
+                    }
                     if (pollHolder[0] != null) {
                         view.removeCallbacks(pollHolder[0]);
                     }
@@ -711,9 +718,97 @@ public class MainActivity extends BridgeActivity {
                         "var h=document.documentElement?document.documentElement.outerHTML:'';" +
                         "var lh=h.slice(0,60000).toLowerCase();" +
                         "var hasCaptcha=lh.indexOf('validatecaptcha')>=0||lh.indexOf('digita i caratteri')>=0||lh.indexOf('type the characters')>=0;" +
-                        "var hasProduct=!!(document.querySelector('#productTitle, #title, #titleSection, #corePriceDisplay_desktop_feature_div, #corePriceDisplay_mobile_feature_div, #corePrice_mobile_feature_div'));" +
-                        "if(hasProduct&&!hasCaptcha){return JSON.stringify({state:'solved',html:h.slice(0,900000)});}" +
                         "if(hasCaptcha){return JSON.stringify({state:'captcha'});}" +
+                        "var hasProduct=!!(document.querySelector('#productTitle, #title, #titleSection, #corePriceDisplay_desktop_feature_div, #corePriceDisplay_mobile_feature_div, #corePrice_mobile_feature_div'));" +
+                        "if(!hasProduct){return JSON.stringify({state:'other'});}" +
+                        "var BAD_RE=/carousel|sponsored|sp_detail|similarities|sims[-_]|recommend|also[-_]?(?:bought|viewed|consider)|comparison|compare|fbt|bundle|accessory|accessories|upsell|cross[-_]?sell|warranty|protection|insurance|trade[-_]?in|installment|financing|credit[-_]?card|reviews?|qna|dp[-_]ads|ape_detail/i;" +
+                        "var BAD_CLOSEST='.basisPrice,.a-text-price,.a-text-strike,s,del,strike,[data-a-strike=\"true\"],.pricePerUnit,.a-price-unit,.basisPriceLegalMessage,#basisPriceLegalMessage,.apex-savings-percentage,.savingsPercentage,.a-price-savings,.savingPriceOverride,#installmentCalculator_feature_div,#payLater_feature_div,#creditCardUpsell_feature_div,#promotionalPrice_feature_div,#dynamic-aod-ingress-box,#olp_feature_div,#moreBuyingChoices_feature_div,#tmmSwatches,#twister,.swatchElement,.a-button-group,#snsAccordionRow,#usedAccordionRow,#buyBackAccordionRow,#tradeInAccordionRow,#installmentAccordionRow,#sp_detail,#sp_detail2,#sims-consolidated-1_feature_div,#sims-consolidated-2_feature_div,#sims-fbt,#aplus,#aplus_feature_div,#HLCXComparisonWidget_feature_div,#comparison_widget,#recommendations,#rhf,.a-carousel-container,.a-carousel,[data-component-type*=\"carousel\"],#nav-belt,#navbar,header,footer';" +
+                        "var UNIT_RE=/(\\/\\s*(?:kg|g|gr|hg|mg|l|lt|ml|cl|m|cm|mm|mq|m2|m\\u00b2|unit\\u00e0|unita|unit|pz|pezzo|pezzi|ct|count|oz|lb|fl\\.?\\s*oz|conf|capsule|capsula|compresse|compressa|dosi|dose|fogli|foglio|lavaggi|lavaggio|rotoli|rotolo|buste|busta|paia|paio|set|kit|pack|ea|each)\\b|\\b(?:al|per)\\s+(?:kg|chilo|litro|metro|pezzo|unit\\u00e0|unita|dose|capsula|lavaggio|foglio|100\\s*(?:g|ml|gr|cl|pz))\\b)/i;" +
+                        "var MONTHLY_RE=/(?:\\/\\s*(?:mese|mesi|month|mo)\\b|\\bal\\s+mese\\b|\\bper\\s+mese\\b|\\bmensil[ei]\\b|\\brate?\\b|\\bin\\s+\\d+\\s*(?:rate|mesi|pagamenti)\\b|\\b\\d+\\s*x\\s*[\\d.,]+|\\bpaga\\s+in\\s+\\d+\\b|\\btaeg\\b|\\btan\\b|\\bklarna\\b|\\bcofidis\\b|\\bpagodil\\b|\\bmonthly\\b|\\bper\\s+month\\b|\\binstallments?\\b|\\bapr\\b|\\binterest\\b|\\bmensualit)/i;" +
+                        "var RANGE_RE=/[\\d.,]+\\s*[\\u20ac$\\u00a3]?\\s*[\\u2013\\u2014-]\\s*[\\u20ac$\\u00a3]?\\s*\\d+[.,]\\d{2}/;" +
+                        "var CUR_RE=/(\\u20ac|\\bEUR\\b|\\$|\\u00a3|\\bGBP\\b|\\bUSD\\b|\\bCHF\\b|\\bkr\\b|z\\u0142)/i;" +
+                        "var BAD_LABEL_RE=/(?:risparmi|sconto|you\\s+save|\\blist\\s+price\\b|\\brrp\\b|\\bwas:\\b|prezzo\\s+(?:consigliato|di\\s+listino|mediano|precedente|pi\\u00f9\\s+basso))/i;" +
+                        "function parseNum(raw){if(!raw)return null;var c=String(raw).replace(/\\u00a0/g,' ').replace(/[^\\d.,]/g,'').trim();if(!c)return null;var n=c,lc=c.lastIndexOf(','),ld=c.lastIndexOf('.');if(lc>-1&&ld>-1){n=lc>ld?c.replace(/\\./g,'').replace(',','.'):c.replace(/,/g,'');}else if(lc>-1){var ac=c.slice(lc+1);n=(ac.length===2||ac.length===1)?c.replace(',','.'):c.replace(/,/g,'');}else if(ld>-1){var ad=c.slice(ld+1);if(ad.length===3&&c.length>=5)n=c.replace(/\\./g,'');}var v=parseFloat(n);return (isFinite(v)&&v>0&&v<=250000)?v:null;}" +
+                        "function isHiddenOrStrike(el){var cur=el;var steps=0;while(cur&&cur!==document.body&&steps<10){steps++;if(cur.classList&&cur.classList.contains('aok-hidden'))return true;var cs=window.getComputedStyle?window.getComputedStyle(cur):null;if(cs){if(cs.display==='none'||cs.visibility==='hidden'||cs.opacity==='0')return true;var td=(cs.textDecorationLine||cs.textDecoration||'').toLowerCase();if(td.indexOf('line-through')>=0)return true;}cur=cur.parentElement;}return false;}" +
+                        "function hasBadAncestor(el){if(el.closest&&el.closest(BAD_CLOSEST))return true;var cur=el;while(cur&&cur!==document.body&&cur!==document.documentElement){var id=cur.id||'';var cls=typeof cur.className==='string'?cur.className:'';if((id&&BAD_RE.test(id))||(cls&&BAD_RE.test(cls)))return true;if(id==='ppd'||id==='dp'||id==='dp-container'||id==='centerCol'||id==='buybox'||id==='mobile_qualifiedBuyBox'||id==='qualifiedBuyBox'||id==='corePriceDisplay_mobile_feature_div'||id==='corePriceDisplay_desktop_feature_div'||id==='corePrice_mobile_feature_div'||id==='corePrice_feature_div')break;cur=cur.parentElement;}return false;}" +
+                        "function readCandidate(el){" +
+                        "var txt='';" +
+                        "var off=el.querySelector?el.querySelector('.a-offscreen'):null;" +
+                        "if(off&&off.textContent){txt=off.textContent.replace(/\\u00a0/g,' ').replace(/\\s+/g,' ').trim();}" +
+                        "if(!txt||!parseNum(txt)){" +
+                        "var wEl=el.querySelector?el.querySelector('.a-price-whole'):null;" +
+                        "if(wEl){var w=(wEl.textContent||'').replace(/[^\\d]/g,'');" +
+                        "var fEl=el.querySelector('.a-price-fraction');" +
+                        "var f=fEl?(fEl.textContent||'').replace(/[^\\d]/g,''):'';" +
+                        "var sEl=el.querySelector('.a-price-symbol');" +
+                        "var sym=sEl?(sEl.textContent||'').trim():'';" +
+                        "if(w){txt=(sym?sym+' ':'')+w+(f?','+f.slice(0,2):',00');}}" +
+                        "}" +
+                        "if(!txt&&el.textContent){txt=el.textContent.replace(/\\u00a0/g,' ').replace(/\\s+/g,' ').trim();}" +
+                        "if(!txt||txt.length>40)return null;" +
+                        "if(!CUR_RE.test(txt))return null;" +
+                        "if(RANGE_RE.test(txt)||UNIT_RE.test(txt)||MONTHLY_RE.test(txt)||BAD_LABEL_RE.test(txt))return null;" +
+                        "var own=(el.textContent||'').replace(/\\u00a0/g,' ').replace(/\\s+/g,' ').trim();" +
+                        "if(own.length<=90&&(RANGE_RE.test(own)||UNIT_RE.test(own)||MONTHLY_RE.test(own)||BAD_LABEL_RE.test(own)))return null;" +
+                        "var nextTxt='';if(el.nextSibling&&el.nextSibling.textContent){nextTxt=el.nextSibling.textContent.replace(/\\u00a0/g,' ').replace(/\\s+/g,' ').trim().slice(0,28);}" +
+                        "if(nextTxt&&(UNIT_RE.test(nextTxt)||MONTHLY_RE.test(nextTxt)))return null;" +
+                        "var p=el.parentElement;" +
+                        "if(p&&p!==document.body&&(!p.id||p.id.indexOf('corePrice')<0)){" +
+                        "var pPrices=p.querySelectorAll?p.querySelectorAll('.a-price').length:0;" +
+                        "var pTxt=(p.textContent||'').replace(/\\u00a0/g,' ').replace(/\\s+/g,' ').trim();" +
+                        "if(pPrices<=1&&pTxt.length<=120&&(UNIT_RE.test(pTxt)||MONTHLY_RE.test(pTxt)))return null;" +
+                        "}" +
+                        "var num=parseNum(txt);" +
+                        "if(num===null)return null;" +
+                        "return txt;" +
+                        "}" +
+                        "var SELS=[" +
+                        "'#corePriceDisplay_mobile_feature_div .priceToPay'," +
+                        "'#corePriceDisplay_desktop_feature_div .priceToPay'," +
+                        "'#corePrice_mobile_feature_div .priceToPay'," +
+                        "'#corePrice_feature_div .priceToPay'," +
+                        "'#apex_offerDisplay_mobile .priceToPay'," +
+                        "'#apex_offerDisplay_desktop .priceToPay'," +
+                        "'#mobile_qualifiedBuyBox .priceToPay'," +
+                        "'#qualifiedBuyBox .priceToPay'," +
+                        "'#newAccordionRow_0 .priceToPay'," +
+                        "'#corePriceDisplay_mobile_feature_div .reinventPricePriceToPayMargin'," +
+                        "'#corePriceDisplay_desktop_feature_div .reinventPricePriceToPayMargin'," +
+                        "'#corePriceDisplay_mobile_feature_div .a-price:not(.a-text-price):not(.pricePerUnit)'," +
+                        "'#corePriceDisplay_desktop_feature_div .a-price:not(.a-text-price):not(.pricePerUnit)'," +
+                        "'#corePrice_mobile_feature_div .a-price:not(.a-text-price):not(.pricePerUnit)'," +
+                        "'#corePrice_feature_div .a-price:not(.a-text-price):not(.pricePerUnit)'," +
+                        "'#apex_offerDisplay_mobile .a-price:not(.a-text-price):not(.pricePerUnit)'," +
+                        "'#apex_offerDisplay_desktop .a-price:not(.a-text-price):not(.pricePerUnit)'," +
+                        "'#priceblock_dealprice'," +
+                        "'#priceblock_ourprice'," +
+                        "'#priceblock_saleprice'," +
+                        "'#price_inside_buybox'," +
+                        "'#newBuyBoxPrice'," +
+                        "'#tp_price_block_total_price_ww .a-price:not(.a-text-price):not(.pricePerUnit)'," +
+                        "'#mobile_qualifiedBuyBox .a-price:not(.a-text-price):not(.pricePerUnit)'," +
+                        "'#newAccordionRow_0 .a-price:not(.a-text-price):not(.pricePerUnit)'," +
+                        "'.reinventPricePriceToPayMargin'" +
+                        "];" +
+                        "var matchedPrice=null;" +
+                        "for(var i=0;i<SELS.length&&!matchedPrice;i++){" +
+                        "var nodes=document.querySelectorAll(SELS[i]);" +
+                        "for(var j=0;j<nodes.length;j++){" +
+                        "var node=nodes[j];" +
+                        "if(hasBadAncestor(node)||isHiddenOrStrike(node))continue;" +
+                        "var cand=readCandidate(node);" +
+                        "if(cand){matchedPrice=cand;break;}" +
+                        "}" +
+                        "}" +
+                        "if(matchedPrice){" +
+                        "function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');}" +
+                        "var outHtml=h;" +
+                        "var marker='<div id=\"corePriceDisplay_desktop_feature_div\" data-fm-verified=\"1\"><span class=\"priceToPay\"><span class=\"a-offscreen\">'+escHtml(matchedPrice)+'</span></span></div>';" +
+                        "var bm=outHtml.match(/<body[^>]*>/i);" +
+                        "if(bm){var idx=bm.index+bm[0].length;outHtml=outHtml.slice(0,idx)+marker+outHtml.slice(idx);}" +
+                        "else{outHtml=marker+outHtml;}" +
+                        "return JSON.stringify({state:'solved',html:outHtml.slice(0,900000)});" +
+                        "}" +
                         "return JSON.stringify({state:'other'});" +
                         "}catch(e){return JSON.stringify({state:'error'});}})()";
                     pollHolder[0] = () -> {
@@ -743,11 +838,35 @@ public class MainActivity extends BridgeActivity {
                                     okRes.put("finalUrl", loadedUrl);
                                     okRes.put("html", html);
                                     deliverAmazonVerifyResult(reqId, okRes);
+                                } else if ("captcha".equals(state)) {
+                                    waitChecks[0] = 0;
+                                    if (!resolved[0] && !dialogClosed[0] && dialog.isShowing()) {
+                                        view.removeCallbacks(pollHolder[0]);
+                                        view.postDelayed(pollHolder[0], 1000);
+                                    }
                                 } else if ("other".equals(state) && !loadedUrl.toLowerCase(Locale.ROOT).contains("amazon.")) {
                                     finishExternal.run();
-                                } else if (("other".equals(state) || "captcha".equals(state)) && !resolved[0] && !dialogClosed[0] && dialog.isShowing()) {
-                                    view.removeCallbacks(pollHolder[0]);
-                                    view.postDelayed(pollHolder[0], 1000);
+                                } else if ("other".equals(state) && !resolved[0] && !dialogClosed[0] && dialog.isShowing()) {
+                                    if (waitChecks[0] >= maxWaitChecks) {
+                                        resolved[0] = true;
+                                        if (pollHolder[0] != null) {
+                                            view.removeCallbacks(pollHolder[0]);
+                                        }
+                                        try {
+                                            dialog.dismiss();
+                                        } catch (Exception ignored) {
+                                            // Ignore
+                                        }
+                                        activeAmazonVerifyDialog = null;
+                                        JSONObject noPriceRes = new JSONObject();
+                                        noPriceRes.put("ok", false);
+                                        noPriceRes.put("error", "Prezzo non rilevato automaticamente. Puoi inserirlo manualmente.");
+                                        deliverAmazonVerifyResult(reqId, noPriceRes);
+                                    } else {
+                                        waitChecks[0]++;
+                                        view.removeCallbacks(pollHolder[0]);
+                                        view.postDelayed(pollHolder[0], 1000);
+                                    }
                                 }
                             } catch (Exception ignored) {
                                 // Keep dialog open so user can interact or tap Browser

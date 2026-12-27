@@ -431,6 +431,42 @@ export function AmazonView({
         return;
       }
 
+      if (result.price === null && hasNativeAmazonVerify()) {
+        const safeTargetUrl = isSafeHttpUrl(result.url) ? result.url : normalized;
+        const resolvedAsin = result.asin || extractAmazonAsin(normalized) || '';
+        const resolvedDomain = result.domain || 'amazon.it';
+        setAdding(false);
+        const outcome = await openNativeAmazonVerification(safeTargetUrl);
+        if (
+          outcome.status === 'solved' &&
+          outcome.result.price !== null &&
+          Number.isFinite(outcome.result.price) &&
+          outcome.result.price > 0
+        ) {
+          finalizeAddedResult(outcome.result, parsedTarget, notifyAnyDrop);
+          return;
+        }
+        const fallbackReason =
+          outcome.status === 'opened_external'
+            ? 'Pagina aperta nel browser esterno. Puoi inserire il prezzo manualmente qui sotto.'
+            : outcome.status === 'error'
+              ? outcome.error
+              : 'Prezzo non rilevato automaticamente. Puoi inserirlo manualmente qui sotto.';
+        setManualFallback({
+          url: result.url || normalized,
+          domain: resolvedDomain,
+          asin: resolvedAsin,
+          title: result.title || '',
+          imageUrl:
+            result.imageUrl || buildAmazonCdnImageUrl(resolvedAsin, resolvedDomain),
+          currency: result.currency || 'EUR',
+          reason: fallbackReason,
+        });
+        setManualTitle(result.title || '');
+        setManualPrice('');
+        return;
+      }
+
       finalizeAddedResult(result, parsedTarget, notifyAnyDrop);
     } catch (err) {
       setAddError(
@@ -594,22 +630,38 @@ export function AmazonView({
   const triggerRefreshWithVerify = async (product: AmazonProduct) => {
     setDetailFeedback(null);
     const result = await onRefreshOne(product.id);
-    if (!result || result.ok || !result.blocked) return;
+    if (!result) return;
+    if (result.ok && result.price !== null) return;
+    if (!result.ok && !result.blocked) return;
 
     const safeTargetUrl = isSafeHttpUrl(result.url) ? result.url : product.url;
     if (hasNativeAmazonVerify()) {
       const outcome = await openNativeAmazonVerification(safeTargetUrl);
-      if (outcome.status === 'solved') {
+      if (
+        outcome.status === 'solved' &&
+        outcome.result.price !== null &&
+        Number.isFinite(outcome.result.price) &&
+        outcome.result.price > 0
+      ) {
         finalizeVerifiedProduct(outcome.result, { kind: 'refresh', productId: product.id });
       } else if (outcome.status === 'opened_external') {
         setDetailFeedback(
           'La verifica non si è aperta nell’app: ho aperto Amazon nel browser esterno.'
+        );
+      } else if (result.ok && result.price === null) {
+        setShowManualUpdate(true);
+        setDetailFeedback(
+          outcome.status === 'error'
+            ? outcome.error
+            : 'Prezzo non rilevato automaticamente. Puoi inserirlo manualmente.'
         );
       } else if (outcome.status === 'error') {
         setDetailFeedback(outcome.error);
       }
       return;
     }
+
+    if (result.ok) return;
 
     setCaptchaInput('');
     setVerifyModal({
@@ -872,6 +924,18 @@ export function AmazonView({
     const historyDesc = [...openedProduct.priceHistory].sort(
       (a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt)
     );
+    const lastKnownPoint =
+      stats.current !== null
+        ? historyDesc.find((pt) => Math.abs(pt.price - stats.current!) < 0.005) ??
+          historyDesc[0]
+        : null;
+    const lastKnownDate = lastKnownPoint
+      ? new Date(lastKnownPoint.recordedAt).toLocaleDateString('it-IT', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+        })
+      : null;
 
     return (
       <section className="space-y-5 max-w-3xl mx-auto">
@@ -951,23 +1015,29 @@ export function AmazonView({
                     </span>
                   )}
                 {stats.deltaFromPrev !== null && stats.percentFromPrev !== null && (
-                  <span
-                    className={`inline-flex items-center gap-1 font-mono tabular-nums text-xs font-semibold ${
-                      stats.deltaFromPrev < 0
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : 'text-rose-700 dark:text-rose-400'
-                    }`}
-                  >
-                    {stats.deltaFromPrev < 0 ? (
-                      <TrendingDown className="w-3.5 h-3.5" />
-                    ) : (
-                      <TrendingUp className="w-3.5 h-3.5" />
-                    )}
-                    <span>
-                      {stats.percentFromPrev > 0 ? '+' : ''}
-                      {stats.percentFromPrev}% rispetto a prima
+                  stats.deltaFromPrev === 0 || stats.percentFromPrev === 0 ? (
+                    <span className="inline-flex items-center font-mono tabular-nums text-xs font-semibold text-pal-muted dark:text-pal-lilac">
+                      Invariato
                     </span>
-                  </span>
+                  ) : (
+                    <span
+                      className={`inline-flex items-center gap-1 font-mono tabular-nums text-xs font-semibold ${
+                        stats.deltaFromPrev < 0
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-rose-700 dark:text-rose-400'
+                      }`}
+                    >
+                      {stats.deltaFromPrev < 0 ? (
+                        <TrendingDown className="w-3.5 h-3.5" />
+                      ) : (
+                        <TrendingUp className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {stats.percentFromPrev > 0 ? '+' : ''}
+                        {stats.percentFromPrev}% rispetto a prima
+                      </span>
+                    </span>
+                  )
                 )}
                 {stats.isHistoricalLow && (
                   <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
@@ -980,6 +1050,13 @@ export function AmazonView({
                   </span>
                 )}
               </div>
+              {stats.current !== null && openedProduct.lastError && (
+                <p className="text-xs text-pal-muted dark:text-pal-lilac">
+                  {lastKnownDate
+                    ? `Ultimo prezzo noto del ${lastKnownDate}`
+                    : 'Ultimo prezzo noto'}
+                </p>
+              )}
             </div>
           </div>
 
@@ -1654,6 +1731,20 @@ export function AmazonView({
             const st = statuses[product.id];
             const dropped =
               stats.deltaFromPrev !== null && stats.deltaFromPrev < 0;
+            const lastKnownCardPoint =
+              stats.current !== null && product.lastError
+                ? [...product.priceHistory]
+                    .sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt))
+                    .find((pt) => Math.abs(pt.price - stats.current!) < 0.005) ??
+                  product.priceHistory[product.priceHistory.length - 1]
+                : null;
+            const lastKnownCardDate = lastKnownCardPoint
+              ? new Date(lastKnownCardPoint.recordedAt).toLocaleDateString('it-IT', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+                })
+              : null;
 
             return (
               <button
@@ -1718,31 +1809,41 @@ export function AmazonView({
                         {formatAmazonPrice(stats.current, product.currency)}
                       </span>
                       {stats.percentFromPrev !== null && (
-                        <span
-                          className={`inline-flex items-center gap-0.5 font-mono tabular-nums text-[11px] font-semibold ${
-                            dropped
-                              ? 'text-emerald-700 dark:text-emerald-400'
-                              : 'text-rose-700 dark:text-rose-400'
-                          }`}
-                        >
-                          {dropped ? (
-                            <TrendingDown className="w-3 h-3" />
-                          ) : (
-                            <TrendingUp className="w-3 h-3" />
-                          )}
-                          <span>
-                            {stats.percentFromPrev > 0 ? '+' : ''}
-                            {stats.percentFromPrev}%
+                        stats.deltaFromPrev === 0 || stats.percentFromPrev === 0 ? (
+                          <span className="inline-flex items-center font-mono tabular-nums text-[11px] font-semibold text-pal-muted dark:text-pal-lilac">
+                            Invariato
                           </span>
-                        </span>
+                        ) : (
+                          <span
+                            className={`inline-flex items-center gap-0.5 font-mono tabular-nums text-[11px] font-semibold ${
+                              dropped
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-rose-700 dark:text-rose-400'
+                            }`}
+                          >
+                            {dropped ? (
+                              <TrendingDown className="w-3 h-3" />
+                            ) : (
+                              <TrendingUp className="w-3 h-3" />
+                            )}
+                            <span>
+                              {stats.percentFromPrev > 0 ? '+' : ''}
+                              {stats.percentFromPrev}%
+                            </span>
+                          </span>
+                        )
                       )}
                     </div>
                     <p className="text-[11px] text-pal-muted dark:text-pal-lilac font-mono tabular-nums truncate">
-                      {product.priceHistory.length > 1
-                        ? `Min ${formatAmazonPrice(stats.min, product.currency)} · Max ${formatAmazonPrice(stats.max, product.currency)}`
-                        : product.targetPrice !== null
-                          ? `Obiettivo ${formatAmazonPrice(product.targetPrice, product.currency)}`
-                          : 'Grafico attivo dal prossimo controllo'}
+                      {stats.current !== null && product.lastError
+                        ? lastKnownCardDate
+                          ? `Ultimo prezzo noto del ${lastKnownCardDate}`
+                          : 'Ultimo prezzo noto'
+                        : product.priceHistory.length > 1
+                          ? `Min ${formatAmazonPrice(stats.min, product.currency)} · Max ${formatAmazonPrice(stats.max, product.currency)}`
+                          : product.targetPrice !== null
+                            ? `Obiettivo ${formatAmazonPrice(product.targetPrice, product.currency)}`
+                            : 'Grafico attivo dal prossimo controllo'}
                     </p>
                   </div>
 

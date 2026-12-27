@@ -1195,7 +1195,7 @@ export function useCloudSync(
   }, []);
 
   const syncNow = useCallback(async () => {
-    if (!uid || !emailVerified) return;
+    if (!uid || !emailVerified || !readyToPushRef.current) return;
     await pushChangesNow(uid);
   }, [uid, emailVerified, pushChangesNow]);
 

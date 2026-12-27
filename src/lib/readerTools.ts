@@ -1,4 +1,4 @@
-import { buildDigestSnapshot, DIGEST_OPEN_EVENT } from './digestNotification.ts';
+import { buildDigestSnapshot, DIGEST_OPEN_EVENT, rememberLatestDigest } from './digestNotification.ts';
 import { APP_NAME } from './appInfo.ts';
 import { isSafeHttpUrl, type Article, type FeedSource } from '../types/feed.ts';
 
@@ -377,17 +377,25 @@ export function dispatchDailyDigestNotification(
   };
 
   if (typeof win.SfogliaNative?.showDigestNotification === 'function') {
-    try { return Boolean(win.SfogliaNative.showDigestNotification(title, finalBody, JSON.stringify(snapshot), scheduled)); }
+    try {
+      const sent = Boolean(win.SfogliaNative.showDigestNotification(title, finalBody, JSON.stringify(snapshot), scheduled));
+      if (sent) rememberLatestDigest(snapshot);
+      return sent;
+    }
     catch { return false; }
   }
   if (scheduled && typeof win.SfogliaNative?.showScheduledDigest === 'function') {
-    try { return Boolean(win.SfogliaNative.showScheduledDigest(title, finalBody)); }
+    try {
+      const sent = Boolean(win.SfogliaNative.showScheduledDigest(title, finalBody));
+      if (sent) rememberLatestDigest(snapshot);
+      return sent;
+    }
     catch { return false; }
   }
 
   if (typeof win.SfogliaNative?.showTagNotificationWithUrl === 'function') {
     try {
-      return Boolean(
+      const sent = Boolean(
         win.SfogliaNative.showTagNotificationWithUrl(
           scheduled ? 8801 : 8802,
           title,
@@ -397,15 +405,19 @@ export function dispatchDailyDigestNotification(
           false
         )
       );
+      if (sent) rememberLatestDigest(snapshot);
+      return sent;
     } catch {
       return false;
     }
   }
   if (typeof win.SfogliaNative?.showTagNotification === 'function') {
     try {
-      return Boolean(
+      const sent = Boolean(
         win.SfogliaNative.showTagNotification(scheduled ? 8801 : 8802, title, finalBody, 'Digest giornaliero')
       );
+      if (sent) rememberLatestDigest(snapshot);
+      return sent;
     } catch {
       return false;
     }
@@ -422,6 +434,7 @@ export function dispatchDailyDigestNotification(
         window.dispatchEvent(new CustomEvent(DIGEST_OPEN_EVENT, { detail: snapshot }));
         n.close();
       };
+      rememberLatestDigest(snapshot);
       return true;
     } catch {
       return false;

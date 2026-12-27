@@ -24,6 +24,13 @@
 
 ---
 
+## Novità — 2.0.5
+
+- Oggi: riepilogo compatto con notizie da leggere, letture registrate e tempo di lettura odierno; barra di avanzamento e accesso alle statistiche dettagliate.
+- Apri l’ultimo digest ricevuto da Oggi, anche dopo aver rimosso la notifica; l’anteprima è identificata come tale.
+- Oggi e Feed: scorri a destra per cambiare lo stato letto/non letto, a sinistra per salvare/rimuovere dai salvati, pressione prolungata per azioni rapide. Il menu azioni consente anche condivisione, copia link, browser e nascondere singoli articoli senza cancellarli.
+- Gli articoli nascosti si possono ripristinare dal Feed; i dati rimangono in locale.
+
 ## Novità — 2.0.4
 
 - Toccando la notifica del digest giornaliero o dell’anteprima si apre il riepilogo, non soltanto l’app.

@@ -6,6 +6,8 @@ import {
   ChevronUp,
   ImageDown,
   Layers,
+  MoreHorizontal,
+  EyeOff,
   Play,
   RefreshCw,
   Rss,
@@ -26,6 +28,7 @@ import {
 import { AppIcon } from './FeedMiaoLogo';
 import { SectionErrorBanner } from './SectionState';
 import type { MediaPlatform } from './TodayView';
+import { SwipeArticleCard } from './SwipeArticleCard';
 
 export type UnifiedPlatformFilter = 'all' | MediaPlatform;
 
@@ -61,6 +64,10 @@ interface UnifiedFeedViewProps {
   onOpenArticle: (article: Article) => void;
   onToggleSave: (article: Article) => void;
   onMarkAllRead: (keys: string[]) => void;
+  onToggleRead: (article: Article) => void;
+  onArticleActions: (article: Article) => void;
+  hiddenCount: number;
+  onRestoreHidden: () => void;
 }
 
 function PlatformBadgeIcon({
@@ -194,7 +201,7 @@ export function UnifiedFeedView({
   onOpenSearch,
   onOpenArticle,
   onToggleSave,
-  onMarkAllRead,
+  onMarkAllRead, onToggleRead, onArticleActions, hiddenCount, onRestoreHidden,
 }: UnifiedFeedViewProps) {
   const [visibleCount, setVisibleCount] = useState(24);
   const [expandedClusterKey, setExpandedClusterKey] = useState<string | null>(null);
@@ -438,6 +445,8 @@ export function UnifiedFeedView({
           )}
       </div>
 
+      {hiddenCount > 0 && <button type="button" onClick={onRestoreHidden} className="flex items-center gap-1.5 min-h-[34px] text-xs text-pal-muted dark:text-pal-lilac hover:text-pal-royal dark:hover:text-white"><EyeOff className="w-3.5 h-3.5"/> Ripristina articoli nascosti ({hiddenCount})</button>}
+
       {/* Feed Cards matching mockup */}
       {visibleClusters.length === 0 ? (
         <div className="rounded-3xl bg-white dark:bg-[#1F1926] border border-black/[0.06] dark:border-white/[0.06] p-8 text-center">
@@ -464,8 +473,8 @@ export function UnifiedFeedView({
             const isCompact = feedDensity === 'compact';
 
             return (
+              <SwipeArticleCard key={primary.articleKey} read={isRead} saved={isSaved} onToggleRead={() => onToggleRead(primary)} onToggleSave={() => onToggleSave(primary)} onLongPress={() => onArticleActions(primary)}>
               <article
-                key={primary.articleKey}
                 className={`${
                   isCompact ? 'rounded-2xl p-2.5 sm:p-3' : 'rounded-3xl p-3.5 sm:p-4'
                 } bg-white dark:bg-[#1F1926] border border-black/[0.06] dark:border-white/[0.06] transition-colors hover:border-pal-amethyst/35 ${
@@ -496,7 +505,9 @@ export function UnifiedFeedView({
                           {formatRelativeTimeIt(primary.publishedAt)}
                         </span>
                       </div>
+                      <div className="flex items-center shrink-0">
                       <button
+                        data-no-article-gesture
                         type="button"
                         onClick={() => onToggleSave(primary)}
                         aria-label={isSaved ? 'Rimuovi dai salvati' : 'Salva articolo'}
@@ -508,6 +519,8 @@ export function UnifiedFeedView({
                       >
                         <Bookmark className={`w-[18px] h-[18px] ${isSaved ? 'fill-current' : ''}`} />
                       </button>
+                      <button data-no-article-gesture type="button" aria-label="Altre azioni articolo" onClick={() => onArticleActions(primary)} className="min-w-[34px] min-h-[34px] -my-1.5 -mr-1 rounded-xl flex items-center justify-center text-pal-muted dark:text-pal-lilac"><MoreHorizontal className="w-[18px] h-[18px]"/></button>
+                      </div>
                     </div>
 
                     <button
@@ -537,7 +550,7 @@ export function UnifiedFeedView({
 
                 {/* Expandable multi-source comparison */}
                 {related.length > 0 && (
-                  <div className="mt-3 pt-2.5 border-t border-black/[0.06] dark:border-white/[0.06]">
+                  <div data-no-article-gesture className="mt-3 pt-2.5 border-t border-black/[0.06] dark:border-white/[0.06]">
                     <button
                       type="button"
                       onClick={() =>
@@ -578,6 +591,7 @@ export function UnifiedFeedView({
                   </div>
                 )}
               </article>
+              </SwipeArticleCard>
             );
           })}
         </div>

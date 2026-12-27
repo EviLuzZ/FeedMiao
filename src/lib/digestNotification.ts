@@ -116,3 +116,29 @@ export function resolveDigestArticle(item: DigestItem, current: readonly Article
     readMinutes: 1,
   };
 }
+
+export const DIGEST_SAVED_EVENT = 'feedmiao-digest-saved';
+const LAST_DIGEST_KEY = 'feedmiao_last_digest_v1';
+
+/** Local, bounded snapshot of the latest successfully sent digest. Native may have sent it while closed. */
+export function loadLatestDigest(): DigestSnapshot | null {
+  if (typeof window === 'undefined') return null;
+  let local: DigestSnapshot | null = null;
+  let native: DigestSnapshot | null = null;
+  try { local = parseDigestSnapshot(window.localStorage.getItem(LAST_DIGEST_KEY) ?? ''); } catch { /* unavailable */ }
+  try {
+    const bridge = (window as unknown as { SfogliaNative?: { readLatestDigest?: () => string } }).SfogliaNative;
+    if (bridge?.readLatestDigest) native = parseDigestSnapshot(bridge.readLatestDigest());
+  } catch { /* unavailable */ }
+  return !local || (native && native.createdAt >= local.createdAt) ? native : local;
+}
+
+export function rememberLatestDigest(snapshot: DigestSnapshot): void {
+  if (typeof window === 'undefined') return;
+  const valid = sanitizeDigestSnapshot(snapshot);
+  if (!valid) return;
+  const current = loadLatestDigest();
+  if (current && current.createdAt > valid.createdAt) return;
+  try { window.localStorage.setItem(LAST_DIGEST_KEY, JSON.stringify(valid)); } catch { /* unavailable */ }
+  try { window.dispatchEvent?.(new CustomEvent(DIGEST_SAVED_EVENT, { detail: valid })); } catch { /* unavailable */ }
+}

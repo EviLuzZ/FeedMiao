@@ -131,6 +131,8 @@ public class MainActivity extends BridgeActivity {
     static final String ACTION_OPEN_DIGEST = "app.sfoglia.rss.ACTION_OPEN_DIGEST";
     private static final String EXTRA_DIGEST_PAYLOAD = "app.sfoglia.rss.extra.DIGEST_PAYLOAD";
     private static final int MAX_DIGEST_PAYLOAD_LENGTH = 100_000;
+    private static final String DIGEST_HISTORY_PREFS = "feedmiao_digest_history";
+    private static final String LAST_DIGEST_KEY = "latest";
     private final AtomicReference<String> pendingDigestJson = new AtomicReference<>();
 
     @Override
@@ -399,8 +401,24 @@ public class MainActivity extends BridgeActivity {
                 if (items == null || items.length() > 10 || payload.optLong("createdAt", 0) <= 0) return false;
             }
             payload.put("scheduled", scheduled);
-            return postWatchFriendlyNotification(context, scheduled ? 8801 : 8802, title, body,
+            boolean sent = postWatchFriendlyNotification(context, scheduled ? 8801 : 8802, title, body,
                 "Digest giornaliero", "", false, false, payload.toString());
+            if (sent) {
+                try {
+                    // persist independently of the notification shade / WebView lifetime
+                    synchronized (MainActivity.class) {
+                        android.content.SharedPreferences prefs = context.getApplicationContext()
+                            .getSharedPreferences(DIGEST_HISTORY_PREFS, Context.MODE_PRIVATE);
+                        long previous = 0;
+                        try { previous = new JSONObject(prefs.getString(LAST_DIGEST_KEY, "{}")).optLong("createdAt", 0); }
+                        catch (Exception ignored) {}
+                        if (payload.optLong("createdAt", 0) >= previous) {
+                            prefs.edit().putString(LAST_DIGEST_KEY, payload.toString()).commit();
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+            return sent;
         } catch (Exception ignored) {
             return false;
         }
@@ -2559,6 +2577,14 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public String readLatestDigest() {
+            try {
+                return getApplicationContext().getSharedPreferences(DIGEST_HISTORY_PREFS, Context.MODE_PRIVATE)
+                    .getString(LAST_DIGEST_KEY, "");
+            } catch (Exception ignored) { return ""; }
+        }
+
+        @JavascriptInterface
         public String consumePendingDigest() {
             String payload = pendingDigestJson.getAndSet(null);
             return payload != null ? payload : "";
@@ -2815,6 +2841,7 @@ public class MainActivity extends BridgeActivity {
                 boolean widgetCleared = FeedWidgetStore.clearArchive(appCtx, true);
                 NotificationManagerCompat.from(appCtx).cancelAll();
                 pendingDigestJson.set(null);
+                appCtx.getSharedPreferences(DIGEST_HISTORY_PREFS, Context.MODE_PRIVATE).edit().clear().commit();
                 BackgroundCheckJobService.clearStoredData(appCtx);
                 // Only remove temporary copies produced by the app, not user-exported files.
                 File[] backupCopies = appCtx.getCacheDir().listFiles((dir, name) ->

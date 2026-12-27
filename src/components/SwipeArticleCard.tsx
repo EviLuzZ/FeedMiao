@@ -1,5 +1,6 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type PointerEvent, type MouseEvent } from 'react';
 import { Bookmark, CheckCheck, CircleDot } from 'lucide-react';
+import { lockGestureAxis, swipeAction, SWIPE_THRESHOLD, MAX_SWIPE_OFFSET, LONG_PRESS_MS, type GestureAxis } from '../lib/articleGestures';
 
 interface SwipeArticleCardProps {
   children: ReactNode;
@@ -7,124 +8,92 @@ interface SwipeArticleCardProps {
   saved: boolean;
   onToggleRead: () => void;
   onToggleSave: () => void;
+  onLongPress: () => void;
   minimal?: boolean;
+  className?: string;
 }
+interface Gesture { id: number; x: number; y: number; axis: GestureAxis; dx: number; long: boolean }
 
-const SWIPE_THRESHOLD = 72;
-const MAX_OFFSET = 104;
-
-export function SwipeArticleCard({
-  children,
-  read,
-  saved,
-  onToggleRead,
-  onToggleSave,
-  minimal = false,
-}: SwipeArticleCardProps) {
-  const [offsetX, setOffsetX] = useState(0);
+export function SwipeArticleCard({ children, read, saved, onToggleRead, onToggleSave, onLongPress, minimal = false, className = '' }: SwipeArticleCardProps) {
+  const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
-  const startRef = useRef<{ x: number; y: number; locked: 'x' | 'y' | null } | null>(null);
-  const didSwipeRef = useRef(false);
+  const start = useRef<Gesture | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const suppressUntil = useRef(0);
+  const actionRef = useRef(onLongPress);
+  actionRef.current = onLongPress;
+  const clearTimer = () => { if (timer.current !== null) clearTimeout(timer.current); timer.current = null; };
+  useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
 
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length !== 1) return;
-    const t = e.touches[0];
-    startRef.current = { x: t.clientX, y: t.clientY, locked: null };
-    didSwipeRef.current = false;
-  };
-
-  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    const start = startRef.current;
-    if (!start || e.touches.length !== 1) return;
-    const t = e.touches[0];
-    const dx = t.clientX - start.x;
-    const dy = t.clientY - start.y;
-
-    if (!start.locked) {
-      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-      start.locked = Math.abs(dx) > Math.abs(dy) * 1.25 ? 'x' : 'y';
+  function reset() { clearTimer(); start.current = null; setOffset(0); setDragging(false); }
+  function down(e: PointerEvent<HTMLDivElement>) {
+    if (start.current && start.current.id !== e.pointerId) { reset(); return; }
+    if (!e.isPrimary || e.pointerType === 'mouse') return;
+    if ((e.target as Element).closest('[data-no-article-gesture], input, textarea, select')) return;
+    suppressUntil.current = 0;
+    start.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: null, dx: 0, long: false };
+    timer.current = setTimeout(() => {
+      const g = start.current;
+      if (!g || g.axis || g.long) return;
+      g.long = true;
+      suppressUntil.current = Date.now() + 1000;
+      actionRef.current();
+    }, LONG_PRESS_MS);
+  }
+  function move(e: PointerEvent<HTMLDivElement>) {
+    const g = start.current;
+    if (!g || g.id !== e.pointerId || g.long) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (!g.axis) {
+      g.axis = lockGestureAxis(dx, dy);
+      if (!g.axis) return;
+      clearTimer();
+      if (g.axis === 'x') {
+        // Only capture after classifying the gesture; ordinary taps keep their original target.
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* already cancelled */ }
+      }
     }
-    if (start.locked !== 'x') return;
-
-    didSwipeRef.current = true;
-    if (!dragging) setDragging(true);
-    const clamped = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, dx));
-    setOffsetX(clamped);
-  };
-
-  const handleTouchEnd = () => {
-    const finalOffset = offsetX;
-    startRef.current = null;
-    setDragging(false);
-    setOffsetX(0);
-
-    if (finalOffset >= SWIPE_THRESHOLD) {
-      onToggleRead();
-    } else if (finalOffset <= -SWIPE_THRESHOLD) {
-      onToggleSave();
-    }
-  };
-
-  const handleClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (didSwipeRef.current) {
+    if (g.axis !== 'x') return;
+    g.dx = dx;
+    setDragging(true);
+    setOffset(Math.max(-MAX_SWIPE_OFFSET, Math.min(MAX_SWIPE_OFFSET, dx)));
+  }
+  function finish(e: PointerEvent<HTMLDivElement>, cancelled: boolean) {
+    const g = start.current;
+    if (!g || g.id !== e.pointerId) return;
+    const action = g.long ? null : swipeAction(g.dx, g.axis, cancelled);
+    if (g.long || g.axis === 'x') suppressUntil.current = Date.now() + 600;
+    reset();
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    if (action === 'read') onToggleRead();
+    if (action === 'save') onToggleSave();
+  }
+  function click(e: MouseEvent<HTMLDivElement>) {
+    if (Date.now() < suppressUntil.current && e.detail !== 0) {
+      suppressUntil.current = 0;
       e.preventDefault();
       e.stopPropagation();
-      didSwipeRef.current = false;
     }
-  };
-
-  const rightActive = offsetX >= SWIPE_THRESHOLD;
-  const leftActive = offsetX <= -SWIPE_THRESHOLD;
-
+  }
   return (
-    <div
-      className={`relative overflow-hidden ${minimal ? '' : 'rounded-2xl'}`}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-      onTouchCancel={handleTouchEnd}
-      onClickCapture={handleClickCapture}
-    >
-      {offsetX > 4 && (
-        <div
-          aria-hidden="true"
-          className={`absolute inset-y-0 left-0 flex items-center pl-4 pr-8 transition-colors ${
-            rightActive
-              ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg'
-              : 'bg-pal-lilac/35 text-pal-deep dark:bg-pal-amethyst/20 dark:text-pal-mist'
-          }`}
-          style={{ width: `${Math.min(MAX_OFFSET + 20, Math.abs(offsetX) + 16)}px` }}
-        >
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap">
-            {read ? <CircleDot className="w-4 h-4" /> : <CheckCheck className="w-4 h-4" />}
-            <span>{read ? 'Non letto' : 'Letto'}</span>
-          </span>
+    <div className={`relative overflow-hidden touch-pan-y select-none ${minimal ? '' : 'rounded-3xl'} ${className}`}
+      onPointerDown={down} onPointerMove={move} onPointerUp={e => finish(e, false)}
+      onPointerCancel={e => finish(e, true)} onLostPointerCapture={e => { if (e.target === e.currentTarget) finish(e, true); }}
+      onClickCapture={click}
+      onContextMenu={e => {
+        if ((e.target as Element).closest('[data-no-article-gesture]')) return;
+        e.preventDefault();
+        if (start.current?.long) return;
+        reset();
+        suppressUntil.current = Date.now() + 600;
+        onLongPress();
+      }}>
+      {offset !== 0 && (
+        <div aria-hidden="true" className={`absolute inset-0 flex items-center px-4 text-xs font-semibold gap-1.5 ${offset > 0 ? 'justify-start bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'justify-end bg-pal-lilac text-pal-royal dark:bg-pal-royal/50 dark:text-pal-mist'} ${Math.abs(offset) >= SWIPE_THRESHOLD ? 'opacity-100' : 'opacity-70'}`}>
+          {offset > 0 ? <>{read ? <CircleDot className="w-4 h-4"/> : <CheckCheck className="w-4 h-4"/>}{read ? 'Non letto' : 'Letto'}</> : <>{saved ? 'Rimuovi' : 'Salva'}<Bookmark className="w-4 h-4"/></>}
         </div>
       )}
-
-      {offsetX < -4 && (
-        <div
-          aria-hidden="true"
-          className={`absolute inset-y-0 right-0 flex items-center justify-end pr-4 pl-8 transition-colors ${
-            leftActive
-              ? 'bg-pal-royal text-pal-mist dark:bg-pal-amethyst dark:text-pal-dark-bg'
-              : 'bg-pal-lilac/35 text-pal-deep dark:bg-pal-amethyst/20 dark:text-pal-mist'
-          }`}
-          style={{ width: `${Math.min(MAX_OFFSET + 20, Math.abs(offsetX) + 16)}px` }}
-        >
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap">
-            <span>{saved ? 'Rimuovi' : 'Salva'}</span>
-            <Bookmark className={`w-4 h-4 ${saved ? '' : 'fill-current'}`} />
-          </span>
-        </div>
-      )}
-
-      <div
-        style={{
-          transform: offsetX !== 0 ? `translateX(${offsetX}px)` : undefined,
-          transition: dragging ? 'none' : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
-        }}
-      >
+      <div className={minimal ? 'bg-white dark:bg-pal-dark-card' : ''} style={{ transform: offset ? `translateX(${offset}px)` : undefined, transition: dragging ? 'none' : 'transform 180ms ease-out' }}>
         {children}
       </div>
     </div>

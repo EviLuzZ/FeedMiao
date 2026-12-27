@@ -6,16 +6,17 @@ interface Props {
   digest: DigestSnapshot;
   readKeys: ReadonlySet<string>;
   onBack: () => void;
+  backLabel?: string;
   onOpenArticle: (item: DigestItem) => void;
   onOpenFeed: () => void;
 }
 
-export function DigestView({ digest, readKeys, onBack, onOpenArticle, onOpenFeed }: Props) {
+export function DigestView({ digest, readKeys, onBack, onOpenArticle, onOpenFeed, backLabel = 'Torna agli avvisi' }: Props) {
   const date = new Intl.DateTimeFormat('it-IT', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(digest.createdAt));
   return (
     <section className="max-w-2xl mx-auto space-y-4 pb-6 text-pal-deep dark:text-pal-mist">
       <header className="flex items-center gap-1.5">
-        <button type="button" onClick={onBack} aria-label="Torna agli avvisi" className="min-w-[48px] min-h-[48px] -ml-2.5 rounded-xl flex items-center justify-center hover:bg-pal-lilac/25 dark:hover:bg-white/[0.06]"><ArrowLeft className="w-5 h-5" /></button>
+        <button type="button" onClick={onBack} aria-label={backLabel} className="min-w-[48px] min-h-[48px] -ml-2.5 rounded-xl flex items-center justify-center hover:bg-pal-lilac/25 dark:hover:bg-white/[0.06]"><ArrowLeft className="w-5 h-5" /></button>
         <div className="min-w-0">
           <h1 className="font-editorial text-[24px] sm:text-[28px] font-semibold tracking-tight">{digest.scheduled ? 'Riepilogo del giorno' : 'Anteprima riepilogo'}</h1>
           <p className="text-xs text-pal-muted dark:text-pal-lilac/80">{date}{digest.items.length ? ' · ' + digest.items.length + (digest.items.length === 1 ? ' notizia' : ' notizie') : ''}</p>

@@ -36,3 +36,17 @@ export function buildReadingTrend(sessions: ReadingSession[], range: StatsRange,
   }
   return buckets;
 }
+
+/** Actual locally tracked reading sessions, grouped by the user's calendar day. */
+export function summarizeTodayReading(sessions: readonly ReadingSession[], now = new Date()) {
+  const keys = new Set<string>();
+  let seconds = 0;
+  for (const s of sessions) {
+    const d = new Date(s.startedAt);
+    if (!Number.isFinite(d.getTime()) || d.getTime() > now.getTime() ||
+        localDay(d) !== localDay(now) || !Number.isFinite(s.durationSec) || s.durationSec <= 0) continue;
+    keys.add(s.articleKey);
+    seconds += s.durationSec;
+  }
+  return { articles: keys.size, seconds };
+}

@@ -12,8 +12,10 @@ import { SourceFavicon } from './components/ArticleImage';
 import { BottomNavV2 } from './components/BottomNavV2';
 import { DesktopWidgetBar } from './components/DesktopWidgetBar';
 import { selectDigestArticles } from './lib/digestSelection';
+import { ArticleActionsDialog } from './components/ArticleActionsDialog';
+import { loadHiddenArticleKeys, saveHiddenArticleKeys } from './lib/articleGestures';
 import { DigestView } from './components/DigestView';
-import { consumePendingNativeDigest, DIGEST_OPEN_EVENT, resolveDigestArticle, sanitizeDigestSnapshot, type DigestSnapshot } from './lib/digestNotification';
+import { consumePendingNativeDigest, DIGEST_OPEN_EVENT, DIGEST_SAVED_EVENT, loadLatestDigest, rememberLatestDigest, resolveDigestArticle, sanitizeDigestSnapshot, type DigestSnapshot } from './lib/digestNotification';
 import { SourcesHubView, type SourcesHubTab } from './components/SourcesHubView';
 import { TodayView } from './components/TodayView';
 import { ReadingStatsView } from './components/ReadingStatsView';
@@ -221,6 +223,33 @@ export default function App() {
   const keyboardVisible = useKeyboardViewport();
   const [activeView, setActiveView] = useState<ActiveView>('today');
   const [openedDigest, setOpenedDigest] = useState<DigestSnapshot | null>(null);
+  const [latestDigest, setLatestDigest] = useState<DigestSnapshot | null>(loadLatestDigest);
+  const [digestBackView, setDigestBackView] = useState<'today' | 'alerts'>('alerts');
+  const [actionArticle, setActionArticle] = useState<Article | null>(null);
+  const [hiddenArticleKeys, setHiddenArticleKeys] = useState<string[]>(loadHiddenArticleKeys);
+  const hiddenKeys = useMemo(() => new Set(hiddenArticleKeys), [hiddenArticleKeys]);
+  const [hiddenUndoKey, setHiddenUndoKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!hiddenUndoKey) return;
+    const timeout = window.setTimeout(() => setHiddenUndoKey(null), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [hiddenUndoKey]);
+  const hideArticle = useCallback((article: Article) => {
+    setHiddenArticleKeys(prev => {
+      const next = [...prev.filter(key => key !== article.articleKey), article.articleKey].slice(-2000);
+      saveHiddenArticleKeys(next);
+      return next;
+    });
+    setHiddenUndoKey(article.articleKey);
+  }, []);
+  const restoreHidden = useCallback((key?: string) => {
+    setHiddenArticleKeys(prev => {
+      const next = key ? prev.filter(k => k !== key) : [];
+      saveHiddenArticleKeys(next);
+      return next;
+    });
+    setHiddenUndoKey(null);
+  }, []);
   const [dashboardPrefs, setDashboardPrefs] = useState<DashboardPreferences>(() =>
     loadDashboardPrefs()
   );
@@ -1826,8 +1855,12 @@ export default function App() {
     setReaderAutoSpeak(false);
   }, []);
 
-  const handleOpenDigest = useCallback((digest: DigestSnapshot) => {
+  const handleOpenDigest = useCallback((digest: DigestSnapshot, from: 'today' | 'alerts' = 'alerts') => {
     handleCloseReader();
+    setActionArticle(null);
+    rememberLatestDigest(digest);
+    setLatestDigest(current => !current || digest.createdAt >= current.createdAt ? digest : current);
+    setDigestBackView(from);
     setGlobalSearchOpen(false);
     setIncomingShare(null);
     setShowSavedOnly(false);
@@ -1837,7 +1870,16 @@ export default function App() {
   }, [handleCloseReader]);
 
   useEffect(() => {
+    const updateLatest = () => {
+      const latest = loadLatestDigest();
+      if (latest) setLatestDigest(prev => !prev || latest.createdAt >= prev.createdAt ? latest : prev);
+    };
+    const onSaved = (event: Event) => {
+      const digest = sanitizeDigestSnapshot((event as CustomEvent).detail);
+      if (digest) setLatestDigest(prev => !prev || digest.createdAt >= prev.createdAt ? digest : prev);
+    };
     const drain = () => {
+      updateLatest();
       const digest = consumePendingNativeDigest();
       if (digest) handleOpenDigest(digest);
     };
@@ -1848,6 +1890,9 @@ export default function App() {
     const onVisibility = () => { if (document.visibilityState === 'visible') drain(); };
     window.addEventListener('sfoglia-digest-action', drain);
     window.addEventListener(DIGEST_OPEN_EVENT, onWebDigest);
+    window.addEventListener(DIGEST_SAVED_EVENT, onSaved);
+    window.addEventListener('storage', updateLatest);
+    const refreshLatest = window.setInterval(updateLatest, 60_000);
     window.addEventListener('focus', drain);
     document.addEventListener('visibilitychange', onVisibility);
     drain();
@@ -1856,6 +1901,9 @@ export default function App() {
       window.clearTimeout(retry);
       window.removeEventListener('sfoglia-digest-action', drain);
       window.removeEventListener(DIGEST_OPEN_EVENT, onWebDigest);
+      window.removeEventListener(DIGEST_SAVED_EVENT, onSaved);
+      window.removeEventListener('storage', updateLatest);
+      window.clearInterval(refreshLatest);
       window.removeEventListener('focus', drain);
       document.removeEventListener('visibilitychange', onVisibility);
     };
@@ -2047,7 +2095,7 @@ export default function App() {
 
   useBackHandler(hasTopLevelBackTarget, 10, () => {
     if (activeView === 'digest') {
-      handleOpenAlertsView();
+      if (digestBackView === 'today') handleOpenTodayView(); else handleOpenAlertsView();
       return true;
     }
     if (activeView === 'settings' || activeView === 'readingStats') {
@@ -2365,6 +2413,11 @@ export default function App() {
         mutedKeywords.length > 0 ? !articleMatchesMutedKeyword(art, mutedKeywords) : true
       );
   }, [youtubeVideoItems, mutedKeywords]);
+
+  const visibleRss = useMemo(() => rssOnlyArticles.filter(a => !hiddenKeys.has(a.articleKey)), [rssOnlyArticles, hiddenKeys]);
+  const visibleTelegram = useMemo(() => allTelegramPosts.filter(a => !hiddenKeys.has(a.articleKey)), [allTelegramPosts, hiddenKeys]);
+  const visibleYouTube = useMemo(() => youtubeAsArticles.filter(a => !hiddenKeys.has(a.articleKey)), [youtubeAsArticles, hiddenKeys]);
+  const visibleSavedToday = useMemo(() => savedArticles.filter(a => !hiddenKeys.has(a.articleKey)), [savedArticles, hiddenKeys]);
 
   const highlightTags = useMemo(
     () =>
@@ -2819,26 +2872,43 @@ export default function App() {
 
         {activeView === 'today' && (
           <TodayView
-            articles={rssOnlyArticles}
-            telegramPosts={allTelegramPosts}
+            articles={visibleRss}
+            telegramPosts={visibleTelegram}
             telegramChannels={enabledTelegramChannels}
-            youtubeVideos={youtubeAsArticles}
+            youtubeVideos={visibleYouTube}
             feeds={library.feeds}
             feedStatuses={feedStatuses}
             amazonProducts={amazonProducts}
-            savedArticles={savedArticles}
+            savedArticles={visibleSavedToday}
             savedKeySet={savedKeySet}
             readKeySet={readKeySet}
             highlightTags={highlightTags}
+            sessions={readingStats.sessions}
+            trackingEnabled={readingStats.trackingEnabled}
+            latestDigest={latestDigest}
+            onOpenDigest={digest => handleOpenDigest(digest, 'today')}
+            onToggleRead={handleToggleReadArticle}
+            onArticleActions={setActionArticle}
             dashboardPrefs={dashboardPrefs}
             onUpdateDashboardPrefs={handleUpdateDashboardPrefs}
             onOpenSearch={() => setGlobalSearchOpen(true)}
             onOpenReadingStats={handleOpenReadingStats}
             onOpenSettings={handleOpenSettingsView}
+            onOpenUnread={() => {
+              setUnifiedPlatformFilter('all');
+              setShowSavedOnly(false);
+              setSelectedSourceId(null);
+              setSelectedCategory('Tutti');
+              setUnreadOnly(true);
+              setActiveView('feed');
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }}
             onOpenFeed={(platform) => {
               if (platform) setUnifiedPlatformFilter(platform);
               setShowSavedOnly(false);
               setSelectedSourceId(null);
+              setSelectedCategory('Tutti');
+              setUnreadOnly(false);
               setActiveView('feed');
               window.scrollTo({ top: 0, behavior: 'auto' });
             }}
@@ -2864,9 +2934,9 @@ export default function App() {
 
         {activeView === 'feed' && (
           <UnifiedFeedView
-            rssArticles={rssOnlyArticles}
-            telegramPosts={allTelegramPosts}
-            youtubeVideos={youtubeAsArticles}
+            rssArticles={visibleRss}
+            telegramPosts={visibleTelegram}
+            youtubeVideos={visibleYouTube}
             navVisibility={navVisibility}
             availableCategories={availableCategories}
             selectedCategory={selectedCategory}
@@ -2892,6 +2962,10 @@ export default function App() {
             onOpenArticle={handleOpenReader}
             onToggleSave={handleToggleSaveArticle}
             onMarkAllRead={handleBulkMarkRead}
+            onToggleRead={handleToggleReadArticle}
+            onArticleActions={setActionArticle}
+            hiddenCount={hiddenArticleKeys.length}
+            onRestoreHidden={() => restoreHidden()}
           />
         )}
 
@@ -3163,9 +3237,10 @@ export default function App() {
         )}
 
         {activeView === 'digest' && openedDigest && (
-          <DigestView digest={openedDigest} readKeys={readKeySet} onBack={handleOpenAlertsView}
+          <DigestView digest={openedDigest} readKeys={readKeySet} onBack={digestBackView === 'today' ? handleOpenTodayView : handleOpenAlertsView}
+            backLabel={digestBackView === 'today' ? 'Torna a Oggi' : 'Torna agli avvisi'}
             onOpenFeed={handleOpenFeedView}
-            onOpenArticle={(item) => handleOpenReader(resolveDigestArticle(item, [...articles, ...allTelegramPosts]))} />
+            onOpenArticle={(item) => handleOpenReader(resolveDigestArticle(item, [...articles, ...allTelegramPosts, ...youtubeAsArticles]))} />
         )}
 
         {activeView === 'readingStats' && <ReadingStatsView sessions={readingStats.sessions} trackingEnabled={readingStats.trackingEnabled} onBack={handleOpenTodayView} />}
@@ -3291,6 +3366,15 @@ export default function App() {
 
       <Suspense fallback={null}>
         {/* Modals */}
+        {actionArticle && <ArticleActionsDialog key={actionArticle.articleKey} article={actionArticle}
+          read={readKeySet.has(actionArticle.articleKey)} saved={savedKeySet.has(actionArticle.articleKey)}
+          onClose={() => setActionArticle(null)}
+          onToggleRead={() => handleToggleReadArticle(actionArticle)}
+          onToggleSave={() => handleToggleSaveArticle(actionArticle)}
+          onHide={hiddenKeys.has(actionArticle.articleKey) ? undefined : () => hideArticle(actionArticle)}
+          onExternalRead={() => { readingStats.recordExternalOpen(actionArticle); handleMarkArticleRead(actionArticle.articleKey); }}
+        />}
+        {hiddenUndoKey && (activeView === 'today' || activeView === 'feed') && <div role="status" className="fixed bottom-[calc(82px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-md z-[55] flex items-center gap-3 justify-between px-4 py-2 rounded-2xl bg-pal-deep text-white dark:bg-pal-lilac dark:text-pal-dark-bg shadow-lg text-sm"><span>Articolo nascosto</span><button type="button" onClick={() => restoreHidden(hiddenUndoKey)} className="min-h-[40px] font-semibold">Annulla</button></div>}
         {globalSearchOpen && (
           <GlobalSearchDialog
             rss={rssOnlyArticles}

@@ -4,6 +4,7 @@ import type { FeedFetchStatus, FeedSource } from '../types/feed';
 export type DashboardSectionId =
   | 'stats'
   | 'highlights'
+  | 'digest'
   | 'drops'
   | 'social'
   | 'continueReading'
@@ -17,6 +18,7 @@ export interface DashboardPreferences {
 export const DEFAULT_DASHBOARD_ORDER: DashboardSectionId[] = [
   'stats',
   'highlights',
+  'digest',
   'drops',
   'social',
   'continueReading',
@@ -29,11 +31,15 @@ export const DASHBOARD_SECTION_META: Record<
 > = {
   stats: {
     label: 'Riepilogo rapido',
-    description: 'Conteggio notizie non lette, canali attivi e prezzi in calo',
+    description: 'Notizie da leggere, letture e tempo di lettura di oggi',
   },
   highlights: {
     label: 'Da non perdere',
     description: 'Ultime notizie non lette e articoli legati alle tue parole chiave',
+  },
+  digest: {
+    label: 'Il tuo digest',
+    description: 'Ultimo riepilogo ricevuto, anche dopo aver chiuso la notifica',
   },
   drops: {
     label: 'Prezzi in calo',
@@ -57,6 +63,7 @@ export const DEFAULT_DASHBOARD_PREFS: DashboardPreferences = {
   visibleSections: {
     stats: true,
     highlights: true,
+    digest: true,
     drops: true,
     social: true,
     continueReading: false,
@@ -98,7 +105,11 @@ export function loadDashboardPrefs(): DashboardPreferences {
       }
     }
     for (const id of DEFAULT_DASHBOARD_ORDER) {
-      if (!orderSet.has(id)) order.push(id);
+      if (!orderSet.has(id)) {
+        const highlightIndex = order.indexOf('highlights');
+        if (id === 'digest' && highlightIndex >= 0) order.splice(highlightIndex + 1, 0, id);
+        else order.push(id);
+      }
     }
     return { visibleSections: vis, sectionOrder: order };
   } catch {

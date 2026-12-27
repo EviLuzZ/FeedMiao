@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   AlertTriangle,
@@ -7,7 +7,7 @@ import {
   Bookmark,
   ChevronRight,
   ImageDown,
-  Layers,
+  MoreHorizontal,
   Newspaper,
   Play,
   Rss,
@@ -37,7 +37,10 @@ import {
   type FeedFetchStatus,
   type FeedSource,
 } from '../types/feed';
-import { AppIcon } from './FeedMiaoLogo';
+import { SwipeArticleCard } from './SwipeArticleCard';
+import { summarizeTodayReading } from '../lib/readingStatsPresentation';
+import type { ReadingSession } from '../hooks/useReadingStats';
+import type { DigestSnapshot } from '../lib/digestNotification';
 
 export type MediaPlatform = 'rss' | 'telegram' | 'youtube';
 
@@ -53,12 +56,19 @@ interface TodayViewProps {
   savedKeySet: Set<string>;
   readKeySet: Set<string>;
   highlightTags: readonly string[];
+  sessions: readonly ReadingSession[];
+  trackingEnabled: boolean;
+  latestDigest: DigestSnapshot | null;
+  onOpenDigest: (digest: DigestSnapshot) => void;
+  onToggleRead: (article: Article) => void;
+  onArticleActions: (article: Article) => void;
   dashboardPrefs: DashboardPreferences;
   onUpdateDashboardPrefs: (next: DashboardPreferences) => void;
   onOpenSearch: () => void;
   onOpenReadingStats: () => void;
   onOpenSettings: () => void;
   onOpenFeed: (platform?: 'all' | MediaPlatform) => void;
+  onOpenUnread: () => void;
   onOpenSources: (tab?: 'rss' | 'telegram' | 'youtube' | 'amazon') => void;
   onOpenSaved: () => void;
   onOpenArticle: (article: Article) => void;
@@ -225,12 +235,14 @@ export function TodayView({
   savedKeySet,
   readKeySet,
   highlightTags,
+  sessions, trackingEnabled, latestDigest, onOpenDigest, onToggleRead, onArticleActions,
   dashboardPrefs,
   onUpdateDashboardPrefs,
   onOpenSearch,
   onOpenReadingStats,
   onOpenSettings,
   onOpenFeed,
+  onOpenUnread,
   onOpenSources,
   onOpenSaved,
   onOpenArticle,
@@ -241,14 +253,17 @@ export function TodayView({
 }: TodayViewProps) {
   const [customizing, setCustomizing] = useState(false);
 
-  const dateLabel = useMemo(() => formatItalianDateHeader(), []);
-
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const refresh = () => setNow(new Date());
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
+  }, []);
+  const dateLabel = formatItalianDateHeader(now);
+  const todayReading = useMemo(() => summarizeTodayReading(sessions, now), [sessions, now]);
   const enabledRssFeeds = useMemo(() => feeds.filter((f) => f.enabled), [feeds]);
-  const enabledTelegramCount = useMemo(
-    () => telegramChannels.filter((c) => c.enabled).length,
-    [telegramChannels]
-  );
-  const totalChannels = enabledRssFeeds.length + enabledTelegramCount;
 
   const health = useMemo(
     () => summarizeFeedHealth(feeds, feedStatuses),
@@ -339,63 +354,41 @@ export function TodayView({
     if (!dashboardPrefs.visibleSections[sectionId]) return null;
 
     if (sectionId === 'stats') {
+      const progress = todayReading.articles / Math.max(1, todayReading.articles + unreadNewsCount);
+      const duration = todayReading.seconds < 60 && todayReading.seconds > 0 ? '<1 min' : Math.floor(todayReading.seconds / 60) + ' min';
+      const metricClass = 'min-h-[54px] text-left px-3 flex flex-col justify-center gap-1 min-w-0 rounded-xl hover:bg-pal-lilac/20 dark:hover:bg-white/[0.04]';
       return (
-        <section
-          key="stats"
-          aria-label="Riepilogo rapido"
-          className="rounded-3xl bg-white dark:bg-[#1F1926] border border-black/[0.06] dark:border-white/[0.06] grid grid-cols-3 divide-x divide-black/[0.06] dark:divide-white/[0.07] py-4"
-        >
-          <button
-            type="button"
-            onClick={() => onOpenFeed('all')}
-            className="flex items-center justify-center gap-2.5 px-2 min-h-[48px] text-left hover:opacity-80 transition-opacity focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst rounded-l-3xl"
-          >
-            <Newspaper className="w-5 h-5 text-pal-deep dark:text-[#E7E2F0] shrink-0 hidden sm:block" strokeWidth={1.75} />
-            <Newspaper className="w-[19px] h-[19px] text-pal-deep dark:text-[#E7E2F0] shrink-0 sm:hidden" strokeWidth={1.75} />
-            <div className="min-w-0">
-              <div className="text-[22px] sm:text-2xl font-bold leading-none tabular-nums text-pal-deep dark:text-white">
-                {unreadNewsCount}
-              </div>
-              <div className="mt-1 text-[11px] text-pal-muted dark:text-[#B9B0C7] truncate">
-                Notizie
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenSources('rss')}
-            className="flex items-center justify-center gap-2.5 px-2 min-h-[48px] text-left hover:opacity-80 transition-opacity focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
-          >
-            <Layers className="w-5 h-5 text-pal-deep dark:text-[#E7E2F0] shrink-0 hidden sm:block" strokeWidth={1.75} />
-            <Layers className="w-[19px] h-[19px] text-pal-deep dark:text-[#E7E2F0] shrink-0 sm:hidden" strokeWidth={1.75} />
-            <div className="min-w-0">
-              <div className="text-[22px] sm:text-2xl font-bold leading-none tabular-nums text-pal-deep dark:text-white">
-                {totalChannels}
-              </div>
-              <div className="mt-1 text-[11px] text-pal-muted dark:text-[#B9B0C7] truncate">
-                Canali
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenSources('amazon')}
-            className="flex items-center justify-center gap-2.5 px-2 min-h-[48px] text-left hover:opacity-80 transition-opacity focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst rounded-r-3xl"
-          >
-            <Tag className="w-5 h-5 text-[#22A853] dark:text-[#6AD985] shrink-0 hidden sm:block" strokeWidth={1.9} />
-            <Tag className="w-[19px] h-[19px] text-[#22A853] dark:text-[#6AD985] shrink-0 sm:hidden" strokeWidth={1.9} />
-            <div className="min-w-0">
-              <div className="text-[22px] sm:text-2xl font-bold leading-none tabular-nums text-pal-deep dark:text-white">
-                {priceDrops.length}
-              </div>
-              <div className="mt-1 text-[11px] text-pal-muted dark:text-[#B9B0C7] truncate">
-                Prezzi in calo
-              </div>
-            </div>
-          </button>
+        <section key="stats" aria-label="Riepilogo rapido" className="rounded-3xl bg-white dark:bg-pal-dark-card border border-black/[0.06] dark:border-white/[0.06] p-3">
+          <div className="grid grid-cols-3 divide-x divide-black/[0.06] dark:divide-white/[0.07]">
+            <button type="button" onClick={onOpenUnread} className={metricClass}>
+              <span className="text-[11px] sm:text-xs text-pal-muted dark:text-pal-lilac">Da leggere</span>
+              <span className="text-[24px] sm:text-[28px] font-bold leading-none tabular-nums text-pal-royal dark:text-pal-amethyst">{unreadNewsCount}</span>
+            </button>
+            <button type="button" onClick={onOpenReadingStats} className={metricClass}>
+              <span className="text-[11px] sm:text-xs text-pal-muted dark:text-pal-lilac">Letti oggi</span>
+              <span className="text-[24px] sm:text-[28px] font-bold leading-none tabular-nums text-pal-deep dark:text-white">{trackingEnabled ? todayReading.articles : '—'}</span>
+            </button>
+            <button type="button" onClick={onOpenReadingStats} className={metricClass}>
+              <span className="text-[11px] sm:text-xs text-pal-muted dark:text-pal-lilac">Tempo oggi</span>
+              <span className="text-[21px] sm:text-[26px] font-bold leading-none tabular-nums text-pal-deep dark:text-white whitespace-nowrap">{trackingEnabled ? duration : '—'}</span>
+            </button>
+          </div>
+          {trackingEnabled && todayReading.articles + unreadNewsCount > 0 && <div role="progressbar" aria-label="Letture registrate oggi rispetto a letture di oggi e notizie ancora da leggere" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100} className="mt-3 mx-2 h-1.5 rounded-full bg-pal-lilac/45 dark:bg-white/10 overflow-hidden"><div className="h-full rounded-full bg-pal-royal dark:bg-pal-amethyst" style={{width: `${progress * 100}%`}}/></div>}
         </section>
+      );
+    }
+
+    if (sectionId === 'digest') {
+      if (!latestDigest) return null;
+      const date = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(latestDigest.createdAt));
+      return (
+        <button type="button" key="digest" onClick={() => onOpenDigest(latestDigest)}
+          className="w-full flex items-center gap-3 p-3.5 text-left rounded-2xl bg-pal-lilac/35 dark:bg-pal-amethyst/10 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/15 transition-colors">
+          <span className="w-10 h-10 rounded-xl bg-white/70 dark:bg-white/[0.06] text-pal-royal dark:text-pal-amethyst flex items-center justify-center shrink-0"><Newspaper className="w-5 h-5"/></span>
+          <span className="flex-1 min-w-0"><span className="block font-semibold text-sm text-pal-deep dark:text-white">{latestDigest.scheduled ? 'Il tuo digest' : 'Anteprima digest'}</span>
+            <span className="block text-xs text-pal-muted dark:text-pal-lilac mt-0.5">{date}{latestDigest.items.length > 0 ? ` · ${latestDigest.items.length} ${latestDigest.items.length === 1 ? 'notizia' : 'notizie'}` : ''}</span></span>
+          <ChevronRight className="w-4 h-4 text-pal-royal dark:text-pal-amethyst shrink-0"/>
+        </button>
       );
     }
 
@@ -415,8 +408,9 @@ export function TodayView({
               id="today-highlights-heading"
               className="font-editorial text-[20px] font-semibold tracking-tight text-pal-deep dark:text-white"
             >
-              Da non perdere
+              In evidenza
             </h2>
+            <span className="text-xs font-semibold text-pal-royal dark:text-pal-amethyst">Tutti</span>
             <ChevronRight className="w-5 h-5 text-pal-deep/70 dark:text-[#CFC8DA] shrink-0" />
           </button>
 
@@ -429,8 +423,8 @@ export function TodayView({
               {highlightItems.map(({ article, platform, keywordBoost }) => {
                 const isSaved = savedKeySet.has(article.articleKey);
                 return (
+                  <SwipeArticleCard key={article.articleKey} minimal read={readKeySet.has(article.articleKey)} saved={isSaved} onToggleRead={() => onToggleRead(article)} onToggleSave={() => onToggleSave(article)} onLongPress={() => onArticleActions(article)}>
                   <article
-                    key={article.articleKey}
                     className="flex items-start gap-3 px-4 sm:px-5 py-3.5"
                   >
                     <button
@@ -465,7 +459,9 @@ export function TodayView({
                         </div>
                       </div>
                     </button>
+                    <div className="flex flex-col shrink-0">
                     <button
+                      data-no-article-gesture
                       type="button"
                       onClick={() => onToggleSave(article)}
                       aria-label={isSaved ? 'Rimuovi dai salvati' : 'Salva articolo'}
@@ -477,7 +473,10 @@ export function TodayView({
                     >
                       <Bookmark className={`w-[19px] h-[19px] ${isSaved ? 'fill-current' : ''}`} />
                     </button>
+                    <button data-no-article-gesture type="button" aria-label="Altre azioni articolo" onClick={() => onArticleActions(article)} className="min-w-[40px] min-h-[36px] -mr-2 rounded-xl flex items-center justify-center text-pal-muted dark:text-pal-lilac"><MoreHorizontal className="w-5 h-5"/></button>
+                    </div>
                   </article>
+                  </SwipeArticleCard>
                 );
               })}
             </div>
@@ -487,6 +486,7 @@ export function TodayView({
     }
 
     if (sectionId === 'drops') {
+      if (amazonProducts.length === 0) return null;
       return (
         <section
           key="drops"
@@ -573,11 +573,12 @@ export function TodayView({
           </button>
           <div className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
             {socialItems.map(({ article, platform }) => (
+              <SwipeArticleCard key={article.articleKey} minimal read={readKeySet.has(article.articleKey)} saved={savedKeySet.has(article.articleKey)} onToggleRead={() => onToggleRead(article)} onToggleSave={() => onToggleSave(article)} onLongPress={() => onArticleActions(article)}>
+              <div className="flex items-center px-4 sm:px-5 gap-1">
               <button
-                key={article.articleKey}
                 type="button"
                 onClick={() => onOpenArticle(article)}
-                className="w-full flex items-center gap-3 px-4 sm:px-5 py-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="flex flex-1 min-w-0 items-center gap-3 py-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
               >
                 <SafeThumb
                   src={article.imageUrl}
@@ -599,6 +600,9 @@ export function TodayView({
                   </p>
                 </div>
               </button>
+              <button type="button" data-no-article-gesture aria-label="Altre azioni articolo" onClick={() => onArticleActions(article)} className="min-w-[36px] min-h-[44px] flex items-center justify-center text-pal-muted dark:text-pal-lilac"><MoreHorizontal className="w-5 h-5"/></button>
+              </div>
+              </SwipeArticleCard>
             ))}
           </div>
         </section>
@@ -628,11 +632,12 @@ export function TodayView({
           </button>
           <div className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
             {continueItems.map((art) => (
+              <SwipeArticleCard key={art.articleKey} minimal read={readKeySet.has(art.articleKey)} saved={savedKeySet.has(art.articleKey)} onToggleRead={() => onToggleRead(art)} onToggleSave={() => onToggleSave(art)} onLongPress={() => onArticleActions(art)}>
+              <div className="flex items-center px-4 sm:px-5 gap-1">
               <button
-                key={art.articleKey}
                 type="button"
                 onClick={() => onOpenArticle(art)}
-                className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                className="flex flex-1 min-w-0 items-center justify-between gap-3 py-3 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
               >
                 <div className="min-w-0 flex-1">
                   <p className="text-[14.5px] font-semibold text-pal-deep dark:text-[#F4EFFA] line-clamp-2 leading-snug">
@@ -644,6 +649,9 @@ export function TodayView({
                 </div>
                 <Bookmark className="w-4 h-4 fill-current text-pal-royal dark:text-[#D2B2F8] shrink-0" />
               </button>
+              <button type="button" data-no-article-gesture aria-label="Altre azioni articolo" onClick={() => onArticleActions(art)} className="min-w-[36px] min-h-[44px] flex items-center justify-center text-pal-muted dark:text-pal-lilac"><MoreHorizontal className="w-5 h-5"/></button>
+              </div>
+              </SwipeArticleCard>
             ))}
           </div>
         </section>
@@ -692,18 +700,8 @@ export function TodayView({
 
   return (
     <div className="space-y-4 pb-2">
-      {/* Header matching mockup */}
-      <header className="flex items-center justify-between gap-3 pt-1">
-        <div className="inline-flex items-center gap-2.5 min-w-0 select-none">
-          <AppIcon
-            width={40}
-            height={40}
-            className="h-10 w-10 rounded-2xl shadow-xs shrink-0 select-none"
-          />
-          <span className="font-editorial text-[20px] font-semibold tracking-tight text-pal-deep dark:text-white truncate">
-            FeedMiao
-          </span>
-        </div>
+      <header className="flex items-center justify-between gap-2 pt-1">
+        <h1 className="font-editorial text-[34px] sm:text-[38px] font-bold tracking-tight text-pal-deep dark:text-white">Oggi</h1>
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
@@ -729,17 +727,8 @@ export function TodayView({
           </button>
         </div>
       </header>
-
-      {/* Big Title & Date + Customize button */}
-      <div className="flex items-end justify-between gap-3 px-0.5 pt-1">
-        <div>
-          <h1 className="font-editorial text-[34px] sm:text-[38px] font-bold leading-none tracking-tight text-pal-deep dark:text-white">
-            Oggi
-          </h1>
-          <p className="mt-1.5 text-[14.5px] text-pal-muted dark:text-[#C5BCCF]">
-            {dateLabel}
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-2 px-0.5 -mt-2">
+        <p className="text-sm text-pal-muted dark:text-pal-lilac">{dateLabel}</p>
         <button
           type="button"
           onClick={() => setCustomizing((prev) => !prev)}

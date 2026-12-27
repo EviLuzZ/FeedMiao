@@ -61,6 +61,7 @@ export function SourcesHubView({
   const health = summarizeFeedHealth(feeds, feedStatuses);
 
   const visibleTabs = TAB_ITEMS.filter(({ id }) => {
+    if (id === activeTab) return true;
     if (id === 'telegram') return navVisibility?.telegram ?? true;
     if (id === 'youtube') return navVisibility?.youtube ?? true;
     if (id === 'amazon') return navVisibility?.amazon ?? true;

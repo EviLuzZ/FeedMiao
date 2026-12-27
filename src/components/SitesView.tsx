@@ -1,4 +1,4 @@
-import React, { type ReactNode, useMemo, useState } from 'react';
+import React, { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -34,6 +34,8 @@ import { SourceFavicon } from './ArticleImage';
 import { SectionEmptyState, SectionErrorBanner } from './SectionState';
 
 interface SitesViewProps {
+  addRequested?: boolean;
+  onAddRequestHandled?: () => void;
   feeds: FeedSource[];
   feedStatuses: Record<string, FeedFetchStatus>;
   lastSuccessMap?: Record<string, string>;
@@ -72,6 +74,8 @@ function extractHostSafe(rawUrl: string): string {
 }
 
 export function SitesView({
+  addRequested,
+  onAddRequestHandled,
   feeds,
   feedStatuses,
   lastSuccessMap,
@@ -89,6 +93,7 @@ export function SitesView({
 }: SitesViewProps) {
   const [activeCategory, setActiveCategory] = useState<string>('Tutte');
   const [addModalOpen, setAddModalOpen] = useState(false);
+  useEffect(() => { if (addRequested) { setAddModalOpen(true); onAddRequestHandled?.(); } }, [addRequested, onAddRequestHandled]);
   const [creatingCategory, setCreatingCategory] = useState(false);
   const [newCategoryInput, setNewCategoryInput] = useState('');
 

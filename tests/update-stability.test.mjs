@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { APP_VERSION } from '../src/lib/appInfo.ts';
 import { checkGitHubUpdate, getCachedUpdateCheck } from '../src/lib/appUpdater.ts';
 import { isWithinQuietHours } from '../src/lib/dashboardPrefs.ts';
 
@@ -19,10 +20,12 @@ async function withMockFetch(responses, run) {
   try { await run(); assert.equal(responses.length, 0); } finally { globalThis.fetch = original; }
 }
 test('updater accepts a stable APK', async () => {
-  await withMockFetch([response(release('2.0.2'))], async () => {
+  const [major, minor, patch] = APP_VERSION.split('.').map(Number);
+  const nextVersion = [major, minor, patch + 1].join('.');
+  await withMockFetch([response(release(nextVersion))], async () => {
     const result = await checkGitHubUpdate(repo);
     assert.equal(result.status, 'update-available');
-    assert.equal(result.release.version, '2.0.2');
+    assert.equal(result.release.version, nextVersion);
   });
 });
 test('updater ignores Windows-only, drafts and beta releases; selects latest stable APK', async () => {

@@ -24,6 +24,14 @@
 
 ---
 
+## Novità — 2.0.2
+
+- Opzioni raggruppate in Personalizzazione, Notizie, Gestione app e Supporto.
+- Aspetto e lettura in un’unica pagina con due schede; preferenze feed separate dalle attività in background.
+- Statistiche di lettura accessibili dall’icona in Oggi, con periodi 7/30 giorni e tutto lo storico disponibile, grafici e dettagli espandibili.
+- Registrazione e azzeramento delle statistiche in Dati e privacy. Gestione fonti dalla scheda Fonti; aggiornamento dell’app direttamente dal menu.
+- Mantiene impostazioni, dati e identificativo Android della versione precedente.
+
 ## Novità — 2.0.1
 
 - Orari di silenzio rispettati anche da notifiche Amazon, digest programmato e controlli in background.

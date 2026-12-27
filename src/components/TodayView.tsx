@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  BarChart3,
   AlertTriangle,
   ArrowDown,
   ArrowUp,
@@ -55,6 +56,7 @@ interface TodayViewProps {
   dashboardPrefs: DashboardPreferences;
   onUpdateDashboardPrefs: (next: DashboardPreferences) => void;
   onOpenSearch: () => void;
+  onOpenReadingStats: () => void;
   onOpenSettings: () => void;
   onOpenFeed: (platform?: 'all' | MediaPlatform) => void;
   onOpenSources: (tab?: 'rss' | 'telegram' | 'youtube' | 'amazon') => void;
@@ -226,6 +228,7 @@ export function TodayView({
   dashboardPrefs,
   onUpdateDashboardPrefs,
   onOpenSearch,
+  onOpenReadingStats,
   onOpenSettings,
   onOpenFeed,
   onOpenSources,
@@ -710,6 +713,10 @@ export function TodayView({
             className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-2xl text-pal-deep dark:text-[#ECE6F6] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
           >
             <Search className="w-[21px] h-[21px]" strokeWidth={1.9} />
+          </button>
+          <button type="button" onClick={onOpenReadingStats} aria-label="Statistiche di lettura" title="Statistiche di lettura"
+            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-2xl text-pal-royal dark:text-pal-amethyst hover:bg-pal-lilac/25 dark:hover:bg-white/[0.08] transition-colors">
+            <BarChart3 className="w-[21px] h-[21px]" strokeWidth={1.9} />
           </button>
           <button
             type="button"

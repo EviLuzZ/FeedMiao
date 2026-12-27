@@ -7,9 +7,8 @@ export type SettingsSubViewId =
   | 'cloud'
   | 'appearance'
   | 'reading'
+  | 'feedPreferences'
   | 'sources'
-  | 'sites'
-  | 'telegram'
   | 'notifications'
   | 'performance'
   | 'widget'
@@ -143,7 +142,6 @@ export function useAmoledEnabled(): boolean {
 export type AccountSubSection = 'menu' | 'profile' | 'devices' | 'delete';
 export type NotificationSubSection = 'menu' | 'tags' | 'digest' | 'quietHours';
 export type PerformanceSubSection = 'menu' | 'updates';
-export type ReadingSubSection = 'menu' | 'feedOrg' | 'muted';
 
 export interface SettingsSearchEntry {
   id: string;
@@ -154,78 +152,81 @@ export interface SettingsSearchEntry {
   accountSection?: AccountSubSection;
   notificationSection?: NotificationSubSection;
   performanceSection?: PerformanceSubSection;
-  readingSection?: ReadingSubSection;
+  anchorId?: string;
+  sourceTab?: 'rss' | 'telegram' | 'youtube' | 'amazon';
   keywords: readonly string[];
 }
 
 export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'appearance-theme',
+    anchorId: 'appearance-theme',
     title: 'Tema chiaro, scuro, AMOLED e automatico',
-    categoryLabel: 'Aspetto',
+    categoryLabel: 'Aspetto e lettura',
     description: 'Modalità chiara, scura, nero assoluto AMOLED o automatica',
     target: 'appearance',
     keywords: ['tema', 'chiaro', 'scuro', 'dark', 'light', 'amoled', 'nero', 'automatico', 'auto'],
   },
   {
     id: 'appearance-palette',
+    anchorId: 'appearance-palette',
     title: 'Palette colori e anteprima',
-    categoryLabel: 'Aspetto',
+    categoryLabel: 'Aspetto e lettura',
     description: 'Scegli i colori dell’app e visualizza l’anteprima dal vivo',
     target: 'appearance',
     keywords: ['palette', 'colori', 'viola', 'anteprima', 'aspetto'],
   },
   {
     id: 'appearance-navbar',
+    anchorId: 'appearance-navbar',
     title: 'Personalizzazione barra di navigazione',
-    categoryLabel: 'Aspetto',
+    categoryLabel: 'Aspetto e lettura',
     description: 'Mostra o nascondi Telegram, YouTube e Amazon',
     target: 'appearance',
     keywords: ['barra', 'navigazione', 'menu', 'nascondi', 'sezioni'],
   },
   {
     id: 'reading-font',
+    anchorId: 'reading-font',
     title: 'Dimensione e stile del font',
-    categoryLabel: 'Lettura e contenuti',
+    categoryLabel: 'Aspetto e lettura',
     description: 'Regola grandezza del testo e carattere tipografico',
     target: 'reading',
-    readingSection: 'menu',
     keywords: ['font', 'testo', 'scrittura', 'dimensione', 'carattere', 'lettura', 'grande', 'piccolo'],
   },
   {
     id: 'reading-density',
+    anchorId: 'reading-density',
     title: 'Densità delle notizie',
-    categoryLabel: 'Lettura e contenuti',
+    categoryLabel: 'Aspetto e lettura',
     description: 'Compatta, standard o immagini grandi nel feed',
     target: 'reading',
-    readingSection: 'menu',
     keywords: ['densita', 'compatta', 'standard', 'immagini grandi', 'layout', 'feed', 'card'],
   },
   {
     id: 'reading-voice',
+    anchorId: 'reading-voice',
     title: 'Voce di lettura ad alta voce (TTS)',
-    categoryLabel: 'Lettura e contenuti',
+    categoryLabel: 'Aspetto e lettura',
     description: 'Scegli voce italiana, velocità e sintesi vocale del dispositivo',
     target: 'reading',
-    readingSection: 'menu',
     keywords: ['voce', 'audio', 'tts', 'ascolta', 'sintesi', 'velocita', 'lettura'],
   },
   {
     id: 'reading-duplicates',
     title: 'Organizzazione feed e notizie duplicate',
-    categoryLabel: 'Lettura e contenuti',
+    categoryLabel: 'Preferenze feed',
     description: 'Raggruppa la stessa notizia pubblicata da più fonti',
-    target: 'reading',
-    readingSection: 'feedOrg',
+    target: 'feedPreferences',
     keywords: ['organizzazione feed', 'duplicati', 'raggruppa', 'simili', 'confronto', 'fonti', 'feed'],
   },
   {
     id: 'reading-muted',
+    anchorId: 'feed-filters',
     title: 'Parole da escludere',
-    categoryLabel: 'Lettura e contenuti',
+    categoryLabel: 'Preferenze feed',
     description: 'Filtra articoli contenenti parole indesiderate in titoli e anteprime',
-    target: 'reading',
-    readingSection: 'muted',
+    target: 'feedPreferences',
     keywords: ['escludi', 'escludere', 'nascondi', 'parole', 'filtri di esclusione', 'filtro', 'silenziate', 'spoiler', 'muted'],
   },
   {
@@ -257,7 +258,8 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     title: 'Siti RSS e categorie',
     categoryLabel: 'Fonti',
     description: 'Gestisci siti seguiti, aggiungi nuovi feed e categorie personalizzate',
-    target: 'sites',
+    target: 'sources',
+    sourceTab: 'rss',
     keywords: ['siti', 'rss', 'feed', 'fonti', 'categorie', 'aggiungi'],
   },
   {
@@ -265,16 +267,27 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     title: 'Canali Telegram',
     categoryLabel: 'Fonti',
     description: 'Gestisci canali pubblici, importazione e tag Telegram',
-    target: 'telegram',
+    target: 'sources',
+    sourceTab: 'telegram',
     keywords: ['telegram', 'canali', 'messaggi', 'tag'],
   },
   {
-    id: 'sources-hub',
-    title: 'YouTube, Amazon e gestione fonti',
+    id: 'sources-youtube',
+    title: 'Canali YouTube',
     categoryLabel: 'Fonti',
-    description: 'Accesso rapido a canali YouTube, prodotti Amazon e categorie',
+    description: 'Gestisci i canali YouTube',
     target: 'sources',
-    keywords: ['youtube', 'video', 'amazon', 'prezzi', 'prodotti', 'fonti', 'tag'],
+    sourceTab: 'youtube',
+    keywords: ['youtube', 'video', 'fonti'],
+  },
+  {
+    id: 'sources-amazon',
+    title: 'Prodotti Amazon',
+    categoryLabel: 'Fonti',
+    description: 'Gestisci prodotti e prezzi',
+    target: 'sources',
+    sourceTab: 'amazon',
+    keywords: ['amazon', 'prezzi', 'prodotti', 'fonti'],
   },
   {
     id: 'notifications-system',
@@ -315,7 +328,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'account-profile',
     title: 'Profilo e sincronizzazione cloud',
-    categoryLabel: 'Account',
+    categoryLabel: 'Account e sincronizzazione',
     description: 'Informazioni personali, accesso, sincronizzazione automatica ed elementi sincronizzati',
     target: 'cloud',
     accountSection: 'profile',
@@ -338,7 +351,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'account-devices',
     title: 'Dispositivi associati',
-    categoryLabel: 'Account',
+    categoryLabel: 'Account e sincronizzazione',
     description: 'Stato sessione del dispositivo attuale e sincronizzazione multi-dispositivo',
     target: 'cloud',
     accountSection: 'devices',
@@ -347,7 +360,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'account-signout',
     title: 'Disconnetti account',
-    categoryLabel: 'Account',
+    categoryLabel: 'Account e sincronizzazione',
     description: 'Esci dall’account su questo dispositivo',
     target: 'cloud',
     accountSection: 'menu',
@@ -356,20 +369,29 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'account-delete',
     title: 'Elimina account',
-    categoryLabel: 'Account',
+    categoryLabel: 'Account e sincronizzazione',
     description: 'Cancellazione definitiva dell’account e dei dati sincronizzati',
     target: 'cloud',
     accountSection: 'delete',
     keywords: ['elimina', 'cancella', 'rimuovi', 'account', 'eliminazione', 'chiudi'],
   },
   {
+    id: 'feed-refresh',
+    anchorId: 'feed-refresh',
+    title: 'Aggiornamento automatico delle notizie',
+    categoryLabel: 'Preferenze feed',
+    description: 'Frequenza ad app aperta e aggiornamento manuale',
+    target: 'feedPreferences',
+    keywords: ['aggiornamento automatico', 'frequenza', 'notizie', 'feed', 'manuale'],
+  },
+  {
     id: 'performance-updates',
-    title: 'Aggiornamenti automatici e app chiusa',
+    title: 'Attività in background e app chiusa',
     categoryLabel: 'Prestazioni e batteria',
-    description: 'Frequenza in app, controllo in background, solo sotto Wi-Fi e prezzi Amazon',
+    description: 'Controllo in background, solo sotto Wi-Fi e prezzi Amazon',
     target: 'performance',
     performanceSection: 'updates',
-    keywords: ['aggiornamenti', 'aggiornamento automatico', 'frequenza', 'app chiusa', 'background', 'wifi', 'wi-fi', 'amazon', 'prezzi', 'smartwatch'],
+    keywords: ['frequenza', 'app chiusa', 'background', 'wifi', 'wi-fi', 'amazon', 'prezzi', 'smartwatch'],
   },
   {
     id: 'performance-battery',
@@ -383,10 +405,19 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'reading-stats',
     title: 'Statistiche di lettura',
-    categoryLabel: 'Statistiche di lettura',
+    categoryLabel: 'Oggi',
     description: 'Tempo di lettura, categorie preferite, fonti più lette e cronologia',
     target: 'stats',
     keywords: ['statistiche', 'tempo', 'lettura', 'grafici', 'cronologia', 'categorie', 'fonti'],
+  },
+  {
+    id: 'data-reading-tracking',
+    anchorId: 'reading-tracking',
+    title: 'Registrazione e azzeramento statistiche',
+    categoryLabel: 'Dati e privacy',
+    description: 'Attiva la registrazione locale o azzera statistiche di lettura',
+    target: 'dataPrivacy',
+    keywords: ['statistiche', 'azzera', 'reset', 'tracking', 'privacy', 'lettura'],
   },
   {
     id: 'data-backup-json',
@@ -438,8 +469,8 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   },
   {
     id: 'about-updates',
-    title: 'Aggiornamenti app e versione',
-    categoryLabel: 'Informazioni e assistenza',
+    title: 'Aggiornamento app e versione',
+    categoryLabel: 'Aggiornamento app',
     description: 'Verifica nuove versioni e stato dell’installazione',
     target: 'updates',
     keywords: ['aggiornamenti', 'versione', 'apk', 'github', 'release', 'update'],

@@ -71,7 +71,8 @@ export type ActiveView =
   | 'youtube'
   | 'amazon'
   | 'alerts'
-  | 'settings';
+  | 'settings'
+  | 'readingStats';
 export type ThemeMode = 'light' | 'dark' | 'auto';
 export type DesignStyle = 'minimal' | 'drawer';
 export type ColorPalette =

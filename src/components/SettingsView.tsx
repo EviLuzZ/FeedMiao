@@ -1,10 +1,9 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  BarChart3,
+  RefreshCw,
   BatteryCharging,
   Bell,
-  BookOpen,
   Check,
   ChevronRight,
   Circle,
@@ -17,24 +16,16 @@ import {
   Search,
   Smartphone,
   Sun,
-  Trash2,
   UserCircle2,
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { CloudSyncStatus } from '../hooks/useCloudSync';
-import {
-  computeReadingStats,
-  type ComputedReadingStats,
-  type ReadingSession,
-  type StatsRange,
-} from '../hooks/useReadingStats';
+import type { ReadingSession } from '../hooks/useReadingStats';
 import {
   COLOR_PALETTE_OPTIONS,
   FONT_PRESET_OPTIONS,
   TEXT_SIZE_OPTIONS,
-  formatDurationIt,
-  formatRelativeTimeIt,
   type Article,
   type ColorPalette,
   type FeedSource,
@@ -64,14 +55,11 @@ import {
   useAmoledEnabled,
   type AccountSubSection,
   type NotificationSubSection,
-  type PerformanceSubSection,
-  type ReadingSubSection,
   type SettingsSubViewId,
 } from '../lib/settingsPrefs';
 import type { NavVisibility } from '../lib/statusFormatting';
 import type { TtsRate, TtsVoiceId } from '../lib/tts';
 import { AppUpdateView } from './AppUpdateView';
-import { SourceFavicon } from './ArticleImage';
 import { BugReportView } from './BugReportView';
 import { CloudSyncView } from './CloudSyncView';
 import { AppIcon } from './FeedMiaoLogo';
@@ -80,12 +68,11 @@ import { PerformanceBatteryView } from './PerformanceBatteryView';
 import { SettingsAboutView } from './SettingsAboutView';
 import { SettingsDataPrivacyView } from './SettingsDataPrivacyView';
 import { SettingsReadingView } from './SettingsReadingView';
-import { SettingsSourcesView } from './SettingsSourcesView';
+import { FeedPreferencesView } from './FeedPreferencesView';
 import { SettingsWidgetView } from './SettingsWidgetView';
 
 interface SettingsViewProps {
   sessions: ReadingSession[];
-  allTimeSummary?: ComputedReadingStats;
   trackingEnabled: boolean;
   onToggleTracking: (enabled: boolean) => void;
   onClearStats: () => void;
@@ -109,8 +96,6 @@ interface SettingsViewProps {
   onSetTtsDeviceVoiceUri: (uri: string) => void;
   ttsRate: TtsRate;
   onSetTtsRate: (rate: TtsRate) => void;
-  onOpenFeedView: () => void;
-  customCategoriesCount: number;
   notificationSettings: NotificationSettings;
   onUpdateNotificationSettings: (next: NotificationSettings) => void;
   notificationHistory: TagNotificationItem[];
@@ -134,16 +119,9 @@ interface SettingsViewProps {
   onUpdateMutedKeywords?: (next: string[]) => void;
   groupDuplicates?: boolean;
   onToggleGroupDuplicates?: (enabled: boolean) => void;
-  renderSites: (onBack: () => void) => ReactNode;
-  renderTelegram: (onBack: () => void) => ReactNode;
-  telegramChannelCount: number;
-  telegramActiveCount: number;
-  telegramTagCount: number;
-  youtubeCount?: number;
-  amazonCount?: number;
-  onOpenYouTubeSources?: () => void;
-  onOpenAmazonSources?: () => void;
-  initialSubView?: 'main' | 'sites' | 'telegram' | 'notifications' | 'cloud';
+  onOpenSources: (tab: 'rss' | 'telegram' | 'youtube' | 'amazon') => void;
+  onOpenReadingStats: () => void;
+  initialSubView?: 'main' | 'notifications' | 'cloud';
   navigationNonce?: number;
   cloudSync?: {
     authReady: boolean;
@@ -174,20 +152,6 @@ interface SettingsViewProps {
   };
   showAppIcon?: boolean;
 }
-
-const RANGE_OPTIONS: Array<{ id: StatsRange; label: string }> = [
-  { id: '7d', label: '7 giorni' },
-  { id: '30d', label: '30 giorni' },
-  { id: 'all', label: 'Tutto' },
-];
-
-const CHART_SHADES = [
-  'var(--pal-royal)',
-  'var(--pal-amethyst)',
-  'var(--pal-deep)',
-  'var(--pal-lilac)',
-  'var(--pal-muted)',
-];
 
 function MinimalSubHeader({
   title,
@@ -262,7 +226,6 @@ function SettingsMenuRow({
 
 export function SettingsView({
   sessions,
-  allTimeSummary: externalAllTimeSummary,
   trackingEnabled,
   onToggleTracking,
   onClearStats,
@@ -285,8 +248,6 @@ export function SettingsView({
   onSetTtsDeviceVoiceUri,
   ttsRate,
   onSetTtsRate,
-  onOpenFeedView,
-  customCategoriesCount,
   notificationSettings,
   onUpdateNotificationSettings,
   notificationHistory,
@@ -310,15 +271,8 @@ export function SettingsView({
   onUpdateMutedKeywords,
   groupDuplicates,
   onToggleGroupDuplicates,
-  renderSites,
-  renderTelegram,
-  telegramChannelCount,
-  telegramActiveCount,
-  telegramTagCount,
-  youtubeCount = 0,
-  amazonCount = 0,
-  onOpenYouTubeSources,
-  onOpenAmazonSources,
+  onOpenSources,
+  onOpenReadingStats,
   initialSubView = 'main',
   navigationNonce = 0,
   cloudSync,
@@ -329,14 +283,10 @@ export function SettingsView({
   const [accountInitialSection, setAccountInitialSection] = useState<AccountSubSection>('menu');
   const [notificationInitialSection, setNotificationInitialSection] =
     useState<NotificationSubSection>('menu');
-  const [performanceInitialSection, setPerformanceInitialSection] =
-    useState<PerformanceSubSection>('menu');
-  const [readingInitialSection, setReadingInitialSection] = useState<ReadingSubSection>('menu');
   const [searchQuery, setSearchQuery] = useState('');
+  const [anchorId, setAnchorId] = useState<string | null>(null);
   const amoledEnabled = useAmoledEnabled();
 
-  const [range, setRange] = useState<StatsRange>('30d');
-  const [confirmReset, setConfirmReset] = useState(false);
   const [recordedErrorCount, setRecordedErrorCount] = useState<number>(
     () => readErrorLogs().length
   );
@@ -354,23 +304,18 @@ export function SettingsView({
     options?: {
       accountSection?: AccountSubSection;
       notificationSection?: NotificationSubSection;
-      performanceSection?: PerformanceSubSection;
-      readingSection?: ReadingSubSection;
+      anchorId?: string;
     }
   ) => {
     setAccountInitialSection(options?.accountSection ?? 'menu');
     setNotificationInitialSection(options?.notificationSection ?? 'menu');
-    setPerformanceInitialSection(options?.performanceSection ?? 'menu');
-    setReadingInitialSection(options?.readingSection ?? 'menu');
+    setAnchorId(options?.anchorId ?? null);
     setReturnTarget(parent);
     setSubView(next);
   };
 
   const handleBackFromChild = () => {
     if (
-      subView === 'sites' ||
-      subView === 'telegram' ||
-      subView === 'stats' ||
       subView === 'updates' ||
       subView === 'bugReport'
     ) {
@@ -384,14 +329,16 @@ export function SettingsView({
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [subView]);
+    if (!anchorId || subView === 'main') return;
+    const frame = requestAnimationFrame(() => document.getElementById(anchorId)?.scrollIntoView({ block: 'start' }));
+    return () => cancelAnimationFrame(frame);
+  }, [subView, anchorId]);
 
   useEffect(() => {
     if (navigationNonce > 0) {
+      setAnchorId(null);
       setAccountInitialSection('menu');
       setNotificationInitialSection('menu');
-      setPerformanceInitialSection('menu');
-      setReadingInitialSection('menu');
       setReturnTarget('main');
       setSubView(initialSubView);
     }
@@ -438,62 +385,6 @@ export function SettingsView({
           : 'Automatico'
         : 'Chiaro';
 
-  const allTimeSummary = useMemo(
-    () => externalAllTimeSummary ?? computeReadingStats(sessions, 'all'),
-    [externalAllTimeSummary, sessions]
-  );
-
-  const stats = useMemo(
-    () => (range === 'all' ? allTimeSummary : computeReadingStats(sessions, range)),
-    [sessions, range, allTimeSummary]
-  );
-
-  const feedFaviconById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const f of feeds) map.set(f.id, f.faviconUrl);
-    return map;
-  }, [feeds]);
-
-  const maxDailySeconds = useMemo(
-    () => Math.max(60, ...stats.dailyActivity.map((d) => d.seconds)),
-    [stats.dailyActivity]
-  );
-
-  const trendChart = useMemo(() => {
-    const pts = stats.dailyActivity.map((day, idx) => {
-      const x = (idx + 0.5) * (280 / 7);
-      const ratio = Math.min(1, day.seconds / maxDailySeconds);
-      const y = 110 - ratio * 98;
-      return { x, y, seconds: day.seconds };
-    });
-    const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-    return { pts, poly };
-  }, [stats.dailyActivity, maxDailySeconds]);
-
-  const donutSegments = useMemo(() => {
-    const radius = 56;
-    const circumference = 2 * Math.PI * radius;
-    const topCats = stats.byCategory.slice(0, 5);
-    const totalShownSec = topCats.reduce((acc, c) => acc + c.seconds, 0);
-    if (totalShownSec <= 0) return [];
-
-    let offset = 0;
-    return topCats.map((cat, idx) => {
-      const fraction = cat.seconds / totalShownSec;
-      const dashLength = Math.max(3, fraction * circumference);
-      const seg = {
-        category: cat.category,
-        seconds: cat.seconds,
-        percentage: cat.percentage,
-        color: CHART_SHADES[idx % CHART_SHADES.length],
-        dashArray: `${dashLength} ${circumference - dashLength}`,
-        dashOffset: -offset,
-      };
-      offset += dashLength;
-      return seg;
-    });
-  }, [stats.byCategory]);
-
   const searchResults = useMemo(() => searchSettingsCatalog(searchQuery), [searchQuery]);
 
   /* -------------------------------------------------------------------------- */
@@ -528,6 +419,20 @@ export function SettingsView({
     );
   }
 
+  const appearanceReadingHeader = (
+    <>
+      <MinimalSubHeader title="Aspetto e lettura" onBack={() => setSubView('main')} />
+      <div role="group" aria-label="Aspetto e lettura" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-pal-lilac/30 dark:bg-pal-dark-card">
+        {(['appearance', 'reading'] as const).map(tab => (
+          <button key={tab} type="button" aria-pressed={subView === tab} onClick={() => navigateTo(tab)}
+            className={`min-h-[40px] rounded-lg text-sm font-semibold ${subView === tab ? 'bg-pal-royal text-white dark:bg-pal-amethyst dark:text-pal-dark-bg' : 'text-pal-muted dark:text-pal-lilac'}`}>
+            {tab === 'appearance' ? 'Aspetto' : 'Lettura'}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+
   if (subView === 'appearance') {
     type VisualThemeId = 'light' | 'dark' | 'amoled' | 'auto';
     const activeVisualTheme: VisualThemeId =
@@ -560,7 +465,7 @@ export function SettingsView({
 
     return (
       <section className="max-w-2xl mx-auto space-y-5 pb-6">
-        <MinimalSubHeader title="Aspetto" onBack={() => setSubView('main')} />
+        {appearanceReadingHeader}
 
         {/* ANTEPRIMA */}
         <div className="space-y-1.5">
@@ -617,7 +522,7 @@ export function SettingsView({
 
         {/* TEMA */}
         <div className="space-y-1.5">
-          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
+          <h2 id="appearance-theme" className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
             Tema
           </h2>
           <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
@@ -692,7 +597,7 @@ export function SettingsView({
         {/* PALETTE COLORI */}
         <div className="space-y-1.5">
           <div className="px-1 flex items-center justify-between gap-2">
-            <h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
+            <h2 id="appearance-palette" className="text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
               Palette colori
             </h2>
             <span className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac/80 truncate">
@@ -756,7 +661,7 @@ export function SettingsView({
         {/* BARRA DI NAVIGAZIONE */}
         {navVisibility && onUpdateNavVisibility && (
           <div className="space-y-1.5">
-            <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
+            <h2 id="appearance-navbar" className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
               Barra di navigazione
             </h2>
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
@@ -832,7 +737,7 @@ export function SettingsView({
   if (subView === 'reading') {
     return (
       <SettingsReadingView
-        initialSection={readingInitialSection}
+        header={appearanceReadingHeader}
         textSize={textSize}
         onSetTextSize={onSetTextSize}
         fontPreset={fontPreset}
@@ -842,43 +747,15 @@ export function SettingsView({
         onSetTtsDeviceVoiceUri={onSetTtsDeviceVoiceUri}
         ttsRate={ttsRate}
         onSetTtsRate={onSetTtsRate}
-        groupDuplicates={groupDuplicates}
-        onToggleGroupDuplicates={onToggleGroupDuplicates}
-        mutedKeywords={mutedKeywords}
-        onUpdateMutedKeywords={onUpdateMutedKeywords}
-        onBack={() => setSubView('main')}
       />
     );
   }
 
-  if (subView === 'sources') {
-    return (
-      <SettingsSourcesView
-        feeds={feeds}
-        telegramChannelCount={telegramChannelCount}
-        telegramActiveCount={telegramActiveCount}
-        telegramTagCount={telegramTagCount}
-        youtubeCount={youtubeCount}
-        amazonCount={amazonCount}
-        availableCategoriesCount={availableCategories.length}
-        customCategoriesCount={customCategoriesCount}
-        rssAlertTagsCount={notificationSettings.tags.length}
-        onOpenSites={() => navigateTo('sites', 'sources')}
-        onOpenTelegram={() => navigateTo('telegram', 'sources')}
-        onOpenYouTube={onOpenYouTubeSources}
-        onOpenAmazon={onOpenAmazonSources}
-        onOpenNotifications={() => navigateTo('notifications', 'sources')}
-        onBack={() => setSubView('main')}
-      />
-    );
-  }
-
-  if (subView === 'sites') {
-    return <>{renderSites(handleBackFromChild)}</>;
-  }
-
-  if (subView === 'telegram') {
-    return <>{renderTelegram(handleBackFromChild)}</>;
+  if (subView === 'feedPreferences') {
+    return <FeedPreferencesView settings={notificationSettings} onUpdateSettings={onUpdateNotificationSettings}
+      loading={loadingFeeds} lastUpdated={lastUpdated} onRefresh={onRefreshFeeds}
+      groupDuplicates={groupDuplicates ?? false} onToggleGroupDuplicates={onToggleGroupDuplicates}
+      mutedKeywords={mutedKeywords ?? []} onUpdateMutedKeywords={onUpdateMutedKeywords} onBack={handleBackFromChild} />;
   }
 
   if (subView === 'notifications') {
@@ -903,16 +780,9 @@ export function SettingsView({
   if (subView === 'performance') {
     return (
       <PerformanceBatteryView
-        initialSection={performanceInitialSection}
         notificationSettings={notificationSettings}
         onUpdateNotificationSettings={onUpdateNotificationSettings}
         lastFeedSuccessAt={lastUpdated}
-        loadingFeeds={loadingFeeds}
-        onRefreshFeeds={onRefreshFeeds}
-        savedCount={savedCount}
-        offlineArticlesCount={articles.length}
-        onAfterClearCache={onAfterClearCache}
-        onOpenDataPrivacy={() => navigateTo('dataPrivacy', 'main')}
         onBack={() => setSubView('main')}
       />
     );
@@ -947,6 +817,10 @@ export function SettingsView({
   if (subView === 'dataPrivacy') {
     return (
       <SettingsDataPrivacyView
+        trackingEnabled={trackingEnabled}
+        onToggleTracking={onToggleTracking}
+        readingSessionsCount={sessions.length}
+        onClearStats={onClearStats}
         feeds={feeds}
         articlesCount={articles.length}
         savedCount={savedCount}
@@ -961,451 +835,11 @@ export function SettingsView({
     );
   }
 
-  if (subView === 'stats') {
-    return (
-      <section className="max-w-2xl mx-auto space-y-5 pb-6">
-        <MinimalSubHeader
-          title="Statistiche di lettura"
-          onBack={() => {
-            setConfirmReset(false);
-            handleBackFromChild();
-          }}
-        />
-
-        {/* Intervallo */}
-        <div
-          role="radiogroup"
-          aria-label="Intervallo statistiche"
-          className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08]"
-        >
-          {RANGE_OPTIONS.map((opt) => {
-            const active = range === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => setRange(opt.id)}
-                className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                  active
-                    ? 'bg-pal-royal text-white dark:bg-pal-amethyst dark:text-pal-dark-bg'
-                    : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* RIEPILOGO */}
-        <div className="space-y-1.5">
-          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-            Riepilogo
-          </h2>
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden grid grid-cols-2 sm:grid-cols-4">
-            <div className="p-4 border-b border-r sm:border-b-0 border-pal-lilac/40 dark:border-white/[0.07]">
-              <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac/80">
-                Tempo di lettura
-              </p>
-              <p className="mt-1 font-mono tabular-nums text-lg font-semibold text-pal-deep dark:text-pal-mist">
-                {stats.totalSeconds > 0 ? formatDurationIt(stats.totalSeconds) : '0 min'}
-              </p>
-            </div>
-            <div className="p-4 border-b sm:border-b-0 sm:border-r border-pal-lilac/40 dark:border-white/[0.07]">
-              <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac/80">
-                Articoli letti
-              </p>
-              <p className="mt-1 font-mono tabular-nums text-lg font-semibold text-pal-deep dark:text-pal-mist">
-                {stats.uniqueArticles}
-              </p>
-            </div>
-            <div className="p-4 border-r border-pal-lilac/40 dark:border-white/[0.07]">
-              <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac/80">
-                Media articolo
-              </p>
-              <p className="mt-1 font-mono tabular-nums text-lg font-semibold text-pal-deep dark:text-pal-mist">
-                {stats.avgSecondsPerArticle > 0 ? formatDurationIt(stats.avgSecondsPerArticle) : '—'}
-              </p>
-            </div>
-            <div className="p-4">
-              <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac/80">
-                Più letta
-              </p>
-              <p className="mt-1 font-editorial text-base font-semibold text-pal-royal dark:text-pal-amethyst truncate">
-                {stats.topCategory || '—'}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* ANDAMENTO */}
-        <div className="space-y-1.5">
-          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-            Andamento
-          </h2>
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden divide-y divide-pal-lilac/40 dark:divide-white/[0.07]">
-            <div className="p-4">
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist">
-                  Ultimi 7 giorni
-                </p>
-                <span className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac/80">
-                  {stats.activeDays} {stats.activeDays === 1 ? 'giorno attivo' : 'giorni attivi'}
-                </span>
-              </div>
-
-              <div className="mt-4 flex gap-2.5 items-stretch">
-                <div
-                  aria-hidden="true"
-                  className="flex flex-col justify-between pb-6 pt-3 text-[10px] font-mono tabular-nums text-pal-subtle dark:text-pal-amethyst text-right w-7 shrink-0"
-                >
-                  <span>{Math.max(1, Math.round(maxDailySeconds / 60))}m</span>
-                  <span>{Math.max(1, Math.round(maxDailySeconds / 120))}m</span>
-                  <span>0m</span>
-                </div>
-
-                <div className="relative flex-1 min-w-0">
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 top-3 bottom-6 flex flex-col justify-between"
-                  >
-                    <div className="border-t border-dashed border-pal-lilac/55 dark:border-white/[0.08]" />
-                    <div className="border-t border-dashed border-pal-lilac/55 dark:border-white/[0.08]" />
-                    <div className="border-t border-pal-lilac/75 dark:border-white/[0.12]" />
-                  </div>
-
-                  <svg
-                    viewBox="0 0 280 112"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 top-3 h-[112px] w-full z-20 overflow-visible"
-                  >
-                    <polyline
-                      fill="none"
-                      stroke="var(--pal-royal)"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      points={trendChart.poly}
-                      className="dark:stroke-pal-amethyst opacity-80"
-                    />
-                    {trendChart.pts.map((p, i) => (
-                      <circle
-                        key={i}
-                        cx={p.x}
-                        cy={p.y}
-                        r={p.seconds > 0 ? 3.5 : 2.5}
-                        className={
-                          p.seconds > 0
-                            ? 'fill-pal-royal dark:fill-pal-mist'
-                            : 'fill-pal-lilac dark:fill-pal-amethyst/45'
-                        }
-                      />
-                    ))}
-                  </svg>
-
-                  <div
-                    className="relative z-10 grid grid-cols-7 gap-2 items-end h-[148px] pt-3"
-                    aria-label="Grafico tempo di lettura negli ultimi 7 giorni"
-                  >
-                    {stats.dailyActivity.map((day, idx) => {
-                      const heightPct =
-                        day.seconds > 0
-                          ? Math.max(10, Math.round((day.seconds / maxDailySeconds) * 100))
-                          : 3;
-                      const isToday = idx === stats.dailyActivity.length - 1;
-                      return (
-                        <div
-                          key={day.dateKey}
-                          className="flex flex-col items-center justify-end h-full gap-1.5"
-                          title={`${day.dayLabel}: ${formatDurationIt(day.seconds)} · ${day.articles} articoli`}
-                        >
-                          <div className="w-full flex-1 flex items-end px-0.5">
-                            <div
-                              style={{ height: `${heightPct}%` }}
-                              className={`w-full rounded-t-md transition-all duration-300 ${
-                                day.seconds === 0
-                                  ? 'bg-pal-lilac/35 dark:bg-white/[0.08]'
-                                  : isToday
-                                    ? 'bg-pal-royal/30 dark:bg-pal-amethyst/35'
-                                    : 'bg-pal-amethyst/25 dark:bg-pal-amethyst/22'
-                              }`}
-                            />
-                          </div>
-                          <span
-                            className={`text-[11px] font-medium h-5 flex items-center ${
-                              isToday
-                                ? 'text-pal-deep dark:text-pal-mist font-semibold'
-                                : 'text-pal-muted dark:text-pal-lilac'
-                            }`}
-                          >
-                            {day.dayLabel}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4">
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist">
-                  Categorie lette
-                </p>
-                <span className="text-xs text-pal-muted dark:text-pal-lilac/80">Per tempo speso</span>
-              </div>
-
-              <div className="mt-4 flex flex-col sm:flex-row items-center gap-5">
-                <div className="relative w-32 h-32 shrink-0">
-                  <svg
-                    viewBox="0 0 144 144"
-                    className="w-full h-full -rotate-90"
-                    role="img"
-                    aria-label="Grafico a ciambella delle categorie lette"
-                  >
-                    <circle
-                      cx="72"
-                      cy="72"
-                      r="56"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="18"
-                      className="text-pal-lilac/35 dark:text-white/[0.08]"
-                    />
-                    {donutSegments.map((seg) => (
-                      <circle
-                        key={seg.category}
-                        cx="72"
-                        cy="72"
-                        r="56"
-                        fill="none"
-                        stroke={seg.color}
-                        strokeWidth="18"
-                        strokeDasharray={seg.dashArray}
-                        strokeDashoffset={seg.dashOffset}
-                        strokeLinecap="butt"
-                      />
-                    ))}
-                  </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-3">
-                    <span className="font-mono tabular-nums text-sm font-semibold text-pal-deep dark:text-pal-mist">
-                      {stats.totalSeconds > 0 ? formatDurationIt(stats.totalSeconds) : '0 min'}
-                    </span>
-                    <span className="text-[10px] text-pal-muted dark:text-pal-lilac">totale</span>
-                  </div>
-                </div>
-
-                {donutSegments.length > 0 ? (
-                  <div className="w-full flex-1 space-y-2 min-w-0">
-                    {donutSegments.map((seg) => (
-                      <div
-                        key={seg.category}
-                        className="flex items-center justify-between gap-2 text-xs"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            aria-hidden="true"
-                            style={{ backgroundColor: seg.color }}
-                            className="w-2.5 h-2.5 rounded-xs shrink-0"
-                          />
-                          <span className="font-medium text-pal-deep dark:text-pal-mist truncate">
-                            {seg.category}
-                          </span>
-                        </div>
-                        <span className="font-mono tabular-nums text-pal-muted dark:text-pal-lilac/80 shrink-0">
-                          {seg.percentage}% · {formatDurationIt(seg.seconds)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="w-full flex-1 space-y-2.5 text-center sm:text-left">
-                    <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac/80">
-                      Il grafico si aggiorna automaticamente appena leggi il primo articolo dal tuo feed.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={onOpenFeedView}
-                      className="inline-flex items-center min-h-[42px] px-4 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-xs font-semibold text-white dark:text-pal-dark-bg"
-                    >
-                      Vai al feed
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* FONTI E CRONOLOGIA */}
-        {stats.totalSessions > 0 &&
-          (stats.bySource.length > 0 || stats.recentSessions.length > 0) && (
-            <div className="space-y-1.5">
-              <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-                Fonti e cronologia
-              </h2>
-              <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden divide-y divide-pal-lilac/40 dark:divide-white/[0.07]">
-                {stats.bySource.length > 0 && (
-                  <div className="p-4">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist">
-                        Siti più letti
-                      </p>
-                      <span className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac/80">
-                        {stats.bySource.length} {stats.bySource.length === 1 ? 'fonte' : 'fonti'}
-                      </span>
-                    </div>
-
-                    <div className="mt-2.5 divide-y divide-pal-lilac/40 dark:divide-white/[0.06]">
-                      {stats.bySource.slice(0, 6).map((src) => (
-                        <div
-                          key={src.feedId || src.sourceName}
-                          className="py-2.5 flex items-center justify-between gap-3"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <SourceFavicon
-                              src={feedFaviconById.get(src.feedId) || ''}
-                              name={src.sourceName}
-                              size="md"
-                            />
-                            <div className="min-w-0">
-                              <p className="text-sm font-medium text-pal-deep dark:text-pal-mist truncate">
-                                {src.sourceName}
-                              </p>
-                              <p className="text-[11px] text-pal-muted dark:text-pal-lilac/80">
-                                {src.category} · {src.articles}{' '}
-                                {src.articles === 1 ? 'articolo' : 'articoli'}
-                              </p>
-                            </div>
-                          </div>
-                          <span className="text-xs font-mono tabular-nums font-semibold text-pal-royal dark:text-pal-amethyst shrink-0">
-                            {formatDurationIt(src.seconds)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {stats.recentSessions.length > 0 && (
-                  <div className="p-4">
-                    <p className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist">
-                      Letture recenti
-                    </p>
-                    <div className="mt-2.5 divide-y divide-pal-lilac/40 dark:divide-white/[0.06]">
-                      {stats.recentSessions.slice(0, 5).map((item) => (
-                        <div key={item.id} className="py-2.5 space-y-0.5">
-                          <p className="text-sm font-medium text-pal-deep dark:text-pal-mist line-clamp-2 leading-snug">
-                            {item.title}
-                          </p>
-                          <p className="text-[11px] text-pal-muted dark:text-pal-lilac/80">
-                            {item.sourceName} · {formatDurationIt(item.durationSec)} ·{' '}
-                            {formatRelativeTimeIt(item.startedAt)}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-        {/* REGISTRAZIONE */}
-        <div className="space-y-1.5">
-          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-            Registrazione
-          </h2>
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-            <div className="px-4 py-3 min-h-[58px] flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist leading-snug">
-                  Registra statistiche di lettura
-                </p>
-                <p className="text-[12px] text-pal-muted dark:text-pal-lilac/80">
-                  Salva tempi e argomenti letti solo in locale sul dispositivo.
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={trackingEnabled}
-                aria-label="Attiva registrazione statistiche di lettura"
-                onClick={() => onToggleTracking(!trackingEnabled)}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst ${
-                  trackingEnabled
-                    ? 'bg-pal-royal dark:bg-pal-amethyst'
-                    : 'bg-pal-lilac/80 dark:bg-white/[0.18]'
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 rounded-full bg-white dark:bg-pal-dark-bg shadow-xs transition-transform ${
-                    trackingEnabled ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-                />
-              </button>
-            </div>
-
-            {sessions.length > 0 && (
-              confirmReset ? (
-                <div className="px-4 py-3.5 space-y-2.5 bg-rose-50/40 dark:bg-rose-500/[0.05]">
-                  <p className="text-xs leading-relaxed text-pal-deep dark:text-pal-mist">
-                    Vuoi eliminare tutta la cronologia e i tempi di lettura salvati?
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClearStats();
-                        setConfirmReset(false);
-                      }}
-                      className="flex-1 min-h-[44px] px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors"
-                    >
-                      Conferma azzeramento
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmReset(false)}
-                      className="min-h-[44px] px-4 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/70 dark:border-white/[0.1] text-xs font-medium text-pal-muted dark:text-pal-lilac"
-                    >
-                      Annulla
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmReset(true)}
-                  className="w-full px-4 py-3 min-h-[50px] hover:bg-rose-50/70 dark:hover:bg-rose-500/[0.08] flex items-center gap-3.5 text-left transition-colors"
-                >
-                  <Trash2
-                    className="w-[19px] h-[19px] text-rose-600 dark:text-rose-400 shrink-0"
-                    strokeWidth={1.8}
-                  />
-                  <span className="text-[14.5px] font-medium text-rose-600 dark:text-rose-400">
-                    Azzera statistiche
-                  </span>
-                </button>
-              )
-            )}
-          </div>
-        </div>
-      </section>
-    );
-  }
-
   if (subView === 'about') {
     return (
       <SettingsAboutView
         installedVersion={installedVersion}
-        savedGitHubRepo={savedGitHubRepo}
-        updateCheck={updateCheck}
         recordedErrorCount={recordedErrorCount}
-        onOpenUpdates={() => navigateTo('updates', 'about')}
         onOpenBugReport={() => navigateTo('bugReport', 'about')}
         onBack={() => setSubView('main')}
       />
@@ -1513,11 +947,12 @@ export function SettingsView({
                   type="button"
                   onClick={() => {
                     setSearchQuery('');
+                    if (entry.target === 'sources') { onOpenSources(entry.sourceTab ?? 'rss'); return; }
+                    if (entry.target === 'stats') { onOpenReadingStats(); return; }
                     navigateTo(entry.target, 'main', {
                       accountSection: entry.accountSection,
                       notificationSection: entry.notificationSection,
-                      performanceSection: entry.performanceSection,
-                      readingSection: entry.readingSection,
+                      anchorId: entry.anchorId,
                     });
                   }}
                   className="w-full px-4 py-3 min-h-[56px] hover:bg-pal-mist/60 dark:hover:bg-white/[0.04] flex items-center justify-between gap-3 text-left transition-colors"
@@ -1555,13 +990,8 @@ export function SettingsView({
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
               <SettingsMenuRow
                 icon={<Palette className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-                title="Aspetto"
+                title="Aspetto e lettura"
                 onClick={() => navigateTo('appearance')}
-              />
-              <SettingsMenuRow
-                icon={<BookOpen className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-                title="Lettura e contenuti"
-                onClick={() => navigateTo('reading')}
               />
               <SettingsMenuRow
                 icon={<LayoutGrid className="w-[19px] h-[19px]" strokeWidth={1.8} />}
@@ -1574,13 +1004,13 @@ export function SettingsView({
           {/* FEED E NOTIFICHE */}
           <div className="space-y-1.5">
             <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-              Feed e notifiche
+              Notizie
             </h2>
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
               <SettingsMenuRow
                 icon={<Rss className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-                title="Fonti"
-                onClick={() => navigateTo('sources')}
+                title="Preferenze feed"
+                onClick={() => navigateTo('feedPreferences')}
               />
               <SettingsMenuRow
                 icon={<Bell className="w-[19px] h-[19px]" strokeWidth={1.8} />}
@@ -1595,12 +1025,12 @@ export function SettingsView({
           {/* GESTIONE */}
           <div className="space-y-1.5">
             <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-              Gestione
+              Gestione app
             </h2>
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
               <SettingsMenuRow
                 icon={<UserCircle2 className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-                title="Account"
+                title="Account e sincronizzazione"
                 showDot={hasAccountAttention}
                 onClick={() =>
                   cloudSync
@@ -1612,11 +1042,6 @@ export function SettingsView({
                 icon={<BatteryCharging className="w-[19px] h-[19px]" strokeWidth={1.8} />}
                 title="Prestazioni e batteria"
                 onClick={() => navigateTo('performance')}
-              />
-              <SettingsMenuRow
-                icon={<BarChart3 className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-                title="Statistiche di lettura"
-                onClick={() => navigateTo('stats')}
               />
               <SettingsMenuRow
                 icon={<Database className="w-[19px] h-[19px]" strokeWidth={1.8} />}
@@ -1633,14 +1058,20 @@ export function SettingsView({
             </h2>
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
               <SettingsMenuRow
+                icon={<RefreshCw className="w-[19px] h-[19px]" strokeWidth={1.8} />}
+                title="Aggiornamento app"
+                rightText={hasUpdateAvailable ? updateCheck?.release?.version : undefined}
+                showDot={hasUpdateAvailable}
+                onClick={() => navigateTo('updates')}
+              />
+              <SettingsMenuRow
                 icon={<Info className="w-[19px] h-[19px]" strokeWidth={1.8} />}
                 title="Informazioni e assistenza"
-                rightText={installedVersion}
-                showDot={hasUpdateAvailable}
                 onClick={() => navigateTo('about')}
               />
             </div>
           </div>
+          <p className="text-center text-xs text-pal-muted dark:text-pal-lilac/70">FeedMiao v{installedVersion}</p>
         </div>
       )}
     </section>

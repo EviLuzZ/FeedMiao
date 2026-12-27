@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { sessionsInRange } from '../lib/readingStatsPresentation';
 import type { Article } from '../types/feed';
 
 const LS_STATS_KEY = 'sfoglia_reading_stats_v1';
@@ -141,17 +142,7 @@ export function computeReadingStats(
   sessions: ReadingSession[],
   range: StatsRange
 ): ComputedReadingStats {
-  const now = Date.now();
-  const cutoffMs =
-    range === '7d'
-      ? now - 7 * 24 * 60 * 60 * 1000
-      : range === '30d'
-        ? now - 30 * 24 * 60 * 60 * 1000
-        : 0;
-
-  const filtered = cutoffMs
-    ? sessions.filter((s) => new Date(s.startedAt).getTime() >= cutoffMs)
-    : sessions;
+  const filtered = sessionsInRange(sessions, range);
 
   let totalSeconds = 0;
   const uniqueKeys = new Set<string>();

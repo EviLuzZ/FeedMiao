@@ -1,28 +1,19 @@
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   Check,
-  ChevronRight,
-  Filter,
-  Layers,
   Loader2,
   Play,
-  Plus,
   RefreshCw,
   Square,
   Type,
   Volume2,
-  X,
 } from 'lucide-react';
 import { useSpeechPlayer } from '../hooks/useSpeechPlayer';
-import { useBackHandler } from '../lib/backNavigation';
-import { normalizeFilterKeyword } from '../lib/readerTools';
 import {
   FEED_DENSITY_OPTIONS,
   saveFeedDensity,
   useFeedDensity,
   type FeedDensity,
-  type ReadingSubSection,
 } from '../lib/settingsPrefs';
 import {
   formatTtsRate,
@@ -43,7 +34,7 @@ import {
 } from '../types/feed';
 
 interface SettingsReadingViewProps {
-  initialSection?: ReadingSubSection;
+  header: ReactNode;
   textSize: TextSize;
   onSetTextSize: (size: TextSize) => void;
   fontPreset: FontPreset;
@@ -53,72 +44,10 @@ interface SettingsReadingViewProps {
   onSetTtsDeviceVoiceUri: (uri: string) => void;
   ttsRate: TtsRate;
   onSetTtsRate: (rate: TtsRate) => void;
-  groupDuplicates?: boolean;
-  onToggleGroupDuplicates?: (enabled: boolean) => void;
-  mutedKeywords?: string[];
-  onUpdateMutedKeywords?: (next: string[]) => void;
-  onBack: () => void;
-}
-
-function ReadingHeader({
-  title,
-  backLabel,
-  onBack,
-}: {
-  title: string;
-  backLabel: string;
-  onBack: () => void;
-}) {
-  return (
-    <header className="flex items-center gap-1.5 min-w-0">
-      <button
-        type="button"
-        onClick={onBack}
-        aria-label={backLabel}
-        className="inline-flex items-center justify-center min-h-[48px] min-w-[48px] -ml-2.5 rounded-xl text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-white/[0.06] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
-      >
-        <ArrowLeft className="w-5 h-5" strokeWidth={2} />
-      </button>
-      <h1 className="font-editorial text-[24px] sm:text-[28px] font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
-        {title}
-      </h1>
-    </header>
-  );
-}
-
-function ToggleSwitch({
-  checked,
-  label,
-  onToggle,
-}: {
-  checked: boolean;
-  label: string;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={onToggle}
-      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst ${
-        checked
-          ? 'bg-pal-royal dark:bg-pal-amethyst'
-          : 'bg-pal-lilac/80 dark:bg-white/[0.18]'
-      }`}
-    >
-      <span
-        className={`inline-block h-4 w-4 rounded-full bg-white dark:bg-pal-dark-bg shadow-xs transition-transform ${
-          checked ? 'translate-x-6' : 'translate-x-1'
-        }`}
-      />
-    </button>
-  );
 }
 
 export function SettingsReadingView({
-  initialSection = 'menu',
+  header,
   textSize,
   onSetTextSize,
   fontPreset,
@@ -128,39 +57,12 @@ export function SettingsReadingView({
   onSetTtsDeviceVoiceUri,
   ttsRate,
   onSetTtsRate,
-  groupDuplicates = false,
-  onToggleGroupDuplicates,
-  mutedKeywords = [],
-  onUpdateMutedKeywords,
-  onBack,
 }: SettingsReadingViewProps) {
   const feedDensity = useFeedDensity();
-  const [section, setSection] = useState<ReadingSubSection>(initialSection);
-  const [keywordInput, setKeywordInput] = useState('');
-  const [keywordFeedback, setKeywordFeedback] = useState<string | null>(null);
   const [deviceVoices, setDeviceVoices] = useState<DeviceVoiceOption[]>(() =>
     listItalianBrowserVoices()
   );
   const [loadingVoices, setLoadingVoices] = useState(false);
-
-  useEffect(() => {
-    setSection(initialSection);
-  }, [initialSection]);
-
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [section]);
-
-  useBackHandler(section === 'muted', 80, () => {
-    setKeywordFeedback(null);
-    setSection('feedOrg');
-    return true;
-  });
-
-  useBackHandler(section === 'feedOrg', 70, () => {
-    setSection('menu');
-    return true;
-  });
 
   const voicePreview = useSpeechPlayer({
     voice: ttsVoice,
@@ -254,262 +156,17 @@ export function SettingsReadingView({
     );
   };
 
-  const handleAddMutedKeyword = (event?: FormEvent) => {
-    event?.preventDefault();
-    if (!onUpdateMutedKeywords) return;
-    const clean = normalizeFilterKeyword(keywordInput);
-    if (!clean) return;
-    if (mutedKeywords.some((k) => k.toLowerCase() === clean.toLowerCase())) {
-      setKeywordFeedback(`La parola «${clean}» è già nei filtri.`);
-      return;
-    }
-    if (mutedKeywords.length >= 60) {
-      setKeywordFeedback('Puoi aggiungere fino a 60 parole da escludere.');
-      return;
-    }
-    onUpdateMutedKeywords([...mutedKeywords, clean].slice(0, 60));
-    setKeywordInput('');
-    setKeywordFeedback(null);
-  };
-
-  const handleRemoveMutedKeyword = (kw: string) => {
-    if (!onUpdateMutedKeywords) return;
-    onUpdateMutedKeywords(mutedKeywords.filter((item) => item !== kw));
-  };
-
-  /* -------------------------------------------------------------------------- */
-  /* SUB-SCREEN: PAROLE DA ESCLUDERE                                            */
-  /* -------------------------------------------------------------------------- */
-
-  if (section === 'muted' && onUpdateMutedKeywords) {
-    return (
-      <section className="max-w-2xl mx-auto space-y-5 pb-6">
-        <ReadingHeader
-          title="Parole da escludere"
-          backLabel="Torna a Organizzazione feed"
-          onBack={() => {
-            setKeywordFeedback(null);
-            setSection('feedOrg');
-          }}
-        />
-
-        <div className="space-y-1.5">
-          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-            Aggiungi filtro
-          </h2>
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-3.5 space-y-2.5">
-            <form onSubmit={handleAddMutedKeyword} className="flex gap-2">
-              <input
-                type="text"
-                value={keywordInput}
-                onChange={(e) => {
-                  setKeywordInput(e.target.value);
-                  if (keywordFeedback) setKeywordFeedback(null);
-                }}
-                placeholder="Es. oroscopo, spoiler, promo…"
-                maxLength={48}
-                aria-label="Parola da escludere dal feed"
-                className="flex-1 min-w-0 min-h-[48px] px-3.5 rounded-xl bg-pal-mist/70 dark:bg-pal-dark-bg border border-pal-lilac/70 dark:border-white/[0.1] text-sm text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:border-pal-royal dark:focus:border-pal-amethyst"
-              />
-              <button
-                type="submit"
-                disabled={!keywordInput.trim()}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[48px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-white dark:text-pal-dark-bg text-sm font-semibold disabled:opacity-45 shrink-0 transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Aggiungi</span>
-              </button>
-            </form>
-
-            {keywordFeedback && (
-              <p
-                role="status"
-                className="px-0.5 text-xs font-medium text-pal-royal dark:text-pal-amethyst"
-              >
-                {keywordFeedback}
-              </p>
-            )}
-          </div>
-          <p className="px-1 pt-0.5 text-[12px] leading-relaxed text-pal-muted dark:text-pal-lilac/75">
-            Nasconde dal feed gli articoli che contengono queste parole nei titoli o nelle anteprime.
-          </p>
-        </div>
-
-        <div className="space-y-1.5">
-          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-            Filtri attivi ({mutedKeywords.length})
-          </h2>
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden">
-            {mutedKeywords.length > 0 ? (
-              <div className="divide-y divide-pal-lilac/40 dark:divide-white/[0.07]">
-                {mutedKeywords.map((kw) => (
-                  <div
-                    key={kw}
-                    className="px-4 py-2 min-h-[48px] flex items-center justify-between gap-3"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Filter
-                        className="w-[17px] h-[17px] text-pal-royal dark:text-pal-amethyst shrink-0"
-                        strokeWidth={1.8}
-                      />
-                      <span className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist truncate">
-                        {kw}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveMutedKeyword(kw)}
-                      aria-label={`Rimuovi filtro ${kw}`}
-                      className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] -mr-2 rounded-xl text-pal-muted dark:text-pal-lilac hover:bg-pal-mist dark:hover:bg-white/[0.06] hover:text-pal-deep dark:hover:text-white transition-colors shrink-0"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="px-4 py-4 text-[13px] text-pal-muted dark:text-pal-lilac/80">
-                Nessuna parola esclusa: vedi tutti gli articoli delle tue fonti.
-              </p>
-            )}
-          </div>
-        </div>
-      </section>
-    );
-  }
-
-  /* -------------------------------------------------------------------------- */
-  /* SUB-SCREEN: ORGANIZZAZIONE FEED                                            */
-  /* -------------------------------------------------------------------------- */
-
-  if (section === 'feedOrg' && (onToggleGroupDuplicates || onUpdateMutedKeywords)) {
-    return (
-      <section className="max-w-2xl mx-auto space-y-5 pb-6">
-        <ReadingHeader
-          title="Organizzazione feed"
-          backLabel="Torna a Lettura e contenuti"
-          onBack={() => setSection('menu')}
-        />
-
-        {onToggleGroupDuplicates && (
-          <div className="space-y-1.5">
-            <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-              Visualizzazione
-            </h2>
-            <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden">
-              <div className="px-4 py-3 min-h-[58px] flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <Layers
-                    className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0"
-                    strokeWidth={1.8}
-                  />
-                  <div className="min-w-0">
-                    <p className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist leading-snug">
-                      Raggruppa notizie duplicate
-                    </p>
-                    <p className="text-[12px] text-pal-muted dark:text-pal-lilac/80 leading-snug">
-                      Una notizia, più fonti.
-                    </p>
-                  </div>
-                </div>
-                <ToggleSwitch
-                  checked={groupDuplicates}
-                  label="Raggruppa notizie duplicate"
-                  onToggle={() => onToggleGroupDuplicates(!groupDuplicates)}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {onUpdateMutedKeywords && (
-          <div className="space-y-1.5">
-            <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-              Filtri di esclusione
-            </h2>
-            <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setSection('muted')}
-                className="w-full px-4 py-3 min-h-[50px] hover:bg-pal-mist/60 dark:hover:bg-white/[0.04] active:bg-pal-mist/85 dark:active:bg-white/[0.06] flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
-              >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <Filter
-                    className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0"
-                    strokeWidth={1.8}
-                  />
-                  <span className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist truncate">
-                    Parole da escludere
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-[13px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac/80">
-                    {mutedKeywords.length}
-                  </span>
-                  <ChevronRight className="w-4 h-4 text-pal-subtle dark:text-pal-lilac/65" />
-                </div>
-              </button>
-            </div>
-            <p className="px-1 pt-0.5 text-[12px] text-pal-muted dark:text-pal-lilac/75">
-              Nasconde gli articoli corrispondenti nel feed.
-            </p>
-          </div>
-        )}
-      </section>
-    );
-  }
-
-  /* -------------------------------------------------------------------------- */
   /* MAIN LETTURA E CONTENUTI SCREEN                                            */
   /* -------------------------------------------------------------------------- */
 
   return (
     <section className="max-w-2xl mx-auto space-y-5 pb-6">
-      <ReadingHeader
-        title="Lettura e contenuti"
-        backLabel="Torna alle opzioni"
-        onBack={() => {
-          voicePreview.stop();
-          onBack();
-        }}
-      />
-
-      {/* Sottosezione dedicata: Organizzazione feed */}
-      {(onToggleGroupDuplicates || onUpdateMutedKeywords) && (
-        <div className="space-y-1.5">
-          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-            Feed
-          </h2>
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setSection('feedOrg')}
-              className="w-full px-4 py-3 min-h-[50px] hover:bg-pal-mist/60 dark:hover:bg-white/[0.04] active:bg-pal-mist/85 dark:active:bg-white/[0.06] flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <Layers
-                  className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0"
-                  strokeWidth={1.8}
-                />
-                <span className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist truncate">
-                  Organizzazione feed
-                </span>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[13px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac/80">
-                  {mutedKeywords.length > 0 ? `${mutedKeywords.length} filtri` : groupDuplicates ? 'Attivo' : 'Off'}
-                </span>
-                <ChevronRight className="w-4 h-4 text-pal-subtle dark:text-pal-lilac/65" />
-              </div>
-            </button>
-          </div>
-        </div>
-      )}
+      {header}
 
       {/* TESTO E FONT */}
       <div className="space-y-1.5">
         <div className="px-1 flex items-center justify-between gap-2">
-          <h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
+          <h2 id="reading-font" className="text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
             Testo e font
           </h2>
           <span className="text-[11px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac/80 truncate">
@@ -649,7 +306,7 @@ export function SettingsReadingView({
 
       {/* DENSITÀ */}
       <div className="space-y-1.5">
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
+        <h2 id="reading-density" className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
           Densità delle notizie
         </h2>
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-3.5">
@@ -695,7 +352,7 @@ export function SettingsReadingView({
 
       {/* VOCE DI LETTURA */}
       <div className="space-y-1.5">
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
+        <h2 id="reading-voice" className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
           Voce di lettura
         </h2>
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden divide-y divide-pal-lilac/40 dark:divide-white/[0.07]">

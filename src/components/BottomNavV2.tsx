@@ -27,7 +27,7 @@ export function BottomNavV2({
   onSelect,
 }: BottomNavV2Props) {
   const resolvedTab: 'today' | 'feed' | 'sources' | 'saved' | 'alerts' | null =
-    activeView === 'today'
+    (activeView === 'today' || activeView === 'readingStats')
       ? 'today'
       : activeView === 'feed'
         ? 'feed'

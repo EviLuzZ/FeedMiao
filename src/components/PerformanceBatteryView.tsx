@@ -6,7 +6,6 @@ import {
   BatteryCharging,
   Check,
   CheckCircle2,
-  ChevronRight,
   Clock,
   ExternalLink,
   Image as ImageIcon,
@@ -14,19 +13,14 @@ import {
   Loader2,
   RefreshCw,
   ShieldCheck,
-  Trash2,
   Wifi,
   WifiOff,
   Zap,
 } from 'lucide-react';
-import { formatBytesIt } from '../lib/appUpdater';
-import { useBackHandler } from '../lib/backNavigation';
 import {
-  AUTO_REFRESH_OPTIONS,
   BACKGROUND_INTERVAL_OPTIONS,
   getNotificationPermissionState,
   requestNotificationPermission,
-  type AutoRefreshMinutes,
   type BackgroundIntervalMinutes,
   type NotificationSettings,
 } from '../lib/notifications';
@@ -34,41 +28,29 @@ import {
   IMAGE_LOADING_OPTIONS,
   POWER_PROFILES,
   applyPowerProfileToNotificationSettings,
-  clearSafeCaches,
   describeStandbyBucketIt,
   detectMatchingPowerProfile,
   formatItalianDateTime,
-  getCacheUsageSummary,
   loadPerformancePrefs,
   openAndroidAppDetailsSettings,
   openAndroidBatterySettings,
   readPowerDiagnostics,
   savePerformancePrefs,
   shouldAutoLoadImages,
-  type CacheUsageSummary,
   type ImageLoadingMode,
   type PerformancePreferences,
   type PowerDiagnostics,
   type PowerProfileId,
 } from '../lib/performancePrefs';
-import type { PerformanceSubSection } from '../lib/settingsPrefs';
 import { formatRelativeTimeIt } from '../types/feed';
 
 interface PerformanceBatteryViewProps {
-  initialSection?: PerformanceSubSection;
   notificationSettings: NotificationSettings;
   onUpdateNotificationSettings: (next: NotificationSettings) => void;
   lastFeedSuccessAt: string | null;
-  loadingFeeds: boolean;
-  onRefreshFeeds: () => void;
-  savedCount: number;
-  offlineArticlesCount: number;
-  onAfterClearCache?: () => void;
-  onOpenDataPrivacy?: () => void;
   onBack: () => void;
 }
 
-type FrequencyPickerId = 'autoRefresh' | 'backgroundInterval' | null;
 
 function ProfileIcon({ id }: { id: PowerProfileId }) {
   if (id === 'saver') return <Leaf className="w-4 h-4" aria-hidden="true" />;
@@ -146,68 +128,16 @@ function StatusRow({
   );
 }
 
-function formatAutoRefreshCompact(minutes: AutoRefreshMinutes): string {
-  if (minutes === 5) return '5 min';
-  if (minutes === 10) return '10 min';
-  return 'Manuale';
-}
-
 export function PerformanceBatteryView({
-  initialSection = 'menu',
   notificationSettings,
   onUpdateNotificationSettings,
   lastFeedSuccessAt,
-  loadingFeeds,
-  onRefreshFeeds,
-  savedCount,
-  offlineArticlesCount,
-  onAfterClearCache,
-  onOpenDataPrivacy,
   onBack,
 }: PerformanceBatteryViewProps) {
-  const [section, setSection] = useState<PerformanceSubSection>(initialSection);
-  const [activePicker, setActivePicker] = useState<FrequencyPickerId>(null);
   const [prefs, setPrefs] = useState<PerformancePreferences>(() => loadPerformancePrefs());
   const [diagnostics, setDiagnostics] = useState<PowerDiagnostics>(() => readPowerDiagnostics());
-  const [cacheSummary, setCacheSummary] = useState<CacheUsageSummary>(() =>
-    getCacheUsageSummary()
-  );
-  const [clearingCache, setClearingCache] = useState(false);
-  const [cacheMessage, setCacheMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    setSection(initialSection);
-    setActivePicker(null);
-  }, [initialSection]);
-
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [section]);
-
-  useBackHandler(activePicker !== null, 80, () => {
-    setActivePicker(null);
-    return true;
-  });
-
-  useBackHandler(section !== 'menu' && activePicker === null, 70, () => {
-    setSection('menu');
-    return true;
-  });
-
-  useEffect(() => {
-    if (!activePicker) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setActivePicker(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activePicker]);
-
   const refreshDiagnostics = useCallback(() => {
     setDiagnostics(readPowerDiagnostics());
-    setCacheSummary(getCacheUsageSummary());
   }, []);
 
   useEffect(() => {
@@ -262,34 +192,6 @@ export function PerformanceBatteryView({
     }
   };
 
-  const handleClearCache = async () => {
-    if (clearingCache) return;
-    setClearingCache(true);
-    setCacheMessage(null);
-    try {
-      const result = await clearSafeCaches();
-      onAfterClearCache?.();
-      refreshDiagnostics();
-      const parts: string[] = [];
-      if (result.freedBytes > 0) {
-        parts.push(`liberati ${formatBytesIt(result.freedBytes)}`);
-      }
-      if (result.clearedNativeWebCache) {
-        parts.push('svuotata cache WebView e HTTP');
-      }
-      if (result.clearedBrowserCacheStorage) {
-        parts.push('svuotata cache locale del browser');
-      }
-      setCacheMessage(
-        parts.length > 0
-          ? `Cache pulita (${parts.join(', ')}). Preferiti e articoli offline intatti.`
-          : 'La cache temporanea era già pulita. Preferiti e articoli offline intatti.'
-      );
-    } finally {
-      setClearingCache(false);
-    }
-  };
-
   const imagesCurrentlyAuto = shouldAutoLoadImages(prefs.imageLoadingMode, diagnostics.network);
   const bgIntervalMin: BackgroundIntervalMinutes =
     notificationSettings.backgroundIntervalMinutes === 15 ||
@@ -301,287 +203,6 @@ export function PerformanceBatteryView({
 
   /* -------------------------------------------------------------------------- */
   /* SUB-SCREEN: AGGIORNAMENTI                                                  */
-  /* -------------------------------------------------------------------------- */
-
-  if (section === 'updates') {
-    return (
-      <section className="max-w-2xl mx-auto space-y-5 pb-6">
-        <header className="flex items-center gap-1.5 min-w-0">
-          <button
-            type="button"
-            onClick={() => setSection('menu')}
-            aria-label="Torna a Prestazioni e batteria"
-            className="inline-flex items-center justify-center min-h-[48px] min-w-[48px] -ml-2.5 rounded-xl text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-white/[0.06] transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
-          >
-            <ArrowLeft className="w-5 h-5" strokeWidth={2} />
-          </button>
-          <h1 className="font-editorial text-[24px] sm:text-[28px] font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
-            Aggiornamenti
-          </h1>
-        </header>
-
-        {/* AGGIORNAMENTO AUTOMATICO */}
-        <div className="space-y-1.5">
-          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-            Aggiornamento automatico
-          </h2>
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setActivePicker('autoRefresh')}
-              className="w-full px-4 py-3 min-h-[50px] hover:bg-pal-mist/60 dark:hover:bg-white/[0.04] active:bg-pal-mist/85 dark:active:bg-white/[0.06] flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <Clock
-                  className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0"
-                  strokeWidth={1.8}
-                />
-                <span className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist truncate">
-                  Frequenza
-                </span>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[13px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac/80">
-                  {formatAutoRefreshCompact(notificationSettings.autoRefreshMinutes)}
-                </span>
-                <ChevronRight className="w-4 h-4 text-pal-subtle dark:text-pal-lilac/65" />
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={onRefreshFeeds}
-              disabled={loadingFeeds}
-              className="w-full px-4 py-3 min-h-[56px] hover:bg-pal-mist/60 dark:hover:bg-white/[0.04] active:bg-pal-mist/85 dark:active:bg-white/[0.06] disabled:opacity-60 flex items-center gap-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
-            >
-              <RefreshCw
-                className={`w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0 ${
-                  loadingFeeds ? 'animate-spin' : ''
-                }`}
-                strokeWidth={1.8}
-              />
-              <div className="min-w-0">
-                <p className="text-[14.5px] font-medium text-pal-royal dark:text-pal-amethyst leading-snug">
-                  {loadingFeeds ? 'Aggiornamento in corso…' : 'Aggiorna ora'}
-                </p>
-                <p className="text-[12px] text-pal-muted dark:text-pal-lilac/80 leading-snug">
-                  {lastFeedSuccessAt
-                    ? `Ultimo: ${formatRelativeTimeIt(lastFeedSuccessAt)}`
-                    : 'Nessun aggiornamento completato'}
-                </p>
-              </div>
-            </button>
-          </div>
-        </div>
-
-        {/* APP CHIUSA */}
-        <div className="space-y-1.5">
-          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-            App chiusa
-          </h2>
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-            <div className="px-4 py-3 min-h-[50px] flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3.5 min-w-0">
-                <BatteryCharging
-                  className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0"
-                  strokeWidth={1.8}
-                />
-                <span className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist truncate">
-                  Controllo in background
-                </span>
-              </div>
-              <ToggleSwitch
-                checked={bgEnabled}
-                label="Controllo in background"
-                onToggle={() => void handleToggleBackground()}
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setActivePicker('backgroundInterval')}
-              disabled={!bgEnabled}
-              className={`w-full px-4 py-3 min-h-[50px] flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst ${
-                bgEnabled
-                  ? 'hover:bg-pal-mist/60 dark:hover:bg-white/[0.04] active:bg-pal-mist/85 dark:active:bg-white/[0.06]'
-                  : 'opacity-50 cursor-not-allowed'
-              }`}
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <Clock
-                  className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0"
-                  strokeWidth={1.8}
-                />
-                <span className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist truncate">
-                  Frequenza
-                </span>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[13px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac/80">
-                  {bgIntervalMin} min
-                </span>
-                <ChevronRight className="w-4 h-4 text-pal-subtle dark:text-pal-lilac/65" />
-              </div>
-            </button>
-
-            <div className="px-4 py-3 min-h-[50px] flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3.5 min-w-0">
-                <Wifi
-                  className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0"
-                  strokeWidth={1.8}
-                />
-                <span className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist truncate">
-                  Solo sotto Wi-Fi
-                </span>
-              </div>
-              <ToggleSwitch
-                checked={bgWifiOnly}
-                label="Solo sotto Wi-Fi"
-                onToggle={() =>
-                  onUpdateNotificationSettings({
-                    ...notificationSettings,
-                    backgroundWifiOnly: !bgWifiOnly,
-                  })
-                }
-              />
-            </div>
-          </div>
-
-          <div className="px-1 pt-0.5 space-y-1">
-            <p className="text-[12px] leading-relaxed text-pal-muted dark:text-pal-lilac/80">
-              Controllo prezzi Amazon in background: ogni 3 ore al massimo.
-            </p>
-            <p className="text-[11.5px] leading-relaxed text-pal-muted/85 dark:text-pal-lilac/70">
-              Ottimizzato per batteria, risparmio energetico e smartwatch compatibili. Gli intervalli in background possono essere posticipati dal sistema operativo.
-            </p>
-          </div>
-        </div>
-
-        {/* Single-choice frequency picker modal */}
-        {activePicker && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={
-              activePicker === 'autoRefresh'
-                ? 'Frequenza aggiornamento automatico'
-                : 'Frequenza controllo in background'
-            }
-            onClick={() => setActivePicker(null)}
-            className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-4"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/70 dark:border-white/[0.1] overflow-hidden shadow-lg"
-            >
-              <div className="px-4 py-3.5 border-b border-pal-lilac/45 dark:border-white/[0.08]">
-                <h3 className="text-sm font-semibold text-pal-deep dark:text-pal-mist">
-                  {activePicker === 'autoRefresh'
-                    ? 'Aggiornamento automatico'
-                    : 'Frequenza controllo in background'}
-                </h3>
-              </div>
-
-              <div
-                role="radiogroup"
-                className="divide-y divide-pal-lilac/40 dark:divide-white/[0.07]"
-              >
-                {activePicker === 'autoRefresh'
-                  ? AUTO_REFRESH_OPTIONS.map((opt) => {
-                      const active = notificationSettings.autoRefreshMinutes === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => {
-                            onUpdateNotificationSettings({
-                              ...notificationSettings,
-                              autoRefreshMinutes: opt.id as AutoRefreshMinutes,
-                            });
-                            setActivePicker(null);
-                          }}
-                          className="w-full px-4 py-3 min-h-[50px] flex items-center justify-between gap-3 text-left hover:bg-pal-mist/60 dark:hover:bg-white/[0.05] transition-colors"
-                        >
-                          <span
-                            className={`text-[14.5px] ${
-                              active
-                                ? 'font-semibold text-pal-royal dark:text-pal-amethyst'
-                                : 'font-medium text-pal-deep dark:text-pal-mist'
-                            }`}
-                          >
-                            {opt.label}
-                          </span>
-                          {active && (
-                            <Check
-                              className="w-4 h-4 text-pal-royal dark:text-pal-amethyst shrink-0"
-                              strokeWidth={2.5}
-                            />
-                          )}
-                        </button>
-                      );
-                    })
-                  : BACKGROUND_INTERVAL_OPTIONS.map((opt) => {
-                      const active = bgIntervalMin === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => {
-                            onUpdateNotificationSettings({
-                              ...notificationSettings,
-                              backgroundIntervalMinutes: opt.id as BackgroundIntervalMinutes,
-                            });
-                            setActivePicker(null);
-                          }}
-                          className="w-full px-4 py-3 min-h-[50px] flex items-center justify-between gap-3 text-left hover:bg-pal-mist/60 dark:hover:bg-white/[0.05] transition-colors"
-                        >
-                          <div className="min-w-0">
-                            <span
-                              className={`text-[14.5px] ${
-                                active
-                                  ? 'font-semibold text-pal-royal dark:text-pal-amethyst'
-                                  : 'font-medium text-pal-deep dark:text-pal-mist'
-                              }`}
-                            >
-                              {opt.label}
-                            </span>
-                            <span className="ml-2 text-xs text-pal-muted dark:text-pal-lilac/80">
-                              {opt.hint}
-                            </span>
-                          </div>
-                          {active && (
-                            <Check
-                              className="w-4 h-4 text-pal-royal dark:text-pal-amethyst shrink-0"
-                              strokeWidth={2.5}
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
-              </div>
-
-              <div className="p-2 border-t border-pal-lilac/45 dark:border-white/[0.08]">
-                <button
-                  type="button"
-                  onClick={() => setActivePicker(null)}
-                  className="w-full min-h-[44px] rounded-xl text-sm font-medium text-pal-muted dark:text-pal-lilac hover:bg-pal-mist/60 dark:hover:bg-white/[0.05] transition-colors"
-                >
-                  Chiudi
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </section>
-    );
-  }
-
-  /* -------------------------------------------------------------------------- */
-  /* MAIN PRESTAZIONI E BATTERIA SCREEN                                         */
   /* -------------------------------------------------------------------------- */
 
   const networkLabel =
@@ -659,10 +280,6 @@ export function PerformanceBatteryView({
       standbyInfo.severity !== 'ok' ||
       diagnostics.notificationsAllowed === false);
 
-  const updatesCompactSummary = `${formatAutoRefreshCompact(notificationSettings.autoRefreshMinutes)} · ${
-    bgEnabled ? `${bgIntervalMin} min` : 'BG off'
-  }`;
-
   return (
     <section className="max-w-2xl mx-auto space-y-5 pb-6">
       <header className="flex items-center justify-between gap-2 min-w-0">
@@ -691,35 +308,67 @@ export function PerformanceBatteryView({
         </button>
       </header>
 
-      {/* Sottosezione dedicata: Aggiornamenti */}
-      <div className="space-y-1.5">
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-          Aggiornamenti
-        </h2>
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setSection('updates')}
-            className="w-full px-4 py-3 min-h-[50px] hover:bg-pal-mist/60 dark:hover:bg-white/[0.04] active:bg-pal-mist/85 dark:active:bg-white/[0.06] flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
-          >
-            <div className="flex items-center gap-3.5 min-w-0">
-              <RefreshCw
-                className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0"
-                strokeWidth={1.8}
+        {/* APP CHIUSA */}
+        <div className="space-y-1.5">
+          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
+            Attività in background
+          </h2>
+          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
+            <div className="px-4 py-3 min-h-[50px] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <BatteryCharging
+                  className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0"
+                  strokeWidth={1.8}
+                />
+                <span className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist truncate">
+                  Controllo in background
+                </span>
+              </div>
+              <ToggleSwitch
+                checked={bgEnabled}
+                label="Controllo in background"
+                onToggle={() => void handleToggleBackground()}
               />
-              <span className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist truncate">
-                Aggiornamenti
-              </span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="text-[13px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac/80">
-                {updatesCompactSummary}
-              </span>
-              <ChevronRight className="w-4 h-4 text-pal-subtle dark:text-pal-lilac/65" />
+
+            {bgEnabled && <div className="p-3 space-y-2">
+              <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac">Frequenza in background</p>
+              <div role="group" aria-label="Frequenza in background" className="grid grid-cols-3 gap-1 p-1 bg-pal-mist dark:bg-pal-dark-bg rounded-xl">
+                {BACKGROUND_INTERVAL_OPTIONS.map(opt => <button key={opt.id} type="button" aria-pressed={bgIntervalMin === opt.id} onClick={() => onUpdateNotificationSettings({...notificationSettings, backgroundIntervalMinutes: opt.id})} className={`min-h-[42px] rounded-lg text-xs font-semibold ${bgIntervalMin === opt.id ? 'bg-pal-royal text-white dark:bg-pal-amethyst dark:text-pal-dark-bg' : 'text-pal-muted dark:text-pal-lilac'}`}>{opt.label}</button>)}
+              </div>
+            </div>}
+            <div className="px-4 py-3 min-h-[50px] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <Wifi
+                  className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0"
+                  strokeWidth={1.8}
+                />
+                <span className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist truncate">
+                  Solo sotto Wi-Fi
+                </span>
+              </div>
+              <ToggleSwitch
+                checked={bgWifiOnly}
+                label="Solo sotto Wi-Fi"
+                onToggle={() =>
+                  onUpdateNotificationSettings({
+                    ...notificationSettings,
+                    backgroundWifiOnly: !bgWifiOnly,
+                  })
+                }
+              />
             </div>
-          </button>
+          </div>
+
+          <div className="px-1 pt-0.5 space-y-1">
+            <p className="text-[12px] leading-relaxed text-pal-muted dark:text-pal-lilac/80">
+              Controllo prezzi Amazon in background: ogni 3 ore al massimo.
+            </p>
+            <p className="text-[11.5px] leading-relaxed text-pal-muted/85 dark:text-pal-lilac/70">
+              Ottimizzato per batteria, risparmio energetico e smartwatch compatibili. Gli intervalli in background possono essere posticipati dal sistema operativo.
+            </p>
+          </div>
         </div>
-      </div>
 
       {/* Profilo energetico */}
       <div className="space-y-1.5">
@@ -734,6 +383,7 @@ export function PerformanceBatteryView({
           )}
         </div>
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-3.5 space-y-3">
+          <p className="text-xs text-pal-muted dark:text-pal-lilac/80">Il profilo modifica anche la frequenza delle notizie e il caricamento delle immagini.</p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {POWER_PROFILES.map((profile) => {
               const isSelected = activeMatchingProfile === profile.id;
@@ -1017,85 +667,6 @@ export function PerformanceBatteryView({
         </div>
       </div>
 
-      {/* Pulizia cache (collegamento a Dati e privacy per evitare duplicazioni) */}
-      {onOpenDataPrivacy ? (
-        <div className="space-y-1.5">
-          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-            Archiviazione
-          </h2>
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden">
-            <button
-              type="button"
-              onClick={onOpenDataPrivacy}
-              className="w-full px-4 py-3 min-h-[50px] hover:bg-pal-mist/60 dark:hover:bg-white/[0.04] active:bg-pal-mist/85 dark:active:bg-white/[0.06] flex items-center justify-between gap-3 text-left transition-colors"
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <Trash2
-                  className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0"
-                  strokeWidth={1.8}
-                />
-                <span className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist truncate">
-                  Pulizia cache e archivio
-                </span>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[13px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac/80">
-                  {formatBytesIt(cacheSummary.totalBytes)}
-                </span>
-                <ChevronRight className="w-4 h-4 text-pal-subtle dark:text-pal-lilac/65" />
-              </div>
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-4 space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-semibold text-pal-deep dark:text-pal-mist">
-                Pulizia cache
-              </h2>
-              <p className="text-xs text-pal-muted dark:text-pal-lilac/80">
-                Elimina solo file temporanei{cacheSummary.hasNativeWebCache ? ' e cache immagini WebView' : ''}.
-              </p>
-            </div>
-            <span className="font-mono text-xs font-semibold text-pal-royal dark:text-pal-amethyst tabular-nums shrink-0">
-              {formatBytesIt(cacheSummary.totalBytes)}
-            </span>
-          </div>
-
-          <div className="rounded-xl bg-emerald-500/[0.08] dark:bg-[#6CD984]/[0.1] border border-emerald-500/20 p-3 flex items-start gap-2.5">
-            <ShieldCheck
-              className="w-4 h-4 text-emerald-700 dark:text-[#6CD984] shrink-0 mt-0.5"
-              aria-hidden="true"
-            />
-            <p className="text-xs text-pal-deep dark:text-[#E5F7EA] leading-snug">
-              <strong>Dati protetti:</strong> {savedCount}{' '}
-              {savedCount === 1 ? 'preferito' : 'preferiti'} e {offlineArticlesCount}{' '}
-              {offlineArticlesCount === 1 ? 'articolo offline' : 'articoli offline'} non vengono mai eliminati.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void handleClearCache()}
-            disabled={clearingCache}
-            className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg text-xs font-semibold disabled:opacity-50"
-          >
-            {clearingCache ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Trash2 className="w-4 h-4" />
-            )}
-            <span>{clearingCache ? 'Pulizia…' : 'Pulisci cache'}</span>
-          </button>
-
-          {cacheMessage && (
-            <p role="status" className="text-xs font-medium text-emerald-700 dark:text-[#6CD984]">
-              {cacheMessage}
-            </p>
-          )}
-        </div>
-      )}
     </section>
   );
 }

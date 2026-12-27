@@ -1,6 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   Bell,
   Loader2,
   Plus,
@@ -15,6 +14,7 @@ import { DesktopWidgetBar } from './components/DesktopWidgetBar';
 import { selectDigestArticles } from './lib/digestSelection';
 import { SourcesHubView, type SourcesHubTab } from './components/SourcesHubView';
 import { TodayView } from './components/TodayView';
+import { ReadingStatsView } from './components/ReadingStatsView';
 import {
   UnifiedFeedView,
   type UnifiedPlatformFilter,
@@ -64,16 +64,6 @@ const ShareActionModal = lazy(() =>
 );
 const SitesView = lazy(() =>
   import('./components/SitesView').then((m) => ({ default: m.SitesView }))
-);
-const TelegramImportModal = lazy(() =>
-  import('./components/TelegramImportModal').then((m) => ({
-    default: m.TelegramImportModal,
-  }))
-);
-const TelegramManagePanel = lazy(() =>
-  import('./components/TelegramManagePanel').then((m) => ({
-    default: m.TelegramManagePanel,
-  }))
 );
 const TelegramView = lazy(() =>
   import('./components/TelegramView').then((m) => ({ default: m.TelegramView }))
@@ -236,10 +226,10 @@ export default function App() {
     loadCachedYouTubeVideos()
   );
   const [settingsNav, setSettingsNav] = useState<{
-    subView: 'main' | 'sites' | 'telegram' | 'notifications' | 'cloud';
+    subView: 'main' | 'notifications' | 'cloud';
     nonce: number;
   }>({ subView: 'main', nonce: 0 });
-  const [settingsTelegramImportOpen, setSettingsTelegramImportOpen] = useState(false);
+  const [rssAddRequested, setRssAddRequested] = useState(false);
 
   const [articles, setArticles] = useState<Article[]>(() =>
     loadArchivedArticles().filter((a) => !isTelegramFeedId(a.feedId))
@@ -490,19 +480,6 @@ export default function App() {
         .join(';;'),
     [enabledTelegramChannels]
   );
-
-  const totalTelegramTags = useMemo(() => {
-    const set = new Set<string>();
-    for (const tag of notificationSettings.telegramGlobalTags ?? []) {
-      set.add(tag.toLowerCase());
-    }
-    for (const ch of telegramChannels) {
-      for (const tag of ch.tags) {
-        set.add(tag.toLowerCase());
-      }
-    }
-    return set.size;
-  }, [telegramChannels, notificationSettings.telegramGlobalTags]);
 
   const enabledFeedsSignature = useMemo(
     () =>
@@ -1344,6 +1321,12 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
+  const handleOpenReadingStats = useCallback(() => {
+    setShowSavedOnly(false);
+    setActiveView('readingStats');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
   const handleOpenFeedView = useCallback(() => {
     setShowSavedOnly(false);
     setActiveView('feed');
@@ -1544,10 +1527,7 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
-  const handleOpenSitesInSettings = useCallback(() => {
-    setSettingsNav((prev) => ({ subView: 'sites', nonce: prev.nonce + 1 }));
-    setActiveView('settings');
-  }, []);
+  const handleOpenSitesInSettings = useCallback(() => setRssAddRequested(true), []);
 
   const handleAddStarterFeeds = useCallback(
     (starterFeeds: StarterFeedInput[]) => {
@@ -2026,7 +2006,7 @@ export default function App() {
     Boolean(searchQuery.trim());
 
   useBackHandler(hasTopLevelBackTarget, 10, () => {
-    if (activeView === 'settings') {
+    if (activeView === 'settings' || activeView === 'readingStats') {
       setActiveView('today');
       return true;
     }
@@ -2751,7 +2731,8 @@ export default function App() {
           activeView !== 'feed' &&
           activeView !== 'sources' &&
           activeView !== 'saved' &&
-          activeView !== 'settings' && (
+          activeView !== 'settings' &&
+          activeView !== 'readingStats' && (
           <button type="button" onClick={() => setGlobalSearchOpen(true)} className="mb-4 w-full flex items-center gap-2 h-10 px-3 rounded-xl border border-pal-lilac/80 dark:border-pal-amethyst/30 bg-white dark:bg-pal-dark-card text-sm text-pal-muted dark:text-pal-lilac">
             <Search className="w-4 h-4 text-pal-amethyst" /> Cerca in FeedMiao
           </button>
@@ -2807,6 +2788,7 @@ export default function App() {
             dashboardPrefs={dashboardPrefs}
             onUpdateDashboardPrefs={handleUpdateDashboardPrefs}
             onOpenSearch={() => setGlobalSearchOpen(true)}
+            onOpenReadingStats={handleOpenReadingStats}
             onOpenSettings={handleOpenSettingsView}
             onOpenFeed={(platform) => {
               if (platform) setUnifiedPlatformFilter(platform);
@@ -2919,6 +2901,8 @@ export default function App() {
                     />
                   )}
                   <SitesView
+                    addRequested={rssAddRequested}
+                    onAddRequestHandled={() => setRssAddRequested(false)}
                     feeds={library.feeds}
                     feedStatuses={feedStatuses}
                     lastSuccessMap={feedLastSuccessMap}
@@ -3133,10 +3117,11 @@ export default function App() {
           />
         )}
 
+        {activeView === 'readingStats' && <ReadingStatsView sessions={readingStats.sessions} trackingEnabled={readingStats.trackingEnabled} onBack={handleOpenTodayView} />}
+
         {activeView === 'settings' && (
           <SettingsView
             sessions={readingStats.sessions}
-            allTimeSummary={readingStats.allTimeStats}
             trackingEnabled={readingStats.trackingEnabled}
             onToggleTracking={readingStats.setTrackingEnabled}
             onClearStats={readingStats.clearStats}
@@ -3160,8 +3145,6 @@ export default function App() {
             onSetTtsDeviceVoiceUri={library.setTtsDeviceVoiceUri}
             ttsRate={library.ttsRate}
             onSetTtsRate={library.setTtsRate}
-            onOpenFeedView={handleOpenFeedView}
-            customCategoriesCount={library.customCategories.length}
             notificationSettings={notificationSettings}
             onUpdateNotificationSettings={handleUpdateNotificationSettings}
             notificationHistory={notificationHistory}
@@ -3230,65 +3213,8 @@ export default function App() {
                   (notificationSettings.telegramGlobalTags ?? []).length,
               },
             }}
-            renderSites={(onBack) => (
-              <SitesView
-                feeds={library.feeds}
-                feedStatuses={feedStatuses}
-                lastSuccessMap={feedLastSuccessMap}
-                onRetryAll={handleRefreshFeeds}
-                allCategories={library.allCategories}
-                customCategories={library.customCategories}
-                onAddFeed={library.requestAddFeed}
-                onAddCustomCategory={library.addCustomCategory}
-                onRemoveCustomCategory={library.removeCustomCategory}
-                onUpdateCategory={library.requestUpdateCategory}
-                onToggleFeed={library.requestToggleFeed}
-                onRemoveFeed={library.requestRemoveFeed}
-                proposedSitesBlock={proposedSitesBlock}
-                onBack={onBack}
-              />
-            )}
-            renderTelegram={(onBack) => (
-              <section className="max-w-2xl md:max-w-3xl mx-auto space-y-5">
-                <div className="space-y-4">
-                  <button
-                    type="button"
-                    onClick={onBack}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                    <span>Torna alle opzioni</span>
-                  </button>
-
-                  <div>
-                    <h1 className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-pal-deep dark:text-pal-mist">
-                      Telegram
-                    </h1>
-                    <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
-                      Aggiungi o rimuovi canali pubblici, gestisci i tag di avviso e le notifiche push.
-                    </p>
-                  </div>
-                </div>
-
-                <TelegramManagePanel
-                  channels={telegramChannels}
-                  statuses={telegramStatuses}
-                  notificationSettings={notificationSettings}
-                  onUpdateNotificationSettings={handleUpdateNotificationSettings}
-                  onAddChannel={handleAddTelegramChannel}
-                  onUpdateChannel={handleUpdateTelegramChannel}
-                  onRemoveChannel={handleRemoveTelegramChannel}
-                  onOpenImport={() => setSettingsTelegramImportOpen(true)}
-                />
-              </section>
-            )}
-            telegramChannelCount={telegramChannels.length}
-            telegramActiveCount={enabledTelegramChannels.length}
-            telegramTagCount={totalTelegramTags}
-            youtubeCount={youtubeFeeds.length}
-            amazonCount={amazonProducts.length}
-            onOpenYouTubeSources={() => handleOpenSourcesView('youtube')}
-            onOpenAmazonSources={() => handleOpenSourcesView('amazon')}
+            onOpenSources={handleOpenSourcesView}
+            onOpenReadingStats={handleOpenReadingStats}
           />
         )}
         </Suspense>
@@ -3313,15 +3239,6 @@ export default function App() {
       />
 
       <Suspense fallback={null}>
-        {settingsTelegramImportOpen && (
-          <TelegramImportModal
-            open={settingsTelegramImportOpen}
-            existingChannels={telegramChannels}
-            onClose={() => setSettingsTelegramImportOpen(false)}
-            onAddChannel={handleAddTelegramChannel}
-          />
-        )}
-
         {/* Modals */}
         {globalSearchOpen && (
           <GlobalSearchDialog

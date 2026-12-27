@@ -193,6 +193,8 @@ jobs:
           # 1.9.6 is the last official Android APK; 1.9.7 may contain Windows assets only.
           if [ "$TAG" = "v2.0.0" ]; then
             PREVIOUS_TAG="v1.9.6"
+          elif [ "$TAG" = "v2.0.2" ]; then
+            PREVIOUS_TAG="v2.0.1"
           elif [ "$TAG" = "v2.0.1" ]; then
             PREVIOUS_TAG="v2.0.0"
           else

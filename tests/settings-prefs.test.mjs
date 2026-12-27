@@ -18,9 +18,9 @@ test('feed density exposes all 3 editorial density options and safe SSR defaults
   assert.equal(loadAmoledEnabled(), false);
 });
 
-test('settings search covers all 10 categories and submenu items with accent-insensitive queries', () => {
+test('settings search covers all 11 categories and submenu items with accent-insensitive queries', () => {
   const categories = new Set(SETTINGS_SEARCH_CATALOG.map((item) => item.categoryLabel));
-  assert.equal(categories.size, 10);
+  assert.equal(categories.size, 11);
 
   assert.deepEqual(searchSettingsCatalog('   '), []);
 
@@ -53,7 +53,7 @@ test('settings search covers all 10 categories and submenu items with accent-ins
   const statsHits = searchSettingsCatalog('statistiche');
   assert.ok(
     statsHits.some(
-      (h) => h.target === 'stats' && h.categoryLabel === 'Statistiche di lettura'
+      (h) => h.target === 'stats' && h.categoryLabel === 'Oggi'
     )
   );
 
@@ -79,12 +79,12 @@ test('settings search covers all 10 categories and submenu items with accent-ins
 
   const feedOrgHits = searchSettingsCatalog('organizzazione feed');
   assert.ok(
-    feedOrgHits.some((h) => h.target === 'reading' && h.readingSection === 'feedOrg')
+    feedOrgHits.some((h) => h.target === 'feedPreferences')
   );
 
   const mutedHits = searchSettingsCatalog('parole da escludere');
   assert.ok(
-    mutedHits.some((h) => h.target === 'reading' && h.readingSection === 'muted')
+    mutedHits.some((h) => h.target === 'feedPreferences')
   );
 
   const widgetHits = searchSettingsCatalog('widget');
@@ -92,4 +92,12 @@ test('settings search covers all 10 categories and submenu items with accent-ins
 
   const bugHits = searchSettingsCatalog('bug');
   assert.ok(bugHits.some((h) => h.target === 'bugReport'));
+});
+
+test('separates foreground refresh, background, app updates and local statistics', () => {
+  assert.ok(searchSettingsCatalog('aggiornamento automatico').some(h => h.target === 'feedPreferences'));
+  assert.ok(searchSettingsCatalog('aggiornamento app').some(h => h.target === 'updates'));
+  assert.ok(searchSettingsCatalog('azzera statistiche').some(h => h.target === 'dataPrivacy'));
+  assert.ok(searchSettingsCatalog('canali youtube').some(h => h.target === 'sources' && h.sourceTab === 'youtube'));
+  assert.ok(searchSettingsCatalog('prodotti amazon').some(h => h.target === 'sources' && h.sourceTab === 'amazon'));
 });

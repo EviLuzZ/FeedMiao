@@ -7,6 +7,7 @@ export type SettingsSubViewId =
   | 'cloud'
   | 'appearance'
   | 'reading'
+  | 'gestures'
   | 'feedPreferences'
   | 'sources'
   | 'notifications'
@@ -202,6 +203,14 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     description: 'Compatta, standard o immagini grandi nel feed',
     target: 'reading',
     keywords: ['densita', 'compatta', 'standard', 'immagini grandi', 'layout', 'feed', 'card'],
+  },
+  {
+    id: 'reading-gestures',
+    title: 'Gesture e azioni rapide',
+    categoryLabel: 'Aspetto e lettura',
+    description: 'Tutorial, scorrimento laterale, pressione prolungata, vibrazione e inversione dei gesti',
+    target: 'gestures',
+    keywords: ['gesti', 'gesture', 'swipe', 'tutorial', 'guida', 'scorri', 'pressione', 'vibrazione', 'inverti', 'azioni rapide'],
   },
   {
     id: 'reading-voice',

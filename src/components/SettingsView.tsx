@@ -68,6 +68,8 @@ import { PerformanceBatteryView } from './PerformanceBatteryView';
 import { SettingsAboutView } from './SettingsAboutView';
 import { SettingsDataPrivacyView } from './SettingsDataPrivacyView';
 import { SettingsReadingView } from './SettingsReadingView';
+import { GestureSettingsView } from './GestureSettingsView';
+import type { GesturePreferences } from '../lib/articleGestures';
 import { FeedPreferencesView } from './FeedPreferencesView';
 import { SettingsWidgetView } from './SettingsWidgetView';
 
@@ -121,6 +123,9 @@ interface SettingsViewProps {
   onToggleGroupDuplicates?: (enabled: boolean) => void;
   onOpenSources: (tab: 'rss' | 'telegram' | 'youtube' | 'amazon') => void;
   onOpenReadingStats: () => void;
+  gesturePreferences: GesturePreferences;
+  onUpdateGesturePreferences: (next: GesturePreferences) => void;
+  onOpenGestureTutorial: () => void;
   initialSubView?: 'main' | 'notifications' | 'cloud';
   navigationNonce?: number;
   cloudSync?: {
@@ -273,6 +278,7 @@ export function SettingsView({
   onToggleGroupDuplicates,
   onOpenSources,
   onOpenReadingStats,
+  gesturePreferences, onUpdateGesturePreferences, onOpenGestureTutorial,
   initialSubView = 'main',
   navigationNonce = 0,
   cloudSync,
@@ -315,6 +321,12 @@ export function SettingsView({
   };
 
   const handleBackFromChild = () => {
+    if (subView === 'gestures') {
+      setAnchorId(null);
+      setReturnTarget('main');
+      setSubView('reading');
+      return;
+    }
     if (
       subView === 'updates' ||
       subView === 'bugReport'
@@ -734,10 +746,15 @@ export function SettingsView({
     );
   }
 
+  if (subView === 'gestures') {
+    return <GestureSettingsView preferences={gesturePreferences} onChange={onUpdateGesturePreferences} onOpenTutorial={onOpenGestureTutorial} onBack={handleBackFromChild}/>;
+  }
+
   if (subView === 'reading') {
     return (
       <SettingsReadingView
         header={appearanceReadingHeader}
+        onOpenGestureSettings={() => navigateTo('gestures', 'reading')}
         textSize={textSize}
         onSetTextSize={onSetTextSize}
         fontPreset={fontPreset}

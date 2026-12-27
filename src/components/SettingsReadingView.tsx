@@ -1,6 +1,8 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ChevronRight,
+  Hand,
   Loader2,
   Play,
   RefreshCw,
@@ -35,6 +37,7 @@ import {
 
 interface SettingsReadingViewProps {
   header: ReactNode;
+  onOpenGestureSettings: () => void;
   textSize: TextSize;
   onSetTextSize: (size: TextSize) => void;
   fontPreset: FontPreset;
@@ -48,6 +51,7 @@ interface SettingsReadingViewProps {
 
 export function SettingsReadingView({
   header,
+  onOpenGestureSettings,
   textSize,
   onSetTextSize,
   fontPreset,
@@ -162,6 +166,12 @@ export function SettingsReadingView({
   return (
     <section className="max-w-2xl mx-auto space-y-5 pb-6">
       {header}
+
+      <button type="button" onClick={onOpenGestureSettings} className="w-full flex items-center gap-3 px-4 py-3.5 min-h-[66px] rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] text-left hover:border-pal-amethyst/50">
+        <span className="w-10 h-10 rounded-xl bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-amethyst shrink-0 flex items-center justify-center"><Hand className="w-5 h-5"/></span>
+        <span className="flex-1 min-w-0"><span className="block text-sm font-medium">Gesture e azioni rapide</span><span className="block text-xs text-pal-muted dark:text-pal-lilac/85 mt-1">Personalizza e scopri i gesti</span></span>
+        <ChevronRight className="w-4 h-4 text-pal-muted dark:text-pal-lilac shrink-0"/>
+      </button>
 
       {/* TESTO E FONT */}
       <div className="space-y-1.5">

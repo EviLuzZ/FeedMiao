@@ -2577,6 +2577,18 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void confirmArticleGesture() {
+            runOnUiThread(() -> {
+                try {
+                    // Let Android honor the user's system haptic feedback preferences.
+                    if (getBridge() != null && getBridge().getWebView() != null) {
+                        getBridge().getWebView().performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                    }
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
         public String readLatestDigest() {
             try {
                 return getApplicationContext().getSharedPreferences(DIGEST_HISTORY_PREFS, Context.MODE_PRIVATE)

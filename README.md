@@ -24,6 +24,12 @@
 
 ---
 
+## Novità — 2.0.6
+
+- Tutorial dei tre gesti mostrato una sola volta sui dispositivi touch, al primo accesso a Oggi o Feed; prova i gesti su una scheda dimostrativa, oppure salta.
+- Opzioni → Aspetto e lettura → Lettura → Gesture e azioni rapide: rivedi il tutorial, disattiva i gesti, inverti destra/sinistra e attiva la vibrazione di conferma opzionale.
+- Le preferenze sono locali; i pulsanti con i tre puntini restano accessibili anche con le gesture disattivate. Il feedback Android rispetta le impostazioni del dispositivo.
+
 ## Novità — 2.0.5
 
 - Oggi: riepilogo compatto con notizie da leggere, letture registrate e tempo di lettura odierno; barra di avanzamento e accesso alle statistiche dettagliate.

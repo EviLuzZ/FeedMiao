@@ -13,7 +13,9 @@ import { BottomNavV2 } from './components/BottomNavV2';
 import { DesktopWidgetBar } from './components/DesktopWidgetBar';
 import { selectDigestArticles } from './lib/digestSelection';
 import { ArticleActionsDialog } from './components/ArticleActionsDialog';
-import { loadHiddenArticleKeys, saveHiddenArticleKeys } from './lib/articleGestures';
+import { loadHiddenArticleKeys, saveHiddenArticleKeys, loadGesturePreferences, saveGesturePreferences, hasSeenGestureTutorial, markGestureTutorialSeen, isTouchGestureDevice, shouldOfferGestureTutorial, type GesturePreferences } from './lib/articleGestures';
+import { ArticleGestureContext } from './hooks/useArticleGestures';
+import { GestureTutorial } from './components/GestureTutorial';
 import { DigestView } from './components/DigestView';
 import { consumePendingNativeDigest, DIGEST_OPEN_EVENT, DIGEST_SAVED_EVENT, loadLatestDigest, rememberLatestDigest, resolveDigestArticle, sanitizeDigestSnapshot, type DigestSnapshot } from './lib/digestNotification';
 import { SourcesHubView, type SourcesHubTab } from './components/SourcesHubView';
@@ -222,6 +224,20 @@ export default function App() {
   const readingStats = useReadingStats();
   const keyboardVisible = useKeyboardViewport();
   const [activeView, setActiveView] = useState<ActiveView>('today');
+  const [gesturePrefs, setGesturePrefs] = useState(loadGesturePreferences);
+  const [gestureTutorialSeen, setGestureTutorialSeen] = useState(hasSeenGestureTutorial);
+  const [gestureTutorialMode, setGestureTutorialMode] = useState<'auto' | 'manual' | null>(null);
+  const handleUpdateGesturePrefs = useCallback((next: GesturePreferences) => {
+    saveGesturePreferences(next);
+    setGesturePrefs(next);
+  }, []);
+  const openGestureTutorial = useCallback((mode: 'auto' | 'manual') => {
+    markGestureTutorialSeen();
+    setGestureTutorialSeen(true);
+    setGestureTutorialMode(mode);
+  }, []);
+  const closeGestureTutorial = useCallback(() => setGestureTutorialMode(null), []);
+
   const [openedDigest, setOpenedDigest] = useState<DigestSnapshot | null>(null);
   const [latestDigest, setLatestDigest] = useState<DigestSnapshot | null>(loadLatestDigest);
   const [digestBackView, setDigestBackView] = useState<'today' | 'alerts'>('alerts');
@@ -350,6 +366,36 @@ export default function App() {
   } | null>(null);
 
   const [readerArticle, setReaderArticle] = useState<Article | null>(null);
+  const gestureTutorialBlocked = Boolean(readerArticle || actionArticle || globalSearchOpen || incomingShare ||
+    sharedAddFeedUrl || youtubeAddChannelOpen || shortcutsOpen || keyboardVisible);
+  useEffect(() => {
+    if (gestureTutorialMode || !shouldOfferGestureTutorial({
+      seen: gestureTutorialSeen, enabled: gesturePrefs.enabled, touch: isTouchGestureDevice(),
+      view: activeView, blocked: gestureTutorialBlocked,
+    })) return;
+    // Allow cold-start native notification / widget actions to route before tutoring.
+    let timer: number | null = null;
+    const schedule = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = null;
+      if (document.visibilityState !== 'visible') return;
+      timer = window.setTimeout(() => {
+        if (document.visibilityState === 'visible') openGestureTutorial('auto');
+      }, 750);
+    };
+    schedule();
+    document.addEventListener('visibilitychange', schedule);
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', schedule);
+    };
+  }, [gestureTutorialSeen, gesturePrefs.enabled, activeView, gestureTutorialBlocked, gestureTutorialMode, openGestureTutorial]);
+  useEffect(() => {
+    if (gestureTutorialMode && (gestureTutorialBlocked ||
+        (gestureTutorialMode === 'auto' && activeView !== 'today' && activeView !== 'feed') ||
+        (gestureTutorialMode === 'manual' && activeView !== 'settings'))) closeGestureTutorial();
+  }, [gestureTutorialMode, gestureTutorialBlocked, activeView, closeGestureTutorial]);
+
   const [readerAutoSummarize, setReaderAutoSummarize] = useState(false);
   const [readerAutoSpeak, setReaderAutoSpeak] = useState(false);
   const amoledEnabled = useAmoledEnabled();
@@ -1697,6 +1743,7 @@ export default function App() {
   const pullToRefresh = usePullToRefresh({
     enabled:
       (activeView === 'feed' || activeView === 'today') &&
+      !gestureTutorialMode &&
       !readerArticle &&
       enabledFeeds.length > 0,
     isRefreshing: loadingFeeds,
@@ -1857,6 +1904,7 @@ export default function App() {
 
   const handleOpenDigest = useCallback((digest: DigestSnapshot, from: 'today' | 'alerts' = 'alerts') => {
     handleCloseReader();
+    closeGestureTutorial();
     setActionArticle(null);
     rememberLatestDigest(digest);
     setLatestDigest(current => !current || digest.createdAt >= current.createdAt ? digest : current);
@@ -1867,7 +1915,7 @@ export default function App() {
     setOpenedDigest(digest);
     setActiveView('digest');
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [handleCloseReader]);
+  }, [handleCloseReader, closeGestureTutorial]);
 
   useEffect(() => {
     const updateLatest = () => {
@@ -2444,7 +2492,7 @@ export default function App() {
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
         return;
       }
-      if (e.metaKey || e.ctrlKey || e.altKey || globalSearchOpen) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || globalSearchOpen || gestureTutorialMode || actionArticle) return;
 
       if (e.key === '?') {
         e.preventDefault();
@@ -2506,6 +2554,8 @@ export default function App() {
   }, [
     activeView,
     readerArticle,
+    gestureTutorialMode,
+    actionArticle,
     shortcutsOpen,
     globalSearchOpen,
     incomingShare,
@@ -2773,6 +2823,7 @@ export default function App() {
       : null;
 
   return (
+    <ArticleGestureContext.Provider value={gesturePrefs}>
     <div className={`min-h-dvh bg-pal-mist dark:bg-pal-dark-bg text-pal-deep dark:text-pal-mist safe-px ${keyboardVisible ? 'safe-keyboard-pb' : 'safe-main-pb'}`}>
       {isDesktopWidget && (
         <DesktopWidgetBar
@@ -3297,6 +3348,9 @@ export default function App() {
             onUpdateMutedKeywords={handleUpdateMutedKeywords}
             groupDuplicates={groupDuplicates}
             onToggleGroupDuplicates={handleToggleGroupDuplicates}
+            gesturePreferences={gesturePrefs}
+            onUpdateGesturePreferences={handleUpdateGesturePrefs}
+            onOpenGestureTutorial={() => openGestureTutorial('manual')}
             initialSubView={settingsNav.subView}
             navigationNonce={settingsNav.nonce}
             showAppIcon
@@ -3366,6 +3420,7 @@ export default function App() {
 
       <Suspense fallback={null}>
         {/* Modals */}
+        {gestureTutorialMode && <GestureTutorial preferences={gesturePrefs} onClose={closeGestureTutorial}/>}
         {actionArticle && <ArticleActionsDialog key={actionArticle.articleKey} article={actionArticle}
           read={readKeySet.has(actionArticle.articleKey)} saved={savedKeySet.has(actionArticle.articleKey)}
           onClose={() => setActionArticle(null)}
@@ -3525,5 +3580,6 @@ export default function App() {
         )}
       </Suspense>
     </div>
+    </ArticleGestureContext.Provider>
   );
 }

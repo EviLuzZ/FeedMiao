@@ -89,6 +89,7 @@ public class MainActivity extends BridgeActivity {
     private static final int UPDATE_CONNECT_TIMEOUT_MS = 12000;
     private static final int UPDATE_READ_TIMEOUT_MS = 30000;
     private static final int MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_AMAZON_RESPONSE_BYTES = 5 * 1024 * 1024;
     private static final long MAX_APK_BYTES = 120L * 1024L * 1024L;
     private static final long MIN_APK_BYTES = 100L * 1024L;
     private static final int MAX_REDIRECTS = 3;
@@ -802,12 +803,41 @@ public class MainActivity extends BridgeActivity {
                         "}" +
                         "if(matchedPrice){" +
                         "function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');}" +
-                        "var outHtml=h;" +
-                        "var marker='<div id=\"corePriceDisplay_desktop_feature_div\" data-fm-verified=\"1\"><span class=\"priceToPay\"><span class=\"a-offscreen\">'+escHtml(matchedPrice)+'</span></span></div>';" +
-                        "var bm=outHtml.match(/<body[^>]*>/i);" +
-                        "if(bm){var idx=bm.index+bm[0].length;outHtml=outHtml.slice(0,idx)+marker+outHtml.slice(idx);}" +
-                        "else{outHtml=marker+outHtml;}" +
-                        "return JSON.stringify({state:'solved',html:outHtml.slice(0,900000)});" +
+                        "function cleanText(s){return String(s||'').replace(/\\u00a0/g,' ').replace(/\\s+/g,' ').trim();}" +
+                        "function isGoodImg(u){if(!u||typeof u!=='string')return false;u=u.trim();if(!/^https?:\\/\\//i.test(u))return false;if(u.indexOf('data:')===0||u.indexOf('transparent-pixel')>=0||u.indexOf('grey-pixel')>=0)return false;return true;}" +
+                        "var tEl=document.querySelector('#productTitle')||document.querySelector('#title')||document.querySelector('#titleSection h1')||document.querySelector('#titleSection');" +
+                        "var matchedTitle=tEl?cleanText(tEl.textContent):'';" +
+                        "if(!matchedTitle){var ogT=document.querySelector('meta[property=\"og:title\"]');matchedTitle=ogT?cleanText(ogT.getAttribute('content')):cleanText(document.title);}" +
+                        "matchedTitle=matchedTitle.replace(/\\s*[:|-]\\s*Amazon\\.\\S+.*$/i,'').slice(0,260);" +
+                        "var matchedImg='';" +
+                        "var imgSels=['#landingImage','#imgBlkFront','#ebooksImgBlkFront','#main-image','#imgTagWrapperId img','#image-block-row img','.imgTagWrapper img'];" +
+                        "for(var k=0;k<imgSels.length&&!matchedImg;k++){" +
+                        "var ie=document.querySelector(imgSels[k]);if(!ie)continue;" +
+                        "var hi=ie.getAttribute('data-old-hires')||ie.getAttribute('data-zoom-hires')||'';" +
+                        "if(isGoodImg(hi)){matchedImg=hi.trim();break;}" +
+                        "var dj=ie.getAttribute('data-a-dynamic-image')||'';" +
+                        "if(dj){try{var dp=JSON.parse(dj);var best='',bw=-1;for(var key in dp){if(isGoodImg(key)){var wv=(dp[key]&&dp[key][0])||0;if(wv>bw){bw=wv;best=key;}}}if(best){matchedImg=best;break;}}catch(e){}}" +
+                        "var sr=ie.getAttribute('src')||'';" +
+                        "if(isGoodImg(sr)){matchedImg=sr.trim();break;}" +
+                        "}" +
+                        "if(!matchedImg){var mSels=['meta[property=\"og:image:secure_url\"]','meta[property=\"og:image\"]','meta[name=\"twitter:image\"]'];for(var mk=0;mk<mSels.length&&!matchedImg;mk++){var me=document.querySelector(mSels[mk]);var mc=me?me.getAttribute('content'):'';if(isGoodImg(mc)){matchedImg=mc.trim();break;}}}" +
+                        "if(!matchedImg){var sm=h.match(/\"(?:hiRes|large|mainUrl)\"\\s*:\\s*\"(https:\\/\\/(?:m\\.media-amazon\\.com|images-[a-z]+\\.ssl-images-amazon\\.com)\\/images\\/I\\/[^\"\\\\]+)\"/i);if(sm&&isGoodImg(sm[1])){matchedImg=sm[1];}}" +
+                        "var matchedNum=parseNum(matchedPrice);" +
+                        "var matchedList='';" +
+                        "var lSels=['#corePriceDisplay_desktop_feature_div .basisPrice .a-offscreen','#corePriceDisplay_mobile_feature_div .basisPrice .a-offscreen','#corePrice_mobile_feature_div .basisPrice .a-offscreen','#corePriceDisplay_desktop_feature_div .a-text-price .a-offscreen','#corePriceDisplay_mobile_feature_div .a-text-price .a-offscreen'];" +
+                        "for(var li=0;li<lSels.length&&!matchedList;li++){var lNodes=document.querySelectorAll(lSels[li]);for(var lj=0;lj<lNodes.length;lj++){var ln=lNodes[lj];if(ln.closest&&ln.closest('#sp_detail,#sp_detail2,#sims-fbt,.a-carousel-container,.a-carousel,#recommendations,#rhf'))continue;var lt=cleanText(ln.textContent);var lv=parseNum(lt);if(lv!==null&&matchedNum!==null&&lv>matchedNum&&CUR_RE.test(lt)){matchedList=lt;break;}}}" +
+                        "var avEl=document.querySelector('#availability');" +
+                        "var matchedAvail=avEl?cleanText(avEl.textContent).slice(0,200):'';" +
+                        "var headMeta='<meta charset=\"utf-8\">'+(matchedTitle?'<meta property=\"og:title\" content=\"'+escHtml(matchedTitle)+'\">':'')+(matchedImg?'<meta property=\"og:image\" content=\"'+escHtml(matchedImg)+'\">':'');" +
+                        "var bodyParts='';" +
+                        "if(matchedTitle){bodyParts+='<span id=\"productTitle\">'+escHtml(matchedTitle)+'</span>';}" +
+                        "if(matchedImg){bodyParts+='<img id=\"landingImage\" data-old-hires=\"'+escHtml(matchedImg)+'\" src=\"'+escHtml(matchedImg)+'\">';}" +
+                        "bodyParts+='<div id=\"corePriceDisplay_desktop_feature_div\" data-fm-verified=\"1\"><span class=\"priceToPay\"><span class=\"a-offscreen\">'+escHtml(matchedPrice)+'</span></span>'+(matchedList?'<span class=\"basisPrice\"><span class=\"a-offscreen\">'+escHtml(matchedList)+'</span></span>':'')+'</div>';" +
+                        "if(matchedAvail){bodyParts+='<div id=\"availability\">'+escHtml(matchedAvail)+'</div>';}" +
+                        "var compactHtml='<!DOCTYPE html><html><head>'+headMeta+'</head><body>'+bodyParts+'</body></html>';" +
+                        "if(matchedTitle&&matchedImg){return JSON.stringify({state:'solved',html:compactHtml});}" +
+                        "var merged=compactHtml+h.slice(0,Math.max(0,900000-compactHtml.length));" +
+                        "return JSON.stringify({state:'solved',html:merged});" +
                         "}" +
                         "return JSON.stringify({state:'other'});" +
                         "}catch(e){return JSON.stringify({state:'error'});}})()";
@@ -1350,6 +1380,26 @@ public class MainActivity extends BridgeActivity {
         return out.toByteArray();
     }
 
+    private static byte[] readBoundedBytesTruncate(InputStream in, int maxBytes) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(16384);
+        byte[] buffer = new byte[8192];
+        int total = 0;
+        int read;
+        while ((read = in.read(buffer)) != -1) {
+            int remaining = maxBytes - total;
+            if (remaining <= 0) {
+                break;
+            }
+            if (read > remaining) {
+                out.write(buffer, 0, remaining);
+                break;
+            }
+            out.write(buffer, 0, read);
+            total += read;
+        }
+        return out.toByteArray();
+    }
+
     static byte[] performSafeFetchBytes(String initialUrl, int maxBytes) {
         int safeMax = Math.max(16 * 1024, Math.min(maxBytes, MAX_RESPONSE_BYTES));
         try {
@@ -1478,7 +1528,11 @@ public class MainActivity extends BridgeActivity {
                     String lastModified = conn.getHeaderField("Last-Modified");
                     byte[] bytes;
                     try (InputStream in = conn.getInputStream()) {
-                        bytes = readBoundedBytes(in, MAX_RESPONSE_BYTES);
+                        if (isAllowedAmazonHost(currentUrl.getHost())) {
+                            bytes = readBoundedBytesTruncate(in, MAX_AMAZON_RESPONSE_BYTES);
+                        } else {
+                            bytes = readBoundedBytes(in, MAX_RESPONSE_BYTES);
+                        }
                     }
                     Charset charset = detectCharset(contentType, bytes);
                     String text = new String(bytes, charset);

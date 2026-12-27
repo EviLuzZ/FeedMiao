@@ -397,6 +397,46 @@ export function AmazonView({
       });
     };
 
+    const tryNativeWebViewAdd = async (
+      targetUrl: string,
+      partial?: AmazonFetchResult,
+      errorFallback?: string
+    ) => {
+      const safeTargetUrl = partial && isSafeHttpUrl(partial.url) ? partial.url : targetUrl;
+      const resolvedAsin = partial?.asin || extractAmazonAsin(targetUrl) || '';
+      const resolvedDomain = partial?.domain || 'amazon.it';
+      setAdding(false);
+      const outcome = await openNativeAmazonVerification(safeTargetUrl);
+      if (
+        outcome.status === 'solved' &&
+        outcome.result.price !== null &&
+        Number.isFinite(outcome.result.price) &&
+        outcome.result.price > 0
+      ) {
+        finalizeAddedResult(outcome.result, parsedTarget, notifyAnyDrop);
+        return;
+      }
+      const fallbackReason =
+        outcome.status === 'opened_external'
+          ? 'Pagina aperta nel browser esterno. Puoi inserire il prezzo manualmente qui sotto.'
+          : outcome.status === 'error'
+            ? outcome.error
+            : errorFallback ||
+              'Prezzo non rilevato automaticamente. Puoi inserirlo manualmente qui sotto.';
+      setManualFallback({
+        url: partial?.url || targetUrl,
+        domain: resolvedDomain,
+        asin: resolvedAsin,
+        title: partial?.title || '',
+        imageUrl:
+          partial?.imageUrl || buildAmazonCdnImageUrl(resolvedAsin, resolvedDomain),
+        currency: partial?.currency || 'EUR',
+        reason: fallbackReason,
+      });
+      setManualTitle(partial?.title || '');
+      setManualPrice('');
+    };
+
     try {
       const result = await fetchAmazonProduct(normalized, { forceRefresh: true });
 
@@ -426,54 +466,31 @@ export function AmazonView({
       }
 
       if (!result.ok) {
+        if (hasNativeAmazonVerify()) {
+          await tryNativeWebViewAdd(normalized, result, result.error);
+          return;
+        }
         setAddError(result.error || 'Impossibile recuperare questo articolo Amazon.');
         setAdding(false);
         return;
       }
 
       if (result.price === null && hasNativeAmazonVerify()) {
-        const safeTargetUrl = isSafeHttpUrl(result.url) ? result.url : normalized;
-        const resolvedAsin = result.asin || extractAmazonAsin(normalized) || '';
-        const resolvedDomain = result.domain || 'amazon.it';
-        setAdding(false);
-        const outcome = await openNativeAmazonVerification(safeTargetUrl);
-        if (
-          outcome.status === 'solved' &&
-          outcome.result.price !== null &&
-          Number.isFinite(outcome.result.price) &&
-          outcome.result.price > 0
-        ) {
-          finalizeAddedResult(outcome.result, parsedTarget, notifyAnyDrop);
-          return;
-        }
-        const fallbackReason =
-          outcome.status === 'opened_external'
-            ? 'Pagina aperta nel browser esterno. Puoi inserire il prezzo manualmente qui sotto.'
-            : outcome.status === 'error'
-              ? outcome.error
-              : 'Prezzo non rilevato automaticamente. Puoi inserirlo manualmente qui sotto.';
-        setManualFallback({
-          url: result.url || normalized,
-          domain: resolvedDomain,
-          asin: resolvedAsin,
-          title: result.title || '',
-          imageUrl:
-            result.imageUrl || buildAmazonCdnImageUrl(resolvedAsin, resolvedDomain),
-          currency: result.currency || 'EUR',
-          reason: fallbackReason,
-        });
-        setManualTitle(result.title || '');
-        setManualPrice('');
+        await tryNativeWebViewAdd(normalized, result);
         return;
       }
 
       finalizeAddedResult(result, parsedTarget, notifyAnyDrop);
     } catch (err) {
-      setAddError(
+      const msg =
         err instanceof Error
           ? err.message
-          : 'Errore durante il recupero del prodotto Amazon.'
-      );
+          : 'Errore durante il recupero del prodotto Amazon.';
+      if (hasNativeAmazonVerify()) {
+        await tryNativeWebViewAdd(normalized, undefined, msg);
+        return;
+      }
+      setAddError(msg);
     } finally {
       setAdding(false);
     }
@@ -630,11 +647,10 @@ export function AmazonView({
   const triggerRefreshWithVerify = async (product: AmazonProduct) => {
     setDetailFeedback(null);
     const result = await onRefreshOne(product.id);
-    if (!result) return;
-    if (result.ok && result.price !== null) return;
-    if (!result.ok && !result.blocked) return;
+    if (result && result.ok && result.price !== null) return;
 
-    const safeTargetUrl = isSafeHttpUrl(result.url) ? result.url : product.url;
+    const safeTargetUrl =
+      result && isSafeHttpUrl(result.url) ? result.url : product.url;
     if (hasNativeAmazonVerify()) {
       const outcome = await openNativeAmazonVerification(safeTargetUrl);
       if (
@@ -648,20 +664,18 @@ export function AmazonView({
         setDetailFeedback(
           'La verifica non si è aperta nell’app: ho aperto Amazon nel browser esterno.'
         );
-      } else if (result.ok && result.price === null) {
+      } else {
         setShowManualUpdate(true);
         setDetailFeedback(
           outcome.status === 'error'
             ? outcome.error
             : 'Prezzo non rilevato automaticamente. Puoi inserirlo manualmente.'
         );
-      } else if (outcome.status === 'error') {
-        setDetailFeedback(outcome.error);
       }
       return;
     }
 
-    if (result.ok) return;
+    if (!result || result.ok || !result.blocked) return;
 
     setCaptchaInput('');
     setVerifyModal({

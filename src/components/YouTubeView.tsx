@@ -16,6 +16,8 @@ import {
 import { APP_ICON_URL, APP_NAME } from '../lib/appInfo';
 import { fetchBatchFeeds } from '../lib/clientRss';
 import {
+  loadCachedYouTubeVideos,
+  saveCachedYouTubeVideos,
   SUGGESTED_YOUTUBE_CHANNELS,
   SUGGESTED_YOUTUBE_GROUPS,
   type SuggestedYouTubeChannel,
@@ -42,6 +44,7 @@ interface YouTubeViewProps {
   onAddManualChannel: () => void;
   onAddSuggestedChannel: (channel: SuggestedYouTubeChannel) => void;
   onRemoveFeed: (feedId: string) => void;
+  onVideosLoaded?: (videos: YouTubeVideoItem[]) => void;
   minimal?: boolean;
   showAppIcon?: boolean;
 }
@@ -74,10 +77,13 @@ export function YouTubeView({
   onAddManualChannel,
   onAddSuggestedChannel,
   onRemoveFeed,
+  onVideosLoaded,
   minimal = false,
   showAppIcon = true,
 }: YouTubeViewProps) {
-  const [videos, setVideos] = useState<YouTubeVideoItem[]>([]);
+  const [videos, setVideos] = useState<YouTubeVideoItem[]>(() =>
+    youtubeFeeds.length > 0 ? loadCachedYouTubeVideos() : []
+  );
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
@@ -109,6 +115,8 @@ export function YouTubeView({
       const enabled = youtubeFeeds.filter((f) => f.enabled);
       if (enabled.length === 0) {
         setVideos([]);
+        saveCachedYouTubeVideos([]);
+        onVideosLoaded?.([]);
         setLoadError(null);
         return;
       }
@@ -139,6 +147,8 @@ export function YouTubeView({
         });
         mapped.sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
         setVideos(mapped);
+        saveCachedYouTubeVideos(mapped);
+        onVideosLoaded?.(mapped);
         const okCount = Array.isArray(feedStatuses)
           ? feedStatuses.filter((s) => s.ok).length
           : 0;
@@ -173,7 +183,7 @@ export function YouTubeView({
         setLoading(false);
       }
     },
-    [youtubeFeeds]
+    [youtubeFeeds, onVideosLoaded]
   );
 
   useEffect(() => {

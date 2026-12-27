@@ -2621,6 +2621,7 @@ public class MainActivity extends BridgeActivity {
                 if (scheduler != null) {
                     scheduler.cancel(BackgroundCheckJobService.JOB_ID);
                 }
+                DailyDigestReceiver.cancelAlarm(appCtx);
                 FeedWidgetProvider.updateAllWidgets(appCtx);
                 return true;
             } catch (Exception ex) {

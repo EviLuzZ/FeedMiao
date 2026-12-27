@@ -143,3 +143,42 @@ export function isYouTubeUrl(rawUrl: string): boolean {
 export function isYouTubeFeed(feed: Pick<FeedSource, 'url' | 'siteUrl'>): boolean {
   return isYouTubeUrl(feed.url) || isYouTubeUrl(feed.siteUrl);
 }
+
+const LS_YT_VIDEOS_CACHE = 'feedmiao_youtube_videos_cache_v1';
+const MAX_CACHED_YT_VIDEOS = 120;
+
+export function loadCachedYouTubeVideos(): YouTubeVideoItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LS_YT_VIDEOS_CACHE);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (v): v is YouTubeVideoItem =>
+          Boolean(
+            v &&
+              typeof v === 'object' &&
+              typeof (v as YouTubeVideoItem).videoId === 'string' &&
+              typeof (v as YouTubeVideoItem).title === 'string' &&
+              typeof (v as YouTubeVideoItem).url === 'string'
+          )
+      )
+      .slice(0, MAX_CACHED_YT_VIDEOS);
+  } catch {
+    return [];
+  }
+}
+
+export function saveCachedYouTubeVideos(videos: readonly YouTubeVideoItem[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      LS_YT_VIDEOS_CACHE,
+      JSON.stringify(videos.slice(0, MAX_CACHED_YT_VIDEOS))
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}

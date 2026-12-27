@@ -237,7 +237,7 @@ export interface DigestSettings {
   enabled: boolean;
   hour: number;
   minute: number;
-  maxItems: 5 | 8 | 10;
+  maxItems: 3 | 5 | 8 | 10;
   lastSentDate: string; // YYYY-MM-DD local
 }
 
@@ -248,6 +248,32 @@ export const DEFAULT_DIGEST_SETTINGS: DigestSettings = {
   maxItems: 5,
   lastSentDate: '',
 };
+
+const DIGEST_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export function selectDailyDigestArticles(
+  articles: readonly Article[],
+  readKeySet: ReadonlySet<string>,
+  mutedKeywords: readonly string[],
+  maxItems: number,
+  nowMs: number = Date.now()
+): Article[] {
+  const cutoffMs = nowMs - DIGEST_WINDOW_MS;
+  const maxAllowedMs = nowMs + 2 * 60 * 60 * 1000; // Allow minor clock skew
+  const candidates: Article[] = [];
+
+  for (const art of articles) {
+    if (readKeySet.has(art.articleKey)) continue;
+    if (articleMatchesMutedKeyword(art, mutedKeywords)) continue;
+    const pubMs = art.publishedAt ? Date.parse(art.publishedAt) : NaN;
+    if (!Number.isFinite(pubMs)) continue;
+    if (pubMs < cutoffMs || pubMs > maxAllowedMs) continue;
+    candidates.push(art);
+  }
+
+  candidates.sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
+  return candidates.slice(0, Math.max(1, maxItems));
+}
 
 export function loadDigestSettings(): DigestSettings {
   if (typeof window === 'undefined') return DEFAULT_DIGEST_SETTINGS;
@@ -263,8 +289,12 @@ export function loadDigestSettings(): DigestSettings {
       typeof parsed.minute === 'number' && Number.isFinite(parsed.minute)
         ? Math.max(0, Math.min(59, Math.round(parsed.minute)))
         : 30;
-    const maxItems: 5 | 8 | 10 =
-      parsed.maxItems === 8 || parsed.maxItems === 10 ? parsed.maxItems : 5;
+    const maxItems: 3 | 5 | 8 | 10 =
+      parsed.maxItems === 3 ||
+      parsed.maxItems === 8 ||
+      parsed.maxItems === 10
+        ? parsed.maxItems
+        : 5;
     return {
       enabled: parsed.enabled === true,
       hour,

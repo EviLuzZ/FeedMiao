@@ -79,6 +79,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -127,6 +128,10 @@ public class MainActivity extends BridgeActivity {
     private Dialog activeAmazonVerifyDialog = null;
     private volatile String pendingSharedPayloadJson = null;
     private volatile String pendingWidgetActionJson = null;
+    static final String ACTION_OPEN_DIGEST = "app.sfoglia.rss.ACTION_OPEN_DIGEST";
+    private static final String EXTRA_DIGEST_PAYLOAD = "app.sfoglia.rss.extra.DIGEST_PAYLOAD";
+    private static final int MAX_DIGEST_PAYLOAD_LENGTH = 100_000;
+    private final AtomicReference<String> pendingDigestJson = new AtomicReference<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -147,6 +152,7 @@ public class MainActivity extends BridgeActivity {
 
         captureSharedIntent(getIntent(), false);
         captureWidgetIntent(getIntent(), false);
+        captureDigestIntent(getIntent(), false);
         setupBackGestureHandler();
     }
 
@@ -156,6 +162,7 @@ public class MainActivity extends BridgeActivity {
         setIntent(intent);
         captureSharedIntent(intent, true);
         captureWidgetIntent(intent, true);
+        captureDigestIntent(intent, true);
     }
 
     private void captureSharedIntent(Intent intent, boolean dispatchEvent) {
@@ -239,6 +246,26 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception ignored) {
             // Ignore malformed widget action payloads
+        }
+    }
+
+    private void captureDigestIntent(Intent intent, boolean dispatchEvent) {
+        if (intent == null || !ACTION_OPEN_DIGEST.equals(intent.getAction())) return;
+        try {
+            String payload = intent.getStringExtra(EXTRA_DIGEST_PAYLOAD);
+            intent.removeExtra(EXTRA_DIGEST_PAYLOAD);
+            intent.setAction(Intent.ACTION_MAIN);
+            if (payload == null || payload.length() > MAX_DIGEST_PAYLOAD_LENGTH) return;
+            JSONObject parsed = new JSONObject(payload);
+            if (parsed.optJSONArray("items") == null || parsed.optLong("createdAt", 0) <= 0) return;
+            pendingDigestJson.set(payload);
+            // The payload remains available if JS is not yet running (cold start).
+            if (dispatchEvent && getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('sfoglia-digest-action'));", null);
+            }
+        } catch (Exception ignored) {
+            // Invalid external intent: do not open arbitrary content.
         }
     }
 
@@ -351,6 +378,45 @@ public class MainActivity extends BridgeActivity {
         boolean isPromo,
         boolean grouped
     ) {
+        return postWatchFriendlyNotification(context, notifId, title, body, tagLabel, linkUrl, isPromo, grouped, null);
+    }
+
+    static boolean postDigestNotification(Context context, String title, String body,
+            String snapshotJson, boolean scheduled) {
+        try {
+            // Keep the entire sent item list in the notification's explicit PendingIntent.
+            // Legacy callers may provide only the notification summary.
+            JSONObject payload;
+            if (snapshotJson == null || snapshotJson.isEmpty()) {
+                payload = new JSONObject();
+                payload.put("createdAt", System.currentTimeMillis());
+                payload.put("items", new JSONArray());
+                payload.put("summary", body != null ? body.substring(0, Math.min(body.length(), 400)) : "");
+            } else {
+                if (snapshotJson.length() > MAX_DIGEST_PAYLOAD_LENGTH) return false;
+                payload = new JSONObject(snapshotJson);
+                JSONArray items = payload.optJSONArray("items");
+                if (items == null || items.length() > 10 || payload.optLong("createdAt", 0) <= 0) return false;
+            }
+            payload.put("scheduled", scheduled);
+            return postWatchFriendlyNotification(context, scheduled ? 8801 : 8802, title, body,
+                "Digest giornaliero", "", false, false, payload.toString());
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static boolean postWatchFriendlyNotification(
+        Context context,
+        int notifId,
+        String title,
+        String body,
+        String tagLabel,
+        String linkUrl,
+        boolean isPromo,
+        boolean grouped,
+        String digestPayload
+    ) {
         if (!hasNotificationPermission(context)) {
             return false;
         }
@@ -369,6 +435,10 @@ public class MainActivity extends BridgeActivity {
 
             Intent openIntent = new Intent(appCtx, MainActivity.class);
             openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            if (digestPayload != null) {
+                openIntent.setAction(ACTION_OPEN_DIGEST);
+                openIntent.putExtra(EXTRA_DIGEST_PAYLOAD, digestPayload);
+            }
             PendingIntent contentPending = PendingIntent.getActivity(
                 appCtx,
                 safeId + 3000,
@@ -396,6 +466,11 @@ public class MainActivity extends BridgeActivity {
 
             if (tagLabel != null && !tagLabel.trim().isEmpty()) {
                 builder.setSubText(tagLabel.trim().substring(0, Math.min(tagLabel.trim().length(), 32)));
+            }
+
+            // Explicit action also exposes the same destination on expanded notifications.
+            if (digestPayload != null) {
+                builder.addAction(R.drawable.ic_stat_notification, "Apri riepilogo", contentPending);
             }
 
             // Quick action button visible on phone shade & Samsung Galaxy Watch 7 (Wear OS)
@@ -2484,6 +2559,20 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public String consumePendingDigest() {
+            String payload = pendingDigestJson.getAndSet(null);
+            return payload != null ? payload : "";
+        }
+
+        @JavascriptInterface
+        public boolean showDigestNotification(String title, String body, String snapshotJson, boolean scheduled) {
+            if (scheduled) {
+                return BackgroundCheckJobService.showScheduledDigest(getApplicationContext(), title, body, snapshotJson);
+            }
+            return postDigestNotification(getApplicationContext(), title, body, snapshotJson, false);
+        }
+
+        @JavascriptInterface
         public boolean showScheduledDigest(String title, String body) {
             return BackgroundCheckJobService.showScheduledDigest(getApplicationContext(), title, body);
         }
@@ -2725,6 +2814,7 @@ public class MainActivity extends BridgeActivity {
                 Context appCtx = getApplicationContext();
                 boolean widgetCleared = FeedWidgetStore.clearArchive(appCtx, true);
                 NotificationManagerCompat.from(appCtx).cancelAll();
+                pendingDigestJson.set(null);
                 BackgroundCheckJobService.clearStoredData(appCtx);
                 // Only remove temporary copies produced by the app, not user-exported files.
                 File[] backupCopies = appCtx.getCacheDir().listFiles((dir, name) ->

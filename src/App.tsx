@@ -12,6 +12,8 @@ import { SourceFavicon } from './components/ArticleImage';
 import { BottomNavV2 } from './components/BottomNavV2';
 import { DesktopWidgetBar } from './components/DesktopWidgetBar';
 import { selectDigestArticles } from './lib/digestSelection';
+import { DigestView } from './components/DigestView';
+import { consumePendingNativeDigest, DIGEST_OPEN_EVENT, resolveDigestArticle, sanitizeDigestSnapshot, type DigestSnapshot } from './lib/digestNotification';
 import { SourcesHubView, type SourcesHubTab } from './components/SourcesHubView';
 import { TodayView } from './components/TodayView';
 import { ReadingStatsView } from './components/ReadingStatsView';
@@ -218,6 +220,7 @@ export default function App() {
   const readingStats = useReadingStats();
   const keyboardVisible = useKeyboardViewport();
   const [activeView, setActiveView] = useState<ActiveView>('today');
+  const [openedDigest, setOpenedDigest] = useState<DigestSnapshot | null>(null);
   const [dashboardPrefs, setDashboardPrefs] = useState<DashboardPreferences>(() =>
     loadDashboardPrefs()
   );
@@ -1823,6 +1826,41 @@ export default function App() {
     setReaderAutoSpeak(false);
   }, []);
 
+  const handleOpenDigest = useCallback((digest: DigestSnapshot) => {
+    handleCloseReader();
+    setGlobalSearchOpen(false);
+    setIncomingShare(null);
+    setShowSavedOnly(false);
+    setOpenedDigest(digest);
+    setActiveView('digest');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [handleCloseReader]);
+
+  useEffect(() => {
+    const drain = () => {
+      const digest = consumePendingNativeDigest();
+      if (digest) handleOpenDigest(digest);
+    };
+    const onWebDigest = (event: Event) => {
+      const digest = sanitizeDigestSnapshot((event as CustomEvent).detail);
+      if (digest) handleOpenDigest(digest);
+    };
+    const onVisibility = () => { if (document.visibilityState === 'visible') drain(); };
+    window.addEventListener('sfoglia-digest-action', drain);
+    window.addEventListener(DIGEST_OPEN_EVENT, onWebDigest);
+    window.addEventListener('focus', drain);
+    document.addEventListener('visibilitychange', onVisibility);
+    drain();
+    const retry = window.setTimeout(drain, 300);
+    return () => {
+      window.clearTimeout(retry);
+      window.removeEventListener('sfoglia-digest-action', drain);
+      window.removeEventListener(DIGEST_OPEN_EVENT, onWebDigest);
+      window.removeEventListener('focus', drain);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [handleOpenDigest]);
+
   const handleWidgetQuickAction = useCallback(
     (action: WidgetQuickActionId | 'open_article', payload?: { url?: string; title?: string; sourceName?: string }) => {
       if (action === 'refresh') {
@@ -2008,6 +2046,10 @@ export default function App() {
     Boolean(searchQuery.trim());
 
   useBackHandler(hasTopLevelBackTarget, 10, () => {
+    if (activeView === 'digest') {
+      handleOpenAlertsView();
+      return true;
+    }
     if (activeView === 'settings' || activeView === 'readingStats') {
       setActiveView('today');
       return true;
@@ -2734,7 +2776,8 @@ export default function App() {
           activeView !== 'sources' &&
           activeView !== 'saved' &&
           activeView !== 'settings' &&
-          activeView !== 'readingStats' && (
+          activeView !== 'readingStats' &&
+          activeView !== 'digest' && (
           <button type="button" onClick={() => setGlobalSearchOpen(true)} className="mb-4 w-full flex items-center gap-2 h-10 px-3 rounded-xl border border-pal-lilac/80 dark:border-pal-amethyst/30 bg-white dark:bg-pal-dark-card text-sm text-pal-muted dark:text-pal-lilac">
             <Search className="w-4 h-4 text-pal-amethyst" /> Cerca in FeedMiao
           </button>
@@ -3117,6 +3160,12 @@ export default function App() {
             onUpdateDigestSettings={handleUpdateDigestSettings}
             onSendDigestNow={handleSendDigestNow}
           />
+        )}
+
+        {activeView === 'digest' && openedDigest && (
+          <DigestView digest={openedDigest} readKeys={readKeySet} onBack={handleOpenAlertsView}
+            onOpenFeed={handleOpenFeedView}
+            onOpenArticle={(item) => handleOpenReader(resolveDigestArticle(item, [...articles, ...allTelegramPosts]))} />
         )}
 
         {activeView === 'readingStats' && <ReadingStatsView sessions={readingStats.sessions} trackingEnabled={readingStats.trackingEnabled} onBack={handleOpenTodayView} />}

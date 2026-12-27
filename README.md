@@ -24,6 +24,13 @@
 
 ---
 
+## Novità — 2.0.4
+
+- Toccando la notifica del digest giornaliero o dell’anteprima si apre il riepilogo, non soltanto l’app.
+- Il riepilogo contiene le notizie effettivamente selezionate al momento dell’invio; ciascuna può essere aperta nel lettore, anche se non è ancora nel feed in memoria.
+- Apertura gestita sia a freddo sia quando FeedMiao è già in esecuzione. Le anteprime non consumano l’invio programmato.
+- Si mantengono le correzioni alla tastiera e la compatibilità con la firma APK precedente.
+
 ## Novità — 2.0.3
 
 - Android: un solo gestore dello spazio occupato dalla tastiera e dalle barre di sistema, tramite Capacitor 8.

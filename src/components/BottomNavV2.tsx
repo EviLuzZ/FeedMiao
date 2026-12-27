@@ -38,7 +38,7 @@ export function BottomNavV2({
           ? 'sources'
           : activeView === 'saved'
             ? 'saved'
-            : activeView === 'alerts'
+            : (activeView === 'alerts' || activeView === 'digest')
               ? 'alerts'
               : null;
 

@@ -72,7 +72,8 @@ export type ActiveView =
   | 'amazon'
   | 'alerts'
   | 'settings'
-  | 'readingStats';
+  | 'readingStats'
+  | 'digest';
 export type ThemeMode = 'light' | 'dark' | 'auto';
 export type DesignStyle = 'minimal' | 'drawer';
 export type ColorPalette =

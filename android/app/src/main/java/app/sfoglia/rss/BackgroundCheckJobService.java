@@ -521,6 +521,10 @@ public class BackgroundCheckJobService extends JobService {
     // Shared by the WebView's foreground timer and the JobScheduler worker.
     // A preview never calls this method, and therefore never consumes the daily slot.
     public static synchronized boolean showScheduledDigest(Context context, String title, String body) {
+        return showScheduledDigest(context, title, body, null);
+    }
+
+    public static synchronized boolean showScheduledDigest(Context context, String title, String body, String snapshotJson) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String today = localDateKey(System.currentTimeMillis());
         if (today.equals(prefs.getString(KEY_LAST_DIGEST_DATE, ""))) return true;
@@ -528,8 +532,7 @@ public class BackgroundCheckJobService extends JobService {
         if (quietHoursActive(current, System.currentTimeMillis())) return false;
         JSONObject digest = current.optJSONObject("digest");
         if (digest != null && today.equals(digest.optString("lastSentDate", ""))) return true;
-        if (!MainActivity.postWatchFriendlyNotification(context, 8801, title, body,
-                "Digest giornaliero", "", false, false)) return false;
+        if (!MainActivity.postDigestNotification(context, title, body, snapshotJson, true)) return false;
         prefs.edit().putString(KEY_LAST_DIGEST_DATE, today).apply();
         return true;
     }
@@ -560,13 +563,14 @@ public class BackgroundCheckJobService extends JobService {
         for (CandidateItem item : candidates) {
             long date = FeedWidgetStore.parseDateToMillis(item.publishedAt);
             if (date < oldest || date > nowMs + 5L * 60L * 1000L || readKeys.contains(item.articleKey)
-                    || isDigestMuted(item, excluded)) continue;
+                    || isDigestMuted(item, excluded) || item.link.length() > 4096
+                    || !FeedWidgetStore.isSafeHttpUrl(item.link)) continue;
             selected.add(item);
             dates.put(item, date);
         }
         selected.sort((a, b) -> Long.compare(dates.get(b), dates.get(a)));
         int max = current.optJSONObject("digest").optInt("maxItems", 5);
-        max = max == 8 || max == 10 ? max : 5;
+        max = max == 3 || max == 8 || max == 10 ? max : 5;
         Set<String> seen = new LinkedHashSet<>();
         List<CandidateItem> unique = new ArrayList<>();
         for (CandidateItem item : selected) {
@@ -584,7 +588,27 @@ public class BackgroundCheckJobService extends JobService {
             body.append("• ").append(itemTitle.substring(0, Math.min(75, itemTitle.length())));
         }
         if (unique.size() > 3) body.append(" (+").append(unique.size() - 3).append(" altre)");
-        showScheduledDigest(context, title, body.toString());
+        try {
+            JSONObject snapshot = new JSONObject();
+            snapshot.put("createdAt", nowMs);
+            snapshot.put("scheduled", true);
+            JSONArray items = new JSONArray();
+            for (CandidateItem item : unique) {
+                JSONObject entry = new JSONObject();
+                entry.put("articleKey", item.articleKey);
+                entry.put("title", item.title.substring(0, Math.min(300, item.title.length())));
+                entry.put("link", item.link);
+                entry.put("sourceName", item.sourceName.substring(0, Math.min(120, item.sourceName.length())));
+                entry.put("category", item.category.substring(0, Math.min(60, item.category.length())));
+                entry.put("excerpt", item.excerpt.substring(0, Math.min(500, item.excerpt.length())));
+                entry.put("publishedAt", formatIsoUtc(dates.get(item)));
+                items.put(entry);
+            }
+            snapshot.put("items", items);
+            showScheduledDigest(context, title, body.toString(), snapshot.toString());
+        } catch (Exception ignored) {
+            // Leave the daily slot available for the next eligible attempt.
+        }
     }
 
     private static void runCheckCycle(Context context, AtomicBoolean cancelled, long generation) {

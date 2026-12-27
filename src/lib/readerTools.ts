@@ -1,3 +1,4 @@
+import { buildDigestSnapshot, DIGEST_OPEN_EVENT } from './digestNotification.ts';
 import { APP_NAME } from './appInfo.ts';
 import { isSafeHttpUrl, type Article, type FeedSource } from '../types/feed.ts';
 
@@ -346,7 +347,9 @@ export function dispatchDailyDigestNotification(
   scheduled = false
 ): boolean {
   if (typeof window === 'undefined' || articles.length === 0) return false;
-  const selected = articles.slice(0, Math.max(1, Math.min(10, maxItems)));
+  const snapshot = buildDigestSnapshot(articles, maxItems, scheduled);
+  if (!snapshot) return false;
+  const selected = snapshot.items;
   const title = `${scheduled ? 'Riepilogo del giorno' : 'Anteprima riepilogo'} · ${selected.length} ${
     selected.length === 1 ? 'notizia' : 'notizie'
   }`;
@@ -359,6 +362,7 @@ export function dispatchDailyDigestNotification(
 
   const win = window as unknown as {
     SfogliaNative?: {
+      showDigestNotification?: (title: string, body: string, snapshot: string, scheduled: boolean) => boolean;
       showScheduledDigest?: (title: string, body: string) => boolean;
       showTagNotificationWithUrl?: (
         id: number,
@@ -372,6 +376,10 @@ export function dispatchDailyDigestNotification(
     };
   };
 
+  if (typeof win.SfogliaNative?.showDigestNotification === 'function') {
+    try { return Boolean(win.SfogliaNative.showDigestNotification(title, finalBody, JSON.stringify(snapshot), scheduled)); }
+    catch { return false; }
+  }
   if (scheduled && typeof win.SfogliaNative?.showScheduledDigest === 'function') {
     try { return Boolean(win.SfogliaNative.showScheduledDigest(title, finalBody)); }
     catch { return false; }
@@ -411,6 +419,7 @@ export function dispatchDailyDigestNotification(
       });
       n.onclick = () => {
         window.focus();
+        window.dispatchEvent(new CustomEvent(DIGEST_OPEN_EVENT, { detail: snapshot }));
         n.close();
       };
       return true;

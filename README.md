@@ -24,6 +24,13 @@
 
 ---
 
+## Novità — 2.0.3
+
+- Android: un solo gestore dello spazio occupato dalla tastiera e dalle barre di sistema, tramite Capacitor 8.
+- La navigazione inferiore si nasconde durante la digitazione quando la tastiera riduce lo spazio disponibile e riappare alla chiusura.
+- I campi di testo rimangono nella zona visibile, senza applicare due volte il ridimensionamento della finestra.
+- Nessuna modifica ai dati o all’identificativo Android.
+
 ## Novità — 2.0.2
 
 - Opzioni raggruppate in Personalizzazione, Notizie, Gestione app e Supporto.

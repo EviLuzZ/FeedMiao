@@ -705,6 +705,9 @@
 .safe-main-pb {
   padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
 }
+.safe-keyboard-pb {
+  padding-bottom: 0.75rem;
+}
 .drawer-main-pb {
   padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px));
 }

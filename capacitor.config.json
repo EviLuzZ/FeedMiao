@@ -2,6 +2,11 @@
   "appId": "app.sfoglia.rss",
   "appName": "FeedMiao",
   "webDir": "dist",
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native"
+    }
+  },
   "android": {
     "allowMixedContent": false,
     "backgroundColor": "#F5F0FB"

@@ -137,7 +137,8 @@ public class MainActivity extends BridgeActivity {
 
         boolean isNightMode = isSystemNightMode(getResources().getConfiguration());
         applySystemBarsStyle(isNightMode ? "#190D2B" : "#F5F0FB", isNightMode);
-        applySystemBarInsets();
+        // Capacitor 8 SystemBars owns IME and system-bar insets on the decor view.
+        // Padding the content view too would subtract the keyboard height twice.
 
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
@@ -1247,23 +1248,6 @@ public class MainActivity extends BridgeActivity {
 
     private boolean isSystemNightMode(Configuration config) {
         return (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-    }
-
-    private void applySystemBarInsets() {
-        View contentView = findViewById(android.R.id.content);
-        if (contentView == null) {
-            return;
-        }
-        ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, windowInsets) -> {
-            Insets insets = windowInsets.getInsets(
-                WindowInsetsCompat.Type.systemBars()
-                    | WindowInsetsCompat.Type.displayCutout()
-                    | WindowInsetsCompat.Type.ime()
-            );
-            view.setPadding(insets.left, insets.top, insets.right, insets.bottom);
-            return WindowInsetsCompat.CONSUMED;
-        });
-        ViewCompat.requestApplyInsets(contentView);
     }
 
     private void applySystemBarsStyle(String hexColor, boolean isDark) {

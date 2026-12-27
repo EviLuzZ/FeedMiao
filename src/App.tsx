@@ -80,6 +80,7 @@ import { useCloudSync } from './hooks/useCloudSync';
 import { useFeedLibrary } from './hooks/useFeedLibrary';
 import { usePullToRefresh } from './hooks/usePullToRefresh';
 import { useReadingStats } from './hooks/useReadingStats';
+import { useKeyboardViewport } from './hooks/useKeyboardViewport';
 import {
   clearArchivedArticles,
   loadArchivedArticles,
@@ -215,6 +216,7 @@ const INFINITE_PAGE_SIZE = 12;
 export default function App() {
   const library = useFeedLibrary();
   const readingStats = useReadingStats();
+  const keyboardVisible = useKeyboardViewport();
   const [activeView, setActiveView] = useState<ActiveView>('today');
   const [dashboardPrefs, setDashboardPrefs] = useState<DashboardPreferences>(() =>
     loadDashboardPrefs()
@@ -2676,7 +2678,7 @@ export default function App() {
       : null;
 
   return (
-    <div className="min-h-dvh bg-pal-mist dark:bg-pal-dark-bg text-pal-deep dark:text-pal-mist safe-px safe-main-pb">
+    <div className={`min-h-dvh bg-pal-mist dark:bg-pal-dark-bg text-pal-deep dark:text-pal-mist safe-px ${keyboardVisible ? 'safe-keyboard-pb' : 'safe-main-pb'}`}>
       {isDesktopWidget && (
         <DesktopWidgetBar
           lastUpdated={validLastUpdated}
@@ -3222,7 +3224,7 @@ export default function App() {
       </main>
 
       {/* FeedMiao 2.0 5-Tab Bottom Navigation Bar */}
-      <BottomNavV2
+      {!keyboardVisible && <BottomNavV2
         activeView={activeView}
         unreadAlertsCount={unreadNotificationsCount}
         unreadDropsCount={unreadAmazonDropsCount}
@@ -3236,7 +3238,7 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'auto' });
           } else handleOpenAlertsView();
         }}
-      />
+      />}
 
       <Suspense fallback={null}>
         {/* Modals */}

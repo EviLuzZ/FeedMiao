@@ -24,7 +24,11 @@
 
 ---
 
-## Novità in preparazione — 1.9.7
+## Novità — 2.0.0
+
+- Impostazioni riorganizzate: menu compatto, statistiche separate, account e privacy distinti; notifiche, aggiornamenti e organizzazione del feed nelle sezioni dedicate.
+- Widget Android rinnovato con configurazione per singolo widget, temi e azioni rapide.
+- Correzioni alla configurazione del widget e al digest nativo; controllo compatibilità APK prima di pubblicare la release.
 
 - **Ricerca universale**: apri «Cerca in FeedMiao» per trovare articoli RSS, post Telegram, video dei canali YouTube seguiti, preferiti e prodotti Amazon. I risultati si basano sui contenuti disponibili, senza inviare il testo della ricerca a un servizio esterno.
 - **Digest giornaliero**: da Impostazioni → Notifiche, scegli orario e numero di notizie. Su Android il riepilogo può arrivare anche ad app chiusa, se i controlli in background sono attivi, le notifiche sono consentite e il sistema operativo esegue il job. Wi-Fi, risparmio energetico e ottimizzazioni della batteria possono ritardarlo. Il digest usa le notizie non lette delle ultime 24 ore ed esclude le parole nascoste.
@@ -33,7 +37,8 @@
 ### Verifica delle nuove funzionalità
 
 ```bash
-node --test tests/search-digest.test.mjs
+node --test tests/*.test.mjs
+npm run lint
 ```
 
 ---

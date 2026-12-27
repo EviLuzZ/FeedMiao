@@ -24,9 +24,9 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Install dependencies
-        run: npm install --legacy-peer-deps
-      - name: Test global search and digest selection
-        run: node --test tests/search-digest.test.mjs
+        run: npm ci --legacy-peer-deps
+      - name: Test all unit suites
+        run: node --test tests/*.test.mjs
       - name: Build web assets
         env:
           VITE_GITHUB_REPO: ${{ github.repository }}

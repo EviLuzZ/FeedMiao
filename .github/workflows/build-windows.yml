@@ -18,7 +18,7 @@ jobs:
           node-version: '24'
 
       - name: Install web dependencies
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
 
       - name: Build web assets
         env:
@@ -143,17 +143,19 @@ jobs:
             throw "Nessun eseguibile .exe trovato in win-out/"
           }
           Write-Host "Pubblicazione su release $tag ($($files.Count) file)..."
-          $notes = "FeedMiao v$ver — Include il widget desktop per Windows (versione Portable senza installazione e Setup con collegamento su desktop/menu Start)."
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag @files --clobber
-          } else {
-            gh release create $tag @files --title "FeedMiao v$ver" --notes $notes --latest=false
-            if ($LASTEXITCODE -ne 0) {
-              # Retry upload in case the Android workflow created the release concurrently
-              gh release upload $tag @files --clobber
+          # Android owns the official release. Do not publish a Windows-only
+          # tag while the compatible Android package has not been verified.
+          $ready = $false
+          for ($i = 0; $i -lt 40; $i++) {
+            $assets = gh release view $tag --json assets --jq '.assets[].name' 2>$null
+            if ($LASTEXITCODE -eq 0 -and $assets -contains "FeedMiao-v$ver.apk") {
+              $ready = $true
+              break
             }
+            Start-Sleep -Seconds 15
           }
-          if ($LASTEXITCODE -ne 0) {
-            exit $LASTEXITCODE
+          if (-not $ready) {
+            throw "Release Android compatibile non disponibile: gli eseguibili Windows restano negli artifact."
           }
+          gh release upload $tag @files --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

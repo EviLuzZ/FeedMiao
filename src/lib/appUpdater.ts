@@ -48,6 +48,25 @@ export interface NativeInstallResult {
   error?: string;
 }
 
+function checkedInstallResult(value: unknown): NativeInstallResult {
+  const invalid = (): NativeInstallResult => ({ok:false,error:'Risposta non valida dal dispositivo durante l’aggiornamento.'});
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid();
+  const result=value as NativeInstallResult;
+  if (typeof result.ok !== 'boolean') return invalid();
+  for (const key of ['launched','needsPermission','signatureMismatch','signatureCheckFailed'] as const) {
+    if (result[key] !== undefined && typeof result[key] !== 'boolean') return invalid();
+  }
+  // Downloaded but awaiting Android permission is legitimate, not an installation.
+  if (result.ok && (result.signatureMismatch || result.signatureCheckFailed ||
+      (result.launched!==true && result.needsPermission!==true) ||
+      (result.launched===true && result.needsPermission===true))) return invalid();
+  for (const key of ['installedSig','archiveSig','fileName','error'] as const) {
+    if (result[key] !== undefined && typeof result[key] !== 'string') return invalid();
+  }
+  if (result.bytes !== undefined && (!Number.isFinite(result.bytes) || result.bytes < 0)) return invalid();
+  return result;
+}
+
 interface SfogliaUpdateBridgeGlobal {
   SfogliaNative?: {
     getInstalledAppVersion?: () => string;
@@ -105,7 +124,7 @@ function ensureNativeUpdateCallbacksInstalled() {
       totalBytes: number
     ) => {
       const entry = pendingUpdateDownloads.get(reqId);
-      if (!entry?.onProgress) return;
+      if (!entry?.onProgress || ![percent, downloadedBytes, totalBytes].every(Number.isFinite)) return;
       entry.onProgress({
         percent: Math.max(0, Math.min(100, Math.round(percent))),
         downloadedBytes: Math.max(0, downloadedBytes),
@@ -121,7 +140,7 @@ function ensureNativeUpdateCallbacksInstalled() {
       pendingUpdateDownloads.delete(reqId);
       clearTimeout(entry.timer);
       try {
-        const parsed = JSON.parse(payloadJson) as NativeInstallResult;
+        const parsed = checkedInstallResult(JSON.parse(payloadJson));
         entry.resolve(parsed);
       } catch {
         entry.resolve({
@@ -508,6 +527,7 @@ export function downloadAndInstallNativeApk(
   onProgress?: (progress: UpdateDownloadProgress) => void
 ): Promise<NativeInstallResult> {
   if (IS_MIGRATION_PREVIEW) return Promise.resolve({ ok: false, error: 'Aggiornamenti disattivati nella copia di migrazione.' });
+  if (typeof window === 'undefined') return Promise.resolve({ok:false,error:'Funzione non disponibile nel browser.'});
   return new Promise((resolve) => {
     if (!isStableGitHubApkUrl(apkUrl, undefined, undefined, apkName ?? undefined)) {
       resolve({
@@ -572,7 +592,7 @@ export function installCachedNativeApk(fileName: string): NativeInstallResult {
     if (!raw) {
       return { ok: false, error: 'Installazione nativa non disponibile.' };
     }
-    return JSON.parse(raw) as NativeInstallResult;
+    return checkedInstallResult(JSON.parse(raw));
   } catch {
     return {
       ok: false,

@@ -126,3 +126,41 @@ test('Android widget resources no longer reference deleted legacy colors or draw
   }
   await check(root);
 });
+
+test('malformed updater results fail closed; permission and verified launch remain distinct',async()=>{
+  const {downloadAndInstallNativeApk,installCachedNativeApk}=await import('../src/lib/appUpdater.ts');
+  const expected=asset(APP_VERSION);
+  let payload;const progress=[];
+  globalThis.window={SfogliaNative:{
+    downloadAndInstallApk(id){
+      window.__sfogliaUpdateProgress(id,NaN,30,100);
+      window.__sfogliaUpdateProgress(id,50,50,100);
+      window.__sfogliaUpdateCallback(id,JSON.stringify(payload));
+    },
+    installCachedApk(){return JSON.stringify(payload);}
+  }};
+  try{
+    for(payload of [null,[],{ok:'true',launched:true},{ok:true},{ok:true,launched:true,signatureMismatch:true},{ok:true,launched:true,needsPermission:true},{ok:true,launched:'true'}]){
+      assert.equal((await downloadAndInstallNativeApk(expected.browser_download_url,expected.name)).ok,false);
+      assert.equal(installCachedNativeApk(expected.name).ok,false);
+    }
+    payload={ok:true,needsPermission:true,launched:false,fileName:expected.name};
+    assert.deepEqual(await downloadAndInstallNativeApk(expected.browser_download_url,expected.name,x=>progress.push(x)),payload);
+    assert.deepEqual(progress,[{percent:50,downloadedBytes:50,totalBytes:100}]);
+    payload={ok:true,launched:true,needsPermission:false};
+    assert.deepEqual(installCachedNativeApk(expected.name),payload);
+    payload={ok:false,signatureMismatch:true};
+    assert.deepEqual(installCachedNativeApk(expected.name),payload);
+  }finally{delete globalThis.window;}
+  assert.equal((await downloadAndInstallNativeApk(expected.browser_download_url,expected.name)).ok,false);
+});
+
+test('specific signature warnings precede generic errors and deleted cached APK cannot be retried',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const source=await readFile(new URL('../src/components/AppUpdateView.tsx',import.meta.url),'utf8');
+  for(const name of ['handleStartNativeInstall','handleInstallCached']){
+    const block=source.slice(source.indexOf('const '+name));
+    assert.ok(block.indexOf('if (res.signatureMismatch)')<block.indexOf('if (!res.ok)'));
+  }
+  assert.match(source,/if \(res.signatureMismatch\) \{\s*setPendingCachedApk\(null\)/);
+});

@@ -28,6 +28,25 @@ interface NativeFetchResponse {
   error?: string;
 }
 
+/** Validate the runtime bridge contract before treating a response as successful. */
+function checkedNativeResponse(value: unknown): NativeFetchResponse {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return {ok:false,error:'Risposta non valida dal dispositivo.'};
+  }
+  const res=value as NativeFetchResponse;
+  if (typeof res.ok!=='boolean' ||
+      (res.notModified!==undefined && typeof res.notModified!=='boolean') ||
+      (res.ok && res.notModified!==true && typeof res.text!=='string') ||
+      (res.ok && res.status!==undefined && (typeof res.status!=='number' || !Number.isInteger(res.status) || res.status>=400))) {
+    return {ok:false,error:'Risposta non valida dal dispositivo.'};
+  }
+  const str=(v:unknown)=>typeof v==='string'?v:undefined;
+  return {ok:res.ok,status:typeof res.status==='number'&&Number.isInteger(res.status)?res.status:undefined,
+    notModified:res.notModified===true,text:str(res.text),finalUrl:str(res.finalUrl),
+    contentType:str(res.contentType),etag:str(res.etag),lastModified:str(res.lastModified),
+    retryAfter:str(res.retryAfter),error:str(res.error)};
+}
+
 interface SfogliaNativeGlobal {
   SfogliaNative?: {
     syncSystemBars?: (hex: string, dark: boolean) => void;
@@ -94,7 +113,7 @@ function ensureNativeCallbackInstalled() {
     pendingNativeRequests.delete(reqId);
     clearTimeout(entry.timer);
     try {
-      const parsed = JSON.parse(payloadJson) as NativeFetchResponse;
+      const parsed = checkedNativeResponse(JSON.parse(payloadJson));
       entry.resolve(parsed);
     } catch {
       entry.resolve({
@@ -126,8 +145,9 @@ export function nativeFetchText(url: string, acceptHeader: string, signal?:Abort
 }
 function performNativeFetchText(url:string,acceptHeader:string,validators?:Pick<FeedCacheEntry,'etag'|'lastModified'>):Promise<NativeText> {
   if (typeof window !== 'undefined' && typeof window.FeedMiaoDesktop?.fetchUrl === 'function') {
-    return window.FeedMiaoDesktop.fetchUrl(url, acceptHeader).then((res) => {
-      if (!res || !res.ok || typeof res.text !== 'string') {
+    return window.FeedMiaoDesktop.fetchUrl(url, acceptHeader).then((raw) => {
+      const res = checkedNativeResponse(raw);
+      if (!res.ok || typeof res.text !== 'string') {
         throw new RequestFailure(res?.status&&res.status>=400?'HTTP '+res.status:res?.error || 'Impossibile caricare il sito.',res?.status,res?.retryAfter);
       }
       return {

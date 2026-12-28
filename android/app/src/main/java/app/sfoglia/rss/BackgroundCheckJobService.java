@@ -621,10 +621,6 @@ public class BackgroundCheckJobService extends JobService {
             recordStatus(prefs, generation, "skipped_notifications");
             return; // Zero network/battery use if user blocked OS notifications
         }
-        if (isPowerSaveActive(context)) {
-            recordStatus(prefs, generation, "skipped_battery_saver");
-            return; // Respect Android Battery Saver mode automatically
-        }
 
         long nowMs = System.currentTimeMillis();
         long lastRunMs = prefs.getLong(KEY_LAST_BG_RUN_MS, 0L);

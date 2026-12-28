@@ -16,7 +16,7 @@ export function useYouTubeContent(feeds: FeedSource[]) {
   const [loadError, setLoadError] = useState<string|null>(null);
   const [statuses,setStatuses]=useState<Record<string,FeedFetchStatus>>({});
   const [lastUpdated, setLastUpdated] = useState<string|null>(null);
-  const request = useRef<{scope:string; controller:AbortController}|null>(null);
+  const request = useRef<{scope:string; force:boolean; controller:AbortController}|null>(null);
   const videos = useMemo(() => {
     const ids = new Set(enabled.map(f=>f.id));
     return cached.filter(v=>ids.has(v.channelId));
@@ -33,7 +33,7 @@ export function useYouTubeContent(feeds: FeedSource[]) {
     setLastUpdated(null);
   }, []);
   const refresh = useCallback(async (force = false) => {
-    if (request.current?.scope === scope) return;
+    if (request.current?.scope === scope && (!force || request.current.force)) return;
     request.current?.controller.abort();
     request.current = null;
     if (!enabled.length) {
@@ -42,7 +42,7 @@ export function useYouTubeContent(feeds: FeedSource[]) {
       setLoading(false);setLoadError(null);setStatuses({});
       return;
     }
-    const running = {scope, controller:new AbortController()};
+    const running = {scope, force, controller:new AbortController()};
     request.current = running;
     const finishMeasurement=beginMeasuredRefresh('youtube');
     let failedCount=enabled.length;

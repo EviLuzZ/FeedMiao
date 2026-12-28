@@ -205,6 +205,7 @@ export function ReaderDrawer({
     setNotesPanelOpen(false);
     setNewCollectionInput('');
     autoSummarizeTriggeredRef.current = null;
+    autoSpeakTriggeredRef.current = null;
     stopSpeechRef.current();
     return () => {
       stopSpeechRef.current();

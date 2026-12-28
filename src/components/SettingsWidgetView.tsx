@@ -18,6 +18,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { APP_NAME } from '../lib/appInfo';
+import { isYouTubeFeed } from '../lib/youtube';
 import {
   formatRelativeTimeIt,
   type Article,
@@ -112,16 +113,17 @@ export function SettingsWidgetView({
   const [previewReadKeys, setPreviewReadKeys] = useState<Set<string>>(() => new Set());
 
   const canPin = canPinNativeWidget();
+  const rssFeeds = useMemo(() => feeds.filter((f) => !isYouTubeFeed(f)), [feeds]);
   const enabledFeedNames = useMemo(() => {
     const names = new Set<string>();
-    for (const f of feeds) {
+    for (const f of rssFeeds) {
       if (f.enabled && f.name.trim()) names.add(f.name.trim());
     }
     for (const a of articles) {
       if (a.sourceName.trim()) names.add(a.sourceName.trim());
     }
     return Array.from(names);
-  }, [feeds, articles]);
+  }, [rssFeeds, articles]);
 
   const updateConfig = (patch: Partial<WidgetConfig>) => {
     const next = writeWidgetConfig(patch, 'default');
@@ -247,7 +249,7 @@ export function SettingsWidgetView({
   }, [lastUpdated]);
 
   const handlePinWidget = () => {
-    syncNativeWidget(articles, feeds, true);
+    syncNativeWidget(articles, rssFeeds, true);
     syncNativeWidgetConfig(config as unknown as Record<string, unknown>);
     syncNativeWidgetTextSize(config.textSize);
     const ok = requestPinNativeWidget();

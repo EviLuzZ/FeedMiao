@@ -1,8 +1,7 @@
 name: Build Windows Widget
 
 on:
-  push:
-    branches: [main, master]
+  # Aggiornamenti desktop in pausa: avvio solo manuale quando necessario
   workflow_dispatch:
     inputs:
       publish:

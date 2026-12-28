@@ -497,7 +497,7 @@ export function SettingsView({
               Anteprima
             </h2>
             <span className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac/80 truncate">
-              {themeLabel} · {currentPaletteOption.name}
+              {themeLabel} · {personalPalette ? personalPalette.name : currentPaletteOption.name}
             </span>
           </div>
           <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-3.5">
@@ -527,7 +527,9 @@ export function SettingsView({
                   aria-hidden="true"
                   className="h-9 w-12 rounded-lg shrink-0"
                   style={{
-                    background: `linear-gradient(135deg, ${currentPaletteOption.swatches[1]}, ${currentPaletteOption.swatches[2]})`,
+                    background: personalPalette
+                      ? `linear-gradient(135deg, ${personalPalette[resolvedTheme === 'dark' ? 'dark' : 'light'].primary}, ${personalPalette[resolvedTheme === 'dark' ? 'dark' : 'light'].accent})`
+                      : `linear-gradient(135deg, ${currentPaletteOption.swatches[1]}, ${currentPaletteOption.swatches[2]})`,
                   }}
                 />
               </div>
@@ -825,7 +827,7 @@ export function SettingsView({
         emailVerified={cloudSync?.emailVerified ?? false}
         context={{
           theme: themeLabel,
-          palette: currentPaletteOption.name,
+          palette: personalPalette ? `${personalPalette.name} (personale)` : currentPaletteOption.name,
           font: currentFontOption.name,
           textSize: currentSizeOption.label,
           feedCount: feeds.length,

@@ -46,6 +46,7 @@
             r.dataset.palette = pal;
           } else {
             pal = 'violet';
+            r.dataset.palette = 'violet';
           }
           var design = localStorage.getItem('sfoglia_design_style_v1');
           if (design === 'minimal' || design === 'drawer') {
@@ -68,16 +69,80 @@
             cyan: ['#F4FCFD', '#0B1316'],
             cobalt: ['#F5F8FF', '#0C101A'],
           };
-          // The document canvas is not always the same color as the system bars (violet).
-          // Paint it before React or the stylesheet loads, including saved AMOLED/palette.
-          var canvas = pal === 'violet' ? ['#F6F5F9', '#120D18'] : minimalBarColors[pal];
-          r.style.setProperty('--feedmiao-startup-bg', isAmoled ? '#000000' : canvas[isDark ? 1 : 0]);
+          var startupBg = isAmoled ? '#000000' : (pal === 'violet' ? ['#F6F5F9', '#120D18'] : minimalBarColors[pal])[isDark ? 1 : 0];
+          var startupBar = isAmoled ? '#000000' : minimalBarColors[pal][isDark ? 1 : 0];
+          try {
+            var rawPersonal = localStorage.getItem('feedmiao_personal_palettes_v1');
+            if (rawPersonal) {
+              var pStore = JSON.parse(rawPersonal);
+              if (pStore && typeof pStore.activeId === 'string' && Array.isArray(pStore.palettes)) {
+                var activeP = null;
+                for (var pi = 0; pi < pStore.palettes.length; pi++) {
+                  if (pStore.palettes[pi] && pStore.palettes[pi].id === pStore.activeId) {
+                    activeP = pStore.palettes[pi];
+                    break;
+                  }
+                }
+                var pMode = activeP && activeP[isDark ? 'dark' : 'light'];
+                var hexRe = /^#[0-9a-f]{6}$/i;
+                if (
+                  pMode &&
+                  hexRe.test(pMode.background || '') &&
+                  hexRe.test(pMode.surface || '') &&
+                  hexRe.test(pMode.text || '') &&
+                  hexRe.test(pMode.primary || '') &&
+                  hexRe.test(pMode.accent || '') &&
+                  hexRe.test(pMode.soft || '')
+                ) {
+                  var lum = function (h) {
+                    var c = [1, 3, 5].map(function (i) {
+                      var n = parseInt(h.slice(i, i + 2), 16) / 255;
+                      return n <= 0.04045 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4);
+                    });
+                    return c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+                  };
+                  var ink = function (bg) {
+                    var l = lum(bg);
+                    return (1.05 / (l + 0.05)) >= ((l + 0.05) / 0.05) ? '#FFFFFF' : '#000000';
+                  };
+                  var mix = function (a, b, w) {
+                    var out = '#';
+                    for (var k = 1; k <= 5; k += 2) {
+                      var v = Math.round(parseInt(a.slice(k, k + 2), 16) * w + parseInt(b.slice(k, k + 2), 16) * (1 - w));
+                      out += (v < 16 ? '0' : '') + v.toString(16);
+                    }
+                    return out.toUpperCase();
+                  };
+                  r.style.setProperty('--fm-bg', pMode.background);
+                  r.style.setProperty('--fm-surface', pMode.surface);
+                  r.style.setProperty('--fm-text', pMode.text);
+                  r.style.setProperty('--fm-primary', pMode.primary);
+                  r.style.setProperty('--fm-accent', pMode.accent);
+                  r.style.setProperty('--fm-soft', pMode.soft);
+                  r.style.setProperty('--fm-primary-ink', ink(pMode.primary));
+                  r.style.setProperty('--fm-accent-ink', ink(pMode.accent));
+                  r.style.setProperty('--fm-muted', mix(pMode.text, pMode.surface, 0.72));
+                  r.style.setProperty(
+                    '--fm-ribbon',
+                    'linear-gradient(90deg,' +
+                      pMode.background + ',' + pMode.surface + ',' + pMode.text + ',' +
+                      pMode.primary + ',' + pMode.accent + ',' + pMode.soft + ')'
+                  );
+                  r.dataset.personalPalette = 'true';
+                  if (activeP.ribbon === true) r.dataset.personalRibbon = 'true';
+                  if (!isAmoled) {
+                    startupBg = pMode.background;
+                    startupBar = pMode.background;
+                  }
+                }
+              }
+            }
+          } catch (pe) {}
+          // Paint canvas and system bar color before React or stylesheet loads.
+          r.style.setProperty('--feedmiao-startup-bg', startupBg);
           var metaTheme = document.querySelector('meta[name="theme-color"]');
-          if (metaTheme && minimalBarColors[pal]) {
-            metaTheme.setAttribute(
-              'content',
-              isAmoled ? '#000000' : minimalBarColors[pal][isDark ? 1 : 0]
-            );
+          if (metaTheme) {
+            metaTheme.setAttribute('content', startupBar);
           }
           var size = localStorage.getItem('sfoglia_text_size_v1');
           if (/^(sm|md|lg|xl)$/.test(size || '')) {

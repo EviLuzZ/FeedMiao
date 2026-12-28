@@ -125,6 +125,18 @@ public class FeedWidgetConfigActivity extends AppCompatActivity {
             colorAccent = Color.parseColor("#4B1F96");
             colorAccentText = Color.parseColor("#FFFFFF");
         }
+
+        if (FeedWidgetStore.hasPersonalPalette(this)) {
+            if (!"amoled".equals(effectiveTheme)) {
+                colorBg = FeedWidgetStore.paletteColor(this, effectiveTheme, "background", colorBg);
+                colorSurface = FeedWidgetStore.paletteColor(this, effectiveTheme, "surface", colorSurface);
+            }
+            colorBorder = FeedWidgetStore.paletteColor(this, effectiveTheme, "soft", colorBorder);
+            colorTitle = FeedWidgetStore.paletteColor(this, effectiveTheme, "text", colorTitle);
+            colorMuted = FeedWidgetStore.paletteMutedColor(this, effectiveTheme, colorMuted);
+            colorAccent = FeedWidgetStore.paletteColor(this, effectiveTheme, "primary", colorAccent);
+            colorAccentText = FeedWidgetStore.readableInk(colorAccent);
+        }
     }
 
     private View buildContentView() {
@@ -137,9 +149,16 @@ public class FeedWidgetConfigActivity extends AppCompatActivity {
         ribbon.setOrientation(LinearLayout.HORIZONTAL);
         ribbon.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)));
         String[] ribbonColors = new String[] {"#7B42F6", "#C788F5", "#EF79A6", "#F79C5B", "#F2CE5B", "#5AD17A"};
-        for (String hex : ribbonColors) {
+        String[] ribbonRoles = new String[] {"background", "surface", "text", "primary", "accent", "soft"};
+        String effectiveTheme = FeedWidgetProvider.resolveEffectiveTheme(this, config);
+        boolean personalRibbon = FeedWidgetStore.hasPersonalRibbon(this);
+        for (int i = 0; i < ribbonColors.length; i++) {
             View seg = new View(this);
-            seg.setBackgroundColor(Color.parseColor(hex));
+            int fallbackColor = Color.parseColor(ribbonColors[i]);
+            int segColor = personalRibbon
+                ? FeedWidgetStore.paletteColor(this, effectiveTheme, ribbonRoles[i], fallbackColor)
+                : fallbackColor;
+            seg.setBackgroundColor(segColor);
             seg.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
             ribbon.addView(seg);
         }

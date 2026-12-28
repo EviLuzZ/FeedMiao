@@ -1303,9 +1303,9 @@ export default function App() {
   // Keep Android home screen widget updated without wiping cached items during cold-start loading
   useEffect(() => {
     if (articles.length > 0 || enabledFeeds.length === 0) {
-      syncNativeWidget(articles, library.feeds);
+      syncNativeWidget(articles, rssFollowedFeeds);
     }
-  }, [articles, enabledFeeds.length, library.feeds]);
+  }, [articles, enabledFeeds.length, rssFollowedFeeds]);
 
   useEffect(()=>{
     const cfg=readWidgetConfig('default');

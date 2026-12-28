@@ -22,6 +22,12 @@ test('main destinations share a single stable icon and heading baseline', async 
       assert.match(html,/<svg width="44" height="44"/);
       const classes=html.match(/<h1 class="([^"]+)"/)[1];
       baseline??=classes;assert.equal(classes,baseline);
+      // Do not reintroduce a clipping single-line box: descenders need vertical room.
+      assert.match(classes,/leading-\[1\.3\]/);
+      assert.match(classes,/py-\[2px\]/);
+      assert.match(classes,/overflow-visible/);
+      assert.doesNotMatch(classes,/\b(?:truncate|leading-none|overflow-hidden|text-ellipsis)\b/);
+      assert.match(html,/<header[^>]+class="[^"]*flex-wrap/);
     }
   }finally{await server.close();}
 });

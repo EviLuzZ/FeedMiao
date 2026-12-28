@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { commitStateUpdate } from '../lib/committedState';
+import { applyFeedEdit, type FeedEdit, type FeedEditResult } from '../lib/feedEdit';
 import { APP_NAME, APP_VERSION } from '../lib/appInfo';
 import { getSavedGitHubRepo, normalizeGitHubRepo, saveGitHubRepo } from '../lib/appUpdater';
 import { shareNativeBackupFile } from '../lib/clientRss';
@@ -220,7 +222,11 @@ function writeLocalFeeds(feeds: FeedSource[]) {
 }
 
 export function useFeedLibrary() {
-  const [feeds, setFeeds] = useState<FeedSource[]>(() => readLocalFeeds());
+  const [feeds, setFeedsState] = useState<FeedSource[]>(() => readLocalFeeds());
+  const feedsRef = useRef(feeds);
+  const setFeeds = useCallback((update: FeedSource[] | ((previous: FeedSource[]) => FeedSource[])) => {
+    commitStateUpdate(feedsRef, update, setFeedsState);
+  }, []);
   const [customCategories, setCustomCategories] = useState<string[]>(() =>
     readCustomCategories()
   );
@@ -512,6 +518,13 @@ export function useFeedLibrary() {
     },
     []
   );
+
+  const requestEditFeed = useCallback((original: FeedSource, edit: FeedEdit): FeedEditResult => {
+    const result=applyFeedEdit(feedsRef.current,original,edit);
+    if(!result.ok)return {ok:false,error:result.error};
+    if(result.changed)setFeeds(result.feeds);
+    return {ok:true,changed:result.changed,urlChanged:result.urlChanged};
+  }, [setFeeds]);
 
   const requestRemoveFeed = useCallback((feed: FeedSource) => {
     setFeeds((prev) => prev.filter((f) => f.id !== feed.id));
@@ -1094,6 +1107,7 @@ export function useFeedLibrary() {
     ttsRate,
     setTtsRate: setTtsRateState,
     requestAddFeed,
+    requestEditFeed,
     requestRemoveFeed,
     requestToggleFeed,
     requestUpdateCategory,

@@ -10,6 +10,7 @@ import {
   Globe,
   Loader2,
   Pause,
+  Pencil,
   Play,
   Plus,
   Search,
@@ -30,6 +31,8 @@ import {
   type FeedSource,
 } from '../types/feed';
 import { AddSiteModal } from './AddSiteModal';
+import { EditFeedForm } from './EditFeedForm';
+import type { FeedEdit, FeedEditResult } from '../lib/feedEdit';
 import { SourceFavicon } from './ArticleImage';
 import { SectionEmptyState, SectionErrorBanner } from './SectionState';
 
@@ -49,6 +52,7 @@ interface SitesViewProps {
   onAddCustomCategory: (name: string) => string | null;
   onRemoveCustomCategory: (name: string) => void;
   onUpdateCategory: (feed: FeedSource, nextCategory: string) => void;
+  onEditFeed: (original: FeedSource, edit: FeedEdit) => FeedEditResult;
   onToggleFeed: (feed: FeedSource) => void;
   onRemoveFeed: (feed: FeedSource) => void;
   proposedSitesBlock: ReactNode;
@@ -86,6 +90,7 @@ export function SitesView({
   onAddCustomCategory,
   onRemoveCustomCategory,
   onUpdateCategory,
+  onEditFeed,
   onToggleFeed,
   onRemoveFeed,
   proposedSitesBlock,
@@ -107,6 +112,8 @@ export function SitesView({
   const [addedFeedback, setAddedFeedback] = useState<string | null>(null);
   const [listFilter, setListFilter] = useState('');
   const [expandedFeedId, setExpandedFeedId] = useState<string | null>(null);
+  const [editingFeedId, setEditingFeedId] = useState<string | null>(null);
+  useEffect(()=>{ if(editingFeedId && expandedFeedId!==editingFeedId)setEditingFeedId(null); },[editingFeedId,expandedFeedId]);
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
 
   const existingUrlSet = useMemo(
@@ -1072,7 +1079,12 @@ export function SitesView({
                                 </div>
                               )}
 
+                              {editingFeedId === feed.id && <EditFeedForm key={feed.id} feed={feed} feeds={feeds} onSave={onEditFeed} onClose={()=>setEditingFeedId(null)}/> }
+
                               <div className="flex flex-wrap items-center gap-2">
+                                <button type="button" onClick={()=>setEditingFeedId(prev=>prev===feed.id?null:feed.id)} aria-expanded={editingFeedId===feed.id} aria-label={`Modifica ${feed.name}`} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold border border-pal-lilac dark:border-pal-amethyst/25 text-pal-royal dark:text-pal-amethyst">
+                                  <Pencil className="w-3.5 h-3.5"/> Modifica
+                                </button>
                                 <select
                                   aria-label={`Categoria per ${feed.name}`}
                                   value={feed.category}
@@ -1103,6 +1115,7 @@ export function SitesView({
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    setEditingFeedId(null);
                                     setExpandedFeedId(null);
                                     onRemoveFeed(feed);
                                   }}

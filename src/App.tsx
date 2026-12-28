@@ -89,6 +89,7 @@ const YouTubeView = lazy(() =>
 );
 import { useCloudSync } from './hooks/useCloudSync';
 import { useFeedLibrary } from './hooks/useFeedLibrary';
+import type { FeedEdit } from './lib/feedEdit';
 import { usePullToRefresh } from './hooks/usePullToRefresh';
 import { useYouTubeContent } from './hooks/useYouTubeContent';
 import { useReadingStats } from './hooks/useReadingStats';
@@ -794,6 +795,21 @@ export default function App() {
     },
     [enabledFeeds, enabledFeedsSignature, processTagNotifications]
   );
+
+  const handleEditFeed = useCallback((original: FeedSource, edit: FeedEdit) => {
+    const result=library.requestEditFeed(original,edit);
+    if(result.ok && result.urlChanged){
+      // Do not display a validation time or error from the old URL for the new one.
+      setFeedStatuses(prev=>{const next={...prev};delete next[original.id];return next;});
+      setFeedLastSuccessMap(prev=>{const next={...prev};delete next[original.id];saveFeedLastSuccessMap(next);return next;});
+      if(enabledFeeds.some(feed=>feed.id===original.id)){
+        fetchAbortRef.current?.abort();
+        fetchAbortRef.current=null;
+        ++fetchSeqRef.current;
+      }
+    }
+    return result;
+  }, [library.requestEditFeed,enabledFeeds]);
 
   useEffect(() => {
     fetchAllFeeds(false);
@@ -3081,6 +3097,7 @@ export default function App() {
                     onAddCustomCategory={library.addCustomCategory}
                     onRemoveCustomCategory={library.removeCustomCategory}
                     onUpdateCategory={library.requestUpdateCategory}
+                    onEditFeed={handleEditFeed}
                     onToggleFeed={library.requestToggleFeed}
                     onRemoveFeed={library.requestRemoveFeed}
                     proposedSitesBlock={proposedSitesBlock}

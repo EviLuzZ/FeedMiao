@@ -5,7 +5,6 @@ import {
   Clock,
 } from 'lucide-react';
 import { summarizeFeedHealth } from '../lib/dashboardPrefs';
-import type { NavVisibility } from '../lib/statusFormatting';
 import type { FeedFetchStatus, FeedSource } from '../types/feed';
 import { MainSectionHeader } from './MainSectionHeader';
 
@@ -14,7 +13,6 @@ export type SourcesHubTab = 'rss' | 'telegram' | 'youtube' | 'amazon';
 interface SourcesHubViewProps {
   activeTab: SourcesHubTab;
   onChangeTab: (tab: SourcesHubTab) => void;
-  navVisibility?: NavVisibility;
   feeds: readonly FeedSource[];
   feedStatuses: Record<string, FeedFetchStatus>;
   telegramCount: number;
@@ -41,7 +39,6 @@ const TAB_ITEMS: ReadonlyArray<{
 export function SourcesHubView({
   activeTab,
   onChangeTab,
-  navVisibility,
   feeds,
   feedStatuses,
   telegramCount,
@@ -56,13 +53,7 @@ export function SourcesHubView({
 }: SourcesHubViewProps) {
   const health = summarizeFeedHealth(feeds, feedStatuses);
 
-  const visibleTabs = TAB_ITEMS.filter(({ id }) => {
-    if (id === activeTab) return true;
-    if (id === 'telegram') return navVisibility?.telegram ?? true;
-    if (id === 'youtube') return navVisibility?.youtube ?? true;
-    if (id === 'amazon') return navVisibility?.amazon ?? true;
-    return true;
-  });
+  const visibleTabs = TAB_ITEMS;
 
   const resolvedTab: SourcesHubTab = visibleTabs.some((t) => t.id === activeTab)
     ? activeTab

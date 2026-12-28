@@ -4,7 +4,7 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createServer} from 'vite';
 
-test('Seguiti: quattro schede visibili, scelta attiva, preferenze di visibilità e salute non verificata',async()=>{
+test('Seguiti: quattro schede visibili, scelta attiva, visibilità indipendente dalla vecchia preferenza e salute non verificata',async()=>{
   const server=await createServer({server:{middlewareMode:true},appType:'custom'});
   try {
     const {SourcesHubView}=await server.ssrLoadModule('/src/components/SourcesHubView.tsx');
@@ -19,8 +19,8 @@ test('Seguiti: quattro schede visibili, scelta attiva, preferenze di visibilità
     assert.doesNotMatch(html,/TG CONTENT/);
     const amazon=render({activeTab:'amazon',navVisibility:{telegram:false,youtube:false,amazon:false}});
     assert.match(amazon,/AMZ CONTENT/);
-    assert.doesNotMatch(amazon,/>Telegram</);
-    assert.match(amazon,/repeat\(2, minmax\(0, 1fr\)\)/);
+    for (const label of ['RSS','Telegram','YouTube','Amazon']) assert.match(amazon,new RegExp('>'+label+'<'));
+    assert.match(amazon,/repeat\(4, minmax\(0, 1fr\)\)/);
     const nav=renderToStaticMarkup(React.createElement(BottomNavV2,{activeView:'amazon',unreadAlertsCount:0,unreadDropsCount:1,onSelect(){}}));
     assert.match(nav,/aria-current="page"[\s\S]*?Seguiti/);
   } finally {await server.close();}

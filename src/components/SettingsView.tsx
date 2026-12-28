@@ -57,7 +57,6 @@ import {
   type NotificationSubSection,
   type SettingsSubViewId,
 } from '../lib/settingsPrefs';
-import type { NavVisibility } from '../lib/statusFormatting';
 import type { TtsRate, TtsVoiceId } from '../lib/tts';
 import { AppUpdateView } from './AppUpdateView';
 import { BugReportView } from './BugReportView';
@@ -95,8 +94,6 @@ interface SettingsViewProps {
   onSetTextSize: (size: TextSize) => void;
   fontPreset: FontPreset;
   onSetFontPreset: (font: FontPreset) => void;
-  navVisibility?: NavVisibility;
-  onUpdateNavVisibility?: (next: NavVisibility) => void;
   ttsVoice: TtsVoiceId;
   onSetTtsVoice: (voice: TtsVoiceId) => void;
   ttsDeviceVoiceUri: string;
@@ -252,8 +249,6 @@ export function SettingsView({
   onSetTextSize,
   fontPreset,
   onSetFontPreset,
-  navVisibility,
-  onUpdateNavVisibility,
   ttsVoice,
   ttsDeviceVoiceUri,
   onSetTtsDeviceVoiceUri,
@@ -683,78 +678,6 @@ export function SettingsView({
           </div>
         </div>
 
-        {/* BARRA DI NAVIGAZIONE */}
-        {navVisibility && onUpdateNavVisibility && (
-          <div className="space-y-1.5">
-            <h2 id="appearance-navbar" className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-              Barra di navigazione
-            </h2>
-            <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-              {(
-                [
-                  {
-                    key: 'telegram' as const,
-                    label: 'Telegram',
-                    desc: 'Canali pubblici e tag Telegram',
-                  },
-                  {
-                    key: 'youtube' as const,
-                    label: 'YouTube',
-                    desc: 'Video dei canali YouTube seguiti',
-                  },
-                  {
-                    key: 'amazon' as const,
-                    label: 'Amazon',
-                    desc: 'Monitoraggio prezzi e avvisi di ribasso',
-                  },
-                ] as const
-              ).map((item) => {
-                const enabled = navVisibility[item.key];
-                return (
-                  <div
-                    key={item.key}
-                    className="px-4 py-3 min-h-[56px] flex items-center justify-between gap-4"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist leading-snug">
-                        {item.label}
-                      </p>
-                      <p className="text-[12px] text-pal-muted dark:text-pal-lilac/80">
-                        {item.desc}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={enabled}
-                      aria-label={`${enabled ? 'Nascondi' : 'Mostra'} ${item.label} dalla barra di navigazione`}
-                      onClick={() =>
-                        onUpdateNavVisibility({
-                          ...navVisibility,
-                          [item.key]: !enabled,
-                        })
-                      }
-                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst ${
-                        enabled
-                          ? 'bg-pal-royal dark:bg-pal-amethyst'
-                          : 'bg-pal-lilac/80 dark:bg-white/[0.18]'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-4 w-4 rounded-full bg-white dark:bg-pal-dark-bg shadow-xs transition-transform ${
-                          enabled ? 'translate-x-6' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-            <p className="px-1 pt-0.5 text-[12px] leading-relaxed text-pal-muted dark:text-pal-lilac/75">
-              Feed, Avvisi e Opzioni restano sempre visibili. Nascondere una sezione non cancella i suoi dati.
-            </p>
-          </div>
-        )}
       </section>
     );
   }

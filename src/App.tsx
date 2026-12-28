@@ -206,11 +206,8 @@ import {
   formatFriendlyError,
   loadAmazonLastSuccessMap,
   loadFeedLastSuccessMap,
-  loadNavVisibility,
   saveAmazonLastSuccessMap,
   saveFeedLastSuccessMap,
-  saveNavVisibility,
-  type NavVisibility,
 } from './lib/statusFormatting';
 import {
   getSwatchByIndex,
@@ -338,9 +335,6 @@ export default function App() {
   const [loadingFeeds, setLoadingFeeds] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
-  const [navVisibility, setNavVisibility] = useState<NavVisibility>(() =>
-    loadNavVisibility()
-  );
   const [feedLastSuccessMap, setFeedLastSuccessMap] = useState<Record<string, string>>(
     () => loadFeedLastSuccessMap()
   );
@@ -1558,31 +1552,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
-  const handleUpdateNavVisibility = useCallback(
-    (next: NavVisibility) => {
-      setNavVisibility(next);
-      saveNavVisibility(next);
-      setActiveView((prev) => {
-        if (prev === 'telegram' && !next.telegram) return 'feed';
-        if (prev === 'youtube' && !next.youtube) return 'feed';
-        if (prev === 'amazon' && !next.amazon) return 'feed';
-        return prev;
-      });
-      setSourcesHubTab((prev) => {
-        if (prev === 'telegram' && !next.telegram) return 'rss';
-        if (prev === 'youtube' && !next.youtube) return 'rss';
-        if (prev === 'amazon' && !next.amazon) return 'rss';
-        return prev;
-      });
-      setUnifiedPlatformFilter((prev) => {
-        if (prev === 'telegram' && !next.telegram) return 'all';
-        if (prev === 'youtube' && !next.youtube) return 'all';
-        return prev;
-      });
-    },
-    []
-  );
-
   const handleSelectAmazonProduct = useCallback((productId: string | null) => {
     setOpenedAmazonProductId(productId);
     if (productId) {
@@ -2556,9 +2525,9 @@ export default function App() {
       sourceId:activeView==='feed'?selectedSourceId:null,
       category:activeView==='feed'?selectedCategory:'Tutti',
       unreadOnly:activeView==='feed'&&unreadOnly,
-      groupDuplicates,showTelegram:navVisibility.telegram,showYouTube:navVisibility.youtube,
+      groupDuplicates,showTelegram:true,showYouTube:true,
     },readFilter);
-  },[activeView,needsFeedModel,visibleRss,visibleTelegram,visibleYouTube,unifiedPlatformFilter,selectedSourceId,selectedCategory,unreadOnly,groupDuplicates,navVisibility.telegram,navVisibility.youtube,readFilter]);
+  },[activeView,needsFeedModel,visibleRss,visibleTelegram,visibleYouTube,unifiedPlatformFilter,selectedSourceId,selectedCategory,unreadOnly,groupDuplicates,readFilter]);
   const feedModel=useMemo(()=>({...baseFeedModel,unreadKeys:baseFeedModel.unreadKeys.filter(key=>!readKeySet.has(key))}),[baseFeedModel,readKeySet]);
   const filteredArticles=useMemo(()=>baseFeedModel.clusters.map(c=>c.primary),[baseFeedModel]);
   const relatedArticles=useMemo(()=>{
@@ -2951,7 +2920,6 @@ export default function App() {
             youtubeChannelsCount={enabledYouTubeCount}
             youtubeVideos={visibleYouTube}
             feeds={enabledFeeds}
-            navVisibility={navVisibility}
             feedStatuses={feedStatuses}
             amazonProducts={amazonProducts}
             savedArticles={visibleSavedToday}
@@ -3009,7 +2977,6 @@ export default function App() {
             visibleCount={visibleCount}
             onLoadMore={()=>setVisibleCount(n=>n+INFINITE_PAGE_SIZE)}
             focusedIndex={focusedArticleIndex}
-            navVisibility={navVisibility}
             availableCategories={availableCategories}
             selectedCategory={selectedCategory}
             onSelectCategory={(cat) => {
@@ -3068,7 +3035,6 @@ export default function App() {
           <SourcesHubView
             activeTab={sourcesHubTab}
             onChangeTab={(tab) => { setSharedFollowDraft(null); setSourcesHubTab(tab); }}
-            navVisibility={navVisibility}
             feeds={library.feeds}
             feedStatuses={feedStatuses}
             telegramCount={telegramChannels.length}
@@ -3351,8 +3317,6 @@ export default function App() {
             onSetTextSize={library.setTextSize}
             fontPreset={library.fontPreset}
             onSetFontPreset={library.setFontPreset}
-            navVisibility={navVisibility}
-            onUpdateNavVisibility={handleUpdateNavVisibility}
             ttsVoice={library.ttsVoice}
             onSetTtsVoice={library.setTtsVoice}
             ttsDeviceVoiceUri={library.ttsDeviceVoiceUri}

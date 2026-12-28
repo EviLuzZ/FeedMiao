@@ -74,7 +74,7 @@ test('Oggi renders chosen grid order and only enabled modules, five highlights a
   try{
     const {TodayView}=await server.ssrLoadModule('/src/components/TodayView.tsx');
     const nop=()=>{};
-    const common={articles:Array.from({length:9},(_,i)=>art(i)),telegramPosts:[art(1,'telegram','Telegram preview')],youtubeVideos:[art(2,'youtube','Video preview')],telegramChannelsCount:1,youtubeChannelsCount:1,feeds:[],feedStatuses:{},amazonProducts:[],savedArticles:[art(10,'rss','Saved preview')],readKeySet:new Set(),savedKeySet:new Set(),highlightTags:['preview'],navVisibility:{telegram:true,youtube:true,amazon:true},latestDigest:null,onOpenDigest:nop,onToggleRead:nop,onArticleActions:nop,onUpdateDashboardPrefs:nop,onOpenSearch:nop,onOpenReadingStats:nop,onOpenSettings:nop,onOpenUnread:nop,onOpenFeed:nop,onOpenSources:nop,onOpenSaved:nop,onOpenAmazonProduct:nop,onOpenArticle:nop,onToggleSave:nop,onSelectSourceShortcut:nop,onRetryFeeds:nop};
+    const common={articles:Array.from({length:9},(_,i)=>art(i)),telegramPosts:[art(1,'telegram','Telegram preview')],youtubeVideos:[art(2,'youtube','Video preview')],telegramChannelsCount:1,youtubeChannelsCount:1,feeds:[],feedStatuses:{},amazonProducts:[],savedArticles:[art(10,'rss','Saved preview')],readKeySet:new Set(),savedKeySet:new Set(),highlightTags:['preview'],latestDigest:null,onOpenDigest:nop,onToggleRead:nop,onArticleActions:nop,onUpdateDashboardPrefs:nop,onOpenSearch:nop,onOpenReadingStats:nop,onOpenSettings:nop,onOpenUnread:nop,onOpenFeed:nop,onOpenSources:nop,onOpenSaved:nop,onOpenAmazonProduct:nop,onOpenArticle:nop,onToggleSave:nop,onSelectSourceShortcut:nop,onRetryFeeds:nop};
     let prefs=sanitizeDashboardPrefs({sectionOrder:['highlights','unread','digest','sources'],sizes:{highlights:'compact',unread:'half',digest:'half'}});
     const markup=renderToStaticMarkup(React.createElement(TodayView,{...common,dashboardPrefs:prefs}));
     const ids=[...markup.matchAll(/data-module="([^"]+)"/g)].map(m=>m[1]);
@@ -88,7 +88,11 @@ test('Oggi renders chosen grid order and only enabled modules, five highlights a
     assert.equal((all.match(/data-module="/g)||[]).length,DEFAULT_DASHBOARD_ORDER.length);
     assert.match(all,/Saved preview/);
     const hiddenPlatform=renderToStaticMarkup(React.createElement(TodayView,{...common,navVisibility:{telegram:false,youtube:false,amazon:false},dashboardPrefs:prefs}));
-    assert.doesNotMatch(hiddenPlatform,/Telegram preview|Video preview/);
-    assert.match(hiddenPlatform,/YouTube è nascosto nelle opzioni/);
+    assert.match(hiddenPlatform,/Telegram preview/);
+    assert.match(hiddenPlatform,/Video preview/);
+    assert.doesNotMatch(hiddenPlatform,/nascosto nelle opzioni/);
+    const custom=sanitizeDashboardPrefs({...prefs,visibleSections:{...prefs.visibleSections,youtube:false,telegram:false,amazon:false}});
+    const hiddenModules=renderToStaticMarkup(React.createElement(TodayView,{...common,dashboardPrefs:custom}));
+    assert.doesNotMatch(hiddenModules,/data-module="(?:youtube|telegram|amazon)"/);
   }finally{await server.close();}
 });

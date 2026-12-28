@@ -525,12 +525,13 @@ export default function App() {
     ? recommendedProposals
     : recommendedProposals.slice(0, 2);
 
+  const rssFollowedFeeds=useMemo(()=>library.feeds.filter(f=>!isYouTubeFeed(f)),[library.feeds]);
   const youtubeFeeds = useMemo(
     () => library.feeds.filter(isYouTubeFeed),
     [library.feeds]
   );
 
-  const {videos:youtubeVideoItems, loading:loadingYouTube, loadError:youtubeError, lastUpdated:youtubeLastUpdated, refresh:refreshYouTube, clear:clearYouTube} = useYouTubeContent(youtubeFeeds);
+  const {videos:youtubeVideoItems, loading:loadingYouTube, loadError:youtubeError, lastUpdated:youtubeLastUpdated, statuses:youtubeStatuses, refresh:refreshYouTube, clear:clearYouTube} = useYouTubeContent(youtubeFeeds);
   const enabledYouTubeCount = youtubeFeeds.filter(f=>f.enabled).length;
 
   const youtubeFeedIdSet = useMemo(
@@ -3043,7 +3044,7 @@ export default function App() {
           <SourcesHubView
             activeTab={sourcesHubTab}
             onChangeTab={(tab) => { setSharedFollowDraft(null); setSourcesHubTab(tab); }}
-            feeds={library.feeds}
+            feeds={rssFollowedFeeds}
             feedStatuses={feedStatuses}
             telegramCount={telegramChannels.length}
             youtubeCount={youtubeFeeds.length}
@@ -3059,7 +3060,7 @@ export default function App() {
                 }
               >
                 <div className="space-y-5">
-                  {library.feeds.length === 0 && (
+                  {rssFollowedFeeds.length === 0 && (
                     <WelcomeOnboarding
                       onAddStarterFeeds={handleAddStarterFeeds}
                       onOpenSites={handleOpenSitesInSettings}
@@ -3070,7 +3071,7 @@ export default function App() {
                   <SitesView
                     addRequested={rssAddRequested}
                     onAddRequestHandled={() => setRssAddRequested(false)}
-                    feeds={library.feeds}
+                    feeds={rssFollowedFeeds}
                     feedStatuses={feedStatuses}
                     lastSuccessMap={feedLastSuccessMap}
                     onRetryAll={handleRefreshFeeds}
@@ -3132,6 +3133,9 @@ export default function App() {
               >
                 <YouTubeView
                   youtubeFeeds={youtubeFeeds}
+                  statuses={youtubeStatuses}
+                  onToggleFeed={library.requestToggleFeed}
+                  onRenameFeed={handleEditFeed}
                   savedKeySet={savedKeySet}
                   onToggleSave={handleToggleSaveArticle}
                   onAddManualChannel={() => setYoutubeAddChannelOpen(true)}
@@ -3231,6 +3235,9 @@ export default function App() {
         {activeView === 'youtube' && (
           <YouTubeView
             youtubeFeeds={youtubeFeeds}
+            statuses={youtubeStatuses}
+            onToggleFeed={library.requestToggleFeed}
+            onRenameFeed={handleEditFeed}
             savedKeySet={savedKeySet}
             onToggleSave={handleToggleSaveArticle}
             onAddManualChannel={() => setYoutubeAddChannelOpen(true)}

@@ -7,12 +7,16 @@ import {
   Mic,
   Play,
   Plus,
+  Pencil,
+  Pause,
   RefreshCw,
   Search,
   Trash2,
   Video,
   X,
 } from 'lucide-react';
+import type {FeedEdit,FeedEditResult} from '../lib/feedEdit';
+import {formatFriendlyError} from '../lib/statusFormatting';
 import { ArticleCover } from './ArticleCover';
 import { WindowedGrid } from './WindowedGrid';
 import {useImageLoadingPolicy} from '../lib/performancePrefs';
@@ -29,6 +33,7 @@ import {
   isSafeHttpUrl,
   type Article,
   type FeedSource,
+  type FeedFetchStatus,
 } from '../types/feed';
 import {
   SectionEmptyState,
@@ -43,6 +48,9 @@ interface YouTubeViewProps {
   onAddManualChannel: () => void;
   onAddSuggestedChannel: (channel: SuggestedYouTubeChannel) => void;
   onRemoveFeed: (feedId: string) => void;
+  statuses:Record<string,FeedFetchStatus>;
+  onToggleFeed:(feed:FeedSource)=>void;
+  onRenameFeed:(original:FeedSource,edit:FeedEdit)=>FeedEditResult;
   videos: YouTubeVideoItem[];
   loading: boolean;
   loadError: string | null;
@@ -79,7 +87,7 @@ export function YouTubeView({
   onToggleSave,
   onAddManualChannel,
   onAddSuggestedChannel,
-  onRemoveFeed,
+  onRemoveFeed, statuses, onToggleFeed, onRenameFeed,
   videos, loading, loadError, lastUpdated, onRefresh: loadChannels,
   minimal = false,
   showAppIcon = true,
@@ -88,6 +96,14 @@ export function YouTubeView({
   const [selectedChannelId, setSelectedChannelId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showManageChannels, setShowManageChannels] = useState(false);
+  const [manageSearch,setManageSearch]=useState('');
+  const [manageFilter,setManageFilter]=useState<'all'|'active'|'paused'|'error'>('all');
+  const [editing,setEditing]=useState<{original:FeedSource;name:string}|null>(null);
+  const [manageError,setManageError]=useState('');
+  const [confirmId,setConfirmId]=useState<string|null>(null);
+  const activeCount=youtubeFeeds.filter(f=>f.enabled).length;
+  const counts={all:youtubeFeeds.length,active:activeCount,paused:youtubeFeeds.length-activeCount,error:youtubeFeeds.filter(f=>f.enabled&&statuses[f.id]?.ok===false).length};
+  const managed=youtubeFeeds.filter(f=>f.name.toLowerCase().includes(manageSearch.trim().toLowerCase())&&(manageFilter==='all'||(manageFilter==='active'&&f.enabled)||(manageFilter==='paused'&&!f.enabled)||(manageFilter==='error'&&f.enabled&&statuses[f.id]?.ok===false)));
   const [showDiscover, setShowDiscover] = useState(false);
   const [selectedGroup, setSelectedGroup] = useState<'Tutti' | SuggestedYouTubeGroup>('Tutti');
 
@@ -111,7 +127,7 @@ export function YouTubeView({
   useEffect(() => {
     if (
       selectedChannelId !== 'all' &&
-      !youtubeFeeds.some((f) => f.id === selectedChannelId)
+      !youtubeFeeds.some((f) => f.id === selectedChannelId && f.enabled)
     ) {
       setSelectedChannelId('all');
     }
@@ -315,9 +331,9 @@ export function YouTubeView({
           <button
             type="button"
             onClick={() => void loadChannels(true)}
-            disabled={loading || youtubeFeeds.length === 0}
+            disabled={loading || activeCount === 0}
             aria-label="Aggiorna video YouTube"
-            className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 disabled:opacity-50 transition-colors"
+            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 disabled:opacity-50 transition-colors"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -336,46 +352,32 @@ export function YouTubeView({
         />
       )}
 
-      {/* Manage YouTube RSS channels */}
+      {/* Manage followed channels without losing subscriptions or saved videos. */}
       {youtubeFeeds.length > 0 && (
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setShowManageChannels((prev) => !prev)}
-            className="w-full px-4 py-3 flex items-center justify-between text-xs font-semibold text-pal-deep dark:text-pal-mist hover:bg-pal-mist/60 dark:hover:bg-white/[0.03] transition-colors"
-          >
-            <span>Canali YouTube seguiti ({youtubeFeeds.length})</span>
-            <span className="text-pal-royal dark:text-pal-lilac">
-              {showManageChannels ? 'Nascondi' : 'Gestisci'}
-            </span>
+          <button type="button" aria-expanded={showManageChannels} onClick={()=>setShowManageChannels(v=>!v)} className="w-full px-4 py-3 min-h-[48px] flex items-center justify-between gap-2 text-sm font-semibold text-left">
+            <span>Canali seguiti · {activeCount} attivi</span><span className="text-pal-royal dark:text-pal-lilac">{showManageChannels?'Chiudi':'Gestisci'}</span>
           </button>
-          {showManageChannels && (
-            <div className="divide-y divide-pal-lilac/50 dark:divide-pal-amethyst/20 border-t border-pal-lilac/50 dark:border-pal-amethyst/20">
-              {youtubeFeeds.map((feed) => (
-                <div
-                  key={feed.id}
-                  className="px-4 py-2.5 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-pal-deep dark:text-pal-mist truncate">
-                      {feed.name}
-                    </p>
-                    <p className="text-[11px] text-pal-muted dark:text-pal-lilac truncate">
-                      {feed.url}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveFeed(feed.id)}
-                    aria-label={`Rimuovi ${feed.name}`}
-                    className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-pal-muted dark:text-pal-lilac hover:bg-pal-royal/15 hover:text-pal-deep transition-colors shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
+          {showManageChannels&&<div className="border-t border-pal-lilac/60 dark:border-white/10 p-3 space-y-3">
+            <input type="search" aria-label="Cerca canale seguito" placeholder="Cerca canale seguito…" value={manageSearch} onChange={e=>setManageSearch(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-pal-lilac/80 dark:border-white/15 bg-transparent p-2 text-sm"/>
+            <div className="flex flex-wrap gap-1">{(['all','active','paused','error'] as const).map(f=><button type="button" key={f} aria-pressed={manageFilter===f} onClick={()=>setManageFilter(f)} className={'min-h-[44px] px-2 rounded-lg text-xs font-semibold '+(manageFilter===f?'fm-nav-selected bg-pal-lilac dark:bg-pal-amethyst/25':'border border-pal-lilac/55 dark:border-white/10')}>{({all:'Tutti',active:'Attivi',paused:'In pausa',error:'Errori'})[f]} {counts[f]}</button>)}</div>
+            {managed.length===0&&<p role="status" className="text-sm text-pal-muted">Nessun canale corrispondente.</p>}
+            {managed.map(feed=><div key={feed.id} className="border border-pal-lilac/55 dark:border-white/10 rounded-xl p-3 space-y-2">
+              <div className="flex items-start gap-2 justify-between"><div className="min-w-0"><p className="font-semibold break-words">{feed.name}</p><p className="text-xs text-pal-muted dark:text-pal-lilac">{!feed.enabled?'In pausa':statuses[feed.id]?.ok===false?'Errore di aggiornamento':statuses[feed.id]?.ok?'Aggiornato':'Attivo'}</p></div>
+              <button type="button" aria-label={(feed.enabled?'Metti in pausa ':'Riattiva ')+feed.name} aria-pressed={!feed.enabled} onClick={()=>onToggleFeed(feed)} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg border border-pal-lilac/55 dark:border-white/10">{feed.enabled?<Pause size={18}/>:<Play size={18}/>}</button></div>
+              {feed.enabled&&statuses[feed.id]?.ok===false&&<p className="text-xs text-amber-700 dark:text-amber-300">{formatFriendlyError(statuses[feed.id].error,'Canale temporaneamente non raggiungibile.')}</p>}
+              {editing?.original.id===feed.id?<form className="space-y-2" onSubmit={e=>{e.preventDefault();const result=onRenameFeed(editing.original,{name:editing.name,url:editing.original.url});if(result.ok){setEditing(null);setManageError('');}else setManageError(result.error);}}>
+                <label className="text-sm">Nome del canale<input className="mt-1 w-full min-h-[44px] rounded-lg border border-pal-lilac/60 dark:border-white/15 bg-transparent px-2" value={editing.name} maxLength={120} onChange={e=>setEditing({...editing,name:e.target.value})}/></label>
+                {manageError&&<p role="alert" className="text-xs">{manageError}</p>}
+                <div className="flex flex-wrap gap-2"><button type="submit" className="min-h-[44px] rounded-lg bg-pal-royal text-white px-3 dark:bg-pal-amethyst dark:text-pal-dark-bg">Salva</button><button type="button" onClick={()=>{setEditing(null);setManageError('');}} className="min-h-[44px] px-3">Annulla</button></div>
+              </form>:<div className="flex gap-2 flex-wrap">
+                <button type="button" onClick={()=>{setEditing({original:feed,name:feed.name});setManageError('');setConfirmId(null);}} className="min-h-[44px] inline-flex items-center gap-1 text-xs font-semibold px-2"><Pencil size={15}/> Rinomina</button>
+                {isSafeHttpUrl(feed.siteUrl)&&<a href={feed.siteUrl} target="_blank" rel="noopener noreferrer" className="min-h-[44px] inline-flex items-center gap-1 text-xs font-semibold px-2"><ExternalLink size={15}/> Apri</a>}
+                <button type="button" onClick={()=>setConfirmId(feed.id)} className="min-h-[44px] inline-flex items-center gap-1 text-xs text-rose-700 dark:text-rose-300 px-2"><Trash2 size={15}/> Rimuovi</button>
+              </div>}
+              {confirmId===feed.id&&<div role="group" aria-label={'Conferma rimozione '+feed.name} className="text-sm"><p>Rimuovere il canale dai seguiti? I video salvati restano disponibili.</p><div className="flex gap-2"><button type="button" className="min-h-[44px] px-2 text-rose-700 dark:text-rose-300 font-semibold" onClick={()=>{onRemoveFeed(feed.id);setConfirmId(null);}}>Conferma</button><button type="button" className="min-h-[44px] px-2" onClick={()=>setConfirmId(null)}>Annulla</button></div></div>}
+            </div>)}
+          </div>}
         </div>
       )}
 
@@ -391,6 +393,7 @@ export function YouTubeView({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Cerca video o canali YouTube"
               placeholder="Cerca video o canali…"
               className="w-full h-10 pl-10 pr-9 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
             />
@@ -409,6 +412,7 @@ export function YouTubeView({
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
             <button
               type="button"
+              aria-pressed={selectedChannelId==='all'}
               onClick={() => setSelectedChannelId('all')}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap shrink-0 transition-colors ${
                 selectedChannelId === 'all'
@@ -418,12 +422,13 @@ export function YouTubeView({
             >
               Tutti
             </button>
-            {youtubeFeeds.map((feed) => {
+            {youtubeFeeds.filter(f=>f.enabled).map((feed) => {
               const active = selectedChannelId === feed.id;
               return (
                 <button
                   key={feed.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setSelectedChannelId(feed.id)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap shrink-0 transition-colors ${
                     active
@@ -516,18 +521,18 @@ export function YouTubeView({
       ) : youtubeFeeds.length > 0 && !loading ? (
         <SectionEmptyState
           title={
-            searchQuery.trim()
+            activeCount===0?'Canali in pausa':searchQuery.trim()
               ? 'Nessun video trovato'
               : 'Nessun video disponibile'
           }
           description={
-            searchQuery.trim()
+            activeCount===0?'Riattiva un canale per tornare a vedere i suoi video.':searchQuery.trim()
               ? 'Prova a rimuovere la ricerca per vedere tutti i video.'
               : 'Premi «Aggiorna ora» oppure verifica che il canale YouTube abbia video pubblici.'
           }
-          actionLabel={searchQuery.trim() ? 'Mostra tutti' : 'Aggiorna ora'}
+          actionLabel={activeCount===0?'Gestisci canali':searchQuery.trim() ? 'Mostra tutti' : 'Aggiorna ora'}
           onAction={
-            searchQuery.trim()
+            activeCount===0?()=>setShowManageChannels(true):searchQuery.trim()
               ? () => setSearchQuery('')
               : () => void loadChannels(true)
           }

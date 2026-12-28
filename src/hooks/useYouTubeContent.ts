@@ -3,16 +3,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchBatchFeeds } from '../lib/clientRss';
 import { formatFriendlyError } from '../lib/statusFormatting';
 import { loadCachedYouTubeVideos, mergeYouTubeVideos, saveCachedYouTubeVideos, failedYouTubeChannels } from '../lib/youtube';
-import type { FeedSource } from '../types/feed';
+import type { FeedSource, FeedFetchStatus } from '../types/feed';
 
 /** One shared video cache across Oggi, Feed and the YouTube source page. */
 export function useYouTubeContent(feeds: FeedSource[]) {
   const enabled = useMemo(() => feeds.filter(f => f.enabled), [feeds]);
-  const scope = useMemo(()=>enabled.map(f => JSON.stringify([f.id,f.url,f.name,f.category])).sort().join(';'),[enabled]);
+  const scope = useMemo(()=>feeds.map(f => JSON.stringify([f.id,f.url,f.name,f.category,f.enabled])).sort().join(';'),[feeds]);
+  const pausedIds=useMemo(()=>feeds.filter(f=>!f.enabled).map(f=>f.id),[feeds]);
   const [cached, setCached] = useState(loadCachedYouTubeVideos);
   const cacheRef = useRef(cached);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string|null>(null);
+  const [statuses,setStatuses]=useState<Record<string,FeedFetchStatus>>({});
   const [lastUpdated, setLastUpdated] = useState<string|null>(null);
   const request = useRef<{scope:string; controller:AbortController}|null>(null);
   const videos = useMemo(() => {
@@ -27,6 +29,7 @@ export function useYouTubeContent(feeds: FeedSource[]) {
     saveCachedYouTubeVideos([]);
     setLoading(false);
     setLoadError(null);
+    setStatuses({});
     setLastUpdated(null);
   }, []);
   const refresh = useCallback(async (force = false) => {
@@ -34,7 +37,9 @@ export function useYouTubeContent(feeds: FeedSource[]) {
     request.current?.controller.abort();
     request.current = null;
     if (!enabled.length) {
-      clear();
+      const next=mergeYouTubeVideos(cacheRef.current,[],[],[],pausedIds);
+      if(next!==cacheRef.current){cacheRef.current=next;setCached(next);saveCachedYouTubeVideos(next);}
+      setLoading(false);setLoadError(null);setStatuses({});
       return;
     }
     const running = {scope, controller:new AbortController()};
@@ -51,24 +56,26 @@ export function useYouTubeContent(feeds: FeedSource[]) {
       const failed = failedYouTubeChannels(enabled.map(f=>f.id),feedStatuses??[]);
       for(const status of failed)recordDiagnosticError('youtube',status.error);
       failedCount=failed.length;
-      const next = mergeYouTubeVideos(cacheRef.current, articles, enabled.map(f=>f.id), failed.map(f=>f.feedId));
+      setStatuses(Object.fromEntries([...(feedStatuses??[]),...failed].map(s=>[s.feedId,s])));
+      const next = mergeYouTubeVideos(cacheRef.current, articles, enabled.map(f=>f.id), failed.map(f=>f.feedId),pausedIds);
       if(next!==cacheRef.current){cacheRef.current=next;setCached(next);saveCachedYouTubeVideos(next);}
       if (failed.length < enabled.length) setLastUpdated(fetchedAt || new Date().toISOString());
       if (failed.length) setLoadError(failed.length===1 ? formatFriendlyError(failed[0].error,'Un canale YouTube non ha risposto.') : `${failed.length} canali YouTube non hanno risposto.`);
     } catch (error) {
       if (request.current !== running || running.controller.signal.aborted) return;
       recordDiagnosticError('youtube',error);
+      setStatuses(Object.fromEntries(enabled.map(f=>[f.id,{feedId:f.id,ok:false,count:0,error:formatFriendlyError(error instanceof Error?error.message:null,'Canale temporaneamente non raggiungibile.')}])));
       setLoadError(formatFriendlyError(error instanceof Error ? error.message : null,'Impossibile aggiornare i canali YouTube in questo momento.'));
     } finally {
       finishMeasurement(Math.max(0,enabled.length-failedCount),failedCount,request.current!==running||running.controller.signal.aborted);
       if (request.current === running) { request.current = null; setLoading(false); }
     }
-  }, [enabled, scope, clear]);
+  }, [enabled, scope, pausedIds]);
   useEffect(() => {
     void refresh();
     return () => { request.current?.controller.abort(); request.current = null; };
     // Refresh on changes to source configuration, not unrelated settings edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope]);
-  return {videos, loading, loadError, lastUpdated, refresh, clear};
+  return {videos, loading, loadError, lastUpdated, statuses, refresh, clear};
 }

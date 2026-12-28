@@ -786,3 +786,22 @@
 :root.dark[data-personal-palette="true"][data-palette][data-design] .dark\:bg-pal-amethyst.dark\:text-pal-dark-bg {color:var(--fm-accent-ink);}
 :root[data-personal-palette="true"][data-palette][data-design] .fm-nav-selected {background:var(--fm-soft);color:var(--fm-text);}
 :root[data-personal-palette="true"][data-palette][data-design][data-personal-ribbon="true"] .pastel-ribbon {height:4px;opacity:1;background:var(--fm-ribbon);}
+
+/* Keyboard focus, narrow displays and a readable ink color on solid palette buttons. */
+:where(button,a,input,select,textarea,[tabindex]):focus-visible {
+  outline: 2px solid var(--pal-royal);
+  outline-offset: 3px;
+}
+:root.dark :where(button,a,input,select,textarea,[tabindex]):focus-visible {
+  outline-color: var(--pal-amethyst);
+}
+@media (max-width: 350px) {
+  .fm-source-tabs {grid-template-columns: repeat(2, minmax(0,1fr));}
+}
+:root[data-personal-palette="true"][data-palette][data-design]:not(.dark)
+  .bg-pal-royal:is(.text-pal-mist,.text-white) {color:var(--fm-primary-ink);}
+:root[data-personal-palette="true"][data-palette][data-design]:not(.dark)
+  .bg-pal-royal.hover\:bg-pal-deep:hover {background-color:var(--fm-primary);}
+:root.dark[data-personal-palette="true"][data-palette][data-design]
+  .dark\:bg-pal-amethyst.dark\:hover\:bg-pal-lilac:hover {background-color:var(--fm-accent);}
+:root[data-personal-palette="true"][data-palette][data-design]:not(.dark) .bg-white\/95 {background-color:color-mix(in srgb,var(--fm-surface) 95%,transparent);}

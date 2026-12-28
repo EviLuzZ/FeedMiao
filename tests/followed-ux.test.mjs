@@ -13,14 +13,14 @@ test('Seguiti: quattro schede visibili, scelta attiva, visibilità indipendente 
     const render=p=>renderToStaticMarkup(React.createElement(SourcesHubView,{...props,...p}));
     const html=render({});
     for (const label of ['Seguiti','RSS','Telegram','YouTube','Amazon']) assert.match(html,new RegExp(label));
-    assert.match(html,/repeat\(4, minmax\(0, 1fr\)\)/);
+    assert.match(html,/fm-source-tabs grid grid-cols-4/);
     assert.match(html,/0 su 1 fonti attive verificate/);
     assert.match(html,/RSS CONTENT/);
     assert.doesNotMatch(html,/TG CONTENT/);
     const amazon=render({activeTab:'amazon',navVisibility:{telegram:false,youtube:false,amazon:false}});
     assert.match(amazon,/AMZ CONTENT/);
     for (const label of ['RSS','Telegram','YouTube','Amazon']) assert.match(amazon,new RegExp('>'+label+'<'));
-    assert.match(amazon,/repeat\(4, minmax\(0, 1fr\)\)/);
+    assert.match(amazon,/fm-source-tabs grid grid-cols-4/);
     const nav=renderToStaticMarkup(React.createElement(BottomNavV2,{activeView:'amazon',unreadAlertsCount:0,unreadDropsCount:1,onSelect(){}}));
     assert.match(nav,/aria-current="page"[\s\S]*?Seguiti/);
   } finally {await server.close();}

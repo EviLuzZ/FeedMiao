@@ -191,12 +191,12 @@ export function failedYouTubeChannels(enabledIds:readonly string[],statuses:read
   });
 }
 /** Replace successful channels, retain the last cached videos on transient errors. */
-export function mergeYouTubeVideos(cached: YouTubeVideoItem[], articles: readonly Article[], enabledIds: readonly string[], failedIds: readonly string[]): YouTubeVideoItem[] {
-  const enabled = new Set(enabledIds), failed = new Set(failedIds);
+export function mergeYouTubeVideos(cached: YouTubeVideoItem[], articles: readonly Article[], enabledIds: readonly string[], failedIds: readonly string[], pausedIds:readonly string[]=[]): YouTubeVideoItem[] {
+  const enabled = new Set(enabledIds), failed = new Set(failedIds), paused=new Set(pausedIds);
   const result = new Map<string,YouTubeVideoItem>();
   const previous=new Map(cached.map(v=>[v.videoId,v]));
   for (const video of cached) {
-    if (enabled.has(video.channelId) && failed.has(video.channelId)) result.set(video.videoId,video);
+    if (paused.has(video.channelId) || (enabled.has(video.channelId) && failed.has(video.channelId))) result.set(video.videoId,video);
   }
   for (const art of articles) {
     if (!enabled.has(art.feedId)) continue;

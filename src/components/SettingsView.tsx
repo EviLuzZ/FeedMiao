@@ -33,7 +33,7 @@ import {
   type TextSize,
   type ThemeMode,
 } from '../types/feed';
-import { APP_NAME } from '../lib/appInfo';
+import { APP_NAME, IS_MIGRATION_PREVIEW } from '../lib/appInfo';
 import {
   checkGitHubUpdate,
   getCachedUpdateCheck,
@@ -1087,13 +1087,15 @@ export function SettingsView({
               Supporto
             </h2>
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-              <SettingsMenuRow
+              {IS_MIGRATION_PREVIEW ? (
+                <p className="p-3 text-xs text-pal-muted dark:text-pal-lilac">Copia di migrazione: gli aggiornamenti sono disattivati. Non sostituisce FeedMiao.</p>
+              ) : <SettingsMenuRow
                 icon={<RefreshCw className="w-[19px] h-[19px]" strokeWidth={1.8} />}
                 title="Aggiornamento app"
                 rightText={hasUpdateAvailable ? updateCheck?.release?.version : undefined}
                 showDot={hasUpdateAvailable}
                 onClick={() => navigateTo('updates')}
-              />
+              />}
               <SettingsMenuRow
                 icon={<Info className="w-[19px] h-[19px]" strokeWidth={1.8} />}
                 title="Informazioni e assistenza"

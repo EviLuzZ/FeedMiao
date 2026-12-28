@@ -58,6 +58,16 @@ android {
         }
         release {
             debuggable false
+            // A restore rehearsal never replaces the existing app and is never a public release.
+            if (project.hasProperty("feedmiaoMigrationPreview")) {
+                if (!hasReleaseSigning) {
+                    throw new GradleException("The migration preview must be signed with a dedicated test key.")
+                }
+                applicationIdSuffix ".migration"
+                versionNameSuffix "-migration"
+                resValue "string", "app_name", "FeedMiao Migrazione"
+                resValue "string", "title_activity_main", "FeedMiao Migrazione"
+            }
             if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
             }

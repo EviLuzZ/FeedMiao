@@ -1,4 +1,4 @@
-import { APP_VERSION, DEFAULT_GITHUB_REPO } from './appInfo.ts';
+import { APP_VERSION, DEFAULT_GITHUB_REPO, IS_MIGRATION_PREVIEW } from './appInfo.ts';
 
 const STORAGE_REPO_KEY = 'feedmiao-github-repo-v1';
 const STORAGE_LAST_CHECK_KEY = 'feedmiao-update-check-v1';
@@ -246,6 +246,7 @@ export function saveGitHubRepo(raw: string): string | null {
 }
 
 export function getCachedUpdateCheck(expectedRepo?: string): UpdateCheckResult | null {
+  if (IS_MIGRATION_PREVIEW) return null;
   if (typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(STORAGE_LAST_CHECK_KEY);
@@ -286,6 +287,7 @@ export function saveCachedUpdateCheck(result: UpdateCheckResult): void {
 }
 
 export function shouldAutoCheckUpdates(repo: string): boolean {
+  if (IS_MIGRATION_PREVIEW) return false;
   if (!normalizeGitHubRepo(repo)) return false;
   const cached = getCachedUpdateCheck(repo);
   if (!cached) return true;
@@ -398,6 +400,7 @@ export async function checkGitHubUpdate(
   rawRepo: string,
   signal?: AbortSignal
 ): Promise<UpdateCheckResult> {
+  if (IS_MIGRATION_PREVIEW) throw new Error('Aggiornamenti disattivati nella copia di migrazione.');
   const repo = normalizeGitHubRepo(rawRepo);
   if (!repo) {
     throw new Error('Inserisci un repository GitHub valido nel formato utente/repository.');
@@ -482,12 +485,14 @@ export async function checkGitHubUpdate(
 }
 
 export function canInstallNativeUpdate(): boolean {
+  if (IS_MIGRATION_PREVIEW) return false;
   if (typeof window === 'undefined') return false;
   const win = window as unknown as SfogliaUpdateBridgeGlobal;
   return typeof win.SfogliaNative?.downloadAndInstallApk === 'function';
 }
 
 export function openNativeInstallPermissionSettings(): boolean {
+  if (IS_MIGRATION_PREVIEW) return false;
   if (typeof window === 'undefined') return false;
   try {
     const win = window as unknown as SfogliaUpdateBridgeGlobal;
@@ -502,6 +507,7 @@ export function downloadAndInstallNativeApk(
   apkName: string | null,
   onProgress?: (progress: UpdateDownloadProgress) => void
 ): Promise<NativeInstallResult> {
+  if (IS_MIGRATION_PREVIEW) return Promise.resolve({ ok: false, error: 'Aggiornamenti disattivati nella copia di migrazione.' });
   return new Promise((resolve) => {
     if (!isStableGitHubApkUrl(apkUrl, undefined, undefined, apkName ?? undefined)) {
       resolve({
@@ -556,6 +562,7 @@ export function downloadAndInstallNativeApk(
 }
 
 export function installCachedNativeApk(fileName: string): NativeInstallResult {
+  if (IS_MIGRATION_PREVIEW) return { ok: false, error: 'Aggiornamenti disattivati nella copia di migrazione.' };
   if (typeof window === 'undefined') {
     return { ok: false, error: 'Funzione non disponibile nel browser.' };
   }

@@ -795,6 +795,7 @@ export function useFeedLibrary() {
                       ? rec.faviconUrl
                       : '',
                   enabled: rec.enabled !== false,
+                  addedAt: typeof rec.addedAt === 'string' ? rec.addedAt : undefined,
                 })
               );
             }

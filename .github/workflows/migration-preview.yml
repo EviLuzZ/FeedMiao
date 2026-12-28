@@ -1,0 +1,96 @@
+name: Build signed migration rehearsal (isolated app)
+
+on:
+  pull_request:
+    branches: [main, master]
+    paths:
+      - '.github/workflows/migration-preview.yml'
+      - 'android/app/build.gradle'
+      - 'src/**'
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'security/v2.1.6'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+      - name: Check audit and run regression tests
+        run: |
+          npm audit --omit=dev --audit-level=high
+          node --test tests/*.test.mjs
+          npm run lint
+      - name: Build migration assets (no in-app updates)
+        env:
+          VITE_MIGRATION_PREVIEW: 'true'
+        run: npm run build
+      - name: Install Capacitor tooling
+        run: npm install --legacy-peer-deps @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
+      - name: Sync Android project
+        run: npx cap sync android
+      - name: Prepare Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          fi
+      - name: Create ephemeral rehearsal key (not a production key)
+        run: |
+          set -euo pipefail
+          umask 077
+          export PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$PASSWORD"
+          KEYSTORE="$RUNNER_TEMP/feedmiao-migration-only.p12"
+          keytool -genkeypair -storetype PKCS12 -keystore "$KEYSTORE" -storepass:env PASSWORD -keypass:env PASSWORD -alias migration-only -keyalg RSA -keysize 3072 -validity 365 -dname "CN=FeedMiao Migration Rehearsal"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE"
+            echo "ANDROID_KEYSTORE_PASSWORD=$PASSWORD"
+            echo "ANDROID_KEY_ALIAS=migration-only"
+            echo "ANDROID_KEY_PASSWORD=$PASSWORD"
+          } >> "$GITHUB_ENV"
+      - name: Compile isolated signed non-debuggable APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease -PfeedmiaoMigrationPreview --no-daemon
+      - name: Verify package isolation, version, signature and release manifest
+        run: |
+          set -euo pipefail
+          AAPT=$(find "$ANDROID_SDK_ROOT/build-tools" -name aapt | sort -V | tail -n 1)
+          APKSIGNER="$(dirname "$AAPT")/apksigner"
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          BADGING=$("$AAPT" dump badging "$APK")
+          grep -q "^package: name='app.sfoglia.rss.migration' versionCode='90' versionName='2.1.6-migration'" <<< "$BADGING"
+          if grep -q "^application-debuggable" <<< "$BADGING"; then exit 1; fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          mkdir -p migration-out
+          cp "$APK" migration-out/FeedMiao-2.1.6-migrazione.apk
+          (cd migration-out && sha256sum FeedMiao-2.1.6-migrazione.apk > SHA256SUMS.txt)
+      - name: Upload isolated test artifact (never a release)
+        uses: actions/upload-artifact@v6
+        with:
+          name: FeedMiao-migrazione-test
+          path: migration-out/*
+          retention-days: 7
+      - name: Delete ephemeral key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/feedmiao-migration-only.p12"

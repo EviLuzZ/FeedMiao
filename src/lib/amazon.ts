@@ -318,22 +318,21 @@ export function appendPricePoint(
       : typeof recordedAt === 'string'
         ? Date.parse(recordedAt)
         : NaN;
-  const iso = Number.isFinite(parsedMs) ? new Date(parsedMs).toISOString() : new Date().toISOString();
+  const iso = Number.isFinite(parsedMs) && Math.abs(parsedMs) <= 8.64e15 ? new Date(parsedMs).toISOString() : new Date().toISOString();
   const ts = Date.parse(iso);
 
   const sorted = [...history].sort(
     (a, b) => (Date.parse(a.recordedAt) || 0) - (Date.parse(b.recordedAt) || 0)
   );
+  // Native background events can be replayed out of chronological order.
+  if (sorted.some(point => Math.abs(point.price - rounded) < 0.005 &&
+      Math.abs(Date.parse(point.recordedAt) - ts) < 1000)) return sorted;
   const last = sorted[sorted.length - 1];
   if (last) {
     const samePrice = Math.abs(last.price - rounded) < 0.005;
     const elapsedMs = ts - (Date.parse(last.recordedAt) || 0);
     // Avoid flooding identical readings within 15 minutes during frequent checks
     if (samePrice && source === 'auto' && elapsedMs >= 0 && elapsedMs < 15 * 60 * 1000) {
-      return sorted;
-    }
-    // Deduplicate exact same timestamp + price
-    if (samePrice && Math.abs(elapsedMs) < 1000) {
       return sorted;
     }
   }

@@ -1,3 +1,4 @@
+import { useAmazonProductsState } from './hooks/useAmazonProductsState';
 import { beginMeasuredRefresh } from './lib/diagnosticCounters';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -294,9 +295,7 @@ export default function App() {
     Record<string, Article[]>
   >(() => loadTelegramPostsCache());
   const [loadingTelegram, setLoadingTelegram] = useState(false);
-  const [amazonProducts, setAmazonProducts] = useState<AmazonProduct[]>(() =>
-    loadAmazonProducts()
-  );
+  const { products: amazonProducts, write: setAmazonProducts, ref: amazonProductsRef } = useAmazonProductsState();
   const [amazonStatuses, setAmazonStatuses] = useState<
     Record<string, AmazonProductStatus>
   >({});
@@ -406,8 +405,6 @@ export default function App() {
   telegramChannelsRef.current = telegramChannels;
   const telegramPostsRef = useRef<Record<string, Article[]>>(telegramPostsByChannel);
   telegramPostsRef.current = telegramPostsByChannel;
-  const amazonProductsRef = useRef<AmazonProduct[]>(amazonProducts);
-  amazonProductsRef.current = amazonProducts;
   const lastAmazonRefreshMsRef = useRef<number>(0);
   const notifSettingsRef = useRef<NotificationSettings>(notificationSettings);
   notifSettingsRef.current = notificationSettings;
@@ -1050,7 +1047,8 @@ export default function App() {
       }
       setAmazonStatuses((prev) => ({
         ...prev,
-        [productId]: { productId, checking: false, ok: true },
+        [productId]: { productId, checking: false, ok: result.price !== null,
+          error: result.price === null ? 'Prezzo momentaneamente non leggibile su questa pagina.' : undefined },
       }));
     },
     [notifyAmazonPriceDrop]
@@ -2282,6 +2280,9 @@ export default function App() {
         setDigestSettings(loadDigestSettings());
         setAnnotations(loadArticleAnnotations());
         setSavedCollections(loadSavedCollections());
+        setDashboardPrefs(loadDashboardPrefs());
+        setGesturePrefs(loadGesturePreferences());
+        setHiddenArticleKeys(loadHiddenArticleKeys());
         syncNativeWidgetConfig(readWidgetConfig() as unknown as Record<string, unknown>);
         syncNativeWidgetTextSize(readWidgetTextSize());
       }

@@ -1093,19 +1093,6 @@ export async function syncCollectionDiff(
   return { nextSigs, deletedDocIds: deletes };
 }
 
-export async function deleteSingleCloudDoc(
-  uid: string,
-  collectionName: SyncCollectionName,
-  docId: string
-): Promise<void> {
-  const path = `users/${uid}/${collectionName}/${docId}`;
-  try {
-    await deleteDoc(doc(db, 'users', uid, collectionName, docId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
-}
-
 export function subscribeCloudSync(
   uid: string,
   callbacks: {

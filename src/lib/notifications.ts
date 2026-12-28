@@ -513,17 +513,6 @@ export function drainNativeBackgroundEvents(): BackgroundDrainedEvents | null {
   }
 }
 
-export function openNativeBatterySettings(): boolean {
-  if (typeof window === 'undefined') return false;
-  const win = window as unknown as SfogliaNotificationBridgeGlobal;
-  if (typeof win.SfogliaNative?.openBatterySettings !== 'function') return false;
-  try {
-    return Boolean(win.SfogliaNative.openBatterySettings());
-  } catch {
-    return false;
-  }
-}
-
 export function getNotificationPermissionState(): 'granted' | 'denied' | 'default' | 'unsupported' {
   if (typeof window === 'undefined') return 'unsupported';
   const win = window as unknown as SfogliaNotificationBridgeGlobal;

@@ -478,17 +478,6 @@ export function canInstallNativeUpdate(): boolean {
   return typeof win.SfogliaNative?.downloadAndInstallApk === 'function';
 }
 
-export function canNativeInstallPackages(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    const win = window as unknown as SfogliaUpdateBridgeGlobal;
-    if (typeof win.SfogliaNative?.canInstallApks !== 'function') return true;
-    return Boolean(win.SfogliaNative.canInstallApks());
-  } catch {
-    return false;
-  }
-}
-
 export function openNativeInstallPermissionSettings(): boolean {
   if (typeof window === 'undefined') return false;
   try {

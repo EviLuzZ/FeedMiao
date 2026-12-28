@@ -45,3 +45,40 @@ test('old backups do not reset settings; importing merges local reads and preser
     assert.equal('lastSentDate' in result.digest,false);
   });
 });
+
+test('custom Today modules and gestures survive backup and restore, including hidden articles',()=>{
+  let backup;
+  withStorage(()=>{
+    restoreBackupExtras({dashboard:{sectionOrder:['saved','highlights','unread'],visibleSections:{saved:true,unread:false},
+      platformOrder:['youtube','rss'],visiblePlatforms:{telegram:false},sizes:{saved:'half'},limits:{saved:5}},
+      gestures:{enabled:true,inverted:true,haptic:true},hiddenArticleKeys:['hidden-a']});
+    backup=exportBackupExtras();
+  });
+  withStorage(()=>{
+    restoreBackupExtras(backup);
+    const restored=exportBackupExtras();
+    assert.deepEqual(restored.dashboard,backup.dashboard);
+    assert.deepEqual(restored.dashboard.sectionOrder.slice(0,3),['saved','highlights','unread']);
+    assert.equal(restored.dashboard.sizes.saved,'half');
+    assert.equal(restored.dashboard.limits.saved,5);
+    assert.deepEqual(restored.gestures,{enabled:true,inverted:true,haptic:true});
+    assert.deepEqual(restored.hiddenArticleKeys,['hidden-a']);
+  });
+});
+
+test('older or partially malformed backups preserve local settings and sanitize new fields',()=>{
+  withStorage(()=>{
+    restoreBackupExtras({dashboard:{sectionOrder:['topics','bogus','topics'],visibleSections:{topics:true},sizes:{highlights:'half'},limits:{topics:999}},
+      gestures:{enabled:false,inverted:true,haptic:true},hiddenArticleKeys:['local-hidden']});
+    const before=exportBackupExtras();
+    assert.equal(before.dashboard.sectionOrder[0],'topics');
+    assert.equal(before.dashboard.sectionOrder.includes('bogus'),false);
+    assert.equal(before.dashboard.sizes.highlights,'full');
+    assert.equal(before.dashboard.limits.topics,3);
+    restoreBackupExtras({amoled:true,gestures:{enabled:'bad',haptic:false},hiddenArticleKeys:['imported-hidden',null,'local-hidden']});
+    const restored=exportBackupExtras();
+    assert.deepEqual(restored.dashboard,before.dashboard);
+    assert.deepEqual(restored.gestures,{enabled:false,inverted:true,haptic:false});
+    assert.deepEqual(new Set(restored.hiddenArticleKeys),new Set(['imported-hidden','local-hidden']));
+  });
+});

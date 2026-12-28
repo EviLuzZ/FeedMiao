@@ -43,3 +43,18 @@ test('initial window, keyboard target, accessible fallback, manual/lazy covers a
     await server.close();
   }
 });
+
+test('replayed older Amazon readings do not duplicate price history or throw on invalid timestamps',async()=>{
+  const server=await createServer({server:{middlewareMode:true},appType:'custom'});
+  try {
+    const {appendPricePoint}=await server.ssrLoadModule('/src/lib/amazon.ts');
+    const original=[
+      {price:100,recordedAt:'2026-12-27T09:00:00.000Z',source:'auto'},
+      {price:90,recordedAt:'2026-12-27T10:00:00.000Z',source:'auto'}
+    ];
+    assert.deepEqual(appendPricePoint(original,100,'auto','2026-12-27T09:00:00.000Z'),original);
+    assert.deepEqual(appendPricePoint(original,90,'auto','2026-12-27T10:10:00.000Z'),original);
+    assert.equal(appendPricePoint(original,85,'manual','2026-12-27T10:15:00.000Z').length,3);
+    assert.doesNotThrow(()=>appendPricePoint(original,80,'manual',1e20));
+  } finally {await server.close();}
+});

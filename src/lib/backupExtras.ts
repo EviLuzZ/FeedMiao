@@ -1,3 +1,5 @@
+import { loadDashboardPrefs, saveDashboardPrefs, sanitizeDashboardPrefs } from './dashboardPrefs.ts';
+import { loadGesturePreferences, saveGesturePreferences, loadHiddenArticleKeys, saveHiddenArticleKeys, sanitizeHiddenKeys } from './articleGestures.ts';
 import { loadAmoledEnabled, loadFeedDensity, saveAmoledEnabled, saveFeedDensity } from './settingsPrefs.ts';
 import { loadPerformancePrefs, savePerformancePrefs } from './performancePrefs.ts';
 import { readWidgetConfig, sanitizeWidgetConfig, writeWidgetConfig } from './widgetSettings.ts';
@@ -15,6 +17,9 @@ export const MAX_BACKUP_CHARS = 8 * 1024 * 1024;
 export function exportBackupExtras() {
   const { lastSentDate: _lastSentDate, ...digest } = loadDigestSettings();
   return {
+    dashboard: loadDashboardPrefs(),
+    gestures: loadGesturePreferences(),
+    hiddenArticleKeys: loadHiddenArticleKeys(),
     amoled: loadAmoledEnabled(),
     feedDensity: loadFeedDensity(),
     performance: loadPerformancePrefs(),
@@ -53,6 +58,27 @@ export function restoreBackupExtras(value: unknown): boolean {
   const incoming = object(value);
   if (!incoming) return false;
   let changed = false;
+  const dashboard = object(incoming.dashboard);
+  if (dashboard && Array.isArray(dashboard.sectionOrder) && object(dashboard.visibleSections)) {
+    saveDashboardPrefs(sanitizeDashboardPrefs(dashboard));
+    changed = true;
+  }
+  const gestures = object(incoming.gestures);
+  if (gestures) {
+    const next = loadGesturePreferences();
+    let hasValidPreference = false;
+    for (const key of ['enabled', 'inverted', 'haptic'] as const) {
+      const value = gestures[key];
+      if (typeof value !== 'boolean') continue;
+      next[key] = value;
+      hasValidPreference = true;
+    }
+    if (hasValidPreference) { saveGesturePreferences(next); changed = true; }
+  }
+  if (Array.isArray(incoming.hiddenArticleKeys)) {
+    saveHiddenArticleKeys(sanitizeHiddenKeys([...sanitizeHiddenKeys(incoming.hiddenArticleKeys), ...loadHiddenArticleKeys()]));
+    changed = true;
+  }
   if (typeof incoming.amoled === 'boolean') { saveAmoledEnabled(incoming.amoled); changed = true; }
   if (incoming.feedDensity === 'compact' || incoming.feedDensity === 'standard' || incoming.feedDensity === 'large') {
     saveFeedDensity(incoming.feedDensity); changed = true;

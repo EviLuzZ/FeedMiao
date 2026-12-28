@@ -1,6 +1,8 @@
-import * as cheerio from 'cheerio';
+import { parse } from 'parse5';
+import { adapter } from 'parse5-htmlparser2-tree-adapter';
+import { createHtmlDocument, type HtmlDocument } from './serverHtmlSelection.ts';
 
-// Defense in depth while upstream Cheerio dependencies lack compatible fixes.
+// Defense in depth for HTML from untrusted sources.
 // These budgets are intentionally independent of network response limits.
 export const HTML_BUDGET = { chars: 5 * 1024 * 1024, tags: 40000, depth: 256, nodes: 60000, siblings: 4000 } as const;
 const VOID = new Set('area base br col embed hr img input link meta param source track wbr'.split(' '));
@@ -36,13 +38,14 @@ function exceedsTreeBudget(root: TreeNode): boolean {
   return false;
 }
 
-export function loadHtmlSafe(html: string): cheerio.CheerioAPI {
-  if (exceedsHtmlBudget(html)) return cheerio.load('');
+const emptyDocument = () => createHtmlDocument(parse('', { treeAdapter: adapter }));
+export function loadHtmlSafe(html: string): HtmlDocument {
+  if (exceedsHtmlBudget(html)) return emptyDocument();
   try {
-    const parsed = cheerio.load(html);
-    return exceedsTreeBudget(parsed.root()[0]) ? cheerio.load('') : parsed;
+    const parsed = parse(html, { treeAdapter: adapter });
+    return exceedsTreeBudget(parsed) ? emptyDocument() : createHtmlDocument(parsed);
   } catch {
     // Do not run selectors on malformed or unbounded trees.
-    return cheerio.load('');
+    return emptyDocument();
   }
 }

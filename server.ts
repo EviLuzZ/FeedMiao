@@ -4,10 +4,12 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import Parser from 'rss-parser';
-import type * as cheerio from 'cheerio';
+import type { HtmlDocument, HtmlSelection } from './src/lib/serverHtmlSelection.ts';
+import type { Element } from 'domhandler';
 import { loadHtmlSafe } from './src/lib/serverHtmlBudget.ts';
 import { GoogleGenAI } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
@@ -321,7 +323,7 @@ function extractCssBgUrl(styleAttr: string | undefined): string {
   return sanitizeHttpUrl(match[1].trim());
 }
 
-function parseTelegramChannelHtmlServer(
+export function parseTelegramChannelHtmlServer(
   html: string,
   username: string,
   fallbackCategory: string
@@ -1045,7 +1047,7 @@ function pickBestServerSrcset(srcset: string | undefined, baseUrl: string): stri
 function extractImageFromItem(
   item: Parser.Item & CustomRssItem,
   baseUrl: string,
-  parsedHtmlDocs: cheerio.CheerioAPI[]
+  parsedHtmlDocs: HtmlDocument[]
 ): string {
   // 1. media:content
   const mediaContent = item['media:content'];
@@ -1136,7 +1138,7 @@ function extractImageFromItem(
   return '';
 }
 
-function extractItemContentAndImage(
+export function extractItemContentAndImage(
   item: Parser.Item & CustomRssItem,
   baseUrl: string
 ): { excerpt: string; paragraphs: string[]; readMinutes: number; imageUrl: string } {
@@ -1199,7 +1201,7 @@ const BOILERPLATE_TEXT_PATTERN =
   /^(leggi anche\s*:|riproduzione riservata|©|tutti i diritti riservati|condividi su|iscriviti alla newsletter|accetta i cookie)/i;
 
 function extractJsonLdArticleMeta(
-  $: cheerio.CheerioAPI
+  $: HtmlDocument
 ): { articleBody: string; author: string; image: string; title: string } {
   let articleBody = '';
   let author = '';
@@ -1283,7 +1285,7 @@ function isUsefulArticleImage(url: string): boolean {
   return true;
 }
 
-function extractFullArticleFromHtml(html: string, finalUrl: string): ServerFullArticle {
+export function extractFullArticleFromHtml(html: string, finalUrl: string): ServerFullArticle {
   const $ = loadHtmlSafe(html);
 
   const jsonLd = extractJsonLdArticleMeta($);
@@ -1341,7 +1343,7 @@ function extractFullArticleFromHtml(html: string, finalUrl: string): ServerFullA
     'main',
   ];
 
-  const candidateSet = new Set<cheerio.Cheerio<any>[0]>();
+  const candidateSet = new Set<Element>();
   for (const sel of preferredSelectors) {
     $(sel).each((_, el) => {
       candidateSet.add(el);
@@ -1354,7 +1356,7 @@ function extractFullArticleFromHtml(html: string, finalUrl: string): ServerFullA
     }
   });
 
-  const scoreElement = (el: any): number => {
+  const scoreElement = (el: Element): number => {
     const node = $(el);
     let pTextLen = 0;
     let pCount = 0;
@@ -1383,7 +1385,7 @@ function extractFullArticleFromHtml(html: string, finalUrl: string): ServerFullA
     return score;
   };
 
-  let bestEl: any = null;
+  let bestEl: Element | null = null;
   let bestScore = 0;
   for (const el of candidateSet) {
     const sc = scoreElement(el);
@@ -1401,7 +1403,7 @@ function extractFullArticleFromHtml(html: string, finalUrl: string): ServerFullA
 
   const normalizedTitle = metaTitle.replace(/\s+/g, ' ').trim().toLowerCase();
 
-  const walk = (container: cheerio.Cheerio<any>) => {
+  const walk = (container: HtmlSelection<Element>) => {
     container.children().each((_, child) => {
       if (blocks.length >= 160) return;
       const tag = (child.tagName || '').toLowerCase();
@@ -2253,7 +2255,7 @@ function extractAmazonCaptchaChallenge(
   return { sessionId, imageUrl: safeImg };
 }
 
-function parseAmazonProductHtmlServer(
+export function parseAmazonProductHtmlServer(
   html: string,
   finalUrl: string,
   httpStatus: number,
@@ -3364,4 +3366,5 @@ async function startServer() {
   });
 }
 
-startServer();
+// Permit importing the pure extractors for regression tests without opening a listening socket.
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) startServer();

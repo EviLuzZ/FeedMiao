@@ -25,6 +25,8 @@ jobs:
           java-version: '21'
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Test all unit suites
         run: node --test tests/*.test.mjs
       - name: Build web assets

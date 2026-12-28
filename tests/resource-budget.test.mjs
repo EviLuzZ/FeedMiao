@@ -75,3 +75,24 @@ test('shared feed model applies source, platform and unread filters, dedupes lin
   const only=buildUnifiedFeed(source,{...options,platform:'telegram'},new Set());
   assert.equal(only.clusters.length,1);assert.equal(only.clusters[0].platform,'telegram');
 });
+
+test('cache rejects nonfinite TTLs and does not retain immortal entries',()=>{
+  let now=0;
+  const cache=new ResourceCache(4,100,()=>now);
+  for(const ttl of [NaN,Infinity,-Infinity,0,-1]) cache.set(String(ttl),{},ttl,1);
+  assert.equal(cache.size,0);
+  cache.set('valid','ok',10,1);now=11;assert.equal(cache.get('valid'),undefined);
+  assert.equal(cache.weight,0);
+});
+
+test('same-tick cancellation before dispatch skips both web and native tasks and releases queue slot',async()=>{
+  for(const cancelRunning of [true,false]){
+    const pool=new SharedRequests(1,cancelRunning);
+    const c=new AbortController();let calls=0;
+    const pending=pool.run('cancel',async()=>{calls++;return 'wrong';},c.signal);
+    c.abort();
+    await assert.rejects(pending,{name:'AbortError'});
+    assert.equal(await pool.run('next',async()=> 'ok'),'ok');
+    assert.equal(calls,0);
+  }
+});

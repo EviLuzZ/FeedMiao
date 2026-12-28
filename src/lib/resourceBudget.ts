@@ -42,7 +42,7 @@ export class ResourceCache<T> {
   set(key:string,value:T,ttl:number,weight:number) {
     this.remove(key);
     this.prune();
-    if (!Number.isFinite(weight) || weight < 0 || weight > this.maxWeight || ttl <= 0) return;
+    if (!Number.isFinite(weight) || weight < 0 || weight > this.maxWeight || !Number.isFinite(ttl) || ttl <= 0) return;
     this.entries.set(key,{value,expires:this.now()+ttl,weight});
     this.bytes += weight;
     while (this.entries.size > this.maxEntries || this.bytes > this.maxWeight) {
@@ -114,7 +114,11 @@ export class SharedRequests<T> {
         for(const client of clients){client.cleanup();notify(client);}
         this.pump();
       };
-      void Promise.resolve().then(()=>entry.task(entry.controller.signal)).then(
+      void Promise.resolve().then(()=>{
+        // A subscriber may cancel synchronously before the task actually starts.
+        if (!entry.clients.size || entry.controller.signal.aborted) throw abortError();
+        return entry.task(entry.controller.signal);
+      }).then(
         value=>settle(client=>client.resolve(value)),
         error=>settle(client=>client.reject(error))
       );

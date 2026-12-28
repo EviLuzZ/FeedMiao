@@ -43,3 +43,23 @@ test('native timeout gets a useful user-facing message and malformed background 
   assert.match(source,/cond\.optBoolean\("validatedRss", false\)/);
   assert.match(source,/return null; \/\/ malformed XML is not a successful check/);
 });
+
+test('native and desktop responses with wrong types cannot validate a feed or fake a 304',async()=>{
+  const server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
+  let payload;
+  globalThis.window={SfogliaNative:{fetchUrl(id){queueMicrotask(()=>window.__sfogliaNativeCallback(id,JSON.stringify(payload)));}}};
+  try{
+    const {nativeFetchText}=await server.ssrLoadModule('/src/lib/clientRss.ts');
+    let i=0;
+    for(payload of [null,[],{ok:'false',text:'<rss/>'},{ok:true,notModified:'true'},{ok:true,text:2},{ok:true,status:503,text:'<rss/>'}]){
+      await assert.rejects(nativeFetchText('https://example.com/invalid/'+i++,'text/xml'),/Risposta non valida/);
+    }
+    payload={ok:true,status:200,text:'<rss/>',finalUrl:123,etag:42};
+    const valid=await nativeFetchText('https://example.com/valid','text/xml');
+    assert.equal(valid.text,'<rss/>');assert.equal(valid.finalUrl,'https://example.com/valid');assert.equal(valid.etag,undefined);
+    payload={ok:true,status:304,notModified:true,etag:'123'};
+    assert.equal((await nativeFetchText('https://example.com/conditional','text/xml')).notModified,true);
+    window.FeedMiaoDesktop={fetchUrl:async()=>({ok:'yes',text:'<rss/>'})};
+    await assert.rejects(nativeFetchText('https://example.com/desktop','text/xml'),/Risposta non valida/);
+  }finally{delete globalThis.window;await server.close();}
+});

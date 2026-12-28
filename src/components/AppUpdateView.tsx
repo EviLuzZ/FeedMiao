@@ -147,16 +147,6 @@ export function AppUpdateView({
 
     setDownloading(false);
 
-    if (!res.ok) {
-      setInstallNotice({
-        tone: 'error',
-        text:
-          res.error ||
-          'Impossibile completare il download dell’aggiornamento.',
-      });
-      return;
-    }
-
     if (res.signatureMismatch) {
       const fpDetail =
         res.installedSig && res.archiveSig
@@ -169,7 +159,21 @@ export function AppUpdateView({
       return;
     }
 
-    if (res.needsPermission && res.fileName) {
+    if (!res.ok) {
+      setInstallNotice({
+        tone: 'error',
+        text:
+          res.error ||
+          'Impossibile completare il download dell’aggiornamento.',
+      });
+      return;
+    }
+
+    if (res.needsPermission) {
+      if (!res.fileName) {
+        setInstallNotice({tone: 'error', text: 'Pacchetto scaricato non identificabile. Riprova il download.'});
+        return;
+      }
       setPendingCachedApk(res.fileName);
       setInstallNotice({
         tone: 'info',
@@ -187,16 +191,6 @@ export function AppUpdateView({
   const handleInstallCached = () => {
     if (!pendingCachedApk) return;
     const res = installCachedNativeApk(pendingCachedApk);
-    if (!res.ok) {
-      if (res.signatureCheckFailed) {
-        setPendingCachedApk(null);
-      }
-      setInstallNotice({
-        tone: 'error',
-        text: res.error || 'Impossibile avviare l’installazione.',
-      });
-      return;
-    }
     if (res.signatureMismatch) {
       setPendingCachedApk(null);
       const fpDetail =
@@ -206,6 +200,16 @@ export function AppUpdateView({
       setInstallNotice({
         tone: 'error',
         text: `Firma diversa dalla versione installata${fpDetail}. Aggiornamento bloccato: non disinstallare FeedMiao. Attendi una versione verificata e compatibile.`,
+      });
+      return;
+    }
+    if (!res.ok) {
+      if (res.signatureCheckFailed) {
+        setPendingCachedApk(null);
+      }
+      setInstallNotice({
+        tone: 'error',
+        text: res.error || 'Impossibile avviare l’installazione.',
       });
       return;
     }

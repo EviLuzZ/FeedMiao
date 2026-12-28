@@ -1,3 +1,4 @@
+import { beginMeasuredRefresh } from '../lib/diagnosticCounters';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchBatchFeeds } from '../lib/clientRss';
 import { formatFriendlyError } from '../lib/statusFormatting';
@@ -7,7 +8,7 @@ import type { FeedSource } from '../types/feed';
 /** One shared video cache across Oggi, Feed and the YouTube source page. */
 export function useYouTubeContent(feeds: FeedSource[]) {
   const enabled = useMemo(() => feeds.filter(f => f.enabled), [feeds]);
-  const scope = enabled.map(f => JSON.stringify([f.id,f.url,f.name,f.category])).sort().join(';');
+  const scope = useMemo(()=>enabled.map(f => JSON.stringify([f.id,f.url,f.name,f.category])).sort().join(';'),[enabled]);
   const [cached, setCached] = useState(loadCachedYouTubeVideos);
   const cacheRef = useRef(cached);
   const [loading, setLoading] = useState(false);
@@ -38,12 +39,15 @@ export function useYouTubeContent(feeds: FeedSource[]) {
     }
     const running = {scope, controller:new AbortController()};
     request.current = running;
+    const finishMeasurement=beginMeasuredRefresh('youtube');
+    let failedCount=enabled.length;
     setLoading(true);
     setLoadError(null);
     try {
       const {articles, feedStatuses, fetchedAt} = await fetchBatchFeeds(enabled, force, running.controller.signal);
       if (request.current !== running || running.controller.signal.aborted) return;
       const failed = Array.isArray(feedStatuses) ? feedStatuses.filter(s=>!s.ok) : [];
+      failedCount=failed.length;
       const next = mergeYouTubeVideos(cacheRef.current, articles, enabled.map(f=>f.id), failed.map(f=>f.feedId));
       if(next!==cacheRef.current){cacheRef.current=next;setCached(next);saveCachedYouTubeVideos(next);}
       if (failed.length < enabled.length) setLastUpdated(fetchedAt || new Date().toISOString());
@@ -52,6 +56,7 @@ export function useYouTubeContent(feeds: FeedSource[]) {
       if (request.current !== running || running.controller.signal.aborted) return;
       setLoadError(formatFriendlyError(error instanceof Error ? error.message : null,'Impossibile aggiornare i canali YouTube in questo momento.'));
     } finally {
+      finishMeasurement(Math.max(0,enabled.length-failedCount),failedCount,request.current!==running||running.controller.signal.aborted);
       if (request.current === running) { request.current = null; setLoading(false); }
     }
   }, [enabled, scope, clear]);

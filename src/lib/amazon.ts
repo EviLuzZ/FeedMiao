@@ -1,3 +1,4 @@
+import { diagnosticFetch } from './diagnosticCounters';
 import {SharedRequests} from './resourceBudget';
 import { isSafeHttpUrl } from '../types/feed';
 import { API_BASE_URL, apiUrl } from './api';
@@ -862,7 +863,7 @@ function parseAmazonHtmlInBrowser(html: string, finalUrl: string): AmazonFetchRe
   };
 }
 
-const productRequests=new SharedRequests<AmazonFetchResult>(2);
+const productRequests=new SharedRequests<AmazonFetchResult>(2, true, true);
 export function fetchAmazonProduct(rawUrl:string,options?:{forceRefresh?:boolean;signal?:AbortSignal}):Promise<AmazonFetchResult>{
   const normalizedUrl=normalizeAmazonInputUrl(rawUrl);
   if(!normalizedUrl)return Promise.reject(new Error('Incolla un link prodotto Amazon valido.'));
@@ -882,7 +883,7 @@ async function fetchAmazonProductUnshared(normalizedUrl:string,options?:{forceRe
 
   let res: Response;
   try {
-    res = await fetch(apiUrl('/api/amazon/product'), {
+    res = await diagnosticFetch(apiUrl('/api/amazon/product'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: options?.signal,
@@ -959,7 +960,7 @@ export async function submitAmazonCaptcha(
   answer: string,
   fallbackUrl: string
 ): Promise<AmazonFetchResult> {
-  const res = await fetch(apiUrl('/api/amazon/verify-captcha'), {
+  const res = await diagnosticFetch(apiUrl('/api/amazon/verify-captcha'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ sessionId, answer: answer.trim() }),

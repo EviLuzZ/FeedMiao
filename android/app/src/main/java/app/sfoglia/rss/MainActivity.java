@@ -2354,11 +2354,12 @@ public class MainActivity extends BridgeActivity {
                 Intent shareIntent = new Intent(Intent.ACTION_SEND);
                 shareIntent.setType("application/json");
                 shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
-                shareIntent.putExtra(Intent.EXTRA_SUBJECT, "Backup FeedMiao");
-                shareIntent.setClipData(ClipData.newRawUri("Backup FeedMiao", contentUri));
+                String exportTitle = safeName.startsWith("feedmiao-diagnostica-") ? "Diagnostica FeedMiao" : "Backup FeedMiao";
+                shareIntent.putExtra(Intent.EXTRA_SUBJECT, exportTitle);
+                shareIntent.setClipData(ClipData.newRawUri(exportTitle, contentUri));
                 shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
-                Intent chooser = Intent.createChooser(shareIntent, "Esporta backup FeedMiao");
+                Intent chooser = Intent.createChooser(shareIntent, "Esporta " + exportTitle);
                 chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 runOnUiThread(() -> {
                     if (!isFinishing() && !isDestroyed()) {
@@ -2668,6 +2669,22 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public String getPowerDiagnostics() {
             return BackgroundCheckJobService.getDiagnosticsJson(getApplicationContext());
+        }
+
+        /** Only called on demand by the diagnostics screen; excludes WebView renderer and other processes. */
+        @JavascriptInterface
+        public String getAppMemoryDiagnostics() {
+            JSONObject result = new JSONObject();
+            try {
+                android.os.Debug.MemoryInfo info = new android.os.Debug.MemoryInfo();
+                android.os.Debug.getMemoryInfo(info);
+                Runtime runtime = Runtime.getRuntime();
+                result.put("appProcessPssBytes", ((long) info.getTotalPss()) * 1024L);
+                result.put("javaHeapUsedBytes", Math.max(0L, runtime.totalMemory() - runtime.freeMemory()));
+            } catch (Exception ignored) {
+                // Best-effort system estimate.
+            }
+            return result.toString();
         }
 
         @JavascriptInterface

@@ -99,7 +99,10 @@ export interface PowerDiagnostics {
   scheduleSignature: string;
   lastBgRunMs: number;
   lastBgSuccessMs: number;
-  lastBgStatus: 'ok' | 'skipped_battery_saver' | 'skipped_network' | 'skipped_notifications' | 'error' | 'never';
+  lastBgStatus: 'ok' | 'skipped_battery_saver' | 'skipped_network' | 'skipped_notifications' | 'error' | 'partial' | 'interrupted' | 'running' | 'no_work' | 'never';
+  lastBgDurationMs?: number;
+  lastBgSuccessCount?: number;
+  lastBgFailureCount?: number;
   ignoringBatteryOptimizations: boolean | null;
   powerSaveMode: boolean | null;
   backgroundRestricted: boolean | null;
@@ -318,7 +321,7 @@ function readNativeDiagnosticsRaw(): Partial<PowerDiagnostics> & {
       statusRaw === 'skipped_battery_saver' ||
       statusRaw === 'skipped_network' ||
       statusRaw === 'skipped_notifications' ||
-      statusRaw === 'error'
+      statusRaw === 'error' || statusRaw === 'partial' || statusRaw === 'interrupted' || statusRaw === 'running' || statusRaw === 'no_work'
         ? statusRaw
         : 'never';
 
@@ -334,6 +337,9 @@ function readNativeDiagnosticsRaw(): Partial<PowerDiagnostics> & {
       lastBgSuccessMs:
         typeof parsed.lastBgSuccessMs === 'number' ? parsed.lastBgSuccessMs : 0,
       lastBgStatus,
+      lastBgDurationMs: typeof parsed.lastBgDurationMs==='number' && parsed.lastBgDurationMs>=0 ? parsed.lastBgDurationMs : undefined,
+      lastBgSuccessCount: typeof parsed.lastBgSuccessCount==='number' && parsed.lastBgSuccessCount>=0 ? parsed.lastBgSuccessCount : undefined,
+      lastBgFailureCount: typeof parsed.lastBgFailureCount==='number' && parsed.lastBgFailureCount>=0 ? parsed.lastBgFailureCount : undefined,
       ignoringBatteryOptimizations:
         typeof parsed.ignoringBatteryOptimizations === 'boolean'
           ? parsed.ignoringBatteryOptimizations
@@ -382,6 +388,9 @@ export function readPowerDiagnostics(): PowerDiagnostics {
       lastBgRunMs: native.lastBgRunMs ?? 0,
       lastBgSuccessMs: native.lastBgSuccessMs ?? 0,
       lastBgStatus: native.lastBgStatus ?? 'never',
+      lastBgDurationMs:native.lastBgDurationMs,
+      lastBgSuccessCount:native.lastBgSuccessCount,
+      lastBgFailureCount:native.lastBgFailureCount,
       ignoringBatteryOptimizations: native.ignoringBatteryOptimizations ?? null,
       powerSaveMode: native.powerSaveMode ?? null,
       backgroundRestricted: native.backgroundRestricted ?? null,

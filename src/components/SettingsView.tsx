@@ -65,6 +65,8 @@ import { CloudSyncView } from './CloudSyncView';
 import { AppIcon } from './FeedMiaoLogo';
 import { NotificationsView } from './NotificationsView';
 import { PerformanceBatteryView } from './PerformanceBatteryView';
+import { DiagnosticsView } from './DiagnosticsView';
+import type { RefreshPlatform } from '../lib/diagnosticCounters';
 import { SettingsAboutView } from './SettingsAboutView';
 import { SettingsDataPrivacyView } from './SettingsDataPrivacyView';
 import { SettingsReadingView } from './SettingsReadingView';
@@ -106,6 +108,7 @@ interface SettingsViewProps {
   onOpenNotificationItem: (item: TagNotificationItem) => void;
   availableCategories: string[];
   lastUpdated: string | null;
+  diagnosticSourceCounts: Record<RefreshPlatform,number>;
   onExportBackup: () => { ok: boolean; message: string };
   onImportBackupText: (rawText: string) => { ok: boolean; message: string };
   onClearArchive: () => void;
@@ -261,6 +264,7 @@ export function SettingsView({
   onOpenNotificationItem,
   availableCategories,
   lastUpdated,
+  diagnosticSourceCounts,
   onExportBackup,
   onImportBackupText,
   onClearArchive,
@@ -329,7 +333,7 @@ export function SettingsView({
     }
     if (
       subView === 'updates' ||
-      subView === 'bugReport'
+      subView === 'bugReport' || subView === 'diagnostics'
     ) {
       setSubView(returnTarget);
       setReturnTarget('main');
@@ -858,9 +862,18 @@ export function SettingsView({
         installedVersion={installedVersion}
         recordedErrorCount={recordedErrorCount}
         onOpenBugReport={() => navigateTo('bugReport', 'about')}
+        onOpenDiagnostics={() => navigateTo('diagnostics', 'about')}
         onBack={() => setSubView('main')}
       />
     );
+  }
+
+  if (subView === 'diagnostics') {
+    return <DiagnosticsView onBack={handleBackFromChild} context={{
+      version:installedVersion,enabledSources:diagnosticSourceCounts,foregroundMinutes:notificationSettings.autoRefreshMinutes||0,
+      backgroundEnabled:notificationSettings.backgroundEnabled!==false,lastRssSync:lastUpdated,
+      cloudStatus:cloudSync?.status??'unavailable',lastCloudSync:cloudSync?.lastSyncedAt??null,recordedErrors:recordedErrorCount,
+    }}/>;
   }
 
   if (subView === 'updates') {
@@ -966,7 +979,7 @@ export function SettingsView({
                     setSearchQuery('');
                     if (entry.target === 'sources') { onOpenSources(entry.sourceTab ?? 'rss'); return; }
                     if (entry.target === 'stats') { onOpenReadingStats(); return; }
-                    navigateTo(entry.target, 'main', {
+                    navigateTo(entry.target, entry.target==='diagnostics'?'about':'main', {
                       accountSection: entry.accountSection,
                       notificationSection: entry.notificationSection,
                       anchorId: entry.anchorId,

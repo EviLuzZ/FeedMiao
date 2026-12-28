@@ -1,3 +1,4 @@
+import { diagnosticFetch } from './diagnosticCounters';
 import {SharedRequests} from './resourceBudget';
 import { isSafeHttpUrl, type Article } from '../types/feed';
 import { API_BASE_URL, apiUrl } from './api';
@@ -518,7 +519,7 @@ function parseTelegramHtmlInBrowser(
   };
 }
 
-const channelRequests=new SharedRequests<TelegramChannelFetchResult>(3);
+const channelRequests=new SharedRequests<TelegramChannelFetchResult>(3, true, true);
 export function fetchTelegramChannel(rawChannel:string,options?:{forceRefresh?:boolean;category?:string;signal?:AbortSignal}):Promise<TelegramChannelFetchResult>{
   const username=normalizeTelegramUsername(rawChannel);
   if(!username)return Promise.reject(new Error('Inserisci un nome canale o link Telegram pubblico valido.'));
@@ -539,7 +540,7 @@ async function fetchTelegramChannelUnshared(username:string,options?:{forceRefre
 
   let res: Response;
   try {
-    res = await fetch(apiUrl('/api/telegram/channel'), {
+    res = await diagnosticFetch(apiUrl('/api/telegram/channel'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: options?.signal,
@@ -873,7 +874,7 @@ export async function fetchTelegramFolderChannels(
 
   let res: Response;
   try {
-    res = await fetch(apiUrl('/api/telegram/import-folder'), {
+    res = await diagnosticFetch(apiUrl('/api/telegram/import-folder'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: options?.signal,

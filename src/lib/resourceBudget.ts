@@ -1,3 +1,5 @@
+import { countSharedJoin } from './diagnosticCounters.ts';
+
 /** Disposable, bounded TTL/LRU storage. Weight is a conservative estimate, not measured heap. */
 export class ResourceCache<T> {
   private entries = new Map<string, {value:T; expires:number; weight:number}>();
@@ -57,7 +59,8 @@ export class SharedRequests<T> {
   private running = 0;
   private readonly concurrency:number;
   private readonly cancelRunning:boolean;
-  constructor(concurrency=4,cancelRunning=true){this.concurrency=Math.max(1,concurrency);this.cancelRunning=cancelRunning;}
+  private readonly measured:boolean;
+  constructor(concurrency=4,cancelRunning=true,measured=false){this.concurrency=Math.max(1,concurrency);this.cancelRunning=cancelRunning;this.measured=measured;}
   run(key:string, task:(signal:AbortSignal)=>Promise<T>, signal?:AbortSignal):Promise<T> {
     if (signal?.aborted) return Promise.reject(abortError());
     let entry = this.active.get(key);
@@ -66,6 +69,7 @@ export class SharedRequests<T> {
       this.active.set(key,entry);
       this.queue.push(entry);
     }
+    else if(this.measured)countSharedJoin();
     const current = entry;
     const result = new Promise<T>((resolve,reject)=>{
       const cancel = () => {

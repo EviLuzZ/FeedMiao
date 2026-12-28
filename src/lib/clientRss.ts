@@ -1,3 +1,4 @@
+import { diagnosticFetch, measureNativeRequest } from './diagnosticCounters';
 import {
   isSafeHttpUrl,
   parseFeedDateToIso,
@@ -54,10 +55,10 @@ const pendingNativeRequests = new Map<
 >();
 
 type NativeText = {text:string; finalUrl:string; contentType:string};
-const nativeRequests = new SharedRequests<NativeText>(3, false);
-const batchRequests = new SharedRequests<BatchFeedResponse>(2);
-const articleRequests = new SharedRequests<FullArticleContent>(2);
-const ogRequests = new SharedRequests<string>(2);
+const nativeRequests = new SharedRequests<NativeText>(3, false, true);
+const batchRequests = new SharedRequests<BatchFeedResponse>(2, true, true);
+const articleRequests = new SharedRequests<FullArticleContent>(2, true, true);
+const ogRequests = new SharedRequests<string>(2, true, true);
 const localFeedCache = new ResourceCache<Article[]>(40, 3 * 1024 * 1024);
 const localArticleCache = new ResourceCache<FullArticleContent>(24, 2 * 1024 * 1024);
 const LOCAL_CACHE_TTL_MS = 3 * 60 * 1000;
@@ -102,7 +103,7 @@ export function hasNativeAndroidFetcher(): boolean {
 }
 
 export function nativeFetchText(url: string, acceptHeader: string, signal?:AbortSignal):Promise<NativeText> {
-  return nativeRequests.run(JSON.stringify([url.trim(),acceptHeader]),()=>performNativeFetchText(url,acceptHeader),signal);
+  return nativeRequests.run(JSON.stringify([url.trim(),acceptHeader]),()=>measureNativeRequest(()=>performNativeFetchText(url,acceptHeader)),signal);
 }
 function performNativeFetchText(url:string,acceptHeader:string):Promise<NativeText> {
   if (typeof window !== 'undefined' && typeof window.FeedMiaoDesktop?.fetchUrl === 'function') {
@@ -805,7 +806,7 @@ async function fetchBatchFeedsUnshared(
   }
 
   try {
-    const res = await fetch(apiUrl('/api/rss/batch'), {
+    const res = await diagnosticFetch(apiUrl('/api/rss/batch'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal,
@@ -841,7 +842,7 @@ export async function discoverFeed(rawUrl: string): Promise<DiscoveredFeed> {
   }
 
   try {
-    const res = await fetch(apiUrl('/api/rss/discover'), {
+    const res = await diagnosticFetch(apiUrl('/api/rss/discover'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: rawUrl }),
@@ -1320,7 +1321,7 @@ async function fetchFullArticleUnshared(cleanUrl:string,signal:AbortSignal):Prom
   }
 
   try {
-    const res = await fetch(apiUrl('/api/rss/article'), {
+    const res = await diagnosticFetch(apiUrl('/api/rss/article'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal,
@@ -1619,6 +1620,13 @@ export function pruneTemporaryNetworkCaches() {
   ogImageMemoryCache.prune();
 }
 
+/** Bounded cache sizes are estimates, not actual process RAM. */
+export function getTemporaryNetworkCacheMetrics(){
+  pruneTemporaryNetworkCaches();
+  return {feeds:{entries:localFeedCache.size,estimatedBytes:localFeedCache.weight},articles:{entries:localArticleCache.size,estimatedBytes:localArticleCache.weight},
+    covers:{entries:ogImageMemoryCache.size,estimatedBytes:ogImageMemoryCache.weight}};
+}
+
 function extractOgImageFromHtml(html: string, finalUrl: string): string {
   const doc = new DOMParser().parseFromString(html.slice(0, 140_000), 'text/html');
 
@@ -1711,7 +1719,7 @@ async function fetchArticleOgImageUnshared(key:string,signal:AbortSignal):Promis
       return found;
     }
 
-    const res = await fetch(
+    const res = await diagnosticFetch(
       apiUrl(`/api/rss/og-image?url=${encodeURIComponent(key)}`),
       { signal }
     );

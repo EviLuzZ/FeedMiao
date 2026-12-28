@@ -1,0 +1,74 @@
+import { useState, type ReactNode } from 'react';
+import { ArrowLeft, Download, RefreshCw } from 'lucide-react';
+import {collectDiagnosticReport,exportDiagnosticReport,type DiagnosticContext} from '../lib/diagnostics';
+import {formatItalianDateTime} from '../lib/performancePrefs';
+import {formatBytesIt} from '../lib/appUpdater';
+import type {RefreshPlatform} from '../lib/diagnosticCounters';
+
+const CARD='rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden';
+const MUTED='text-xs text-pal-muted dark:text-pal-lilac/85';
+const labels:Record<RefreshPlatform,string>={rss:'RSS',telegram:'Telegram',youtube:'YouTube',amazon:'Amazon · singolo prodotto'};
+const cloudLabels={signed_out:'Non connesso',unverified_email:'Email da verificare',connecting:'Connessione',syncing:'Sincronizzazione',synced:'Sincronizzato',error:'Errore',unavailable:'Non disponibile'};
+const bgLabels={ok:'Completato',partial:'Parziale',error:'Non riuscito',interrupted:'Interrotto',running:'In corso',no_work:'Nessun lavoro',never:'Mai eseguito',skipped_battery_saver:'Risparmio energetico',skipped_network:'In attesa di Wi-Fi',skipped_notifications:'Notifiche bloccate'};
+function formatDuration(ms:number|null){return ms===null?'—':ms<1000?ms+' ms':(ms/1000).toLocaleString('it-IT',{maximumFractionDigits:1})+' s';}
+function size(bytes:number|null){return bytes===null?'Non disponibile':formatBytesIt(bytes);}
+function bool(value:boolean|null){return value===null?'Non disponibile':value?'Sì':'No';}
+function Group({title,children}:{title:string;children:ReactNode}){
+  return <section className="space-y-1.5"><h2 className="px-1 text-[11px] font-semibold uppercase tracking-wide text-pal-muted dark:text-pal-lilac/75">{title}</h2><div className={CARD}>{children}</div></section>;
+}
+function Metric({label,value,detail}:{label:string;value:ReactNode;detail?:string}){
+  return <div className="px-4 py-3 min-h-[48px] flex justify-between items-center gap-3"><div className="min-w-0"><span className="block text-sm font-medium">{label}</span>{detail&&<span className={`block mt-0.5 ${MUTED}`}>{detail}</span>}</div><span className="text-sm text-right tabular-nums text-pal-royal dark:text-pal-amethyst font-semibold max-w-[48%] break-words">{value}</span></div>;
+}
+
+export function DiagnosticsView({context,onBack}:{context:DiagnosticContext;onBack:()=>void}){
+  const [report,setReport]=useState(()=>collectDiagnosticReport(context));
+  const [notice,setNotice]=useState('');
+  const n=report.counters.network;
+  const update=()=>{setReport(collectDiagnosticReport(context));setNotice('Rilevazione aggiornata.');};
+  const exportNow=()=>{const fresh=collectDiagnosticReport(context);setReport(fresh);setNotice(exportDiagnosticReport(fresh)?'Report pronto per il salvataggio o la condivisione.':'Impossibile esportare il report. Riprova.');};
+  return <section className="max-w-2xl mx-auto space-y-4 pb-6">
+    <header className="flex items-center gap-2"><button type="button" className="w-12 h-12 shrink-0 -ml-2.5 flex items-center justify-center rounded-xl" onClick={onBack} aria-label="Torna a Informazioni e assistenza"><ArrowLeft className="w-5 h-5"/></button><h1 className="font-editorial text-[26px] font-semibold tracking-tight flex-1">Diagnostica</h1><button type="button" onClick={update} aria-label="Aggiorna rilevazione" className="w-11 h-11 flex items-center justify-center rounded-xl text-pal-royal dark:text-pal-amethyst"><RefreshCw className="w-5 h-5"/></button></header>
+    <p className={MUTED}>Rilevazione locale · {formatItalianDateTime(report.capturedAt)} · v{report.appVersion}</p>
+    <Group title="Aggiornamento delle fonti">
+      {(Object.keys(labels) as RefreshPlatform[]).map(id=>{const data=report.counters.refresh[id],last=data.last;
+        return <Metric key={id} label={labels[id]} value={data.active?'In corso':last?formatDuration(last.durationMs):'—'} detail={last?last.cancelled?'Ultimo tentativo annullato':`${last.ok} riusciti · ${last.failed} non riusciti · ${formatItalianDateTime(last.at)}`:`${report.sources[id]} attivi · Nessuna misurazione in questa sessione`}/>;
+      })}
+      <Metric label="Ultimo aggiornamento RSS" value={formatItalianDateTime(report.refresh.lastRssSync)}/>
+      <Metric label="Aggiornamento automatico" value={report.refresh.foregroundMinutes?`Ogni ${report.refresh.foregroundMinutes} min`:'Manuale'}/>
+    </Group>
+    <Group title="Rete · sessione corrente">
+      <Metric label="Richieste di contenuti" value={n.native.started+n.http.started} detail="Bridge nativo e API RSS, Telegram, Amazon; YouTube via RSS"/>
+      <Metric label="Non riuscite" value={n.native.failed+n.http.failed} detail="Errori del trasporto o risposta HTTP non valida"/>
+      <Metric label="In corso" value={n.native.active+n.http.active}/>
+      <Metric label="Annullate" value={n.native.cancelled+n.http.cancelled}/>
+      <Metric label="Operazioni condivise" value={report.counters.sharedJoins} detail="Richieste logiche riutilizzate, non una stima del traffico risparmiato"/>
+      <Metric label="Connessione" value={report.connection.online?({wifi:'Wi-Fi',ethernet:'Ethernet',cellular:'Rete mobile',unknown:'Attiva',offline:'Offline'}[report.connection.transport]??'Attiva'):'Offline'}/>
+    </Group>
+    <Group title="Memoria e cache">
+      <Metric label="RAM processo Android (PSS)" value={size(report.memory.appProcessPssBytes)} detail="Non include processi separati del WebView"/>
+      <Metric label="Heap Java" value={size(report.memory.javaHeapUsedBytes)}/>
+      <Metric label="Heap JavaScript" value={size(report.memory.jsHeapUsedBytes)} detail="Stima del browser, se disponibile"/>
+      <Metric label="Cache temporanea locale" value={size(report.cache.temporaryLocalEstimateBytes)} detail="Stima; cache WebView nativa non misurata"/>
+      <Metric label="Cache temporanea in memoria" value={size(Object.values(report.cache.memoryEstimate).reduce((sum,c)=>sum+c.estimatedBytes,0))} detail="Budget stimato, non RAM misurata"/>
+      <Metric label="Archivio offline" value={size(report.cache.offlineArchiveEstimateBytes)}/>
+      <Metric label="Salvati e annotazioni" value={size(report.cache.savedEstimateBytes)}/>
+    </Group>
+    <Group title="Servizi in background">
+      <Metric label="Controllo ad app chiusa" value={report.refresh.backgroundEnabled===false?'Disattivo':!report.background.available?'Non disponibile':report.background.scheduled?'Pianificato':'Non pianificato'}/>
+      <Metric label="Ultimo ciclo" value={report.background.available?bgLabels[report.background.status]:'Non disponibile'} detail={report.background.available?formatItalianDateTime(report.background.lastRunAt):undefined}/>
+      {report.background.durationMs!==null&&<Metric label="Durata ultimo ciclo" value={formatDuration(report.background.durationMs)} detail={`${report.background.successfulChecks??'—'} riusciti · ${report.background.failedChecks??'—'} non riusciti`}/>}
+      <Metric label="Ultima risposta riuscita" value={report.background.available?formatItalianDateTime(report.background.lastSuccessAt):'—'}/>
+      <Metric label="Restrizioni Android" value={bool(report.background.restricted)}/>
+      <Metric label="Risparmio energetico" value={bool(report.background.powerSaver)}/>
+      <Metric label="Notifiche consentite" value={bool(report.background.notificationsAllowed)}/>
+    </Group>
+    <Group title="Sincronizzazione e assistenza">
+      <Metric label="Cloud" value={cloudLabels[report.cloud.status]} detail={`Ultima sincronizzazione: ${formatItalianDateTime(report.cloud.lastSyncAt)}`}/>
+      <Metric label="Errori nel registro locale" value={report.recordedErrorCount}/>
+    </Group>
+    <p className={MUTED}>I contatori di rete e i tempi si azzerano al riavvio del processo. Non misurano il traffico delle immagini, Firebase o il consumo effettivo della batteria.</p>
+    <button type="button" onClick={exportNow} className="w-full min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold text-sm"><Download className="w-4 h-4"/> Esporta report diagnostico</button>
+    <p className={MUTED}>Il JSON non contiene URL, articoli, ricerche, email o il contenuto dei log. Nessun invio automatico.</p>
+    {notice&&<p role="status" className="text-sm text-pal-muted dark:text-pal-lilac">{notice}</p>}
+  </section>;
+}

@@ -1,3 +1,4 @@
+import { beginMeasuredRefresh } from './lib/diagnosticCounters';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
@@ -693,6 +694,8 @@ export default function App() {
       const controller = new AbortController();
       fetchAbortRef.current = controller;
 
+      const finishMeasurement=beginMeasuredRefresh('rss');
+      let succeededCount=0, failedCount=enabledFeeds.length;
       setLoadingFeeds(true);
       if (!silent) {
         setFetchError(null);
@@ -732,7 +735,6 @@ export default function App() {
 
         const nowIso = data.fetchedAt || new Date().toISOString();
         const statusMap: Record<string, FeedFetchStatus> = {};
-        let succeededCount = 0;
         const okUpdates: Record<string, string> = {};
         if (Array.isArray(data.feedStatuses)) {
           for (const st of data.feedStatuses as FeedFetchStatus[]) {
@@ -750,6 +752,7 @@ export default function App() {
             }
           }
         }
+        failedCount=Math.max(0,enabledFeeds.length-succeededCount);
         setFeedStatuses(statusMap);
         if (Object.keys(okUpdates).length > 0) {
           setFeedLastSuccessMap((prev) => {
@@ -778,6 +781,7 @@ export default function App() {
           message: msg,
         });
       } finally {
+        finishMeasurement(succeededCount,failedCount,controller.signal.aborted||requestSeq!==fetchSeqRef.current);
         if (requestSeq === fetchSeqRef.current) {
           fetchAbortRef.current = null;
           setLoadingFeeds(false);
@@ -806,6 +810,7 @@ export default function App() {
         return;
       }
 
+      const finishMeasurement=beginMeasuredRefresh('telegram');
       setLoadingTelegram(true);
       const nextStatuses: Record<string, TelegramChannelStatus> = {};
       const postsMap: Record<string, Article[]> = {};
@@ -855,6 +860,8 @@ export default function App() {
         })
       );
 
+      const successfulChannels=Object.values(nextStatuses).filter(st=>st.ok).length;
+      finishMeasurement(successfulChannels,activeChannels.length-successfulChannels,telegramRequestRef.current!==request||request?.controller.signal.aborted===true);
       if (telegramRequestRef.current !== request) return;
       telegramRequestRef.current = null;
       setTelegramStatuses((prev) => ({ ...prev, ...nextStatuses }));
@@ -1057,6 +1064,8 @@ export default function App() {
       const target = amazonProductsRef.current.find((p) => p.id === productId);
       if (!target || amazonProductRequests.current.has(productId)) return null;
       amazonProductRequests.current.add(productId);
+      const finishMeasurement=beginMeasuredRefresh('amazon');
+      let priceRead=false;
 
       setAmazonStatuses((prev) => ({
         ...prev,
@@ -1095,6 +1104,7 @@ export default function App() {
           return result;
         }
 
+        priceRead=result.price!==null;
         applyAmazonFetchResult(productId, result);
         return result;
       } catch (err) {
@@ -1117,6 +1127,7 @@ export default function App() {
         }));
         return null;
       } finally {
+        finishMeasurement(priceRead?1:0,priceRead?0:1);
         amazonProductRequests.current.delete(productId);
       }
     },
@@ -1143,6 +1154,7 @@ export default function App() {
     [refreshAmazonProduct]
   );
 
+  const hasEnabledAmazonProducts=amazonProducts.some(p=>p.enabled);
   // Automatic silent refresh every 5 or 10 minutes + resume check when returning to app
   useEffect(() => {
     const minutes = notificationSettings.autoRefreshMinutes;
@@ -1151,7 +1163,7 @@ export default function App() {
       (enabledFeeds.length === 0 &&
         enabledTelegramChannels.length === 0 &&
         enabledYouTubeCount === 0 &&
-        amazonProducts.length === 0)
+        !hasEnabledAmazonProducts)
     ) {
       return;
     }
@@ -1205,7 +1217,7 @@ export default function App() {
     enabledTelegramChannels.length,
     enabledYouTubeCount,
     refreshYouTube,
-    amazonProducts.length,
+    hasEnabledAmazonProducts,
     fetchAllFeeds,
     fetchTelegramChannels,
     refreshAllAmazonProducts,
@@ -1242,6 +1254,7 @@ export default function App() {
 
   // Sync read & saved article links down to Android widget so unread-only filter & bookmark icons stay accurate
   useEffect(() => {
+    if(typeof (window as unknown as {SfogliaNative?:{syncWidgetArticleState?:unknown}}).SfogliaNative?.syncWidgetArticleState!=='function')return;
     const readSet = new Set(readArticleKeys);
     const readLinks: string[] = [];
     for (const art of articles) {
@@ -3277,6 +3290,7 @@ export default function App() {
             onOpenNotificationItem={handleOpenNotificationItem}
             availableCategories={availableCategories}
             lastUpdated={lastUpdated}
+            diagnosticSourceCounts={{rss:enabledFeeds.length,telegram:enabledTelegramChannels.length,youtube:enabledYouTubeCount,amazon:amazonProducts.filter(p=>p.enabled).length}}
             onExportBackup={handleExportBackup}
             onImportBackupText={handleImportBackupText}
             onClearArchive={handleClearArchive}

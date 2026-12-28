@@ -1,4 +1,5 @@
 import {
+  Activity,
   ArrowLeft,
   Bug,
   ChevronRight,
@@ -10,6 +11,7 @@ interface SettingsAboutViewProps {
   installedVersion: string;
   recordedErrorCount: number;
   onOpenBugReport: () => void;
+  onOpenDiagnostics: () => void;
   onBack: () => void;
 }
 
@@ -17,6 +19,7 @@ export function SettingsAboutView({
   installedVersion,
   recordedErrorCount,
   onOpenBugReport,
+  onOpenDiagnostics,
   onBack,
 }: SettingsAboutViewProps) {
 
@@ -64,6 +67,10 @@ export function SettingsAboutView({
           Supporto
         </h2>
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
+          <button type="button" onClick={onOpenDiagnostics} className="w-full px-4 py-3 min-h-[50px] flex items-center justify-between gap-3 text-left hover:bg-pal-mist/60 dark:hover:bg-white/[0.04]">
+            <span className="flex items-center gap-3.5 min-w-0"><Activity className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0" strokeWidth={1.8}/><span className="text-[14.5px] font-medium">Diagnostica</span></span>
+            <ChevronRight className="w-4 h-4 shrink-0 text-pal-subtle dark:text-pal-lilac/65"/>
+          </button>
           <button
             type="button"
             onClick={onOpenBugReport}

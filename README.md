@@ -24,6 +24,13 @@
 
 ---
 
+## Novità — 2.1.1
+
+- Diagnostica in Opzioni › Informazioni e assistenza: tempi di aggiornamento RSS, Telegram, YouTube e Amazon, contatori di richieste dei contenuti, condivisione delle operazioni, memoria e cache, stato cloud e controlli Android.
+- Report JSON esportabile su richiesta, senza indirizzi delle fonti, contenuti, nomi, ricerca, account o messaggi dei log. I contatori in primo piano valgono per la sessione; le metriche RAM sono stime del singolo processo / heap, non del consumo totale del dispositivo. Nessun timer aggiuntivo.
+- Corretto lo stato dell'ultimo ciclo in background: distingue successi parziali, errori, assenza di lavoro e interruzioni. Conteggi e durata registrati per l'ultimo ciclo misurato.
+- Ridotto il lavoro in primo piano in assenza di fonti abilitate, ricalcolo firma YouTube e scansioni destinate al widget fuori da Android.
+
 ## Novità — 2.1.0
 
 - Oggi modulare: trascina i moduli nella posizione desiderata (oppure usa le frecce), aggiungili o nascondili, scegli larghezza e quantità di anteprime dove compatibile.

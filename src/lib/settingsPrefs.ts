@@ -16,6 +16,7 @@ export type SettingsSubViewId =
   | 'dataPrivacy'
   | 'stats'
   | 'about'
+  | 'diagnostics'
   | 'updates'
   | 'bugReport';
 
@@ -485,6 +486,14 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     keywords: ['aggiornamenti', 'versione', 'apk', 'github', 'release', 'update'],
   },
   {
+    id: 'about-diagnostics',
+    title: 'Diagnostica',
+    categoryLabel: 'Informazioni e assistenza',
+    description: 'Report locale su rete, cache, RAM, aggiornamenti e servizi in background',
+    target: 'diagnostics',
+    keywords: ['diagnostica','report','ram','memoria','prestazioni','rete','cache','sincronizzazione','background'],
+  },
+  {
     id: 'about-bugs',
     title: 'Segnalazione bug e assistenza',
     categoryLabel: 'Informazioni e assistenza',
@@ -519,5 +528,5 @@ export function searchSettingsCatalog(rawQuery: string): SettingsSearchEntry[] {
       `${item.title} ${item.categoryLabel} ${item.description} ${item.keywords.join(' ')}`
     );
     return tokens.every((tok) => haystack.includes(tok));
-  });
+  }).sort((a,b)=>Number(normalizeSearchToken(b.title)===q)-Number(normalizeSearchToken(a.title)===q));
 }

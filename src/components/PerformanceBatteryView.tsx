@@ -269,7 +269,7 @@ export function PerformanceBatteryView({
   })();
 
   const standbyInfo = describeStandbyBucketIt(diagnostics.appStandbyBucket);
-  const lastBgBestMs = diagnostics.lastBgSuccessMs || diagnostics.lastBgRunMs;
+  const lastBgBestMs = diagnostics.lastBgRunMs || diagnostics.lastBgSuccessMs;
   const hasPowerWarning =
     diagnostics.isAndroidNative &&
     (diagnostics.backgroundRestricted === true ||
@@ -461,7 +461,7 @@ export function PerformanceBatteryView({
             <StatusRow
               label="Ultimo ciclo in background"
               value={lastBgBestMs > 0 ? formatItalianDateTime(lastBgBestMs) : 'Non ancora eseguito'}
-              tone={lastBgBestMs > 0 ? 'ok' : 'neutral'}
+              tone={diagnostics.lastBgStatus==='ok'?'ok':diagnostics.lastBgStatus==='error'?'bad':diagnostics.lastBgStatus==='partial'?'warn':'neutral'}
               hint={
                 diagnostics.isAndroidNative
                   ? diagnostics.lastBgStatus === 'skipped_battery_saver'
@@ -470,7 +470,12 @@ export function PerformanceBatteryView({
                       ? 'Ultimo ciclo rimandato in attesa di Wi-Fi.'
                       : diagnostics.lastBgStatus === 'skipped_notifications'
                         ? 'Ultimo ciclo saltato perché le notifiche sono bloccate.'
-                        : lastBgBestMs > 0
+                        : diagnostics.lastBgStatus==='error'?'Ultimo ciclo non riuscito.'
+                          : diagnostics.lastBgStatus==='partial'?'Ultimo ciclo completato in parte.'
+                          : diagnostics.lastBgStatus==='interrupted'?'Ultimo ciclo interrotto.'
+                          : diagnostics.lastBgStatus==='running'?'Controllo in corso.'
+                          : diagnostics.lastBgStatus==='no_work'?'Nessun controllo necessario.'
+                          : lastBgBestMs > 0
                           ? `Completato ${formatRelativeTimeIt(new Date(lastBgBestMs).toISOString())}`
                           : 'Il primo ciclo avviene automaticamente alla prossima finestra Android.'
                   : 'Disponibile sull’app Android installata.'

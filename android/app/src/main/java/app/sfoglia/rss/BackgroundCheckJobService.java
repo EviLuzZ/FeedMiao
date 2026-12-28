@@ -58,6 +58,9 @@ public class BackgroundCheckJobService extends JobService {
     private static final String KEY_LAST_BG_RUN_MS = "last_bg_run_ms";
     private static final String KEY_LAST_BG_SUCCESS_MS = "last_bg_success_ms";
     private static final String KEY_LAST_BG_STATUS = "last_bg_status";
+    private static final String KEY_LAST_BG_DURATION_MS = "last_bg_duration_ms";
+    private static final String KEY_LAST_BG_SUCCESS_COUNT = "last_bg_success_count";
+    private static final String KEY_LAST_BG_FAILURE_COUNT = "last_bg_failure_count";
     private static final String KEY_AMAZON_PRICES_JSON = "amazon_last_prices_json";
 
     private static final int MAX_RSS_FEEDS = 20;
@@ -345,7 +348,8 @@ public class BackgroundCheckJobService extends JobService {
 
     private static synchronized void recordStatus(SharedPreferences prefs, long generation, String status) {
         if (generation == sDataGeneration && prefs.contains(KEY_CONFIG_JSON)) {
-            prefs.edit().putString(KEY_LAST_BG_STATUS, status).apply();
+            prefs.edit().putString(KEY_LAST_BG_STATUS, status)
+                .remove(KEY_LAST_BG_DURATION_MS).remove(KEY_LAST_BG_SUCCESS_COUNT).remove(KEY_LAST_BG_FAILURE_COUNT).apply();
         }
     }
 
@@ -419,7 +423,11 @@ public class BackgroundCheckJobService extends JobService {
             out.put("scheduleSignature", prefs.getString(KEY_SCHEDULE_SIG, "off"));
             out.put("lastBgRunMs", prefs.getLong(KEY_LAST_BG_RUN_MS, 0L));
             out.put("lastBgSuccessMs", prefs.getLong(KEY_LAST_BG_SUCCESS_MS, 0L));
-            out.put("lastBgStatus", prefs.getString(KEY_LAST_BG_STATUS, "never"));
+            String lastStatus = prefs.getString(KEY_LAST_BG_STATUS, "never");
+            out.put("lastBgStatus", "running".equals(lastStatus) && !sJobRunning.get() ? "interrupted" : lastStatus);
+            out.put("lastBgDurationMs", prefs.getLong(KEY_LAST_BG_DURATION_MS, -1L));
+            out.put("lastBgSuccessCount", prefs.getInt(KEY_LAST_BG_SUCCESS_COUNT, -1));
+            out.put("lastBgFailureCount", prefs.getInt(KEY_LAST_BG_FAILURE_COUNT, -1));
             out.put("ignoringBatteryOptimizations", ignoringBatteryOpt);
             out.put("powerSaveMode", powerSaveMode);
             out.put("backgroundRestricted", backgroundRestricted);
@@ -455,21 +463,28 @@ public class BackgroundCheckJobService extends JobService {
 
     @Override
     public boolean onStartJob(final JobParameters params) {
-        mCancelled.set(false);
         if (sForegroundActive) {
             return false; // Foreground auto-refresh is already handling checks
         }
         if (!sJobRunning.compareAndSet(false, true)) {
             return false;
         }
+        mCancelled.set(false);
         final Context appContext = getApplicationContext();
         final long generation = sDataGeneration;
         Thread worker = new Thread(() -> {
             try {
                 runCheckCycle(appContext, mCancelled, generation);
             } catch (Exception ignored) {
+                recordStatus(appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE), generation, "error");
                 // Swallow unexpected errors cleanly to protect battery
             } finally {
+                if (mCancelled.get()) {
+                    SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                    synchronized (BackgroundCheckJobService.class) {
+                        if ("running".equals(prefs.getString(KEY_LAST_BG_STATUS, ""))) recordStatus(prefs, generation, "interrupted");
+                    }
+                }
                 sJobRunning.set(false);
                 try {
                     jobFinished(params, false);
@@ -676,17 +691,23 @@ public class BackgroundCheckJobService extends JobService {
                 && (nowMs - lastAmazonMs) >= AMAZON_MIN_COOLDOWN_MS;
 
         if (!checkRss && !checkTg && !checkAmazon) {
+            recordStatus(prefs, generation, "no_work");
             return;
         }
 
         // Record run timestamp early.
         synchronized (BackgroundCheckJobService.class) {
             if (generation != sDataGeneration || cancelled.get()) return;
-            SharedPreferences.Editor runEditor = prefs.edit().putLong(KEY_LAST_BG_RUN_MS, nowMs);
+            SharedPreferences.Editor runEditor = prefs.edit().putLong(KEY_LAST_BG_RUN_MS, nowMs)
+                .putString(KEY_LAST_BG_STATUS, "running")
+                .remove(KEY_LAST_BG_DURATION_MS).remove(KEY_LAST_BG_SUCCESS_COUNT).remove(KEY_LAST_BG_FAILURE_COUNT);
             if (collectDigest) runEditor.putLong(KEY_LAST_DIGEST_ATTEMPT_MS, nowMs);
             runEditor.apply();
         }
 
+        final long cycleStart = android.os.SystemClock.elapsedRealtime();
+        int successfulChecks = 0;
+        int failedChecks = 0;
         // Load seen keys & HTTP cache headers (ETag / Last-Modified)
         JSONArray seenArr = readJsonArray(prefs.getString(KEY_NOTIFIED_KEYS, "[]"));
         LinkedHashSet<String> seenSet = new LinkedHashSet<>();
@@ -730,9 +751,10 @@ public class BackgroundCheckJobService extends JobService {
                     lastMod
                 );
                 if (res.optBoolean("notModified", false)) {
+                    successfulChecks++;
                     continue; // 304 Not Modified -> 0 bytes downloaded, skip parsing!
                 }
-                if (!res.optBoolean("ok", false)) continue;
+                if (!res.optBoolean("ok", false)) { failedChecks++; continue; }
 
                 String newEtag = res.optString("etag", "");
                 String newLastMod = res.optString("lastModified", "");
@@ -742,7 +764,8 @@ public class BackgroundCheckJobService extends JobService {
                 }
 
                 String xml = res.optString("text", "");
-                if (xml.isEmpty()) continue;
+                if (xml.isEmpty()) { failedChecks++; continue; }
+                successfulChecks++;
 
                 List<CandidateItem> items = parseRssXml(xml, feedName, feedCat);
                 if (collectDigest) digestCandidates.addAll(items);
@@ -795,9 +818,10 @@ public class BackgroundCheckJobService extends JobService {
                     lastMod
                 );
                 if (res.optBoolean("notModified", false)) {
+                    successfulChecks++;
                     continue;
                 }
-                if (!res.optBoolean("ok", false)) continue;
+                if (!res.optBoolean("ok", false)) { failedChecks++; continue; }
 
                 String newEtag = res.optString("etag", "");
                 String newLastMod = res.optString("lastModified", "");
@@ -807,7 +831,8 @@ public class BackgroundCheckJobService extends JobService {
                 }
 
                 String html = res.optString("text", "");
-                if (html.isEmpty()) continue;
+                if (html.isEmpty()) { failedChecks++; continue; }
+                successfulChecks++;
 
                 List<CandidateItem> posts = parseTelegramHtml(html, username, chName, chCat);
                 if (collectDigest) digestCandidates.addAll(posts);
@@ -838,7 +863,7 @@ public class BackgroundCheckJobService extends JobService {
         }
 
         // --- 3. Amazon Price Drop Check (conservative 3h cooldown + stop on CAPTCHA) ---
-        if (checkAmazon && !cancelled.get()) {
+        if (checkAmazon && !cancelled.get() && !sForegroundActive) {
             synchronized (BackgroundCheckJobService.class) {
                 if (generation != sDataGeneration || cancelled.get()) return;
                 prefs.edit().putLong(KEY_LAST_AMAZON_CHECK_MS, nowMs).apply();
@@ -871,9 +896,9 @@ public class BackgroundCheckJobService extends JobService {
                     "",
                     ""
                 );
-                if (!res.optBoolean("ok", false)) continue;
+                if (!res.optBoolean("ok", false)) { failedChecks++; continue; }
                 String html = res.optString("text", "");
-                if (html.isEmpty()) continue;
+                if (html.isEmpty()) { failedChecks++; continue; }
 
                 String lowerHead = html.substring(0, Math.min(html.length(), 40000)).toLowerCase(Locale.ROOT);
                 if (
@@ -883,11 +908,13 @@ public class BackgroundCheckJobService extends JobService {
                         && !html.contains("productTitle")
                         && !html.contains("corePrice")
                 ) {
+                    failedChecks++;
                     break; // Stop immediately on anti-bot challenge to avoid draining battery or escalating blocks
                 }
 
                 double newPrice = extractAmazonPrice(html);
-                if (newPrice <= 0) continue;
+                if (newPrice <= 0) { failedChecks++; continue; }
+                successfulChecks++;
 
                 String parsedTitle = extractAmazonTitle(html);
                 String safeTitle = !parsedTitle.isEmpty() ? parsedTitle : title;
@@ -990,8 +1017,13 @@ public class BackgroundCheckJobService extends JobService {
             }
             editor.putString(KEY_PENDING_NOTIFS, pendingNotifs.toString());
         }
-        editor.putLong(KEY_LAST_BG_SUCCESS_MS, System.currentTimeMillis());
-        editor.putString(KEY_LAST_BG_STATUS, "ok");
+        editor.putLong(KEY_LAST_BG_DURATION_MS, android.os.SystemClock.elapsedRealtime() - cycleStart);
+        editor.putInt(KEY_LAST_BG_SUCCESS_COUNT, successfulChecks);
+        editor.putInt(KEY_LAST_BG_FAILURE_COUNT, failedChecks);
+        if (successfulChecks > 0) editor.putLong(KEY_LAST_BG_SUCCESS_MS, System.currentTimeMillis());
+        editor.putString(KEY_LAST_BG_STATUS, sForegroundActive ? "interrupted"
+            : failedChecks > 0 ? (successfulChecks > 0 ? "partial" : "error")
+            : successfulChecks > 0 ? "ok" : "no_work");
         editor.apply();
 
         // Dispatch up to 3 watch-friendly notifications per cycle

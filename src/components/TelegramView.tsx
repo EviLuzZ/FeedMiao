@@ -495,7 +495,7 @@ export function TelegramView({
                 disabled={loading || !openedChannel.enabled}
                 aria-label="Aggiorna canale Telegram"
                 title="Aggiorna"
-                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors"
+                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors"
               >
                 <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               </button>
@@ -632,7 +632,7 @@ export function TelegramView({
 
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           {section === 'channels' && (
-            <div className="relative flex-1 sm:w-48 md:w-56">
+            <div className="relative basis-full sm:basis-auto sm:flex-1 min-w-0">
               <Search
                 className="w-4 h-4 text-pal-amethyst absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
@@ -649,7 +649,7 @@ export function TelegramView({
           )}
 
           {section === 'tags' && tagMatchedEntries.length > 0 && (
-            <div className="relative flex-1 sm:w-48 md:w-56">
+            <div className="relative basis-full sm:basis-auto sm:flex-1 min-w-0">
               <Search
                 className="w-4 h-4 text-pal-amethyst absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
@@ -671,7 +671,7 @@ export function TelegramView({
             disabled={loading || activeChannels.length === 0}
             aria-label="Aggiorna canali Telegram"
             title="Aggiorna canali Telegram"
-            className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors"
+            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -681,22 +681,22 @@ export function TelegramView({
             onClick={() => setImportOpen(true)}
             aria-label="Importa canali da Telegram"
             title="Importa canali da Telegram"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 transition-colors whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 transition-colors whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
-            <span className="hidden sm:inline">Importa</span>
+            <span>Importa</span>
           </button>
 
-          <button type="button" onClick={() => { setChannelPrefill(''); setMode('add'); window.scrollTo({top: 0, behavior: 'auto'}); }} className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-pal-mist dark:text-pal-dark-bg text-xs font-semibold"><Plus className="w-4 h-4" /> Canale</button>
+          <button type="button" onClick={() => { setChannelPrefill(''); setMode('add'); window.scrollTo({top: 0, behavior: 'auto'}); }} className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-pal-mist dark:text-pal-dark-bg text-xs font-semibold"><Plus className="w-4 h-4" /> Aggiungi canale</button>
           <button
             type="button"
             onClick={() => setMode('manage')}
             aria-label="Gestisci canali Telegram"
             title="Gestisci canali, tag e notifiche"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 transition-colors whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 transition-colors whitespace-nowrap"
           >
             <Settings2 className="w-4 h-4" />
-            <span>Avvisi</span>
+            <span>Gestisci avvisi</span>
           </button>
         </div>
       </div>
@@ -786,7 +786,7 @@ export function TelegramView({
         </button>
       </div>
 
-      {section === 'channels' && <div className="grid grid-cols-4 gap-1.5">{([['all','Tutti'],['active','Attivi'],['paused','In pausa'],['error','Errori']] as const).map(([id,label]) => <button key={id} type="button" aria-pressed={channelFilter === id} onClick={() => setChannelFilter(id)} className={'min-h-[44px] rounded-xl text-xs font-semibold ' + (channelFilter === id ? 'bg-pal-royal dark:bg-pal-amethyst text-pal-mist dark:text-pal-dark-bg' : 'bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist border border-pal-lilac/70')}>{label}</button>)}</div>}
+      {section === 'channels' && <div className="grid grid-cols-4 gap-1.5">{([['all','Tutti'],['active','Attivi'],['paused','In pausa'],['error','Errori']] as const).map(([id,label]) => <button key={id} type="button" aria-pressed={channelFilter === id} onClick={() => setChannelFilter(id)} className={'min-h-[44px] rounded-xl text-xs font-semibold px-1 break-words ' + (channelFilter === id ? 'bg-pal-royal dark:bg-pal-amethyst text-pal-mist dark:text-pal-dark-bg' : 'bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist border border-pal-lilac/70')}>{label}</button>)}</div>}
       {section === 'channels' ? (
         loading && Object.keys(postsByChannel).length === 0 ? (
           <SectionLoadingState

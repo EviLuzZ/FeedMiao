@@ -66,12 +66,20 @@ public final class FeedWidgetStore {
                     }
                     clean.put(mode, validated);
                 }
+                clean.put("ribbon", input.optBoolean("ribbon", false));
             }
             SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             String value = clean.toString();
             if (value.equals(prefs.getString(KEY_PERSONAL_PALETTE, "{}"))) return false;
             prefs.edit().putString(KEY_PERSONAL_PALETTE, value).apply();
             return true;
+        } catch (Exception ignored) { return false; }
+    }
+
+    public static boolean hasPersonalRibbon(Context context) {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            return new JSONObject(prefs.getString(KEY_PERSONAL_PALETTE, "{}")).optBoolean("ribbon", false);
         } catch (Exception ignored) { return false; }
     }
 

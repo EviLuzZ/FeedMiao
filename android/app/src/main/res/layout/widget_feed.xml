@@ -32,6 +32,7 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
+                android:id="@+id/widget_ribbon_segment_1"
                 android:background="@color/widget_ribbon_1"
                 android:contentDescription="@null" />
 
@@ -39,6 +40,7 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
+                android:id="@+id/widget_ribbon_segment_2"
                 android:background="@color/widget_ribbon_2"
                 android:contentDescription="@null" />
 
@@ -46,6 +48,7 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
+                android:id="@+id/widget_ribbon_segment_3"
                 android:background="@color/widget_ribbon_3"
                 android:contentDescription="@null" />
 
@@ -53,6 +56,7 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
+                android:id="@+id/widget_ribbon_segment_4"
                 android:background="@color/widget_ribbon_4"
                 android:contentDescription="@null" />
 
@@ -60,6 +64,7 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
+                android:id="@+id/widget_ribbon_segment_5"
                 android:background="@color/widget_ribbon_5"
                 android:contentDescription="@null" />
 
@@ -67,6 +72,7 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
+                android:id="@+id/widget_ribbon_segment_6"
                 android:background="@color/widget_ribbon_6"
                 android:contentDescription="@null" />
         </LinearLayout>

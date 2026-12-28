@@ -162,7 +162,7 @@ export function SectionErrorBanner({
           type="button"
           onClick={onRetry}
           disabled={retryDisabled || retryLoading}
-          className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-lilac dark:hover:bg-pal-mist disabled:opacity-50 text-pal-mist dark:text-pal-dark-bg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-1.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-lilac dark:hover:bg-pal-mist disabled:opacity-50 text-pal-mist dark:text-pal-dark-bg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
         >
           {retryLoading && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
           <span>{retryLabel}</span>

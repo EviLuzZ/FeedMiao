@@ -60,7 +60,7 @@ export function SourcesHubView({
     : 'rss';
 
   const countFor = (id: SourcesHubTab) => {
-    if (id === 'rss') return health.totalEnabled;
+    if (id === 'rss') return feeds.length;
     if (id === 'telegram') return telegramCount;
     if (id === 'youtube') return youtubeCount;
     return amazonCount;
@@ -72,7 +72,7 @@ export function SourcesHubView({
         <MainSectionHeader title="Seguiti" />
 
         {/* Segmented Hub Tabs */}
-        <div className="grid gap-1.5 pb-0.5" style={{ gridTemplateColumns: "repeat(" + visibleTabs.length + ", minmax(0, 1fr))" }}>
+        <div role="group" aria-label="Tipo di fonte seguita" className="fm-source-tabs grid grid-cols-4 gap-1.5 pb-0.5">
           {visibleTabs.map(({ id, label }) => {
             const isActive = resolvedTab === id;
             const count = countFor(id);
@@ -82,13 +82,14 @@ export function SourcesHubView({
                 type="button"
                 onClick={() => onChangeTab(id)}
                 aria-pressed={isActive}
-                className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 rounded-xl text-xs font-semibold min-w-0 transition-colors ${
+                aria-label={label+', '+count+' seguiti'}
+                className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] px-1 rounded-xl text-xs font-semibold min-w-0 transition-colors ${
                   isActive
                     ? 'fm-nav-selected bg-[#E9DDFB] dark:bg-[#D2B2F8] text-[#28124D] dark:text-[#1A1026]'
                     : 'bg-white dark:bg-[#1F1926] border border-black/[0.08] dark:border-white/[0.1] text-pal-deep dark:text-[#ECE6F6] hover:border-pal-amethyst/45'
                 }`}
               >
-                <span>{label}</span>
+                <span className="break-words max-w-full">{label}</span>
                 <span className="text-[11.5px] opacity-75 tabular-nums">{count}</span>
                 {id === 'amazon' && unreadDropsCount > 0 && (
                   <span
@@ -104,7 +105,7 @@ export function SourcesHubView({
         {/* Feed Health Summary on RSS tab */}
         {resolvedTab === 'rss' && health.totalEnabled > 0 && (
           <div
-            className={`rounded-2xl px-4 py-3 flex items-center justify-between gap-3 border ${
+            className={`rounded-2xl px-4 py-3 flex items-center justify-between gap-3 flex-wrap border ${
               health.failing.length > 0
                 ? 'bg-amber-50 dark:bg-amber-950/35 border-amber-200/80 dark:border-amber-500/25 text-amber-900 dark:text-amber-100'
                 : 'bg-white dark:bg-[#1F1926] border-black/[0.06] dark:border-white/[0.06] text-pal-deep dark:text-[#ECE6F6]'
@@ -118,7 +119,7 @@ export function SourcesHubView({
               ) : (
                 <Clock className="w-4 h-4 shrink-0" />
               )}
-              <span className="text-[13px] font-medium truncate">
+              <span className="text-[13px] font-medium break-words">
                 {health.failing.length > 0
                   ? `${health.failing.length} ${health.failing.length === 1 ? 'feed non raggiungibile' : 'feed non raggiungibili'} su ${health.totalEnabled}`
                   : `${health.healthy} su ${health.totalEnabled} fonti attive verificate`}
@@ -128,7 +129,7 @@ export function SourcesHubView({
               <button
                 type="button"
                 onClick={onRetryFeeds}
-                className="text-xs font-semibold hover:underline whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-2 text-xs font-semibold hover:underline whitespace-nowrap shrink-0"
               >
                 Riprova
               </button>

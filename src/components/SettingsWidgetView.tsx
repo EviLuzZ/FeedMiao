@@ -1,3 +1,4 @@
+import {activePersonalPalette,usePersonalPalettes,widgetPalettePreview} from '../lib/customPalettes';
 import React, { useMemo, useState } from 'react';
 import {
   ArrowDown,
@@ -63,14 +64,7 @@ interface SettingsWidgetViewProps {
   header: React.ReactNode;
 }
 
-const MULTICOLOR_RIBBON_STOPS = [
-  '#7B42F6',
-  '#C788F5',
-  '#EF79A6',
-  '#F79C5B',
-  '#F2CE5B',
-  '#5AD17A',
-];
+
 
 export function renderWidgetQuickActionIcon(
   id: WidgetQuickActionId,
@@ -169,18 +163,13 @@ export function SettingsWidgetView({
     return 'light';
   }, [config.theme, resolvedAppTheme, amoledMode]);
 
-  const previewSurfaceBg = useMemo(() => {
-    const alpha = config.opacity / 100;
-    if (effectivePreviewTheme === 'amoled') return `rgba(0, 0, 0, ${alpha})`;
-    if (effectivePreviewTheme === 'dark') return `rgba(18, 13, 24, ${alpha})`;
-    return `rgba(255, 255, 255, ${alpha})`;
-  }, [effectivePreviewTheme, config.opacity]);
-
+  const selectedPalette=activePersonalPalette(usePersonalPalettes());
+  const previewPalette=widgetPalettePreview(selectedPalette,effectivePreviewTheme,config.opacity);
   const previewIsDark = effectivePreviewTheme !== 'light';
 
   const previewArticles = useMemo(() => {
     const combinedRead = new Set<string>(readKeySet ? Array.from(readKeySet) : []);
-    for (const k of previewReadKeys) combinedRead.add(k);
+    for (const k of previewReadKeys) {if(combinedRead.has(k))combinedRead.delete(k);else combinedRead.add(k);}
     const filtered = filterArticlesForWidget(articles, config, combinedRead);
     const maxPreviewRows = previewSize === '2x2' ? 2 : previewSize === '4x2' ? 2 : 4;
     if (filtered.length > 0) {
@@ -359,14 +348,14 @@ export function SettingsWidgetView({
                   ? 'border-[#2E2538] text-[#F6F5F9]'
                   : 'border-[#E5DCF4] text-[#15101F]'
             }`}
-            style={{ backgroundColor: previewSurfaceBg }}
+            style={{ backgroundColor: previewPalette.surface, color: previewPalette.title, borderColor: previewPalette.divider, "--widget-preview-muted":previewPalette.muted, "--widget-preview-accent":previewPalette.accent, "--widget-preview-divider":previewPalette.divider } as React.CSSProperties}
           >
             {/* 6-color Minimal Editorial top bar */}
             <div className="px-3 pt-[1px]" aria-hidden="true">
               <div className="h-[3px] w-full flex overflow-hidden rounded-b-sm">
-                {MULTICOLOR_RIBBON_STOPS.map((color) => (
+                {previewPalette.ribbon.map((color,index) => (
                   <span
-                    key={color}
+                    key={index}
                     className="flex-1 h-full"
                     style={{ backgroundColor: color }}
                   />
@@ -378,10 +367,10 @@ export function SettingsWidgetView({
             <div
               className={`flex items-center justify-between gap-2 px-3 py-2 border-b ${
                 effectivePreviewTheme === 'amoled'
-                  ? 'border-[#1F1F26]'
+                  ? 'border-[var(--widget-preview-divider)]'
                   : effectivePreviewTheme === 'dark'
-                    ? 'border-[#2B2236]'
-                    : 'border-[#ECE6F6]'
+                    ? 'border-[var(--widget-preview-divider)]'
+                    : 'border-[var(--widget-preview-divider)]'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
@@ -396,7 +385,7 @@ export function SettingsWidgetView({
                   </p>
                   <p
                     className={`text-[10.5px] leading-tight truncate tabular-nums ${
-                      previewIsDark ? 'text-[#A69DB8]' : 'text-[#5C556B]'
+                      'text-[var(--widget-preview-muted)]'
                     }`}
                   >
                     {previewSize === '2x2'
@@ -412,7 +401,7 @@ export function SettingsWidgetView({
                 {previewSize !== '2x2' && (
                   <span
                     className={`p-1.5 rounded-lg ${
-                      previewIsDark ? 'text-[#A69DB8]' : 'text-[#5C556B]'
+                      'text-[var(--widget-preview-muted)]'
                     }`}
                     aria-hidden="true"
                   >
@@ -421,7 +410,7 @@ export function SettingsWidgetView({
                 )}
                 <span
                   className={`p-1.5 rounded-lg ${
-                    previewIsDark ? 'text-[#D2B2F8]' : 'text-[#4B1F96]'
+                    'text-[var(--widget-preview-accent)]'
                   }`}
                   aria-hidden="true"
                 >
@@ -434,16 +423,16 @@ export function SettingsWidgetView({
             <div
               className={`px-3 divide-y ${
                 effectivePreviewTheme === 'amoled'
-                  ? 'divide-[#1F1F26]'
+                  ? 'divide-[var(--widget-preview-divider)]'
                   : effectivePreviewTheme === 'dark'
-                    ? 'divide-[#2B2236]'
-                    : 'divide-[#ECE6F6]'
+                    ? 'divide-[var(--widget-preview-divider)]'
+                    : 'divide-[var(--widget-preview-divider)]'
               }`}
             >
               {previewArticles.length === 0 ? (
                 <p
                   className={`py-6 text-center text-xs ${
-                    previewIsDark ? 'text-[#A69DB8]' : 'text-[#5C556B]'
+                    'text-[var(--widget-preview-muted)]'
                   }`}
                 >
                   Tutte le notizie selezionate sono già state lette.
@@ -451,25 +440,22 @@ export function SettingsWidgetView({
               ) : (
                 previewArticles.map((item) => {
                   const isSaved =
-                    Boolean(savedKeySet?.has(item.articleKey)) ||
-                    previewSavedKeys.has(item.articleKey);
-                  const isRead = previewReadKeys.has(item.articleKey);
+                    Boolean(savedKeySet?.has(item.articleKey)) !== previewSavedKeys.has(item.articleKey);
+                  const isRead = Boolean(readKeySet?.has(item.articleKey)) !== previewReadKeys.has(item.articleKey);
                   const rel = formatRelativeTimeIt(item.publishedAt);
                   const isCompact = previewSize === '2x2';
 
                   return (
                     <div
                       key={item.articleKey}
-                      className={`py-2 flex items-start gap-2.5 ${
-                        isRead ? 'opacity-60' : ''
-                      }`}
+                      className="py-2 flex items-start gap-2.5"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1.5">
                           <div className="min-w-0 flex items-center gap-1 text-[10.5px] truncate">
                             <span
                               className={`font-semibold truncate ${
-                                previewIsDark ? 'text-[#D2B2F8]' : 'text-[#4B1F96]'
+                                'text-[var(--widget-preview-accent)]'
                               }`}
                             >
                               {item.sourceName}
@@ -477,7 +463,7 @@ export function SettingsWidgetView({
                             {rel && (
                               <span
                                 className={`shrink-0 ${
-                                  previewIsDark ? 'text-[#A69DB8]' : 'text-[#5C556B]'
+                                  'text-[var(--widget-preview-muted)]'
                                 }`}
                               >
                                 · {rel}
@@ -490,15 +476,10 @@ export function SettingsWidgetView({
                               <button
                                 type="button"
                                 onClick={() => togglePreviewSave(item.articleKey)}
-                                aria-label="Salva articolo nell'anteprima"
+                                aria-label={isSaved?"Rimuovi dai salvati nell’anteprima":"Salva articolo nell’anteprima"}
+                                aria-pressed={isSaved}
                                 className={`p-1 rounded transition-colors ${
-                                  isSaved
-                                    ? previewIsDark
-                                      ? 'text-[#D2B2F8]'
-                                      : 'text-[#4B1F96]'
-                                    : previewIsDark
-                                      ? 'text-[#A69DB8]'
-                                      : 'text-[#5C556B]'
+                                  isSaved ? 'text-[var(--widget-preview-accent)]' : 'text-[var(--widget-preview-muted)]'
                                 }`}
                               >
                                 <Bookmark
@@ -510,15 +491,10 @@ export function SettingsWidgetView({
                               <button
                                 type="button"
                                 onClick={() => togglePreviewRead(item.articleKey)}
-                                aria-label="Segna letto nell'anteprima"
+                                aria-label={isRead?"Segna non letto nell’anteprima":"Segna letto nell’anteprima"}
+                                aria-pressed={isRead}
                                 className={`p-1 rounded transition-colors ${
-                                  isRead
-                                    ? previewIsDark
-                                      ? 'text-[#D2B2F8]'
-                                      : 'text-[#4B1F96]'
-                                    : previewIsDark
-                                      ? 'text-[#A69DB8]'
-                                      : 'text-[#5C556B]'
+                                  isRead ? 'text-[var(--widget-preview-accent)]' : 'text-[var(--widget-preview-muted)]'
                                 }`}
                               >
                                 <Check className="w-3.5 h-3.5" strokeWidth={2} />
@@ -528,6 +504,7 @@ export function SettingsWidgetView({
                         </div>
 
                         <p
+                          style={{color:isRead?previewPalette.read:previewPalette.title}}
                           className={`mt-0.5 font-editorial font-semibold leading-snug ${
                             previewSize === '4x4' ? 'line-clamp-3' : 'line-clamp-2'
                           } ${
@@ -557,10 +534,10 @@ export function SettingsWidgetView({
               <div
                 className={`px-2 py-1.5 border-t flex items-center justify-around gap-1 ${
                   effectivePreviewTheme === 'amoled'
-                    ? 'border-[#1F1F26]'
+                    ? 'border-[var(--widget-preview-divider)]'
                     : effectivePreviewTheme === 'dark'
-                      ? 'border-[#2B2236]'
-                      : 'border-[#ECE6F6]'
+                      ? 'border-[var(--widget-preview-divider)]'
+                      : 'border-[var(--widget-preview-divider)]'
                 }`}
               >
                 {visibleQuickActions.map((actionId) => {
@@ -571,14 +548,14 @@ export function SettingsWidgetView({
                       className="flex-1 min-w-0 flex flex-col items-center justify-center py-1 gap-0.5"
                     >
                       <span
-                        className={previewIsDark ? 'text-[#D2B2F8]' : 'text-[#4B1F96]'}
+                        className={'text-[var(--widget-preview-accent)]'}
                       >
                         {renderWidgetQuickActionIcon(actionId, 'w-3.5 h-3.5')}
                       </span>
                       {previewSize === '4x4' && meta && (
                         <span
                           className={`text-[9.5px] truncate max-w-full ${
-                            previewIsDark ? 'text-[#A69DB8]' : 'text-[#5C556B]'
+                            'text-[var(--widget-preview-muted)]'
                           }`}
                         >
                           {meta.shortLabel}

@@ -68,7 +68,7 @@ export function savePersonalPalettes(value:PersonalPaletteStore):boolean {
 }
 export function usePersonalPalettes():PersonalPaletteStore{
   const [value,setValue]=useState(loadPersonalPalettes);
-  useEffect(()=>{const sync=()=>setValue(loadPersonalPalettes());listeners.add(sync);sync();return()=>{listeners.delete(sync);};},[]);
+  useEffect(()=>{const sync=()=>setValue(loadPersonalPalettes());const onStorage=(e:StorageEvent)=>{if(e.key===PERSONAL_PALETTE_KEY||e.key===null)sync();};listeners.add(sync);window.addEventListener('storage',onStorage);sync();return()=>{listeners.delete(sync);window.removeEventListener('storage',onStorage);};},[]);
   return value;
 }
 export function newPaletteId():string {
@@ -102,6 +102,30 @@ export function generatePalette(mode:PaletteMode,colors:PaletteColors,locked:rea
   const next:PaletteColors=dark?{background:hsl(h,.18,.08),surface:hsl(h,.2,.13),text:'#F8F7FA',primary:hsl(h,.65,.78),accent:hsl((h+35)%360,.7,.76),soft:hsl(h,.3,.22)}:{background:hsl(h,.25,.96),surface:'#FFFFFF',text:hsl(h,.22,.11),primary:hsl(h,.65,.23),accent:hsl((h+35)%360,.6,.23),soft:hsl(h,.5,.89)};
   for(const role of locked)next[role]=colors[role];
   return next;
+}
+// The original presets expose five swatches; surface is the sixth independent role.
+export function seedPaletteFromSwatches(swatches:readonly string[]):Pick<PersonalPalette,'light'|'dark'>{
+  if(swatches.length!==5||swatches.some(c=>!normalizeHex(c)))return {light:{...DEFAULT_COLORS.light},dark:{...DEFAULT_COLORS.dark}};
+  const [background,text,primary,accent,soft]=swatches;
+  const [r,g,b]=[1,3,5].map(i=>parseInt(primary.slice(i,i+2),16)/255);
+  const max=Math.max(r,g,b),delta=max-Math.min(r,g,b);
+  const hue=delta===0?0:60*(max===r?(g-b)/delta:max===g?(b-r)/delta+2:(r-g)/delta+4);
+  // Preserve the actual preset swatches; the editor reports any contrast warnings before activation.
+  return {light:{background,surface:'#FFFFFF',text,primary,accent,soft},
+    dark:generatePalette('dark',DEFAULT_COLORS.dark,[],hue)};
+}
+export const DEFAULT_RIBBON=['#7B42F6','#C788F5','#EF79A6','#F79C5B','#F2CE5B','#5AD17A'] as const;
+export function widgetPalettePreview(p:PersonalPalette|undefined,theme:'light'|'dark'|'amoled',opacity:number){
+  const c=p?.[theme==='light'?'light':'dark'];
+  const surface=theme==='amoled'?'#000000':c?.surface??(theme==='dark'?'#120D18':'#FFFFFF');
+  const rgb=[1,3,5].map(i=>parseInt(surface.slice(i,i+2),16)).join(', ');
+  return {surface:`rgba(${rgb}, ${Math.max(40,Math.min(100,opacity))/100})`,
+    title:c?.text??(theme==='light'?'#15101F':'#F6F5F9'),
+    accent:c?.primary??(theme==='light'?'#4B1F96':'#D2B2F8'),
+    muted:c?.text??(theme==='light'?'#5C556B':theme==='amoled'?'#A69DB8':'#B8AFC8'),
+    read:c?.primary??(theme==='light'?'#7A7289':theme==='amoled'?'#766E85':'#8E84A2'),
+    divider:c?.soft??(theme==='light'?'#ECE6F6':theme==='amoled'?'#1F1F26':'#2B2236'),
+    ribbon:p?.ribbon&&c?PALETTE_ROLES.map(role=>c[role]):[...DEFAULT_RIBBON]};
 }
 export function customPaletteVars(colors:PaletteColors,mode:PaletteMode):Record<string,string>{
   // Six explicit roles; dark "mist" and "lilac" are text tokens in the existing UI.

@@ -465,6 +465,19 @@ public class FeedWidgetProvider extends AppWidgetProvider {
         int alpha255 = Math.round((Math.max(40, Math.min(100, cfg.opacity)) / 100f) * 255f);
         views.setInt(R.id.widget_bg_layer, "setImageAlpha", alpha255);
 
+        // Reapply every segment on each update, including when restoring a standard palette.
+        int[] ribbonViews = {R.id.widget_ribbon_segment_1, R.id.widget_ribbon_segment_2,
+            R.id.widget_ribbon_segment_3, R.id.widget_ribbon_segment_4, R.id.widget_ribbon_segment_5, R.id.widget_ribbon_segment_6};
+        int[] ribbonDefaults = {R.color.widget_ribbon_1, R.color.widget_ribbon_2, R.color.widget_ribbon_3,
+            R.color.widget_ribbon_4, R.color.widget_ribbon_5, R.color.widget_ribbon_6};
+        String[] ribbonRoles = {"background", "surface", "text", "primary", "accent", "soft"};
+        boolean personalRibbon = FeedWidgetStore.hasPersonalRibbon(context);
+        for (int i = 0; i < ribbonViews.length; i++) {
+            int original = context.getColor(ribbonDefaults[i]);
+            int color = personalRibbon ? FeedWidgetStore.paletteColor(context, theme, ribbonRoles[i], original) : original;
+            views.setInt(ribbonViews[i], "setBackgroundColor", color);
+        }
+
         // Transparent cat + RSS waves vector logo
         views.setImageViewResource(
             R.id.widget_logo,

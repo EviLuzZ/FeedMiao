@@ -369,7 +369,7 @@ export function useFeedLibrary() {
     return ()=>applyPersonalPalette(document.documentElement,undefined,resolvedTheme);
   },[personalPalette,resolvedTheme]);
   useEffect(()=>{
-    syncNativeWidgetPalette(personalPalette?{light:personalPalette.light,dark:personalPalette.dark}:{});
+    syncNativeWidgetPalette(personalPalette?{light:personalPalette.light,dark:personalPalette.dark,ribbon:personalPalette.ribbon}:{});
   },[personalPalette]);
   const chooseBuiltInPalette=useCallback((palette:ColorPalette)=>{
     const current=loadPersonalPalettes();

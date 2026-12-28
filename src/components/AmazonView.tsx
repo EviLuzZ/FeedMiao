@@ -1760,7 +1760,7 @@ export function AmazonView({
               disabled={checkingAll}
               aria-label="Controlla tutti i prezzi Amazon"
               title="Controlla tutti i prezzi"
-              className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors"
+              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors"
             >
               <RefreshCw className={`w-4 h-4 ${checkingAll ? 'animate-spin' : ''}`} />
             </button>
@@ -1773,10 +1773,10 @@ export function AmazonView({
                 setShowAddForm((v) => !v);
                 setAddError(null);
               }}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold whitespace-nowrap transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold whitespace-nowrap transition-colors"
             >
               <Plus className="w-4 h-4" />
-              <span>Prodotto</span>
+              <span>Aggiungi prodotto</span>
             </button>
           )}
         </div>
@@ -1842,12 +1842,12 @@ export function AmazonView({
                 onClick={() => setFilterMode(tab.id)}
                 className={
                   minimal
-                    ? `inline-flex items-center gap-1.5 pb-2.5 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    ? `inline-flex items-center gap-1.5 min-h-[44px] pb-2.5 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                         active
                           ? 'border-pal-royal text-pal-deep dark:border-pal-amethyst dark:text-pal-mist'
                           : 'border-transparent text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
                       }`
-                    : `inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    : `inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                         active
                           ? 'bg-pal-royal text-pal-mist border border-pal-royal dark:bg-pal-amethyst dark:text-pal-dark-bg dark:border-pal-amethyst'
                           : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
@@ -1950,7 +1950,7 @@ export function AmazonView({
                 {/* Price + Sparkline row */}
                 <div className="pt-2.5 border-t border-pal-lilac/45 dark:border-pal-amethyst/18 flex items-end justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="flex items-baseline gap-2">
+                    <div className="flex flex-wrap items-baseline gap-2">
                       <span className="font-mono tabular-nums text-lg font-bold text-pal-deep dark:text-pal-mist">
                         {formatAmazonPrice(stats.current, product.currency)}
                       </span>

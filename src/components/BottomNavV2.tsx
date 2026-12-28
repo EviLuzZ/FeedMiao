@@ -15,7 +15,7 @@ const TABS: ReadonlyArray<{
 }> = [
   { id: 'today', label: 'Oggi', Icon: Home },
   { id: 'feed', label: 'Feed', Icon: Menu },
-  { id: 'sources', label: 'Fonti', Icon: Layers },
+  { id: 'sources', label: 'Seguiti', Icon: Layers },
   { id: 'saved', label: 'Salvati', Icon: Bookmark },
   { id: 'alerts', label: 'Avvisi', Icon: Bell },
 ];

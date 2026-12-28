@@ -42,6 +42,9 @@ interface TelegramManagePanelProps {
   onRemoveChannel: (channelId: string) => void;
   onOpenPostsAfterAdd?: () => void;
   onOpenImport?: () => void;
+  variant?: 'all' | 'add' | 'channel';
+  selectedChannelId?: string;
+  initialChannelInput?: string;
 }
 
 const MAX_CHANNEL_TAGS = 20;
@@ -57,15 +60,18 @@ export function TelegramManagePanel({
   onRemoveChannel,
   onOpenPostsAfterAdd,
   onOpenImport,
+  variant = 'all',
+  selectedChannelId,
+  initialChannelInput,
 }: TelegramManagePanelProps) {
-  const [channelInput, setChannelInput] = useState('');
+  const [channelInput, setChannelInput] = useState(initialChannelInput ?? '');
   const [initialTagsInput, setInitialTagsInput] = useState('');
   const [globalTagDraft, setGlobalTagDraft] = useState('');
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const [addSuccess, setAddSuccess] = useState<string | null>(null);
   const [tagDrafts, setTagDrafts] = useState<Record<string, string>>({});
-  const [expandedChannelId, setExpandedChannelId] = useState<string | null>(null);
+  const [expandedChannelId, setExpandedChannelId] = useState<string | null>(selectedChannelId ?? null);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [testNotice, setTestNotice] = useState<string | null>(null);
   const [permState, setPermState] = useState<
@@ -277,7 +283,7 @@ export function TelegramManagePanel({
   return (
     <div className="space-y-5 max-w-3xl">
       {/* Unified Card: Notifiche push Telegram + Tag generali */}
-      <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden divide-y divide-pal-lilac/55 dark:divide-pal-amethyst/20">
+      {variant === 'all' && <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden divide-y divide-pal-lilac/55 dark:divide-pal-amethyst/20">
         <div className="p-4 sm:p-5 space-y-3.5">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-start gap-2.5 min-w-0">
@@ -455,10 +461,10 @@ export function TelegramManagePanel({
             </button>
           </form>
         </div>
-      </div>
+      </div>}
 
       {/* Add Telegram Channel Card */}
-      <form
+      {variant !== 'channel' && <form
         onSubmit={handleAddSubmit}
         className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4 sm:p-5 space-y-3.5"
       >
@@ -556,16 +562,16 @@ export function TelegramManagePanel({
             )}
           </div>
         )}
-      </form>
+      </form>}
 
       {/* Compact Channels List */}
-      <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden">
+      {variant !== 'add' && <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden">
         <div className="px-4 sm:px-5 py-3 border-b border-pal-lilac/55 dark:border-pal-amethyst/20 flex items-center justify-between gap-2">
           <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
-            Canali collegati
+            {variant === 'channel' ? 'Preferenze del canale' : 'Canali collegati'}
           </h2>
           <span className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac">
-            {channels.length}
+            {variant === 'channel' ? 1 : channels.length}
           </span>
         </div>
 
@@ -580,7 +586,7 @@ export function TelegramManagePanel({
           </div>
         ) : (
           <div className="divide-y divide-pal-lilac/45 dark:divide-pal-amethyst/18">
-            {channels.map((ch) => {
+            {channels.filter(ch => variant !== 'channel' || ch.id === selectedChannelId).map((ch) => {
               const st = statuses[ch.id];
               const draft = tagDrafts[ch.id] ?? '';
               const expanded = expandedChannelId === ch.id;
@@ -590,7 +596,7 @@ export function TelegramManagePanel({
 
               return (
                 <div key={ch.id} className="px-4 sm:px-5 py-3 space-y-2.5">
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <SourceFavicon
                         src={ch.avatarUrl}
@@ -668,7 +674,7 @@ export function TelegramManagePanel({
                             : 'bg-pal-mist dark:bg-pal-dark-bg/60 text-pal-muted dark:text-pal-lilac border border-pal-lilac/70 dark:border-pal-amethyst/25'
                         }`}
                       >
-                        {ch.enabled ? 'Attivo' : 'Pausa'}
+                        {variant === 'channel' ? (ch.enabled ? 'Metti in pausa' : 'Riattiva') : (ch.enabled ? 'Attivo' : 'Pausa')}
                       </button>
 
                       {confirmRemoveId === ch.id ? (
@@ -681,14 +687,14 @@ export function TelegramManagePanel({
                             }}
                             className="h-8 px-2 rounded-lg bg-pal-royal text-pal-mist text-[11px] font-semibold"
                           >
-                            Sì
+                            Rimuovi
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmRemoveId(null)}
                             className="h-8 px-2 rounded-lg bg-pal-mist dark:bg-pal-dark-bg text-pal-muted dark:text-pal-lilac text-[11px]"
                           >
-                            No
+                            Annulla
                           </button>
                         </div>
                       ) : (
@@ -772,7 +778,7 @@ export function TelegramManagePanel({
             })}
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

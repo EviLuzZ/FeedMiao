@@ -329,6 +329,8 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [incomingShare, setIncomingShare] = useState<IncomingSharedPayload | null>(null);
+  const [sharedFollowDraft, setSharedFollowDraft] = useState<{ kind: 'amazon' | 'telegram'; url: string } | null>(null);
+  const clearSharedFollowDraft = useCallback(() => setSharedFollowDraft(null), []);
   const [sharedAddFeedUrl, setSharedAddFeedUrl] = useState<string | null>(null);
   const [youtubeAddChannelOpen, setYoutubeAddChannelOpen] = useState(false);
   const [feedStatuses, setFeedStatuses] = useState<Record<string, FeedFetchStatus>>({});
@@ -3058,7 +3060,7 @@ export default function App() {
         {activeView === 'sources' && (
           <SourcesHubView
             activeTab={sourcesHubTab}
-            onChangeTab={setSourcesHubTab}
+            onChangeTab={(tab) => { setSharedFollowDraft(null); setSourcesHubTab(tab); }}
             navVisibility={navVisibility}
             feeds={library.feeds}
             feedStatuses={feedStatuses}
@@ -3115,12 +3117,14 @@ export default function App() {
                 }
               >
                 <TelegramView
+                  prefillUrl={sharedFollowDraft?.kind === 'telegram' ? sharedFollowDraft.url : undefined}
+                  onPrefillConsumed={clearSharedFollowDraft}
                   channels={telegramChannels}
                   statuses={telegramStatuses}
                   postsByChannel={telegramPostsByChannel}
                   loading={loadingTelegram}
                   lastUpdated={telegramLastUpdated}
-                  globalTags={highlightTags}
+                  globalTags={Array.from(new Set([...(notificationSettings.telegramGlobalTags ?? []), ...(notificationSettings.enabled ? notificationSettings.tags : [])]))}
                   notificationSettings={notificationSettings}
                   onUpdateNotificationSettings={handleUpdateNotificationSettings}
                   savedKeySet={savedKeySet}
@@ -3183,6 +3187,8 @@ export default function App() {
                 }
               >
                 <AmazonView
+                  prefillUrl={sharedFollowDraft?.kind === 'amazon' ? sharedFollowDraft.url : undefined}
+                  onPrefillConsumed={clearSharedFollowDraft}
                   products={amazonProducts}
                   statuses={amazonStatuses}
                   lastSuccessMap={amazonLastSuccessMap}
@@ -3581,8 +3587,8 @@ export default function App() {
             onAddFeed={(p) => {
               setSharedAddFeedUrl(p.url);
             }}
-            onTrackAmazon={() => handleOpenSourcesView('amazon')}
-            onAddTelegram={() => handleOpenSourcesView('telegram')}
+            onTrackAmazon={(p) => { setSharedFollowDraft({kind: 'amazon', url: p.url}); setOpenedAmazonProductId(null); handleOpenSourcesView('amazon'); }}
+            onAddTelegram={(p) => { setSharedFollowDraft({kind: 'telegram', url: p.url}); handleOpenSourcesView('telegram'); }}
             onOpenYouTube={() => handleOpenSourcesView('youtube')}
           />
         )}

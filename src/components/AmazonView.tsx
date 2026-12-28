@@ -4,9 +4,9 @@ import {
   ArrowLeft,
   Bell,
   BellOff,
-  ChevronRight,
   ExternalLink,
   Loader2,
+  MoreVertical,
   Plus,
   RefreshCw,
   Search,
@@ -50,6 +50,8 @@ import {
 } from './SectionState';
 
 interface AmazonViewProps {
+  prefillUrl?: string;
+  onPrefillConsumed?: () => void;
   products: AmazonProduct[];
   statuses: Record<string, AmazonProductStatus>;
   lastSuccessMap?: Record<string, string>;
@@ -66,6 +68,45 @@ interface AmazonViewProps {
   onRefreshAll: () => Promise<void>;
   minimal?: boolean;
   showAppIcon?: boolean;
+}
+
+// Quick management uses only the existing persisted product preferences.
+function AmazonQuickManage({ product, onSave, onCancel, onRemove, onDetails }: {
+  product: AmazonProduct;
+  onSave: (patch: Partial<AmazonProduct>) => void;
+  onCancel: () => void;
+  onRemove: () => void;
+  onDetails: () => void;
+}) {
+  const [target, setTarget] = useState(product.targetPrice === null ? '' : String(product.targetPrice).replace('.', ','));
+  const [notify, setNotify] = useState(product.notifyOnAnyDrop);
+  const [enabled, setEnabled] = useState(product.enabled);
+  const [error, setError] = useState('');
+  const [confirm, setConfirm] = useState(false);
+
+  return (
+    <form className="border-t border-pal-lilac/60 dark:border-pal-amethyst/30 pt-3 space-y-3" onSubmit={(event) => {
+      event.preventDefault();
+      const value = target.trim() ? parseLocalizedPrice(target) : null;
+      if (target.trim() && (!/^[0-9]+(?:[.,][0-9]{1,2})?$/.test(target.trim()) || value === null || value <= 0)) { setError('Inserisci un prezzo valido.'); return; }
+      onSave({ targetPrice: value, notifyOnAnyDrop: notify, enabled });
+    }}>
+      <label className="block text-xs font-semibold text-pal-deep dark:text-pal-mist">
+        Prezzo obiettivo ({product.currency})
+        <input value={target} onChange={e => { setTarget(e.target.value); setError(''); }} inputMode="decimal" placeholder="Non impostato" className="mt-1 block w-full min-h-[44px] rounded-xl px-3 border border-pal-lilac/80 bg-white dark:bg-pal-dark-bg dark:border-pal-amethyst/30 text-sm" />
+      </label>
+      {error && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{error}</p>}
+      <label className="flex items-center gap-2 min-h-[44px] text-sm"><input type="checkbox" checked={notify} onChange={e => setNotify(e.target.checked)} /> Avvisami a ogni calo di prezzo</label>
+      <label className="flex items-center gap-2 min-h-[44px] text-sm"><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} /> Monitoraggio automatico attivo</label>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-pal-mist dark:text-pal-dark-bg font-semibold text-xs">Salva</button>
+        <button type="button" onClick={onCancel} className="min-h-[44px] px-3 text-xs">Annulla</button>
+        <button type="button" onClick={onDetails} className="min-h-[44px] px-3 text-xs text-pal-royal dark:text-pal-lilac">Dettagli e verifica</button>
+        <button type="button" onClick={() => setConfirm(true)} className="min-h-[44px] px-3 text-xs text-rose-700 dark:text-rose-300">Rimuovi</button>
+      </div>
+      {confirm && <div role="group" aria-label="Conferma rimozione" className="space-y-2"><p className="text-xs">Rimuovere il prodotto e il suo storico prezzi?</p><button type="button" onClick={onRemove} className="min-h-[44px] px-3 rounded-xl bg-rose-700 text-white text-xs">Conferma rimozione</button><button type="button" onClick={() => setConfirm(false)} className="min-h-[44px] px-3 text-xs">Mantieni</button></div>}
+    </form>
+  );
 }
 
 const HISTORY_DATE_FMT = new Intl.DateTimeFormat('it-IT', {
@@ -144,6 +185,8 @@ function ProductThumb({
 }
 
 export function AmazonView({
+  prefillUrl,
+  onPrefillConsumed,
   products,
   statuses,
   lastSuccessMap,
@@ -161,12 +204,14 @@ export function AmazonView({
   minimal = false,
   showAppIcon = true,
 }: AmazonViewProps) {
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(Boolean(prefillUrl));
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterMode, setFilterMode] = useState<'all' | 'dropped' | 'target'>('all');
+  const [filterMode, setFilterMode] = useState<'all' | 'dropped' | 'target' | 'error' | 'paused'>('all');
+
+  const [managedProductId, setManagedProductId] = useState<string | null>(null);
 
   // Add-product form state
-  const [urlInput, setUrlInput] = useState('');
+  const [urlInput, setUrlInput] = useState(prefillUrl ?? '');
   const [targetInput, setTargetInput] = useState('');
   const [notifyAnyDrop, setNotifyAnyDrop] = useState(true);
   const [adding, setAdding] = useState(false);
@@ -207,6 +252,18 @@ export function AmazonView({
   } | null>(null);
   const [captchaInput, setCaptchaInput] = useState('');
 
+  useEffect(() => {
+    if (!prefillUrl) return;
+    setUrlInput(prefillUrl);
+    setTargetInput('');
+    setNotifyAnyDrop(true);
+    setAddError(null);
+    setManualFallback(null);
+    setShowAddForm(true);
+    setManagedProductId(null);
+    onPrefillConsumed?.();
+  }, [prefillUrl, onPrefillConsumed]);
+
   const openedProduct = useMemo(
     () =>
       openedProductId
@@ -216,7 +273,7 @@ export function AmazonView({
   );
 
   const canGoBackInsideAmazon =
-    verifyModal !== null || openedProduct !== null || (showAddForm && products.length > 0);
+    verifyModal !== null || openedProduct !== null || managedProductId !== null || (showAddForm && products.length > 0);
 
   useBackHandler(canGoBackInsideAmazon, 50, () => {
     if (verifyModal !== null) {
@@ -230,6 +287,10 @@ export function AmazonView({
       setShowManualUpdate(false);
       setConfirmRemove(false);
       setDetailFeedback(null);
+      return true;
+    }
+    if (managedProductId !== null) {
+      setManagedProductId(null);
       return true;
     }
     if (showAddForm && products.length > 0) {
@@ -269,6 +330,8 @@ export function AmazonView({
         if (!dropped) return false;
       }
       if (filterMode === 'target' && !s.hitTarget) return false;
+      if (filterMode === 'error' && !p.lastError) return false;
+      if (filterMode === 'paused' && p.enabled) return false;
       if (q) {
         const hay = `${p.title} ${p.asin} ${p.domain}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -1672,9 +1735,9 @@ export function AmazonView({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {products.length > 3 && (
-            <div className="relative flex-1 sm:w-48 md:w-56">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          {products.length > 0 && (
+            <div className="relative basis-full sm:basis-auto sm:flex-1 min-w-0">
               <Search
                 className="w-4 h-4 text-pal-amethyst absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
@@ -1713,7 +1776,7 @@ export function AmazonView({
               className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold whitespace-nowrap transition-colors"
             >
               <Plus className="w-4 h-4" />
-              <span>Aggiungi</span>
+              <span>Prodotto</span>
             </button>
           )}
         </div>
@@ -1754,9 +1817,9 @@ export function AmazonView({
         <div
           role="tablist"
           aria-label="Filtra prodotti Amazon"
-          className={`flex items-center overflow-x-auto no-scrollbar ${
+          className={`flex flex-wrap items-center ${
             minimal
-              ? 'gap-6 border-b border-black/[0.08] dark:border-white/[0.09]'
+              ? 'gap-3 border-b border-black/[0.08] dark:border-white/[0.09]'
               : 'gap-2 pb-0.5'
           }`}
         >
@@ -1765,6 +1828,8 @@ export function AmazonView({
               { id: 'all', label: 'Tutti', count: products.length },
               { id: 'dropped', label: 'In calo', count: droppedCount },
               { id: 'target', label: 'Obiettivo', count: targetCount },
+              { id: 'error', label: 'Errori', count: failedProducts.length },
+              { id: 'paused', label: 'In pausa', count: products.filter(p => !p.enabled).length },
             ] as const
           ).map((tab) => {
             const active = filterMode === tab.id;
@@ -1833,11 +1898,6 @@ export function AmazonView({
             return (
               <article
                 key={product.id}
-                onClick={() => {
-                  onSelectProduct(product.id);
-                  setDetailFeedback(null);
-                  setConfirmRemove(false);
-                }}
                 className={`group w-full rounded-2xl p-4 text-left flex flex-col gap-3 transition-all duration-150 focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
                   minimal
                     ? 'bg-white dark:bg-pal-dark-card ring-1 ring-black/[0.06] dark:ring-white/[0.08] hover:ring-black/[0.15] dark:hover:ring-white/[0.18]'
@@ -1855,12 +1915,12 @@ export function AmazonView({
                     url={product.url}
                   />
 
-                  <button type="button" className="min-w-0 flex-1 space-y-1 text-left" aria-label={'Apri prodotto: '+product.title}>
+                  <button type="button" className="min-w-0 flex-1 space-y-1 text-left" aria-label={'Apri prodotto: '+product.title} onClick={() => { setManagedProductId(null); onSelectProduct(product.id); setDetailFeedback(null); setConfirmRemove(false); }}>
                     <div className="flex items-center justify-between gap-2 text-[11px] text-pal-muted dark:text-pal-lilac">
                       <span className="truncate">
                         {product.domain}
                         {product.lastCheckedAt
-                          ? ` · ${formatRelativeTimeIt(product.lastCheckedAt)}`
+                          ? ` · controllo ${formatRelativeTimeIt(product.lastCheckedAt)}`
                           : ''}
                       </span>
                       {st?.checking && (
@@ -1872,6 +1932,8 @@ export function AmazonView({
                       {product.title}
                     </h2>
 
+                    {!product.enabled && <p className="text-xs font-medium text-pal-muted dark:text-pal-lilac">In pausa</p>}
+                    {product.lastError && <p className="text-xs font-medium text-amber-700 dark:text-amber-300">Prezzo non verificato</p>}
                     {(product.hasUnreadDrop || stats.hitTarget || stats.isHistoricalLow) && (
                       <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                         {stats.hitTarget
@@ -1882,6 +1944,7 @@ export function AmazonView({
                       </p>
                     )}
                   </button>
+                  <button type="button" aria-label={"Gestisci " + product.title} aria-expanded={managedProductId === product.id} onClick={() => setManagedProductId(id => id === product.id ? null : product.id)} className="min-w-[44px] min-h-[44px] flex items-center justify-center text-pal-royal dark:text-pal-lilac"><MoreVertical className="w-5 h-5" /></button>
                 </div>
 
                 {/* Price + Sparkline row */}
@@ -1924,10 +1987,9 @@ export function AmazonView({
                           : 'Ultimo prezzo noto'
                         : product.priceHistory.length > 1
                           ? `Min ${formatAmazonPrice(stats.min, product.currency)} · Max ${formatAmazonPrice(stats.max, product.currency)}`
-                          : product.targetPrice !== null
-                            ? `Obiettivo ${formatAmazonPrice(product.targetPrice, product.currency)}`
-                            : 'Grafico attivo dal prossimo controllo'}
+                          : 'Grafico attivo dal prossimo controllo'}
                     </p>
+                    <p className="text-xs font-medium text-pal-deep dark:text-pal-mist">Obiettivo: {product.targetPrice !== null ? formatAmazonPrice(product.targetPrice, product.currency) : "Non impostato"}</p>
                     {lastSuccessMap?.[product.id] && (
                       <p className="text-[10.5px] text-pal-subtle dark:text-pal-lilac/75 truncate">
                         Ultimo aggiornamento riuscito:{' '}
@@ -1941,9 +2003,10 @@ export function AmazonView({
                       history={product.priceHistory}
                       dropped={dropped || product.hasUnreadDrop}
                     />
-                    <ChevronRight className="w-4 h-4 text-pal-amethyst dark:text-pal-lilac group-hover:translate-x-0.5 transition-transform" />
+
                   </div>
                 </div>
+                {managedProductId === product.id && <AmazonQuickManage product={product} onSave={(patch) => { onUpdateProduct(product.id, patch); setManagedProductId(null); }} onCancel={() => setManagedProductId(null)} onRemove={() => { onRemoveProduct(product.id); setManagedProductId(null); }} onDetails={() => { setManagedProductId(null); onSelectProduct(product.id); setDetailFeedback(null); setConfirmRemove(false); }} />}
               </article>
             );
           })}

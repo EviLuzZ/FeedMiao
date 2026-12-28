@@ -317,7 +317,7 @@ export function AmazonView({
   );
 
   const failedProducts = useMemo(
-    () => products.filter((p) => Boolean(p.lastError)),
+    () => products.filter((p) => p.enabled && Boolean(p.lastError)),
     [products]
   );
 
@@ -330,7 +330,7 @@ export function AmazonView({
         if (!dropped) return false;
       }
       if (filterMode === 'target' && !s.hitTarget) return false;
-      if (filterMode === 'error' && !p.lastError) return false;
+      if (filterMode === 'error' && (!p.enabled || !p.lastError)) return false;
       if (filterMode === 'paused' && p.enabled) return false;
       if (q) {
         const hay = `${p.title} ${p.asin} ${p.domain}`.toLowerCase();
@@ -1796,15 +1796,15 @@ export function AmazonView({
         <SectionErrorBanner
           message={
             failedProducts.length === 1
-              ? `Impossibile aggiornare il prezzo di «${failedProducts[0].title}».`
+              ? 'Un prezzo non è stato verificato.'
               : `${failedProducts.length} prodotti Amazon hanno avuto un errore nell’ultimo controllo.`
           }
           detail={
             failedProducts.length === 1
               ? formatFriendlyError(
-                  failedProducts[0].lastError,
+                  statuses[failedProducts[0].id]?.error || failedProducts[0].lastError,
                   'Prezzo momentaneamente non leggibile.'
-                )
+                ) + ' L’ultimo prezzo noto resta salvato.'
               : 'L’ultimo prezzo noto rimane salvato. Tocca un prodotto per vedere i dettagli o aggiornarlo manualmente.'
           }
           onRetry={() => void onRefreshAll()}

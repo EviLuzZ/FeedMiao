@@ -15,9 +15,13 @@ function rememberCover(key:string){
 
 /** Native lazy image rendering plus bounded, visible RSS metadata recovery.
  * On-demand / restricted networks never trigger automatic HTML lookups. */
-export function ArticleCover({src,link,title,autoLoad,allowDiscovery=false,onOpen,href,onResolved,className,fallback,overlay}:{
+type ArticleCoverProps = {
  src?:string;link?:string;title:string;autoLoad:boolean;allowDiscovery?:boolean;onOpen?:()=>void;href?:string;onResolved?:(url:string)=>void;className:string;fallback:ReactNode;overlay?:ReactNode;
-}) {
+};
+export function ArticleCover(props: ArticleCoverProps) {
+  return <ArticleCoverContent key={JSON.stringify([props.link || props.href || '', props.src || ''])} {...props} />;
+}
+function ArticleCoverContent({src,link,title,autoLoad,allowDiscovery=false,onOpen,href,onResolved,className,fallback,overlay}: ArticleCoverProps) {
   const [discovered,setDiscovered]=useState('');
   const manualKey=link||href||src||'';
   const [manual,setManual]=useState(()=>manualCoverLoads.has(manualKey));
@@ -68,14 +72,15 @@ export function ArticleCover({src,link,title,autoLoad,allowDiscovery=false,onOpe
     setFailedUrls(prev=>prev.includes(url)?prev:[...prev.slice(-5),url]);
     setLookup('idle');
   };
+  const canRetryPrimary=Boolean(primary&&failedUrls.includes(primary)&&!safe);
   const retry=()=>{
-    if(lookup==='missing'&&primary&&failedUrls.includes(primary)){
+    if(canRetryPrimary&&(!canDiscover||lookup==='missing')){
       // Explicit tap may retry a transiently failed primary image; never loop automatically.
       rememberCover(manualKey);setManual(true);setFailedUrls([]);setDiscovered('');setLookup('idle');
     }else void request();
   };
-  if((safe&&!autoLoad&&!manual)||canDiscover){
-    return <button ref={trigger} type="button" data-no-article-gesture onClick={retry} disabled={lookup==='loading'} aria-label={'Carica immagine: '+title} className={className+' flex flex-col gap-1 items-center justify-center bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-amethyst'}>{lookup==='loading'?<Loader2 className="w-5 h-5 animate-spin"/>:lookup==='missing'?<ImageOff className="w-5 h-5"/>:<ImageDown className="w-5 h-5"/>}<span className="text-[10px]">{lookup==='loading'?'Caricamento…':lookup==='missing'?'Riprova':'Carica'}</span></button>;
+  if((safe&&!autoLoad&&!manual)||canDiscover||canRetryPrimary){
+    return <button ref={trigger} type="button" data-no-article-gesture onClick={retry} disabled={lookup==='loading'} aria-label={'Carica immagine: '+title} className={className+' flex flex-col gap-1 items-center justify-center bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-amethyst'}>{lookup==='loading'?<Loader2 className="w-5 h-5 animate-spin"/>:(lookup==='missing'||canRetryPrimary)?<ImageOff className="w-5 h-5"/>:<ImageDown className="w-5 h-5"/>}<span className="text-[10px]">{lookup==='loading'?'Caricamento…':(lookup==='missing'||canRetryPrimary)?'Riprova':'Carica'}</span></button>;
   }
   const content=safe?<><img key={safe} src={safe} alt="" loading={manual?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer" className="w-full h-full object-cover" onError={()=>fail(safe)} onLoad={event=>{
       if(event.currentTarget.naturalWidth<16||event.currentTarget.naturalHeight<16){fail(safe);return;}

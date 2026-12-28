@@ -1,3 +1,4 @@
+import { AMAZON_PRICE_SELECTORS, AMAZON_SPLIT_PRICE_SELECTORS, parseAmazonOfferPrice, parseAmazonSplitPrice } from './src/lib/amazonOfferPrice.ts';
 import {collectCoverCandidates,jsonLdCoverValues} from './src/lib/coverRecovery.ts';
 import express from 'express';
 import dns from 'node:dns/promises';
@@ -1960,45 +1961,6 @@ function canonicalAmazonDomain(hostname: string): string {
   return isFullAmazonStoreHost(clean) ? clean : 'amazon.it';
 }
 
-function parseLocalizedPriceServer(raw: string | undefined | null): number | null {
-  if (!raw || typeof raw !== 'string') return null;
-  const cleaned = raw
-    .replace(/\u00a0/g, ' ')
-    .replace(/[^\d.,]/g, '')
-    .trim();
-  if (!cleaned) return null;
-
-  let normalized = cleaned;
-  const lastComma = cleaned.lastIndexOf(',');
-  const lastDot = cleaned.lastIndexOf('.');
-
-  if (lastComma > -1 && lastDot > -1) {
-    if (lastComma > lastDot) {
-      // European format: 1.299,99
-      normalized = cleaned.replace(/\./g, '').replace(',', '.');
-    } else {
-      // US format: 1,299.99
-      normalized = cleaned.replace(/,/g, '');
-    }
-  } else if (lastComma > -1) {
-    const afterComma = cleaned.slice(lastComma + 1);
-    if (afterComma.length === 2 || afterComma.length === 1) {
-      normalized = cleaned.replace(',', '.');
-    } else {
-      normalized = cleaned.replace(/,/g, '');
-    }
-  } else if (lastDot > -1) {
-    const afterDot = cleaned.slice(lastDot + 1);
-    if (afterDot.length === 3 && cleaned.length >= 5) {
-      normalized = cleaned.replace(/\./g, '');
-    }
-  }
-
-  const num = Number.parseFloat(normalized);
-  if (!Number.isFinite(num) || num <= 0 || num > 250000) return null;
-  return Math.round(num * 100) / 100;
-}
-
 function detectAmazonCurrency(domain: string, rawText: string): string {
   if (rawText.includes('£') || domain.endsWith('.co.uk')) return 'GBP';
   if (rawText.includes('$') && !rawText.includes('€')) {
@@ -2412,59 +2374,29 @@ export function parseAmazonProductHtmlServer(
     imageUrl = cdnFallbackImg;
   }
 
-  // Extract price from prioritized Amazon selectors
-  const priceCandidates = [
-    $('#corePriceDisplay_desktop_feature_div .priceToPay .a-offscreen').first().text(),
-    $('#corePriceDisplay_desktop_feature_div .a-price:not(.a-text-price) .a-offscreen')
-      .first()
-      .text(),
-    $('#corePrice_feature_div .a-price:not(.a-text-price) .a-offscreen').first().text(),
-    $('#corePrice_mobile_feature_div .a-price:not(.a-text-price) .a-offscreen')
-      .first()
-      .text(),
-    $('#apex_offerDisplay_desktop .priceToPay .a-offscreen').first().text(),
-    $('#priceblock_dealprice').first().text(),
-    $('#priceblock_ourprice').first().text(),
-    $('#priceblock_saleprice').first().text(),
-    $('#price_inside_buybox').first().text(),
-    $('#newBuyBoxPrice').first().text(),
-    $('#tp_price_block_total_price_ww .a-offscreen').first().text(),
-    $('.reinventPricePriceToPayMargin .a-offscreen').first().text(),
-  ];
-
+  // Same priority and validation as the Android browser parser.
   let rawMatchedPrice = '';
   let price: number | null = null;
-  for (const cand of priceCandidates) {
-    const num = parseLocalizedPriceServer(cand);
-    if (num !== null) {
-      price = num;
-      rawMatchedPrice = cand;
-      break;
-    }
+  for (const selector of AMAZON_PRICE_SELECTORS) {
+    const element = $(selector).first();
+    if (!element.length || element.closest('.pricePerUnit, .a-text-price, .basisPrice').length) continue;
+    const text = element.text();
+    const candidate = parseAmazonOfferPrice(text);
+    if (candidate !== null) { price = candidate; rawMatchedPrice = text; break; }
   }
-
-  // Try whole + fraction split if .a-offscreen wasn't populated
   if (price === null) {
-    const scope = $(
-      '#corePriceDisplay_desktop_feature_div .priceToPay, #corePrice_feature_div .priceToPay, #corePrice_mobile_feature_div .priceToPay'
-    ).first();
-    if (scope.length) {
-      const whole = scope.find('.a-price-whole').first().text().replace(/[^\d]/g, '');
-      const frac = scope.find('.a-price-fraction').first().text().replace(/[^\d]/g, '');
-      if (whole) {
-        const num = parseLocalizedPriceServer(`${whole},${frac || '00'}`);
-        if (num !== null) {
-          price = num;
-          rawMatchedPrice = scope.text();
-        }
-      }
+    for (const selector of AMAZON_SPLIT_PRICE_SELECTORS) {
+      const scope = $(selector).first();
+      if (!scope.length || scope.closest('.pricePerUnit, .a-text-price, .basisPrice').length) continue;
+      const candidate = parseAmazonSplitPrice(scope.find('.a-price-whole').first().text(), scope.find('.a-price-fraction').first().text());
+      if (candidate !== null) { price = candidate; rawMatchedPrice = scope.text(); break; }
     }
   }
 
   // Try hidden twister / JSON-LD offers fallback
   if (price === null) {
     const twisterVal = $('#twister-plus-price-data-price').first().attr('value');
-    const twisterNum = parseLocalizedPriceServer(twisterVal);
+    const twisterNum = parseAmazonOfferPrice(twisterVal);
     if (twisterNum !== null) {
       price = twisterNum;
     }
@@ -2481,9 +2413,10 @@ export function parseAmazonProductHtmlServer(
           | Record<string, unknown>
           | Array<Record<string, unknown>>
           | undefined;
-        const firstOffer = Array.isArray(offers) ? offers[0] : offers;
+        const firstOffer = Array.isArray(offers) ? (offers.length === 1 ? offers[0] : undefined) : offers;
+        if (parsed["@type"] !== "Product" || (typeof parsed.sku === "string" && asin && parsed.sku.toUpperCase() !== asin)) return;
         if (firstOffer && firstOffer.price !== undefined) {
-          const parsedVal = parseLocalizedPriceServer(String(firstOffer.price));
+          const parsedVal = parseAmazonOfferPrice(String(firstOffer.price));
           if (parsedVal !== null) {
             price = parsedVal;
           }
@@ -2503,7 +2436,7 @@ export function parseAmazonProductHtmlServer(
   ];
   let listPrice: number | null = null;
   for (const cand of listCandidates) {
-    const num = parseLocalizedPriceServer(cand);
+    const num = parseAmazonOfferPrice(cand);
     if (num !== null && (price === null || num > price)) {
       listPrice = num;
       break;
@@ -3175,7 +3108,7 @@ async function startServer() {
     if (
       !forceRefresh &&
       cached &&
-      cached.ok &&
+      cached.ok && cached.price !== null &&
       Date.now() - cached.fetchedAt < AMAZON_CACHE_TTL_MS
     ) {
       res.json({
@@ -3198,7 +3131,7 @@ async function startServer() {
       });
       if (parsed.ok) {
         saveVerifiedAmazonCookies(clientIp, parsed.domain, cookies);
-        setBoundedCache(
+        if (parsed.price !== null) setBoundedCache(
           amazonCache,
           parsed.asin ? `${parsed.domain}:${parsed.asin}` : cacheKey,
           parsed,
@@ -3276,7 +3209,7 @@ async function startServer() {
       });
       if (parsed.ok) {
         saveVerifiedAmazonCookies(clientIp, parsed.domain, cookies);
-        setBoundedCache(
+        if (parsed.price !== null) setBoundedCache(
           amazonCache,
           parsed.asin ? `${parsed.domain}:${parsed.asin}` : finalUrl,
           parsed,

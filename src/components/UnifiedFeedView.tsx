@@ -26,7 +26,7 @@ import {
   type Article,
   type FeedSource,
 } from '../types/feed';
-import { AppIcon } from './FeedMiaoLogo';
+import { MainSectionHeader } from './MainSectionHeader';
 import { SectionErrorBanner } from './SectionState';
 import type { MediaPlatform } from './TodayView';
 import { SwipeArticleCard } from './SwipeArticleCard';
@@ -144,19 +144,7 @@ export function UnifiedFeedView({
 
   return (
     <div className="space-y-4 pb-2">
-      {/* Header matching mockup */}
-      <header className="flex items-center justify-between gap-3 pt-1">
-        <div className="flex items-center gap-3 min-w-0">
-          <AppIcon
-            width={44}
-            height={44}
-            className="h-10 w-10 sm:h-11 sm:w-11 rounded-2xl shadow-xs shrink-0 select-none"
-          />
-          <h1 className="font-editorial text-[34px] sm:text-[38px] font-bold leading-none tracking-tight text-pal-deep dark:text-white truncate">
-            Feed
-          </h1>
-        </div>
-        <div className="flex items-center gap-1 shrink-0">
+      <MainSectionHeader title="Feed" actions={<>
           <button
             type="button"
             onClick={onRefresh}
@@ -176,8 +164,7 @@ export function UnifiedFeedView({
           >
             <Search className="w-[21px] h-[21px]" strokeWidth={1.9} />
           </button>
-        </div>
-      </header>
+      </>} />
 
       {/* Platform Filter Tabs matching mockup */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">

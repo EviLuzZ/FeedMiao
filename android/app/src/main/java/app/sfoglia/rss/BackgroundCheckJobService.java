@@ -99,31 +99,6 @@ public class BackgroundCheckJobService extends JobService {
         Pattern.CASE_INSENSITIVE
     );
 
-    // Amazon mobile/desktop HTML price extraction patterns
-    private static final Pattern AMZ_CORE_PRICE_BLOCK_RE = Pattern.compile(
-        "id=\"(?:corePriceDisplay_desktop_feature_div|corePrice_feature_div|corePrice_mobile_feature_div|apex_offerDisplay_desktop)\"[^>]*>([\\s\\S]{0,18000})",
-        Pattern.CASE_INSENSITIVE
-    );
-    private static final Pattern AMZ_PRICE_PAY_OFFSCREEN_RE = Pattern.compile(
-        "priceToPay[\\s\\S]{0,1800}?class=\"a-offscreen\"[^>]*>([^<]+)<",
-        Pattern.CASE_INSENSITIVE
-    );
-    private static final Pattern AMZ_PRICE_NON_STRIKE_OFFSCREEN_RE = Pattern.compile(
-        "class=\"a-price(?!\\s+a-text-price)[^\"]*\"[^>]*>[\\s\\S]{0,400}?class=\"a-offscreen\"[^>]*>([^<]+)<",
-        Pattern.CASE_INSENSITIVE
-    );
-    private static final Pattern AMZ_PRICE_FALLBACK_RE = Pattern.compile(
-        "id=\"(?:priceblock_dealprice|priceblock_ourprice|priceblock_saleprice|price_inside_buybox|newBuyBoxPrice)\"[^>]*>([^<]+)<",
-        Pattern.CASE_INSENSITIVE
-    );
-    private static final Pattern AMZ_TWISTER_PRICE_RE = Pattern.compile(
-        "id=\"twister-plus-price-data-price\"[^>]*value=\"([0-9.,]+)\"",
-        Pattern.CASE_INSENSITIVE
-    );
-    private static final Pattern AMZ_PRICE_WHOLE_FRAC_RE = Pattern.compile(
-        "class=\"a-price-whole\"[^>]*>([0-9.,]+)(?:<span[^>]*>[\\s\\S]{0,40}?</span>)?</span>\\s*<span class=\"a-price-fraction\"[^>]*>([0-9]{1,2})<",
-        Pattern.CASE_INSENSITIVE
-    );
     private static final Pattern AMZ_TITLE_RE = Pattern.compile(
         "id=\"productTitle\"[^>]*>(.*?)</span>",
         Pattern.CASE_INSENSITIVE | Pattern.DOTALL
@@ -931,6 +906,7 @@ public class BackgroundCheckJobService extends JobService {
                     break; // Stop immediately on anti-bot challenge to avoid draining battery or escalating blocks
                 }
 
+                if (extractAmazonTitle(html).isEmpty()) { failedChecks++; continue; }
                 double newPrice = extractAmazonPrice(html);
                 if (newPrice <= 0) { failedChecks++; continue; }
                 successfulChecks++;
@@ -1462,61 +1438,7 @@ public class BackgroundCheckJobService extends JobService {
     }
 
     private static double extractAmazonPrice(String html) {
-        if (html == null || html.isEmpty()) return -1.0;
-
-        // 1. Scoped core price block (prevents matching unrelated accessory/upsell prices elsewhere)
-        Matcher blockMatcher = AMZ_CORE_PRICE_BLOCK_RE.matcher(html);
-        if (blockMatcher.find()) {
-            String block = blockMatcher.group(1);
-            if (block != null && !block.isEmpty()) {
-                Matcher payOff = AMZ_PRICE_PAY_OFFSCREEN_RE.matcher(block);
-                if (payOff.find()) {
-                    double p = parseLocalizedPrice(payOff.group(1));
-                    if (p > 0) return p;
-                }
-                Matcher nonStrike = AMZ_PRICE_NON_STRIKE_OFFSCREEN_RE.matcher(block);
-                if (nonStrike.find()) {
-                    double p = parseLocalizedPrice(nonStrike.group(1));
-                    if (p > 0) return p;
-                }
-                Matcher wf = AMZ_PRICE_WHOLE_FRAC_RE.matcher(block);
-                if (wf.find()) {
-                    String whole = wf.group(1).replaceAll("[^0-9]", "");
-                    String frac = wf.group(2).replaceAll("[^0-9]", "");
-                    if (!whole.isEmpty()) {
-                        double p = parseLocalizedPrice(whole + "," + (frac.isEmpty() ? "00" : frac));
-                        if (p > 0) return p;
-                    }
-                }
-            }
-        }
-
-        // 2. Classic buybox price IDs
-        Matcher m2 = AMZ_PRICE_FALLBACK_RE.matcher(html);
-        if (m2.find()) {
-            double p = parseLocalizedPrice(m2.group(1));
-            if (p > 0) return p;
-        }
-
-        // 3. Hidden twister price field
-        Matcher twister = AMZ_TWISTER_PRICE_RE.matcher(html);
-        if (twister.find()) {
-            double p = parseLocalizedPrice(twister.group(1));
-            if (p > 0) return p;
-        }
-
-        // 4. Whole + fraction fallback anywhere near top buy box
-        String head = html.length() > 160000 ? html.substring(0, 160000) : html;
-        Matcher m3 = AMZ_PRICE_WHOLE_FRAC_RE.matcher(head);
-        if (m3.find()) {
-            String whole = m3.group(1).replaceAll("[^0-9]", "");
-            String frac = m3.group(2).replaceAll("[^0-9]", "");
-            if (!whole.isEmpty()) {
-                double p = parseLocalizedPrice(whole + "," + (frac.isEmpty() ? "00" : frac));
-                if (p > 0) return p;
-            }
-        }
-        return -1.0;
+        return AmazonOfferAmount.extract(html);
     }
 
     private static String extractAmazonTitle(String html) {
@@ -1525,42 +1447,6 @@ public class BackgroundCheckJobService extends JobService {
             return stripHtml(m.group(1), 160);
         }
         return "";
-    }
-
-    private static double parseLocalizedPrice(String raw) {
-        if (raw == null) return -1.0;
-        String cleaned = raw.replace('\u00a0', ' ').replaceAll("[^0-9.,]", "").trim();
-        if (cleaned.isEmpty()) return -1.0;
-
-        String normalized = cleaned;
-        int lastComma = cleaned.lastIndexOf(',');
-        int lastDot = cleaned.lastIndexOf('.');
-        if (lastComma > -1 && lastDot > -1) {
-            if (lastComma > lastDot) {
-                normalized = cleaned.replace(".", "").replace(",", ".");
-            } else {
-                normalized = cleaned.replace(",", "");
-            }
-        } else if (lastComma > -1) {
-            int after = cleaned.length() - lastComma - 1;
-            if (after == 1 || after == 2) {
-                normalized = cleaned.replace(",", ".");
-            } else {
-                normalized = cleaned.replace(",", "");
-            }
-        } else if (lastDot > -1) {
-            int after = cleaned.length() - lastDot - 1;
-            if (after == 3 && cleaned.length() >= 5) {
-                normalized = cleaned.replace(".", "");
-            }
-        }
-        try {
-            double val = Double.parseDouble(normalized);
-            if (Double.isNaN(val) || Double.isInfinite(val) || val <= 0 || val > 250000) return -1.0;
-            return Math.round(val * 100.0) / 100.0;
-        } catch (Exception ex) {
-            return -1.0;
-        }
     }
 
     private static String formatPrice(double value, String currencyCode) {

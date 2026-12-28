@@ -10,6 +10,7 @@ import {
   Moon,
   Plus,
   SlidersHorizontal,
+  Search,
   Tag,
   Trash2,
   X,
@@ -28,7 +29,7 @@ import {
 } from '../lib/notifications';
 import { formatDigestTime, type DigestSettings } from '../lib/readerTools';
 import type { NotificationSubSection } from '../lib/settingsPrefs';
-import { AppIcon } from './FeedMiaoLogo';
+import { MainSectionHeader } from './MainSectionHeader';
 import { formatRelativeTimeIt } from '../types/feed';
 
 interface NotificationsViewProps {
@@ -36,6 +37,7 @@ interface NotificationsViewProps {
   initialSection?: NotificationSubSection;
   alertsOnly?: boolean;
   onOpenNotificationSettings?: () => void;
+  onOpenSearch?: () => void;
   settings: NotificationSettings;
   onUpdateSettings: (next: NotificationSettings) => void;
   history: TagNotificationItem[];
@@ -113,6 +115,7 @@ export function NotificationsView({
   initialSection = 'menu',
   alertsOnly = false,
   onOpenNotificationSettings,
+  onOpenSearch,
   settings,
   onUpdateSettings,
   history,
@@ -292,24 +295,8 @@ export function NotificationsView({
   if (alertsOnly) {
     return (
       <section className="max-w-3xl mx-auto space-y-5 pb-6">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3.5 min-w-0">
-            {showAppIcon && (
-              <AppIcon
-                width={42}
-                height={42}
-                className="h-10 w-10 sm:h-11 sm:w-11 shrink-0 select-none"
-              />
-            )}
-            <div className="min-w-0">
-              <p className="text-xs font-medium leading-4 text-pal-muted dark:text-pal-lilac truncate">
-                Notifiche dei tuoi tag seguiti
-              </p>
-              <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
-                Avvisi
-              </h1>
-            </div>
-          </div>
+        <MainSectionHeader title="Avvisi" showIcon={showAppIcon} actions={<>
+          {onOpenSearch && <button type="button" onClick={onOpenSearch} aria-label="Cerca in FeedMiao" className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-pal-royal dark:text-pal-lilac"><Search className="w-5 h-5" /></button>}
           {onOpenNotificationSettings && (
             <button
               type="button"
@@ -322,7 +309,7 @@ export function NotificationsView({
               <span>Imposta</span>
             </button>
           )}
-        </div>
+        </>} />
 
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

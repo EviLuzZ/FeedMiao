@@ -32,8 +32,8 @@ export class RequestBackoff{
     if(error instanceof BackoffError||(error instanceof Error&&error.name==='AbortError'))return;
     const {category,httpStatus}=classifyDiagnosticError(error);
     const status=error instanceof RequestFailure?error.status??httpStatus:httpStatus;
-    const transient=category==='timeout'||category==='network'||status===429||(status!==null&&status>=500);
-    const denied=status===403||status===401;
+    const transient=category==='timeout'||category==='network'||category==='price_unavailable'||status===429||(status!==null&&status>=500);
+    const denied=status===403||status===401||category==='blocked';
     if(!transient&&!denied)return;
     const now=this.now(),old=this.entries.get(key);
     const attempts=Math.min(8,old&&old.forgetAt>now?old.attempts+1:1);

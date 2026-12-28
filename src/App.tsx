@@ -1,5 +1,6 @@
 import { isAmazonObservationCurrent, isAmazonRefreshTargetCurrent } from './lib/amazonRefreshGuard';
 import { useAmazonProductsState } from './hooks/useAmazonProductsState';
+import { BackoffError } from './lib/requestBackoff';
 import { beginMeasuredRefresh, recordDiagnosticError } from './lib/diagnosticCounters';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1034,9 +1035,9 @@ export default function App() {
             ...p,
             title: result.title || p.title,
             imageUrl: result.imageUrl || p.imageUrl,
-            currency: result.currency || p.currency,
+            currency: newPrice !== null ? (result.currency || p.currency) : p.currency,
             currentPrice: newPrice !== null ? newPrice : p.currentPrice,
-            listPrice: result.listPrice !== null ? result.listPrice : p.listPrice,
+            listPrice: newPrice !== null && result.listPrice !== null ? result.listPrice : p.listPrice,
             availability: result.availability,
             hasUnreadDrop: shouldNotify ? true : p.hasUnreadDrop,
             priceHistory: updatedHistory,
@@ -1158,6 +1159,11 @@ export default function App() {
           err instanceof Error
             ? err.message
             : 'Impossibile controllare il prezzo Amazon.';
+        if (err instanceof BackoffError) {
+          discarded = true;
+          setAmazonStatuses(prev => ({ ...prev, [productId]: { productId, checking: false, ok: false, error: msg } }));
+          return null;
+        }
         setAmazonProducts((prev) => {
           const next = prev.map((p) =>
             p.id === productId
@@ -2895,6 +2901,7 @@ export default function App() {
           activeView !== 'sources' &&
           activeView !== 'saved' &&
           activeView !== 'settings' &&
+          activeView !== 'alerts' &&
           activeView !== 'readingStats' &&
           activeView !== 'digest' && (
           <button type="button" onClick={() => setGlobalSearchOpen(true)} className="mb-4 w-full flex items-center gap-2 h-10 px-3 rounded-xl border border-pal-lilac/80 dark:border-pal-amethyst/30 bg-white dark:bg-pal-dark-card text-sm text-pal-muted dark:text-pal-lilac">
@@ -3301,6 +3308,7 @@ export default function App() {
         {activeView === 'alerts' && (
           <NotificationsView
             alertsOnly
+            onOpenSearch={() => setGlobalSearchOpen(true)}
             onOpenNotificationSettings={handleOpenNotificationSettings}
             settings={notificationSettings}
             onUpdateSettings={handleUpdateNotificationSettings}

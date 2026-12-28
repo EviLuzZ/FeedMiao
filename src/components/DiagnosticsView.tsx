@@ -42,16 +42,20 @@ export function DiagnosticsView({context,onBack}:{context:DiagnosticContext;onBa
       <Metric label="In corso" value={n.native.active+n.http.active}/>
       <Metric label="Annullate" value={n.native.cancelled+n.http.cancelled}/>
       <Metric label="Operazioni condivise" value={report.counters.sharedJoins} detail="Richieste logiche riutilizzate, non una stima del traffico risparmiato"/>
+      <Metric label="Richieste rinviate (backoff)" value={report.counters.backoffSkips} detail="Nessuna nuova chiamata di rete durante la pausa"/>
+      <Metric label="Risposte 304 riutilizzate" value={report.counters.conditionalReuses} detail="Contenuti confermati senza scaricarli di nuovo"/>
       <Metric label="Connessione" value={report.connection.online?({wifi:'Wi-Fi',ethernet:'Ethernet',cellular:'Rete mobile',unknown:'Attiva',offline:'Offline'}[report.connection.transport]??'Attiva'):'Offline'}/>
     </Group>
     <Group title="Memoria e cache">
       <Metric label="RAM processo Android (PSS)" value={size(report.memory.appProcessPssBytes)} detail="Non include processi separati del WebView"/>
       {report.memory.samples.appProcessPssBytes&&<Metric label="RAM PSS · min / media / max" value={[report.memory.samples.appProcessPssBytes.min,report.memory.samples.appProcessPssBytes.mean,report.memory.samples.appProcessPssBytes.max].map(size).join(" / ")} detail={report.memory.samples.appProcessPssBytes.count+" rilevazioni su richiesta"}/>}
       <Metric label="Heap Java" value={size(report.memory.javaHeapUsedBytes)}/>
+      <Metric label="Heap nativo allocato" value={size(report.memory.nativeHeapAllocatedBytes)} detail="Processo app; non comprende il renderer separato"/>
       <Metric label="Heap JavaScript" value={size(report.memory.jsHeapUsedBytes)} detail="Stima del browser, se disponibile"/>
       <Metric label="Cache temporanea locale" value={size(report.cache.temporaryLocalEstimateBytes)} detail="Stima; cache WebView nativa non misurata"/>
       <Metric label="Cache temporanea in memoria" value={size(Object.values(report.cache.memoryEstimate).reduce((sum,c)=>sum+c.estimatedBytes,0))} detail="Budget stimato, non RAM misurata"/>
       <Metric label="Cache in memoria · riutilizzi" value={Object.values(report.cache.memoryEstimate).reduce((sum,c)=>sum+c.hits,0)} detail="Accessi riusciti ai cache temporanei"/>
+      <Metric label="Cache feed · bypass forzati" value={report.counters.forcedCacheBypasses}/>
       <Metric label="Archivio offline" value={size(report.cache.offlineArchiveEstimateBytes)}/>
       <Metric label="Salvati e annotazioni" value={size(report.cache.savedEstimateBytes)}/>
     </Group>

@@ -24,7 +24,7 @@ function sampleMemory(key:string,value:number|null){
   memorySamples[key]=old?{count:old.count+1,min:Math.min(old.min,value),max:Math.max(old.max,value),mean:old.mean+(value-old.mean)/(old.count+1)}:{count:1,min:value,max:value,mean:value};
 }
 function readMemory(){
-  let appProcessPssBytes:number|null=null,javaHeapUsedBytes:number|null=null,jsHeapUsedBytes:number|null=null;
+  let appProcessPssBytes:number|null=null,javaHeapUsedBytes:number|null=null,jsHeapUsedBytes:number|null=null,nativeHeapAllocatedBytes:number|null=null;
   try{
     if(typeof window!=='undefined'){
       const bridge=(window as unknown as {SfogliaNative?:{getAppMemoryDiagnostics?:()=>string}}).SfogliaNative;
@@ -32,14 +32,15 @@ function readMemory(){
         const data=JSON.parse(bridge.getAppMemoryDiagnostics());
         appProcessPssBytes=bytes(data.appProcessPssBytes);
         javaHeapUsedBytes=bytes(data.javaHeapUsedBytes);
+        nativeHeapAllocatedBytes=bytes(data.nativeHeapAllocatedBytes);
       }
     }
   }catch{/* Older Android builds may not expose memory diagnostics. */}
   try{
     if(typeof performance!=='undefined')jsHeapUsedBytes=bytes((performance as Performance&{memory?:{usedJSHeapSize?:number}}).memory?.usedJSHeapSize);
   }catch{/* Not standardized in all WebViews. */}
-  for(const [key,value] of Object.entries({appProcessPssBytes,javaHeapUsedBytes,jsHeapUsedBytes}))sampleMemory(key,value);
-  return {appProcessPssBytes,javaHeapUsedBytes,jsHeapUsedBytes,samples:Object.fromEntries(Object.entries(memorySamples).map(([key,value])=>[key,{...value,mean:Math.round(value.mean)}]))};
+  for(const [key,value] of Object.entries({appProcessPssBytes,javaHeapUsedBytes,jsHeapUsedBytes,nativeHeapAllocatedBytes}))sampleMemory(key,value);
+  return {appProcessPssBytes,javaHeapUsedBytes,jsHeapUsedBytes,nativeHeapAllocatedBytes,samples:Object.fromEntries(Object.entries(memorySamples).map(([key,value])=>[key,{...value,mean:Math.round(value.mean)}]))};
 }
 function timestamp(value:string|number|null|undefined):number|null {
   if(!value)return null;

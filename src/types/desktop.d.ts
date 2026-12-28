@@ -7,6 +7,7 @@ export interface FeedMiaoDesktopState {
 export interface FeedMiaoDesktopFetchResponse {
   ok: boolean;
   status?: number;
+  retryAfter?: string;
   finalUrl?: string;
   contentType?: string;
   text?: string;

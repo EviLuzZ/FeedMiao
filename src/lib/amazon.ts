@@ -1,5 +1,6 @@
 import { diagnosticFetch } from './diagnosticCounters';
 import {SharedRequests} from './resourceBudget';
+import {RequestFailure,RequestBackoff} from './requestBackoff';
 import { isSafeHttpUrl } from '../types/feed';
 import { API_BASE_URL, apiUrl } from './api';
 import { hasNativeAndroidFetcher, nativeFetchText } from './clientRss';
@@ -752,7 +753,9 @@ function parseAmazonHtmlInBrowser(html: string, finalUrl: string): AmazonFetchRe
     '#corePriceDisplay_desktop_feature_div .priceToPay .a-offscreen',
     '#corePriceDisplay_desktop_feature_div .a-price:not(.a-text-price) .a-offscreen',
     '#corePrice_feature_div .a-price:not(.a-text-price) .a-offscreen',
+    '#corePrice_mobile_feature_div .priceToPay .a-offscreen',
     '#corePrice_mobile_feature_div .a-price:not(.a-text-price) .a-offscreen',
+    '#apex_offerDisplay_mobile .priceToPay .a-offscreen',
     '#apex_offerDisplay_desktop .priceToPay .a-offscreen',
     '#priceblock_dealprice',
     '#priceblock_ourprice',
@@ -776,7 +779,7 @@ function parseAmazonHtmlInBrowser(html: string, finalUrl: string): AmazonFetchRe
 
   if (price === null) {
     const scope = doc.querySelector(
-      '#corePriceDisplay_desktop_feature_div .priceToPay, #corePrice_feature_div .priceToPay, #corePrice_mobile_feature_div .priceToPay'
+      '#corePriceDisplay_desktop_feature_div .priceToPay, #corePrice_feature_div .priceToPay, #corePrice_mobile_feature_div .priceToPay, #apex_offerDisplay_mobile .priceToPay'
     );
     if (scope) {
       const whole = (scope.querySelector('.a-price-whole')?.textContent || '').replace(
@@ -863,12 +866,20 @@ function parseAmazonHtmlInBrowser(html: string, finalUrl: string): AmazonFetchRe
 }
 
 const productRequests=new SharedRequests<AmazonFetchResult>(2, true, true);
+const productBackoff=new RequestBackoff();
 export function fetchAmazonProduct(rawUrl:string,options?:{forceRefresh?:boolean;signal?:AbortSignal}):Promise<AmazonFetchResult>{
   const normalizedUrl=normalizeAmazonInputUrl(rawUrl);
   if(!normalizedUrl)return Promise.reject(new Error('Incolla un link prodotto Amazon valido.'));
   const asin=extractAmazonAsin(normalizedUrl);
   const key=asin?canonicalDomain(new URL(normalizedUrl).hostname)+':'+asin:normalizedUrl;
-  return productRequests.run(key,signal=>fetchAmazonProductUnshared(normalizedUrl,{...options,signal}),options?.signal);
+  return productRequests.run(key,async signal=>{
+    productBackoff.assertReady(key);
+    try{
+      const result=await fetchAmazonProductUnshared(normalizedUrl,{...options,signal});
+      productBackoff.success(key);
+      return result;
+    }catch(error){productBackoff.failure(key,error);throw error;}
+  },options?.signal);
 }
 async function fetchAmazonProductUnshared(normalizedUrl:string,options?:{forceRefresh?:boolean;signal?:AbortSignal}):Promise<AmazonFetchResult>{
   // Standalone Android APK: fetch directly on-device via native bridge
@@ -893,10 +904,11 @@ async function fetchAmazonProductUnshared(normalizedUrl:string,options?:{forceRe
     });
   } catch (err) {
     if (options?.signal?.aborted) throw err;
-    throw new Error('Impossibile contattare il servizio per controllare il prezzo Amazon.');
+    throw new Error('Errore di rete durante il controllo del prezzo Amazon.');
   }
 
   const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  if(!res.ok&&!contentType.includes('application/json'))throw new RequestFailure('HTTP '+res.status,res.status,res.headers.get('Retry-After')||undefined);
   if (!contentType.includes('application/json')) {
     if (hasNativeAndroidFetcher()) {
       const { text, finalUrl } = await nativeFetchText(
@@ -936,7 +948,7 @@ async function fetchAmazonProductUnshared(normalizedUrl:string,options?:{forceRe
         fetchedAt: data.fetchedAt || new Date().toISOString(),
       };
     }
-    throw new Error(data.error || 'Impossibile controllare il prezzo del prodotto.');
+    throw new RequestFailure('HTTP '+res.status+(data.error?' · '+data.error:''),res.status,res.headers.get('Retry-After')||undefined);
   }
 
   return {

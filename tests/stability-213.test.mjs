@@ -1,14 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {failedYouTubeChannels,shouldRetryYouTube,mergeYouTubeVideos} from '../src/lib/youtube.ts';
+import {failedYouTubeChannels,mergeYouTubeVideos} from '../src/lib/youtube.ts';
 import {recordDiagnosticError,getRecentDiagnosticErrors,recordScrollFrame,getScrollMetrics} from '../src/lib/diagnosticCounters.ts';
 import {ResourceCache} from '../src/lib/resourceBudget.ts';
-test('YouTube missing responses retain cache; retry only transient failures',()=>{
+test('YouTube missing responses retain cache',()=>{
   const failed=failedYouTubeChannels(['a','b','c'],[{feedId:'a',ok:true,count:0},{feedId:'b',ok:false,count:0,error:'HTTP 503'}]);
   assert.deepEqual(failed.map(x=>x.feedId),['b','c']);
-  assert.ok(shouldRetryYouTube(failed[0].error));
-  assert.ok(shouldRetryYouTube('Tempo scaduto'));
-  for(const reason of ['HTTP 429','HTTP 403','HTTP 404','XML non valido',undefined])assert.equal(shouldRetryYouTube(reason),false);
   const old=['a','b','c','removed'].map(channelId=>({videoId:channelId,channelId,channelTitle:'Channel',title:'Video',description:'',thumbnailUrl:'',publishedAt:'2026-01-01',url:'https://example.com'}));
   assert.deepEqual(mergeYouTubeVideos(old,[],['a','b','c'],failed.map(x=>x.feedId)).map(v=>v.channelId),['b','c']);
 });

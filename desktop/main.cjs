@@ -339,6 +339,7 @@ function singleHttpRequest(parsedUrl, acceptHeader) {
           }
           resolve({
             statusCode,
+            retryAfter: typeof res.headers['retry-after'] === 'string' ? res.headers['retry-after'] : undefined,
             contentType,
             text,
             finalUrl: parsedUrl.toString(),
@@ -369,6 +370,7 @@ async function performSafeFetch(rawUrl, acceptHeader) {
       return {
         ok: false,
         status: result.statusCode,
+        retryAfter: result.retryAfter,
         finalUrl: result.finalUrl,
         error: `Il sito ha risposto con errore HTTP ${result.statusCode}.`,
       };

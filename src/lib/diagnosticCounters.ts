@@ -10,17 +10,23 @@ const refresh:Record<RefreshPlatform,{active:number;seq:number;last:RefreshResul
   rss:{active:0,seq:0,last:null},telegram:{active:0,seq:0,last:null},youtube:{active:0,seq:0,last:null},amazon:{active:0,seq:0,last:null},
 };
 const sessionStartedAt=Date.now();
-let sharedJoins=0;
-export type DiagnosticErrorCategory='http'|'timeout'|'network'|'invalid_feed'|'other';
+let sharedJoins=0, backoffSkips=0, forcedCacheBypasses=0, conditionalReuses=0;
+export function countConditionalReuse(){conditionalReuses++;}
+export function countBackoffSkip(){backoffSkips++;}
+export function countForcedCacheBypass(){forcedCacheBypasses++;}
+export type DiagnosticErrorCategory='http'|'timeout'|'network'|'invalid_feed'|'backoff'|'blocked'|'price_unavailable'|'other';
 type ErrorEvent={kind:RequestKind|RefreshPlatform;category:DiagnosticErrorCategory;httpStatus:number|null};
 const recentErrors:ErrorEvent[]=[];
 export function classifyDiagnosticError(error:unknown):{category:DiagnosticErrorCategory;httpStatus:number|null}{
   const text=error instanceof Error?error.message:typeof error==='string'?error:'';
+  if((error instanceof Error&&error.name==='BackoffError')||/aggiornamento sospeso temporaneamente/i.test(text))return {category:'backoff',httpStatus:null};
+  if(/anti-bot|captcha|verifica di sicurezza/i.test(text))return {category:'blocked',httpStatus:null};
+  if(/prezzo non leggibile|prezzo momentaneamente non leggibile|leggere automaticamente il prezzo/i.test(text))return {category:'price_unavailable',httpStatus:null};
   const status=text.match(/\bHTTP\s+([45]\d{2})\b/i);
   if(status)return {category:'http',httpStatus:Number(status[1])};
   if(/timeout|timed? out|tempo scaduto/i.test(text))return {category:'timeout',httpStatus:null};
   if(/XML|RSS\/Atom|non è un feed/i.test(text))return {category:'invalid_feed',httpStatus:null};
-  if(/network|rete|connection|connessione|failed to fetch|offline/i.test(text))return {category:'network',httpStatus:null};
+  if(/network|rete|connection|connessione|failed to fetch|offline|unable to resolve host|unknown host|socket|ECONNRESET|ENOTFOUND/i.test(text))return {category:'network',httpStatus:null};
   return {category:'other',httpStatus:null};
 }
 export function recordDiagnosticError(kind:ErrorEvent['kind'],error:unknown){
@@ -68,6 +74,6 @@ export function measureNativeRequest<T>(task:()=>Promise<T>):Promise<T>{return m
 export const diagnosticFetch:typeof fetch=(input,init)=>measureRequest('http',()=>fetch(input,init),value=>{if(!value.ok)recordDiagnosticError('http','HTTP '+value.status);return value.ok?'ok':'error';});
 export function getDiagnosticCounters(){
   const platform=(id:RefreshPlatform)=>({active:refresh[id].active,last:refresh[id].last?{...refresh[id].last}:null});
-  return {sessionStartedAt,sharedJoins,network:{native:{...network.native},http:{...network.http}},
+  return {sessionStartedAt,sharedJoins,backoffSkips,forcedCacheBypasses,conditionalReuses,network:{native:{...network.native},http:{...network.http}},
     refresh:{rss:platform('rss'),telegram:platform('telegram'),youtube:platform('youtube'),amazon:platform('amazon')}};
 }

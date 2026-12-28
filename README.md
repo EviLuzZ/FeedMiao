@@ -24,6 +24,10 @@
 
 ---
 
+## Novità — 2.1.4
+
+Consultare le [note della versione](release-notes/v2.1.4.md).
+
 ## Novità — 2.1.3
 
 Consultare le [note della versione](release-notes/v2.1.3.md).

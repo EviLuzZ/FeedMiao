@@ -1,3 +1,5 @@
+import {loadPersonalPalettes,mergePersonalPalettes,savePersonalPalettes} from './customPalettes.ts';
+import {loadFeedView,sanitizeFeedView,saveFeedView} from './feedViewPrefs.ts';
 import { loadDashboardPrefs, saveDashboardPrefs, sanitizeDashboardPrefs } from './dashboardPrefs.ts';
 import { loadGesturePreferences, saveGesturePreferences, loadHiddenArticleKeys, saveHiddenArticleKeys, sanitizeHiddenKeys } from './articleGestures.ts';
 import { loadAmoledEnabled, loadFeedDensity, saveAmoledEnabled, saveFeedDensity } from './settingsPrefs.ts';
@@ -18,6 +20,8 @@ export function exportBackupExtras() {
   const { lastSentDate: _lastSentDate, ...digest } = loadDigestSettings();
   return {
     dashboard: loadDashboardPrefs(),
+    personalPalettes:loadPersonalPalettes(),
+    feedView:loadFeedView(),
     gestures: loadGesturePreferences(),
     hiddenArticleKeys: loadHiddenArticleKeys(),
     amoled: loadAmoledEnabled(),
@@ -58,6 +62,14 @@ export function restoreBackupExtras(value: unknown): boolean {
   const incoming = object(value);
   if (!incoming) return false;
   let changed = false;
+  const paletteMerge=mergePersonalPalettes(incoming.personalPalettes);
+  if(paletteMerge&&savePersonalPalettes(paletteMerge))changed=true;
+  const feedView=object(incoming.feedView);
+  if(feedView && ['all','rss','telegram','youtube'].includes(String(feedView.platform)) &&
+      typeof feedView.category==='string' && typeof feedView.unreadOnly==='boolean' &&
+      ['recent','source','unread'].includes(String(feedView.order))){
+    saveFeedView(sanitizeFeedView(feedView));changed=true;
+  }
   const dashboard = object(incoming.dashboard);
   if (dashboard && Array.isArray(dashboard.sectionOrder) && object(dashboard.visibleSections)) {
     saveDashboardPrefs(sanitizeDashboardPrefs(dashboard));

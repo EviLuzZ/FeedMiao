@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
   Bookmark,
-  CheckCheck,
+  Check,
   ChevronDown,
   ChevronUp,
   Layers,
   MoreHorizontal,
   EyeOff,
+  Folder,
+  SlidersHorizontal,
   Play,
   RefreshCw,
   Rss,
@@ -20,6 +22,8 @@ import { WindowedGrid } from './WindowedGrid';
 import type {UnifiedFeedModel,UnifiedPlatformFilter} from '../lib/unifiedFeed';
 export type {UnifiedPlatformFilter} from '../lib/unifiedFeed';
 import { useFeedDensity } from '../lib/settingsPrefs';
+import {FeedFilterSheet,FEED_ORDER_LABELS} from './FeedFilterSheet';
+import type {FeedOrder} from '../lib/feedViewPrefs';
 import {
   formatRelativeTimeIt,
   type Article,
@@ -46,6 +50,9 @@ interface UnifiedFeedViewProps {
   onToggleGroupDuplicates: () => void;
   platformFilter: UnifiedPlatformFilter;
   onChangePlatformFilter: (filter: UnifiedPlatformFilter) => void;
+  order:FeedOrder;
+  onChangeOrder:(order:FeedOrder)=>void;
+  onHideArticle:(article:Article)=>void;
   savedKeySet: Set<string>;
   readKeySet: Set<string>;
   loading: boolean;
@@ -99,6 +106,7 @@ export function UnifiedFeedView({
   onToggleGroupDuplicates,
   platformFilter,
   onChangePlatformFilter,
+  order,onChangeOrder,onHideArticle,
   savedKeySet,
   readKeySet,
   loading,
@@ -111,6 +119,7 @@ export function UnifiedFeedView({
   onMarkAllRead, onToggleRead, onArticleActions, hiddenCount, onRestoreHidden,
 }: UnifiedFeedViewProps) {
   const [expandedClusterKey, setExpandedClusterKey] = useState<string | null>(null);
+  const [filtersOpen,setFiltersOpen]=useState(false);
   const feedDensity = useFeedDensity();
   const {autoLoad} = useImageLoadingPolicy();
   const isRefreshing = refreshing ?? loading;
@@ -150,14 +159,14 @@ export function UnifiedFeedView({
             onClick={onOpenSearch}
             aria-label="Cerca in FeedMiao"
             title="Ricerca universale"
-            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-2xl text-pal-deep dark:text-[#ECE6F6] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
+            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-2xl text-pal-deep dark:text-pal-mist hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
           >
             <Search className="w-[21px] h-[21px]" strokeWidth={1.9} />
           </button>
       </>} />
 
       {/* Platform Filter Tabs matching mockup */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+      <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/50 dark:border-white/10">
         {filterButtons.map(({ id, label }) => {
           const isActive = platformFilter === id;
           return (
@@ -168,10 +177,10 @@ export function UnifiedFeedView({
                 onChangePlatformFilter(id);
               }}
               aria-pressed={isActive}
-              className={`inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-2xl text-[13.5px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+              className={`flex items-center justify-center flex-wrap gap-1 min-h-[44px] px-0.5 rounded-xl text-[12px] sm:text-[13px] font-semibold min-w-0 transition-colors ${
                 isActive
-                  ? 'bg-[#E9DDFB] dark:bg-[#D2B2F8] text-[#28124D] dark:text-[#1A1026]'
-                  : 'bg-white dark:bg-[#1F1926] border border-black/[0.08] dark:border-white/[0.1] text-pal-deep dark:text-[#ECE6F6] hover:border-pal-amethyst/45'
+                  ? 'fm-nav-selected bg-pal-lilac text-pal-deep dark:bg-pal-amethyst dark:text-pal-dark-bg'
+                  : 'text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30'
               }`}
             >
               {id !== 'all' && <PlatformBadgeIcon platform={id} className="w-3.5 h-3.5" />}
@@ -200,85 +209,38 @@ export function UnifiedFeedView({
         </div>
       )}
 
-      {/* Subtle secondary controls (categories, unread, group duplicates) */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar text-[12px]">
-        <button
-          type="button"
-          onClick={onToggleUnreadOnly}
-          aria-pressed={unreadOnly}
-          className={`px-3 min-h-[34px] rounded-xl font-medium whitespace-nowrap shrink-0 transition-colors ${
-            unreadOnly
-              ? 'bg-pal-royal/15 dark:bg-[#D2B2F8]/20 text-pal-royal dark:text-[#D2B2F8]'
-              : 'text-pal-muted dark:text-[#B9B0C7] hover:text-pal-deep dark:hover:text-white'
-          }`}
-        >
-          Solo non lette
-        </button>
-        <button
-          type="button"
-          onClick={onToggleGroupDuplicates}
-          aria-pressed={groupDuplicates}
-          className={`inline-flex items-center gap-1 px-3 min-h-[34px] rounded-xl font-medium whitespace-nowrap shrink-0 transition-colors ${
-            groupDuplicates
-              ? 'bg-pal-royal/15 dark:bg-[#D2B2F8]/20 text-pal-royal dark:text-[#D2B2F8]'
-              : 'text-pal-muted dark:text-[#B9B0C7] hover:text-pal-deep dark:hover:text-white'
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5" />
-          <span>Raggruppa simili</span>
-        </button>
-        {unreadVisibleKeys.length > 0 && (
-          <button
-            type="button"
-            onClick={() => onMarkAllRead(unreadVisibleKeys)}
-            className="inline-flex items-center gap-1 px-3 min-h-[34px] rounded-xl font-medium text-pal-muted dark:text-[#B9B0C7] hover:text-pal-deep dark:hover:text-white whitespace-nowrap shrink-0"
-          >
-            <CheckCheck className="w-3.5 h-3.5" />
-            <span>Segna lette</span>
-          </button>
-        )}
-        {platformFilter !== 'telegram' &&
-          platformFilter !== 'youtube' &&
-          availableCategories.length > 0 && (
-            <>
-              <span aria-hidden="true" className="h-4 w-px bg-black/10 dark:bg-white/10 shrink-0" />
-              {['Tutti', ...availableCategories].map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => onSelectCategory(cat)}
-                  className={`px-2.5 min-h-[34px] rounded-xl whitespace-nowrap shrink-0 transition-colors ${
-                    selectedCategory === cat
-                      ? 'font-semibold text-pal-royal dark:text-[#D2B2F8]'
-                      : 'text-pal-muted dark:text-[#A89FBB] hover:text-pal-deep dark:hover:text-white'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </>
-          )}
+      <div className="flex flex-wrap items-center gap-2">
+        {platformFilter !== 'telegram' && platformFilter !== 'youtube' && <label className="flex flex-1 min-w-[128px] max-w-full items-center gap-1.5 px-2.5 rounded-xl min-h-[44px] bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10">
+          <Folder className="w-4 h-4 shrink-0 text-pal-royal dark:text-pal-amethyst" aria-hidden="true"/>
+          <select aria-label="Categorie RSS" value={selectedCategory} onChange={e=>onSelectCategory(e.target.value)} className="w-full min-w-0 min-h-[44px] text-sm bg-transparent text-pal-deep dark:text-pal-mist">
+            {['Tutti',...availableCategories.filter(c=>c!=='Tutti')].map(cat=><option key={cat} value={cat}>{cat==='Tutti'?'Tutte le categorie':cat}</option>)}
+          </select>
+        </label>}
+        <button type="button" onClick={onToggleUnreadOnly} aria-pressed={unreadOnly} className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap border ${unreadOnly?'bg-pal-lilac text-pal-deep border-transparent dark:bg-pal-amethyst dark:text-pal-dark-bg':'bg-white dark:bg-pal-dark-card border-pal-lilac/60 dark:border-white/10'}`}>Non letti</button>
+        <button type="button" onClick={()=>setFiltersOpen(true)} aria-label="Filtri e visualizzazione" aria-expanded={filtersOpen} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10 text-pal-royal dark:text-pal-amethyst"><SlidersHorizontal className="w-5 h-5"/></button>
       </div>
-
-      {hiddenCount > 0 && <button type="button" onClick={onRestoreHidden} className="flex items-center gap-1.5 min-h-[34px] text-xs text-pal-muted dark:text-pal-lilac hover:text-pal-royal dark:hover:text-white"><EyeOff className="w-3.5 h-3.5"/> Ripristina articoli nascosti ({hiddenCount})</button>}
-
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <p className="font-medium text-sm">Ultime notizie <span className="text-xs text-pal-muted dark:text-pal-lilac">· {clusters.length}</span></p>
+        <button type="button" onClick={()=>setFiltersOpen(true)} className="min-h-[44px] flex items-center gap-1 text-xs font-semibold text-pal-royal dark:text-pal-amethyst">{FEED_ORDER_LABELS[order]} <ChevronDown className="w-4 h-4"/></button>
+      </div>
+      {filtersOpen&&<FeedFilterSheet order={order} onChangeOrder={onChangeOrder} density={feedDensity} groupDuplicates={groupDuplicates} onToggleGroupDuplicates={onToggleGroupDuplicates} unreadCount={unreadVisibleKeys.length} onMarkAllRead={()=>onMarkAllRead(unreadVisibleKeys)} hiddenCount={hiddenCount} onRestoreHidden={onRestoreHidden} onClose={()=>setFiltersOpen(false)}/>}
       {/* Feed Cards matching mockup */}
       {visibleClusters.length === 0 ? (
-        <div className="rounded-3xl bg-white dark:bg-[#1F1926] border border-black/[0.06] dark:border-white/[0.06] p-8 text-center">
+        <div className="rounded-3xl bg-white dark:bg-pal-dark-card border border-black/[0.06] dark:border-white/[0.06] p-8 text-center">
           <p className="font-editorial text-lg font-semibold text-pal-deep dark:text-white">
             Nessun contenuto da mostrare
           </p>
           <p className="mt-1.5 text-sm text-pal-muted dark:text-[#B9B0C7]">
             {unreadOnly
               ? 'Hai letto tutto in questa vista. Disattiva «Solo non lette» per rivedere gli articoli recenti.'
-              : 'Aggiungi una fonte RSS, un canale Telegram o YouTube dalla scheda Fonti.'}
+              : 'Aggiungi una fonte RSS, un canale Telegram o YouTube dalla scheda Seguiti.'}
           </p>
         </div>
       ) : (
         <WindowedGrid items={visibleClusters} itemKey={item=>item.primary.articleKey}
           gridClassName={`grid grid-cols-1 lg:grid-cols-2 ${feedDensity==='compact'?'gap-2.5':'gap-3.5'}`}
           gapClassName={feedDensity==='compact'?'gap-2.5':'gap-3.5'}
-          estimatedRowHeight={feedDensity==='large'?330:feedDensity==='compact'?110:145} focusIndex={focusedIndex}
+          estimatedRowHeight={feedDensity==='large'?350:feedDensity==='compact'?145:180} focusIndex={focusedIndex}
           renderItem={({primary,platform,related},index)=>{
             const isSaved = savedKeySet.has(primary.articleKey);
             const isRead = readKeySet.has(primary.articleKey);
@@ -291,66 +253,33 @@ export function UnifiedFeedView({
               <article data-feed-index={index}
                 className={`${
                   isCompact ? 'rounded-2xl p-2.5 sm:p-3' : 'rounded-3xl p-3.5 sm:p-4'
-                } bg-white dark:bg-[#1F1926] border border-black/[0.06] dark:border-white/[0.06] transition-colors hover:border-pal-amethyst/35 ${
+                } bg-white dark:bg-pal-dark-card border border-black/[0.06] dark:border-white/[0.06] transition-colors hover:border-pal-amethyst/35 ${
                   (isRead ? 'opacity-78 ' : '')+(focusedIndex===index?' ring-2 ring-pal-amethyst':'')
                 }`}
               >
-                <div className={isLarge ? 'flex flex-col gap-3' : 'flex items-start gap-3'}>
+                <div className="flex items-center gap-2 min-w-0 mb-2">
+                  <span className="w-8 h-8 rounded-lg shrink-0 bg-pal-lilac/40 dark:bg-pal-dark-bg flex items-center justify-center"><PlatformBadgeIcon platform={platform} className="w-4 h-4"/></span>
+                  <div className="min-w-0 flex-1"><p className="text-xs font-semibold truncate">{primary.sourceName}</p><p className="text-[11px] text-pal-muted dark:text-pal-lilac">{formatRelativeTimeIt(primary.publishedAt)}</p></div>
+                  {!isRead&&<span className="w-2 h-2 rounded-full bg-pal-amethyst shrink-0" aria-label="Non letto"/>}
+                </div>
+                <div className={isLarge?'flex flex-col gap-2':'flex items-center gap-3'}>
+                  <button type="button" onClick={()=>onOpenArticle(primary)} className="min-w-0 flex-1 text-left group focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst rounded-lg">
+                    <h2 className={`${isCompact?'text-[14px] line-clamp-2':isLarge?'text-[18px] line-clamp-3':'text-[16px] line-clamp-3'} font-semibold leading-snug break-words text-pal-deep dark:text-pal-mist group-hover:text-pal-royal dark:group-hover:text-pal-amethyst`}>{primary.title}</h2>
+                    {isLarge&&primary.excerpt&&<p className="mt-1 text-sm leading-relaxed text-pal-muted dark:text-pal-lilac line-clamp-2">{primary.excerpt}</p>}
+                  </button>
                   <ArticleCover key={primary.link} src={primary.imageUrl} link={primary.link} title={primary.title}
                     autoLoad={autoLoad} allowDiscovery={platform==='rss'} onOpen={()=>onOpenArticle(primary)} onResolved={url=>onImageResolved?.(primary.articleKey,url)}
-                    className={`shrink-0 overflow-hidden ${isLarge?'w-full h-[184px] sm:h-[204px] rounded-2xl':isCompact?'w-[78px] sm:w-[92px] h-[58px] sm:h-[66px] rounded-xl':'w-[126px] sm:w-[164px] h-[88px] sm:h-[108px] rounded-2xl'}`}
+                    className={`shrink-0 overflow-hidden ${isLarge?'order-first w-full h-[184px] sm:h-[204px] rounded-2xl':isCompact?'w-[58px] h-[48px] rounded-lg':'w-[86px] sm:w-[112px] h-[70px] sm:h-[88px] rounded-xl'}`}
                     fallback={<PlatformBadgeIcon platform={platform} className="w-6 h-6"/>}
                     overlay={platform==='youtube'?<span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-black/20"><Play className="w-5 h-5 fill-current text-white"/></span>:undefined}/>
-                  <div className="min-w-0 flex-1 flex flex-col">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0 text-[12px] text-pal-muted dark:text-[#C4BBD0]">
-                        <PlatformBadgeIcon platform={platform} />
-                        <span className="truncate font-medium">{primary.sourceName}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="whitespace-nowrap shrink-0">
-                          {formatRelativeTimeIt(primary.publishedAt)}
-                        </span>
-                      </div>
-                      <div className="flex items-center shrink-0">
-                      <button
-                        data-no-article-gesture
-                        type="button"
-                        onClick={() => onToggleSave(primary)}
-                        aria-label={isSaved ? 'Rimuovi dai salvati' : 'Salva articolo'}
-                        className={`inline-flex items-center justify-center min-h-[34px] min-w-[34px] -my-1.5 -mr-1.5 rounded-xl transition-colors shrink-0 ${
-                          isSaved
-                            ? 'text-pal-royal dark:text-[#D2B2F8]'
-                            : 'text-pal-muted/75 dark:text-[#A89FBB] hover:text-pal-deep dark:hover:text-white'
-                        }`}
-                      >
-                        <Bookmark className={`w-[18px] h-[18px] ${isSaved ? 'fill-current' : ''}`} />
-                      </button>
-                      <button data-no-article-gesture type="button" aria-label="Altre azioni articolo" onClick={() => onArticleActions(primary)} className="min-w-[34px] min-h-[34px] -my-1.5 -mr-1 rounded-xl flex items-center justify-center text-pal-muted dark:text-pal-lilac"><MoreHorizontal className="w-[18px] h-[18px]"/></button>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onOpenArticle(primary)}
-                      className="mt-1.5 text-left group focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst rounded-lg"
-                    >
-                      <h2
-                        className={`${
-                          isCompact
-                            ? 'text-[14.5px] sm:text-[15px] line-clamp-2'
-                            : isLarge
-                              ? 'text-[17.5px] sm:text-[18.5px] line-clamp-3'
-                              : 'text-[16px] sm:text-[17px] line-clamp-3'
-                        } font-semibold leading-snug text-pal-deep dark:text-white group-hover:text-pal-royal dark:group-hover:text-[#D2B2F8] transition-colors`}
-                      >
-                        {primary.title}
-                      </h2>
-                      {isLarge && primary.excerpt && (
-                        <p className="mt-1.5 text-[13px] leading-relaxed text-pal-muted dark:text-[#BDB4CA] line-clamp-2">
-                          {primary.excerpt}
-                        </p>
-                      )}
-                    </button>
+                </div>
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-x-1">
+                  <span className="min-w-0 text-[11px] truncate text-pal-muted dark:text-pal-lilac">{primary.category}</span>
+                  <div className="flex items-center shrink-0 ml-auto" data-no-article-gesture>
+                    <button type="button" aria-label={isRead?'Segna come non letto':'Segna come letto'} aria-pressed={isRead} onClick={()=>onToggleRead(primary)} className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center ${isRead?'bg-pal-lilac/40 text-pal-royal dark:text-pal-amethyst':'text-pal-muted dark:text-pal-lilac'}`}><Check className="w-4 h-4"/></button>
+                    <button type="button" aria-label={isSaved?'Rimuovi dai salvati':'Salva articolo'} aria-pressed={isSaved} onClick={()=>onToggleSave(primary)} className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center ${isSaved?'text-pal-royal dark:text-pal-amethyst':'text-pal-muted dark:text-pal-lilac'}`}><Bookmark className={`w-[18px] h-[18px] ${isSaved?'fill-current':''}`}/></button>
+                    <button type="button" aria-label="Nascondi articolo" onClick={()=>onHideArticle(primary)} className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-pal-muted dark:text-pal-lilac"><EyeOff className="w-[18px] h-[18px]"/></button>
+                    <button type="button" aria-label="Altre azioni articolo" onClick={()=>onArticleActions(primary)} className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-pal-muted dark:text-pal-lilac"><MoreHorizontal className="w-[18px] h-[18px]"/></button>
                   </div>
                 </div>
 
@@ -362,7 +291,7 @@ export function UnifiedFeedView({
                       onClick={() =>
                         setExpandedClusterKey(isExpanded ? null : primary.articleKey)
                       }
-                      className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-pal-royal dark:text-[#D2B2F8] hover:underline"
+                      className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-pal-royal dark:text-pal-amethyst hover:underline"
                     >
                       <Layers className="w-3.5 h-3.5" />
                       <span>
@@ -384,7 +313,7 @@ export function UnifiedFeedView({
                             onClick={() => onOpenArticle(rel)}
                             className="w-full text-left px-3 py-2 rounded-xl bg-black/[0.025] dark:bg-white/[0.04] hover:bg-black/[0.05] dark:hover:bg-white/[0.07] transition-colors"
                           >
-                            <p className="text-[13px] font-medium text-pal-deep dark:text-[#ECE6F6] line-clamp-1">
+                            <p className="text-[13px] font-medium text-pal-deep dark:text-pal-mist line-clamp-1">
                               {rel.title}
                             </p>
                             <p className="text-[11px] text-pal-muted dark:text-[#B9B0C7]">
@@ -407,7 +336,7 @@ export function UnifiedFeedView({
           <button
             type="button"
             onClick={onLoadMore}
-            className="min-h-[44px] px-6 rounded-2xl bg-white dark:bg-[#1F1926] border border-black/[0.08] dark:border-white/[0.1] text-sm font-semibold text-pal-deep dark:text-[#ECE6F6] hover:border-pal-amethyst/45 transition-colors"
+            className="min-h-[44px] px-6 rounded-2xl bg-white dark:bg-pal-dark-card border border-black/[0.08] dark:border-white/[0.1] text-sm font-semibold text-pal-deep dark:text-pal-mist hover:border-pal-amethyst/45 transition-colors"
           >
             Mostra altri ({clusters.length - visibleCount})
           </button>

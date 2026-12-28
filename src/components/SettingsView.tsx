@@ -1,3 +1,5 @@
+import {PersonalPaletteEditor} from './PersonalPaletteEditor';
+import {activePersonalPalette,usePersonalPalettes} from '../lib/customPalettes';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -384,6 +386,7 @@ export function SettingsView({
     TEXT_SIZE_OPTIONS.find((opt) => opt.id === textSize) ?? TEXT_SIZE_OPTIONS[1];
   const currentFontOption =
     FONT_PRESET_OPTIONS.find((opt) => opt.id === fontPreset) ?? FONT_PRESET_OPTIONS[0];
+  const personalPalette = activePersonalPalette(usePersonalPalettes());
   const currentPaletteOption =
     COLOR_PALETTE_OPTIONS.find((opt) => opt.id === colorPalette) ??
     COLOR_PALETTE_OPTIONS[0];
@@ -621,7 +624,7 @@ export function SettingsView({
               Palette colori
             </h2>
             <span className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac/80 truncate">
-              {currentPaletteOption.name} · {currentPaletteOption.subtitle}
+              {personalPalette ? personalPalette.name : currentPaletteOption.name + ' · ' + currentPaletteOption.subtitle}
             </span>
           </div>
           <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-3.5">
@@ -631,7 +634,7 @@ export function SettingsView({
               className="grid grid-cols-2 sm:grid-cols-3 gap-2"
             >
               {COLOR_PALETTE_OPTIONS.map((opt) => {
-                const active = colorPalette === opt.id;
+                const active = !personalPalette && colorPalette === opt.id;
                 return (
                   <button
                     key={opt.id}
@@ -678,6 +681,7 @@ export function SettingsView({
           </div>
         </div>
 
+        <PersonalPaletteEditor basePalette={colorPalette}/>
       </section>
     );
   }

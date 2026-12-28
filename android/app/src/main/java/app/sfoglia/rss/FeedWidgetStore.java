@@ -47,6 +47,43 @@ import java.util.regex.Pattern;
 
 public final class FeedWidgetStore {
     private static final String PREFS_NAME = "feedmiao_widget_prefs";
+    private static final String KEY_PERSONAL_PALETTE = "widget_personal_palette_v1";
+    private static final String[] PALETTE_ROLES = {"background", "surface", "text", "primary", "accent", "soft"};
+
+    public static boolean savePersonalPalette(Context context, String json) {
+        if (json == null || json.length() > 2048) return false;
+        try {
+            JSONObject input = new JSONObject(json);
+            JSONObject clean = new JSONObject();
+            if (input.length() != 0) {
+                for (String mode : new String[]{"light", "dark"}) {
+                    JSONObject colors = input.getJSONObject(mode);
+                    JSONObject validated = new JSONObject();
+                    for (String role : PALETTE_ROLES) {
+                        String value = colors.getString(role);
+                        if (!value.matches("#[0-9a-fA-F]{6}")) return false;
+                        validated.put(role, value.toUpperCase(Locale.ROOT));
+                    }
+                    clean.put(mode, validated);
+                }
+            }
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String value = clean.toString();
+            if (value.equals(prefs.getString(KEY_PERSONAL_PALETTE, "{}"))) return false;
+            prefs.edit().putString(KEY_PERSONAL_PALETTE, value).apply();
+            return true;
+        } catch (Exception ignored) { return false; }
+    }
+
+    public static int paletteColor(Context context, String theme, String role, int fallback) {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            JSONObject colors = new JSONObject(prefs.getString(KEY_PERSONAL_PALETTE, "{}"))
+                .getJSONObject("light".equals(theme) ? "light" : "dark");
+            return android.graphics.Color.parseColor(colors.getString(role));
+        } catch (Exception ignored) { return fallback; }
+    }
+
     private static final String KEY_ARTICLES = "articles_json";
     private static final String KEY_FEEDS = "feeds_json";
     private static final String KEY_UPDATED_AT = "updated_at";

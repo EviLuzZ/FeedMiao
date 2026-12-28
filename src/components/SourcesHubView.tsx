@@ -84,7 +84,7 @@ export function SourcesHubView({
                 aria-pressed={isActive}
                 className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 rounded-xl text-xs font-semibold min-w-0 transition-colors ${
                   isActive
-                    ? 'bg-[#E9DDFB] dark:bg-[#D2B2F8] text-[#28124D] dark:text-[#1A1026]'
+                    ? 'fm-nav-selected bg-[#E9DDFB] dark:bg-[#D2B2F8] text-[#28124D] dark:text-[#1A1026]'
                     : 'bg-white dark:bg-[#1F1926] border border-black/[0.08] dark:border-white/[0.1] text-pal-deep dark:text-[#ECE6F6] hover:border-pal-amethyst/45'
                 }`}
               >

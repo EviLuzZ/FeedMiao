@@ -179,6 +179,15 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     keywords: ['palette', 'colori', 'viola', 'anteprima', 'aspetto'],
   },
   {
+    id: 'appearance-personal-palettes',
+    anchorId: 'appearance-personal-palettes',
+    title: 'Le mie palette',
+    categoryLabel: 'Aspetto e lettura',
+    description: 'Crea, modifica e importa palette di sei colori',
+    target: 'appearance',
+    keywords: ['palette', 'personalizzata', 'hex', 'colori', 'genera', 'importa'],
+  },
+  {
     id: 'reading-font',
     anchorId: 'reading-font',
     title: 'Dimensione e stile del font',

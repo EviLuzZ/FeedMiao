@@ -86,11 +86,11 @@ public class FeedWidgetService extends RemoteViewsService {
         public RemoteViews getViewAt(int position) {
             if (position < 0) return null;
 
-            int colorTitle = FeedWidgetProvider.getThemeTitleColor(effectiveTheme);
-            int colorTitleRead = FeedWidgetProvider.getThemeTitleReadColor(effectiveTheme);
-            int colorAccent = FeedWidgetProvider.getThemeAccentColor(effectiveTheme);
-            int colorMuted = FeedWidgetProvider.getThemeMutedColor(effectiveTheme);
-            int colorDivider = FeedWidgetProvider.getThemeDividerColor(effectiveTheme);
+            int colorTitle = FeedWidgetStore.paletteColor(context, effectiveTheme, "text", FeedWidgetProvider.getThemeTitleColor(effectiveTheme));
+            int colorTitleRead = FeedWidgetStore.paletteColor(context, effectiveTheme, "primary", FeedWidgetProvider.getThemeTitleReadColor(effectiveTheme));
+            int colorAccent = FeedWidgetStore.paletteColor(context, effectiveTheme, "primary", FeedWidgetProvider.getThemeAccentColor(effectiveTheme));
+            int colorMuted = FeedWidgetStore.paletteColor(context, effectiveTheme, "text", FeedWidgetProvider.getThemeMutedColor(effectiveTheme));
+            int colorDivider = FeedWidgetStore.paletteColor(context, effectiveTheme, "soft", FeedWidgetProvider.getThemeDividerColor(effectiveTheme));
 
             if (position == articles.size()) {
                 return buildFooterView(colorMuted, colorAccent);

@@ -755,3 +755,34 @@
   border-color: rgba(255, 255, 255, 0.11);
 }
 
+
+/* Opt-in personal palette. Original built-in rules and semantic status colors remain intact. */
+:root[data-personal-palette="true"][data-palette][data-design] {
+  --pal-mist:var(--fm-bg);
+  --pal-lilac:var(--fm-soft);
+  --pal-amethyst:var(--fm-accent);
+  --pal-royal:var(--fm-primary);
+  --pal-deep:var(--fm-text);
+  --pal-body:var(--fm-text);
+  --pal-muted:var(--fm-muted);
+  --pal-subtle:var(--fm-muted);
+}
+:root.dark[data-personal-palette="true"][data-palette][data-design] {
+  --pal-dark-bg:var(--fm-bg);
+  --pal-dark-card:var(--fm-surface);
+  --pal-dark-body:var(--fm-text);
+  --pal-mist:var(--fm-text);
+  --pal-lilac:var(--fm-text);
+}
+:root.dark[data-personal-palette="true"][data-palette][data-design][data-amoled="true"] {
+  --pal-dark-bg:#000000;
+  --pal-dark-card:#0B0B0E;
+}
+:root[data-personal-palette="true"][data-palette][data-design]:not(.dark) .bg-white {background-color:var(--fm-surface);}
+:root.dark[data-personal-palette="true"][data-palette][data-design] .dark\:bg-\[\#1F1926\] {background-color:var(--pal-dark-card);}
+:root.dark[data-personal-palette="true"][data-palette][data-design] .dark\:text-\[\#ECE6F6\],
+:root.dark[data-personal-palette="true"][data-palette][data-design] .dark\:text-white:not(.bg-pal-royal):not(.dark\:bg-pal-amethyst) {color:var(--fm-text);}
+:root[data-personal-palette="true"][data-palette][data-design] .bg-pal-royal.text-white {color:var(--fm-primary-ink);}
+:root.dark[data-personal-palette="true"][data-palette][data-design] .dark\:bg-pal-amethyst.dark\:text-pal-dark-bg {color:var(--fm-accent-ink);}
+:root[data-personal-palette="true"][data-palette][data-design] .fm-nav-selected {background:var(--fm-soft);color:var(--fm-text);}
+:root[data-personal-palette="true"][data-palette][data-design][data-personal-ribbon="true"] .pastel-ribbon {height:4px;opacity:1;background:var(--fm-ribbon);}

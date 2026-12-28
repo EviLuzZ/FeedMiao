@@ -24,12 +24,10 @@
     <link rel="icon" type="image/svg+xml" href="/favicon-light.svg" />
     <link rel="alternate icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Manrope:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Outfit:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Sora:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <style>
+      html { background-color: var(--pal-mist, var(--feedmiao-startup-bg, #F6F5F9)); }
+      html.dark { background-color: var(--pal-dark-bg, var(--feedmiao-startup-bg, #120D18)); }
+    </style>
     <script>
       (function () {
         try {
@@ -70,6 +68,10 @@
             cyan: ['#F4FCFD', '#0B1316'],
             cobalt: ['#F5F8FF', '#0C101A'],
           };
+          // The document canvas is not always the same color as the system bars (violet).
+          // Paint it before React or the stylesheet loads, including saved AMOLED/palette.
+          var canvas = pal === 'violet' ? ['#F6F5F9', '#120D18'] : minimalBarColors[pal];
+          r.style.setProperty('--feedmiao-startup-bg', isAmoled ? '#000000' : canvas[isDark ? 1 : 0]);
           var metaTheme = document.querySelector('meta[name="theme-color"]');
           if (metaTheme && minimalBarColors[pal]) {
             metaTheme.setAttribute(
@@ -88,6 +90,12 @@
         } catch (e) {}
       })();
     </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Manrope:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Outfit:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Sora:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body class="bg-pal-mist text-pal-deep antialiased dark:bg-pal-dark-bg dark:text-pal-mist">
     <div id="root"></div>

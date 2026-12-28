@@ -49,6 +49,7 @@ import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
+import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -138,18 +139,21 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        SplashScreen.installSplashScreen(this);
         super.onCreate(savedInstanceState);
 
         fetchExecutor = Executors.newFixedThreadPool(4);
         ensureNotificationChannel();
 
         boolean isNightMode = isSystemNightMode(getResources().getConfiguration());
-        applySystemBarsStyle(isNightMode ? "#190D2B" : "#F5F0FB", isNightMode);
+        applySystemBarsStyle(String.format(Locale.ROOT, "#%06X", ContextCompat.getColor(this, R.color.splash_background) & 0xFFFFFF), isNightMode);
         // Capacitor 8 SystemBars owns IME and system-bar insets on the decor view.
         // Padding the content view too would subtract the keyboard height twice.
 
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
+            // Native canvas remains visible until the web document paints.
+            webView.setBackgroundColor(Color.TRANSPARENT);
             webView.addJavascriptInterface(new SfogliaNativeBridge(), "SfogliaNative");
         }
 
@@ -1342,7 +1346,7 @@ public class MainActivity extends BridgeActivity {
         super.onConfigurationChanged(newConfig);
         if (!hasJsBarStyle) {
             boolean isNightMode = isSystemNightMode(newConfig);
-            applySystemBarsStyle(isNightMode ? "#190D2B" : "#F5F0FB", isNightMode);
+            applySystemBarsStyle(String.format(Locale.ROOT, "#%06X", ContextCompat.getColor(this, R.color.splash_background) & 0xFFFFFF), isNightMode);
         }
         View contentView = findViewById(android.R.id.content);
         if (contentView != null) {

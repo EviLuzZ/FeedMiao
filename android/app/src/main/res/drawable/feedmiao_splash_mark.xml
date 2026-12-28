@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp"
+    android:viewportWidth="96" android:viewportHeight="96">
+    <!-- Original favicon / FeedMiao mark; 64 of 96 units fit the 192dp safe circle. -->
+    <!-- Optical center: compensate for the darker cat on the left. -->
+    <group android:translateX="18.3" android:translateY="15.1">
+        <path android:fillColor="#00000000"
+            android:pathData="M25 26.2C22.4 26.2 20.6 25.8 19.1 25.1C16.4 21.7 14.4 19 12.4 19C10.4 19 9.2 22 8.2 26.4C6.9 31.8 5.5 36.8 5.5 41.2C5.5 47.6 10.7 51.5 25 51.5C39.3 51.5 44.5 47.6 44.5 41.2C44.5 36.8 43.1 31.8 41.8 26.4C40.8 22 39.6 19 37.6 19C35.6 19 33.6 21.7 30.9 25.1C29.4 25.8 27.6 26.2 25 26.2Z"
+            android:strokeColor="#271E36" android:strokeWidth="3.4"
+            android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:fillColor="#271E36"
+            android:pathData="M16.8,38.2 m-2.2,0 a2.2,2.2 0,1 0,4.4,0 a2.2,2.2 0,1 0,-4.4,0" />
+        <path android:fillColor="#271E36"
+            android:pathData="M33.2,38.2 m-2.2,0 a2.2,2.2 0,1 0,4.4,0 a2.2,2.2 0,1 0,-4.4,0" />
+        <path android:fillColor="#00000000"
+            android:pathData="M21.4 41C21.8 43.3 24.4 43.3 25 41C25.6 43.3 28.2 43.3 28.6 41"
+            android:strokeColor="#271E36" android:strokeWidth="2.5"
+            android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:fillColor="#00000000"
+            android:pathData="M43.2 17.6A11.4 11.4 0 0 1 51.4 27.4"
+            android:strokeColor="#7C4CD6" android:strokeWidth="3.5"
+            android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:fillColor="#00000000"
+            android:pathData="M43.4 10.6A18.4 18.4 0 0 1 58.4 27.8"
+            android:strokeColor="#7C4CD6" android:strokeWidth="3.5"
+            android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>

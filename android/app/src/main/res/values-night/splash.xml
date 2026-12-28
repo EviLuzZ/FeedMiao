@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Match the default FeedMiao editorial canvas. -->
+    <color name="splash_background">#120D18</color>
+    <bool name="splash_light_bars">false</bool>
+</resources>

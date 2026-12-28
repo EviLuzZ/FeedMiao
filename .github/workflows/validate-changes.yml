@@ -72,3 +72,47 @@ jobs:
           retention-days: 7
       - name: Check TypeScript
         run: npm run lint
+
+  verify-production-signature:
+    # First-key certificate check only. No signing on forks, other branches or releases.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'security/v2.1.6'
+    needs: web-android
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Download unsigned release from the validated build
+        uses: actions/download-artifact@v6
+        with:
+          name: FeedMiao-release-unsigned
+          path: unsigned
+      - name: Sign and verify exact production certificate (no distribution)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          TEMP_DIR=$(mktemp -d)
+          trap 'rm -rf "$TEMP_DIR"' EXIT
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD" && test -n "$KEY_ALIAS" && test -n "$KEY_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$TEMP_DIR/feedmiao-release.jks"
+          unset KEYSTORE_BASE64
+          test -s "$TEMP_DIR/feedmiao-release.jks"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$SDK_ROOT/build-tools/36.0.0/apksigner"
+          test -x "$APKSIGNER"
+          shopt -s nullglob
+          apks=(unsigned/*-unsigned.apk)
+          test "${#apks[@]}" -eq 1
+          "$APKSIGNER" sign --ks "$TEMP_DIR/feedmiao-release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$TEMP_DIR/verified.apk" "${apks[0]}"
+          unset KEYSTORE_PASSWORD KEY_PASSWORD KEY_ALIAS
+          "$APKSIGNER" verify --verbose --print-certs "$TEMP_DIR/verified.apk" > "$TEMP_DIR/cert-report.txt"
+          mapfile -t digests < <(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([[:xdigit:]]+)$/\1/p' "$TEMP_DIR/cert-report.txt")
+          test "${#digests[@]}" -eq 1
+          EXPECTED="cf339970fc4eb673e4450706e730deee18c5dcc9cf4f3a30b59fc132be1927e5"
+          test "${digests[0],,}" = "$EXPECTED" || { echo "::error::Signed APK certificate differs from the owner-confirmed fingerprint."; exit 1; }
+          echo "Verified production APK certificate SHA-256: $EXPECTED"
+          echo "Signature verified. No APK uploaded or published. Upgrade compatibility and Play Protect review remain separate gates."

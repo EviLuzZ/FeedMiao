@@ -6,7 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Pubblica solo dopo revisione di sicurezza e verifica su dispositivo"
+        description: "Pubblica solo dopo controlli automatici e autorizzazione del proprietario"
+        type: boolean
+        default: false
+      signing_transition:
+        description: "Solo v2.1.6: nuova firma definitiva, installazione nuova e ripristino da backup"
         type: boolean
         default: false
       app_url:
@@ -188,6 +192,8 @@ jobs:
           APK_PATH: ${{ steps.apk_meta.outputs.apk_path }}
           TAG: ${{ steps.apk_meta.outputs.release_tag }}
           APP_VERSION: ${{ steps.apk_meta.outputs.app_version }}
+          PUBLISH_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+          BASELINE_APPROVED: ${{ github.event_name == 'workflow_dispatch' && inputs.signing_transition }}
         run: |
           set -euo pipefail
           PREVIOUS_DIR="$RUNNER_TEMP/feedmiao-previous"
@@ -236,7 +242,18 @@ jobs:
           # Use the APK verification API itself, not a fragile match of CLI output.
           APKSIGNER_JAR="$(dirname "$APKSIGNER")/lib/apksigner.jar"
           test -s "$APKSIGNER_JAR"
-          java --class-path "$APKSIGNER_JAR" scripts/VerifyApkUpgrade.java "$PREVIOUS_APK" "$APK_PATH" | tee "$PREVIOUS_DIR/verified-signers.txt"
+          VERIFY_ARGS=()
+          if [[ "$TAG" == "v2.1.6" && "$PREVIOUS_TAG" == "v2.1.5" ]]; then
+            if [[ "$PUBLISH_REQUESTED" == "true" && "$BASELINE_APPROVED" != "true" ]]; then
+              echo "::error::La transizione di firma richiede un consenso esplicito nella dispatch."
+              exit 1
+            fi
+            VERIFY_ARGS+=(--v2.1.6-owner-approved-baseline)
+          elif [[ "$BASELINE_APPROVED" == "true" ]]; then
+            echo "::error::La transizione di firma è consentita soltanto per v2.1.6."
+            exit 1
+          fi
+          java --class-path "$APKSIGNER_JAR" scripts/VerifyApkUpgrade.java "$PREVIOUS_APK" "$APK_PATH" "${VERIFY_ARGS[@]}" | tee "$PREVIOUS_DIR/verified-signers.txt"
           FULL_FP=$(sed -n 's/^Verified signer SHA-256: //p' "$PREVIOUS_DIR/verified-signers.txt")
           [[ "$FULL_FP" =~ ^[0-9a-f]{64}$ ]]
           echo "cert_fp=${FULL_FP:0:8}" | tr 'a-f' 'A-F' | sed 's/^[^=]*=/cert_fp=/' >> "$GITHUB_OUTPUT"
@@ -258,7 +275,13 @@ jobs:
           fi
           NEW_NAME=$("$AAPT" dump badging "$APK_PATH" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")
           test "$NEW_NAME" = "$APP_VERSION"
-          echo "Aggiornamento compatibile: ${OLD_ID}, versionCode ${OLD_CODE} → ${NEW_CODE}, stessa firma SHA-256."
+          if [[ "${#VERIFY_ARGS[@]}" -ne 0 ]]; then
+            echo "baseline=true" >> "$GITHUB_OUTPUT"
+            echo "Nuova firma verificata: ${OLD_ID}, versionCode ${OLD_CODE} → ${NEW_CODE}; NON compatibile in-place."
+          else
+            echo "baseline=false" >> "$GITHUB_OUTPUT"
+            echo "Aggiornamento compatibile: ${OLD_ID}, versionCode ${OLD_CODE} → ${NEW_CODE}, stessa firma SHA-256."
+          fi
 
       - name: Upload build artifacts
         if: success()
@@ -282,7 +305,9 @@ jobs:
           AAB_PATH: ${{ steps.apk_meta.outputs.aab_path }}
           SIGN_LABEL: ${{ steps.apk_meta.outputs.sign_label }}
           CERT_FP: ${{ steps.upgrade_compatibility.outputs.cert_fp }}
+          BASELINE: ${{ steps.upgrade_compatibility.outputs.baseline }}
         run: |
+          set -euo pipefail
           ASSETS=("$APK_PATH")
           if [ -n "$AAB_PATH" ] && [ -f "$AAB_PATH" ]; then
             ASSETS+=("$AAB_PATH")
@@ -291,7 +316,11 @@ jobs:
           if [ -n "$CERT_FP" ]; then
             NOTES="${NOTES} · Firma ${CERT_FP}"
           fi
-          NOTES="${NOTES}). Puoi scaricare e installare l'APK direttamente dalle Impostazioni dell'app."
+          if [[ "$BASELINE" == "true" ]]; then
+            NOTES="${NOTES}). **Cambio di firma definitivo: NON è un aggiornamento diretto dalla 2.1.5 o precedenti.** È necessaria una migrazione dei dati; conserva l'app precedente e il backup verificato. L'avviso Play Protect non è stato risolto né classificato: non disattivare le protezioni. Le versioni future utilizzeranno la stessa firma."
+          else
+            NOTES="${NOTES}). Puoi scaricare e installare l'APK direttamente dalle Impostazioni dell'app."
+          fi
 
           if [ -f "release-notes/$TAG.md" ]; then
             NOTES="$NOTES"$'\n\n'"$(cat "release-notes/$TAG.md")"

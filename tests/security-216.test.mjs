@@ -51,3 +51,15 @@ test('publishing is gated, no debug signing fallback, release build and provider
   const main=read("android/app/src/main/java/app/sfoglia/rss/MainActivity.java");
   assert.match(main,/File\[\] exportDirs = \{ appCtx.getCacheDir\(\), new File\(appCtx.getCacheDir\(\), "exports"\) \}/);
 });
+
+test('owner-approved signing baseline is exact, explicit and limited to v2.1.6',()=>{
+  const workflow=read('.github/workflows/build-apk.yml');
+  const verifier=read('scripts/VerifyApkUpgrade.java');
+  assert.match(workflow,/signing_transition:[\s\S]*?default: false/);
+  assert.match(workflow,/\[\[ "\$TAG" == "v2\.1\.6" && "\$PREVIOUS_TAG" == "v2\.1\.5" \]\]/);
+  assert.match(workflow,/\[\[ "\$PUBLISH_REQUESTED" == "true" && "\$BASELINE_APPROVED" != "true" \]\]/);
+  assert.match(verifier,/previous\.equals\(Set\.of\("5d8e3fa572c775d9fa333c241156442a23ddef8d10ac0263872eb06bcfca55ee"\)\)/);
+  assert.match(verifier,/candidate\.equals\(Set\.of\("cf339970fc4eb673e4450706e730deee18c5dcc9cf4f3a30b59fc132be1927e5"\)\)/);
+  assert.match(verifier,/else if \(!previous\.equals\(candidate\)\)/);
+  assert.match(workflow,/NON è un aggiornamento diretto/);
+});

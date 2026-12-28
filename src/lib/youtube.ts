@@ -190,9 +190,6 @@ export function failedYouTubeChannels(enabledIds:readonly string[],statuses:read
     return status?.ok?[]:[status??{feedId,ok:false,count:0,error:'Risposta del canale non disponibile.'}];
   });
 }
-export function shouldRetryYouTube(error:string|undefined):boolean{
-  return /\bHTTP\s+5\d{2}\b|timeout|timed? out|tempo scaduto/i.test(error??'');
-}
 /** Replace successful channels, retain the last cached videos on transient errors. */
 export function mergeYouTubeVideos(cached: YouTubeVideoItem[], articles: readonly Article[], enabledIds: readonly string[], failedIds: readonly string[]): YouTubeVideoItem[] {
   const enabled = new Set(enabledIds), failed = new Set(failedIds);

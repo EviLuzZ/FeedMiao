@@ -2,7 +2,7 @@ import { beginMeasuredRefresh, recordDiagnosticError } from '../lib/diagnosticCo
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchBatchFeeds } from '../lib/clientRss';
 import { formatFriendlyError } from '../lib/statusFormatting';
-import { loadCachedYouTubeVideos, mergeYouTubeVideos, saveCachedYouTubeVideos, failedYouTubeChannels, shouldRetryYouTube } from '../lib/youtube';
+import { loadCachedYouTubeVideos, mergeYouTubeVideos, saveCachedYouTubeVideos, failedYouTubeChannels } from '../lib/youtube';
 import type { FeedSource } from '../types/feed';
 
 /** One shared video cache across Oggi, Feed and the YouTube source page. */
@@ -44,19 +44,9 @@ export function useYouTubeContent(feeds: FeedSource[]) {
     setLoading(true);
     setLoadError(null);
     try {
-      let {articles, feedStatuses, fetchedAt} = await fetchBatchFeeds(enabled, force, running.controller.signal);
-      const initialFailures=failedYouTubeChannels(enabled.map(f=>f.id),feedStatuses??[]);
-      const retryIds=new Set(initialFailures.filter(s=>shouldRetryYouTube(s.error)).map(s=>s.feedId));
-      if(retryIds.size && !running.controller.signal.aborted){
-        // Retry only transient server failures, once. Never retry quota/permission errors.
-        await new Promise(resolve=>setTimeout(resolve,750));
-        if(running.controller.signal.aborted)return;
-        try{
-          const retry=await fetchBatchFeeds(enabled.filter(f=>retryIds.has(f.id)),true,running.controller.signal);
-          articles=[...articles,...retry.articles];
-          feedStatuses=[...(feedStatuses??[]).filter(s=>!retryIds.has(s.feedId)),...(retry.feedStatuses??[])];
-        }catch(error){if(running.controller.signal.aborted)return;recordDiagnosticError('youtube',error);}
-      }
+      // Native transport applies per-URL exponential backoff; avoid a second burst of
+      // identical requests after a 503. Keep the existing videos on failure.
+      const {articles, feedStatuses, fetchedAt} = await fetchBatchFeeds(enabled, force, running.controller.signal);
       if (request.current !== running || running.controller.signal.aborted) return;
       const failed = failedYouTubeChannels(enabled.map(f=>f.id),feedStatuses??[]);
       for(const status of failed)recordDiagnosticError('youtube',status.error);

@@ -19,10 +19,17 @@ export class ResourceCache<T> {
     this.bytes -= entry.weight;
     this.entries.delete(key);
   }
-  get(key:string): T|undefined {
+  peek(key:string):T|undefined {
+    const entry=this.entries.get(key);
+    if(!entry)return undefined;
+    if(entry.expires<=this.now()){this.remove(key);return undefined;}
+    return entry.value;
+  }
+  get(key:string,usable:(value:T)=>boolean=()=>true): T|undefined {
     const entry = this.entries.get(key);
     if (!entry) {this.misses++;return undefined;}
     if (entry.expires <= this.now()) { this.remove(key); this.misses++;return undefined; }
+    if(!usable(entry.value)){this.misses++;return undefined;}
     this.hits++;
     this.entries.delete(key);
     this.entries.set(key, entry);

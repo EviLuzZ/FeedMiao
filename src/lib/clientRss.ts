@@ -1,4 +1,4 @@
-import { diagnosticFetch, measureNativeRequest } from './diagnosticCounters';
+import { diagnosticFetch, measureNativeRequest, countForcedCacheBypass, countConditionalReuse } from './diagnosticCounters';
 import {
   isSafeHttpUrl,
   parseFeedDateToIso,
@@ -12,10 +12,15 @@ import {
 } from '../types/feed';
 import { API_BASE_URL, apiUrl } from './api';
 import { ResourceCache, SharedRequests } from './resourceBudget';
+import {RequestBackoff,RequestFailure} from './requestBackoff';
 
 interface NativeFetchResponse {
   ok: boolean;
   status?: number;
+  retryAfter?: string;
+  etag?: string;
+  lastModified?: string;
+  notModified?: boolean;
   finalUrl?: string;
   contentType?: string;
   text?: string;
@@ -26,6 +31,7 @@ interface SfogliaNativeGlobal {
   SfogliaNative?: {
     syncSystemBars?: (hex: string, dark: boolean) => void;
     fetchUrl?: (reqId: string, url: string, acceptHeader: string) => void;
+    fetchUrlConditional?: (reqId:string,url:string,acceptHeader:string,etag:string,lastModified:string)=>void;
     syncWidgetData?: (articlesJson: string, feedsJson: string) => void;
     clearWidgetArchive?: () => boolean;
     setWidgetTextSize?: (sizeId: string) => void;
@@ -54,14 +60,17 @@ const pendingNativeRequests = new Map<
   }
 >();
 
-type NativeText = {text:string; finalUrl:string; contentType:string};
+type NativeText = {text:string; finalUrl:string; contentType:string; etag?:string; lastModified?:string; notModified?:boolean};
+type FeedCacheEntry={articles:Article[];validatedAt:number;etag?:string;lastModified?:string};
+const nativeBackoff = new RequestBackoff();
 const nativeRequests = new SharedRequests<NativeText>(3, false, true);
 const batchRequests = new SharedRequests<BatchFeedResponse>(2, true, true);
 const articleRequests = new SharedRequests<FullArticleContent>(2, true, true);
 const ogRequests = new SharedRequests<string>(2, true, true);
-const localFeedCache = new ResourceCache<Article[]>(40, 3 * 1024 * 1024);
+const localFeedCache = new ResourceCache<FeedCacheEntry>(40, 3 * 1024 * 1024);
 const localArticleCache = new ResourceCache<FullArticleContent>(24, 2 * 1024 * 1024);
 const LOCAL_CACHE_TTL_MS = 3 * 60 * 1000;
+const FEED_VALIDATOR_TTL_MS=30*60*1000;
 const LOCAL_ARTICLE_TTL_MS = 15 * 60 * 1000;
 const NATIVE_FETCH_TIMEOUT_MS = 20_000;
 const HTML_ACCEPT = 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5';
@@ -102,14 +111,23 @@ export function hasNativeAndroidFetcher(): boolean {
   return typeof win.SfogliaNative?.fetchUrl === 'function';
 }
 
-export function nativeFetchText(url: string, acceptHeader: string, signal?:AbortSignal):Promise<NativeText> {
-  return nativeRequests.run(JSON.stringify([url.trim(),acceptHeader]),()=>measureNativeRequest(()=>performNativeFetchText(url,acceptHeader)),signal);
+export function nativeFetchText(url: string, acceptHeader: string, signal?:AbortSignal,validators?:Pick<FeedCacheEntry,'etag'|'lastModified'>):Promise<NativeText> {
+  const key=JSON.stringify([url.trim(),acceptHeader]);
+  const requestKey=JSON.stringify([key,validators?.etag||'',validators?.lastModified||'']);
+  return nativeRequests.run(requestKey,async()=>{
+    nativeBackoff.assertReady(key);
+    try{
+      const response=await measureNativeRequest(()=>performNativeFetchText(url,acceptHeader,validators));
+      nativeBackoff.success(key);
+      return response;
+    }catch(error){nativeBackoff.failure(key,error);throw error;}
+  },signal);
 }
-function performNativeFetchText(url:string,acceptHeader:string):Promise<NativeText> {
+function performNativeFetchText(url:string,acceptHeader:string,validators?:Pick<FeedCacheEntry,'etag'|'lastModified'>):Promise<NativeText> {
   if (typeof window !== 'undefined' && typeof window.FeedMiaoDesktop?.fetchUrl === 'function') {
     return window.FeedMiaoDesktop.fetchUrl(url, acceptHeader).then((res) => {
       if (!res || !res.ok || typeof res.text !== 'string') {
-        throw new Error(res?.error || 'Impossibile caricare il sito.');
+        throw new RequestFailure(res?.status&&res.status>=400?'HTTP '+res.status:res?.error || 'Impossibile caricare il sito.',res?.status,res?.retryAfter);
       }
       return {
         text: res.text,
@@ -137,20 +155,23 @@ function performNativeFetchText(url:string,acceptHeader:string):Promise<NativeTe
     pendingNativeRequests.set(reqId, {
       timer,
       resolve: (res) => {
-        if (!res.ok || typeof res.text !== 'string') {
-          reject(new Error(res.error || 'Impossibile caricare il sito.'));
+        if (!res.ok || (!res.notModified && typeof res.text !== 'string')) {
+          reject(new RequestFailure(res.status&&res.status>=400?'HTTP '+res.status:res.error || 'Impossibile caricare il sito.',res.status,res.retryAfter));
           return;
         }
         resolve({
-          text: res.text,
+          text: res.text || '',
           finalUrl: res.finalUrl || url,
           contentType: res.contentType || '',
+          notModified:res.notModified===true,etag:res.etag,lastModified:res.lastModified,
         });
       },
     });
 
     try {
-      bridge.fetchUrl(reqId, url, acceptHeader);
+      if(bridge.fetchUrlConditional && (validators?.etag||validators?.lastModified))
+        bridge.fetchUrlConditional(reqId,url,acceptHeader,validators.etag||'',validators.lastModified||'');
+      else bridge.fetchUrl(reqId, url, acceptHeader);
     } catch (err) {
       pendingNativeRequests.delete(reqId);
       clearTimeout(timer);
@@ -630,37 +651,31 @@ async function fetchBatchFeedsNatively(
   const generation = cacheGeneration;
   const results = await Promise.allSettled(
     feeds.slice(0, 30).map(async (f) => {
-      const cacheKey = f.url.trim();
-      const cached = localFeedCache.get(cacheKey);
-      if (!forceRefresh && cached) {
-        return {
-          feedId: f.id,
-          articles: cached.map((art) => ({
-            ...art,
-            feedId: f.id,
-            sourceName: f.name || art.sourceName,
-            category: f.category,
-            faviconUrl: f.faviconUrl || art.faviconUrl,
-          })),
-        };
-      }
-
-      const { text, finalUrl } = await nativeFetchText(
-        f.url,
-        'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5', signal
-      );
+      // Include metadata affecting parsed links and article ownership in the cache key.
+      const cacheKey = JSON.stringify([f.url.trim(),f.id,f.name,f.siteUrl,f.category,f.faviconUrl]);
+      if(forceRefresh)countForcedCacheBypass();
+      const cached = forceRefresh ? undefined : localFeedCache.get(cacheKey,e=>Date.now()-e.validatedAt<LOCAL_CACHE_TTL_MS);
+      if (cached) return {feedId:f.id,articles:cached.articles};
+      const previous=localFeedCache.peek(cacheKey);
+      const response=await nativeFetchText(f.url,
+        'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5',signal,
+        previous?{etag:previous.etag,lastModified:previous.lastModified}:undefined);
       if (signal?.aborted) throw new DOMException('Annullato','AbortError');
-
-      const parsed = parseFeedXml(text, finalUrl, {
-        feedId: f.id,
-        sourceName: f.name,
-        siteUrl: f.siteUrl,
-        category: f.category,
-        faviconUrl: f.faviconUrl,
-      });
-
-      if (generation === cacheGeneration) localFeedCache.set(cacheKey,parsed.articles,LOCAL_CACHE_TTL_MS,articleWeight(parsed.articles));
-      return { feedId: f.id, articles: parsed.articles };
+      let entry:FeedCacheEntry;
+      if(response.notModified){
+        if(!previous)throw new Error('HTTP 304 senza contenuti precedenti.');
+        countConditionalReuse();
+        entry={...previous,validatedAt:Date.now()};
+      }else{
+        const parsed = parseFeedXml(response.text, response.finalUrl, {
+          feedId:f.id,sourceName:f.name,siteUrl:f.siteUrl,category:f.category,faviconUrl:f.faviconUrl,
+        });
+        // Validators are scoped to the exact resource that returned them.
+        const sameResource=new URL(f.url).href===new URL(response.finalUrl).href;
+        entry={articles:parsed.articles,validatedAt:Date.now(),etag:sameResource?response.etag:undefined,lastModified:sameResource?response.lastModified:undefined};
+      }
+      if(generation===cacheGeneration)localFeedCache.set(cacheKey,entry,FEED_VALIDATOR_TTL_MS,articleWeight(entry.articles)+512);
+      return {feedId:f.id,articles:entry.articles};
     })
   );
 
@@ -1614,6 +1629,13 @@ export function clearTemporaryNetworkCaches() {
   localFeedCache.clear();
   localArticleCache.clear();
   ogImageMemoryCache.clear();
+}
+/** Release disposable reader assets under OS memory pressure; keep feeds and saved content. */
+export function trimReaderCaches(){
+  cacheGeneration++;
+  localArticleCache.clear();
+  ogImageMemoryCache.clear();
+  localFeedCache.prune();
 }
 export function pruneTemporaryNetworkCaches() {
   localFeedCache.prune();

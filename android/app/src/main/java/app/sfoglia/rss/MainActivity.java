@@ -318,6 +318,16 @@ public class MainActivity extends BridgeActivity {
         super.onPause();
     }
 
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+            && getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().evaluateJavascript(
+                "window.dispatchEvent(new Event('feedmiao-memory-pressure'));", null);
+        }
+    }
+
     private void ensureNotificationChannel() {
         ensureNotificationChannel(this);
     }
@@ -1649,6 +1659,8 @@ public class MainActivity extends BridgeActivity {
                         result.put("ok", false);
                         result.put("status", status);
                         result.put("error", "Il sito ha risposto con stato HTTP " + status + ".");
+                        String retryAfter = conn.getHeaderField("Retry-After");
+                        if (retryAfter != null && retryAfter.length() <= 100) result.put("retryAfter", retryAfter);
                         return result;
                     }
 
@@ -1689,7 +1701,7 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ex) {
             try {
                 result.put("ok", false);
-                String msg = ex.getMessage();
+                String msg = ex instanceof java.net.SocketTimeoutException ? "Tempo scaduto durante il caricamento del sito." : ex.getMessage();
                 result.put(
                     "error",
                     (msg != null && !msg.trim().isEmpty())
@@ -2253,6 +2265,25 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void fetchUrlConditional(String reqId, String url, String acceptHeader, String etag, String lastModified) {
+            if (reqId == null || !REQ_ID_PATTERN.matcher(reqId).matches()) return;
+            ExecutorService exec = fetchExecutor;
+            if (exec == null || exec.isShutdown()) {
+                JSONObject err = new JSONObject();
+                try { err.put("ok", false); err.put("error", "Servizio di rete non disponibile."); } catch (Exception ignored) {}
+                deliverFetchResult(reqId, err);
+                return;
+            }
+            String safeEtag = safeValidator(etag);
+            String safeModified = safeValidator(lastModified);
+            exec.execute(() -> deliverFetchResult(reqId, performConditionalFetch(url, acceptHeader, safeEtag, safeModified)));
+        }
+
+        private String safeValidator(String value) {
+            return value != null && value.length() <= 512 && !value.contains("\r") && !value.contains("\n") ? value : null;
+        }
+
+        @JavascriptInterface
         public void syncWidgetData(String articlesJson, String feedsJson) {
             android.content.Context appCtx = getApplicationContext();
             FeedWidgetStore.saveFromWeb(appCtx, articlesJson, feedsJson);
@@ -2681,6 +2712,7 @@ public class MainActivity extends BridgeActivity {
                 Runtime runtime = Runtime.getRuntime();
                 result.put("appProcessPssBytes", ((long) info.getTotalPss()) * 1024L);
                 result.put("javaHeapUsedBytes", Math.max(0L, runtime.totalMemory() - runtime.freeMemory()));
+                result.put("nativeHeapAllocatedBytes", android.os.Debug.getNativeHeapAllocatedSize());
             } catch (Exception ignored) {
                 // Best-effort system estimate.
             }

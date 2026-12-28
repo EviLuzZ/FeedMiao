@@ -157,7 +157,7 @@ import {
 } from './lib/telegram';
 import {
   clearNativeWidgetArchive,
-  clearTemporaryNetworkCaches, pruneTemporaryNetworkCaches,
+  clearTemporaryNetworkCaches, pruneTemporaryNetworkCaches, trimReaderCaches,
   consumePendingNativeWidgetAction,
   consumePendingNativeWidgetMutations,
   fetchBatchFeeds,
@@ -742,6 +742,7 @@ export default function App() {
               okUpdates[st.feedId] = nowIso;
             } else if (st.error) {
               recordDiagnosticError('rss',st.error);
+              if(st.error.startsWith('Aggiornamento sospeso temporaneamente'))continue;
               const failedFeed = enabledFeeds.find((f) => f.id === st.feedId);
               logAppError({
                 source: 'rss',
@@ -1198,11 +1199,11 @@ export default function App() {
     const intervalMs = minutes * 60 * 1000;
     const refreshNews = () => {
       lastForegroundRefreshRef.current = Date.now();
-      if (enabledFeeds.length) void fetchAllFeeds(true, true);
+      if (enabledFeeds.length) void fetchAllFeeds(false, true);
       if (telegramChannelsRef.current.some((c) => c.enabled)) {
         void fetchTelegramChannels(true);
       }
-      if (enabledYouTubeCount) void refreshYouTube(true);
+      if (enabledYouTubeCount) void refreshYouTube(false);
     };
     let timer:number|undefined;
     const schedule=()=>{
@@ -1220,14 +1221,20 @@ export default function App() {
     };
     function tick(){
       if(document.visibilityState!=='visible')return;
-      refreshNews();
-      checkAmazon();
+      // A manual refresh after this timer was scheduled must not trigger another cycle.
+      if(Date.now()-lastForegroundRefreshRef.current>=intervalMs){
+        if(navigator.onLine!==false)refreshNews();
+        else lastForegroundRefreshRef.current=Date.now();
+      }
+      if(navigator.onLine!==false)checkAmazon();
       schedule();
     }
     const handleVisibility=()=>{
       if(document.visibilityState==='visible'){
-        if(Date.now()-lastForegroundRefreshRef.current>=intervalMs)refreshNews();
-        checkAmazon();
+        if(navigator.onLine!==false){
+          if(Date.now()-lastForegroundRefreshRef.current>=intervalMs)refreshNews();
+          checkAmazon();
+        }
       }
       schedule();
     };
@@ -1263,7 +1270,8 @@ export default function App() {
   useEffect(()=>{
     const onVisibility=()=>{if(document.visibilityState!=='visible')pruneTemporaryNetworkCaches();};
     document.addEventListener('visibilitychange',onVisibility);
-    return()=>document.removeEventListener('visibilitychange',onVisibility);
+    window.addEventListener('feedmiao-memory-pressure',trimReaderCaches);
+    return()=>{document.removeEventListener('visibilitychange',onVisibility);window.removeEventListener('feedmiao-memory-pressure',trimReaderCaches);};
   },[]);
 
   // Keep Android home screen widget updated without wiping cached items during cold-start loading

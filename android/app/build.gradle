@@ -75,6 +75,10 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+    // The isolated recovery test has no reason to request APK installation.
+    if (project.hasProperty("feedmiaoMigrationPreview")) {
+        sourceSets.release.manifest.srcFile 'src/migrationPreview/AndroidManifest.xml'
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21

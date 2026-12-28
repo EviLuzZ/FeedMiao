@@ -680,7 +680,8 @@ public class MainActivity extends BridgeActivity {
                 String scheme = uri.getScheme();
                 if (
                     scheme == null ||
-                    (!scheme.equalsIgnoreCase("https") && !scheme.equalsIgnoreCase("http")) ||
+                    !scheme.equalsIgnoreCase("https") || uri.getRawUserInfo() != null ||
+                    (uri.getPort() != -1 && uri.getPort() != 443) ||
                     !isAllowedAmazonHost(uri.getHost())
                 ) {
                     JSONObject err = new JSONObject();
@@ -767,6 +768,7 @@ public class MainActivity extends BridgeActivity {
             settings.setAllowFileAccess(false);
             settings.setAllowContentAccess(false);
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) settings.setSafeBrowsingEnabled(true);
             settings.setUserAgentString(AMAZON_MOBILE_UA);
             CookieManager.getInstance().setAcceptCookie(true);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -858,7 +860,9 @@ public class MainActivity extends BridgeActivity {
                         String scheme = target.getScheme();
                         if (
                             scheme != null &&
-                            (scheme.equalsIgnoreCase("https") || scheme.equalsIgnoreCase("http")) &&
+                            scheme.equalsIgnoreCase("https") &&
+                            target.getUserInfo() == null &&
+                            (target.getPort() == -1 || target.getPort() == 443) &&
                             isAllowedAmazonHost(target.getHost())
                         ) {
                             return false;
@@ -872,6 +876,21 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public void onPageFinished(WebView view, String loadedUrl) {
                     if (resolved[0] || dialogClosed[0] || loadedUrl == null) return;
+                    Uri loaded = Uri.parse(loadedUrl);
+                    if (!"https".equalsIgnoreCase(loaded.getScheme()) || loaded.getUserInfo() != null ||
+                        (loaded.getPort() != -1 && loaded.getPort() != 443) || !isAllowedAmazonHost(loaded.getHost())) {
+                        view.stopLoading();
+                        resolved[0] = true;
+                        dialog.dismiss();
+                        activeAmazonVerifyDialog = null;
+                        JSONObject blocked = new JSONObject();
+                        try {
+                            blocked.put("ok", false);
+                            blocked.put("error", "Pagina di verifica Amazon non consentita.");
+                        } catch (Exception ignored) {}
+                        deliverAmazonVerifyResult(reqId, blocked);
+                        return;
+                    }
                     progress.setVisibility(View.GONE);
                     currentLoadedUrl[0] = loadedUrl;
                     try {
@@ -888,9 +907,8 @@ public class MainActivity extends BridgeActivity {
                     }
                     final String probeJs =
                         "(function(){try{" +
-                        "var h=document.documentElement?document.documentElement.outerHTML:'';" +
-                        "var lh=h.slice(0,60000).toLowerCase();" +
-                        "var hasCaptcha=lh.indexOf('validatecaptcha')>=0||lh.indexOf('digita i caratteri')>=0||lh.indexOf('type the characters')>=0;" +
+                        "var lh=(document.body?document.body.textContent:'').slice(0,60000).toLowerCase();" +
+                        "var hasCaptcha=!!document.querySelector('form[action*=\"validateCaptcha\"],img[src*=\"captcha\"]')||lh.indexOf('digita i caratteri')>=0||lh.indexOf('type the characters')>=0;" +
                         "if(hasCaptcha){return JSON.stringify({state:'captcha'});}" +
                         "var hasProduct=!!(document.querySelector('#productTitle, #title, #titleSection, #corePriceDisplay_desktop_feature_div, #corePriceDisplay_mobile_feature_div, #corePrice_mobile_feature_div'));" +
                         "if(!hasProduct){return JSON.stringify({state:'other'});}" +
@@ -1007,9 +1025,8 @@ public class MainActivity extends BridgeActivity {
                         "bodyParts+='<div id=\"corePriceDisplay_desktop_feature_div\" data-fm-verified=\"1\"><span class=\"priceToPay\"><span class=\"a-offscreen\">'+escHtml(matchedPrice)+'</span></span>'+(matchedList?'<span class=\"basisPrice\"><span class=\"a-offscreen\">'+escHtml(matchedList)+'</span></span>':'')+'</div>';" +
                         "if(matchedAvail){bodyParts+='<div id=\"availability\">'+escHtml(matchedAvail)+'</div>';}" +
                         "var compactHtml='<!DOCTYPE html><html><head>'+headMeta+'</head><body>'+bodyParts+'</body></html>';" +
-                        "if(matchedTitle&&matchedImg){return JSON.stringify({state:'solved',html:compactHtml});}" +
-                        "var merged=compactHtml+h.slice(0,Math.max(0,900000-compactHtml.length));" +
-                        "return JSON.stringify({state:'solved',html:merged});" +
+                        // Missing title/image are handled by the product parser; never return the entire page.
+                        "return JSON.stringify({state:'solved',html:compactHtml});" +
                         "}" +
                         "return JSON.stringify({state:'other'});" +
                         "}catch(e){return JSON.stringify({state:'error'});}})()";
@@ -1017,8 +1034,9 @@ public class MainActivity extends BridgeActivity {
                         if (resolved[0] || dialogClosed[0] || isFinishing() || isDestroyed() || !dialog.isShowing()) {
                             return;
                         }
+                        if (!loadedUrl.equals(view.getUrl())) return;
                         view.evaluateJavascript(probeJs, raw -> {
-                            if (resolved[0] || dialogClosed[0] || raw == null) return;
+                            if (resolved[0] || dialogClosed[0] || raw == null || !loadedUrl.equals(view.getUrl())) return;
                             try {
                                 String decoded = new JSONObject("{\"v\":" + raw + "}").getString("v");
                                 JSONObject stateObj = new JSONObject(decoded);
@@ -1630,7 +1648,9 @@ public class MainActivity extends BridgeActivity {
                     if (isAllowedAmazonHost(currentUrl.getHost())) {
                         conn.setRequestProperty("User-Agent", AMAZON_MOBILE_UA);
                         try {
-                            String amzCookies = CookieManager.getInstance().getCookie(currentUrl.toString());
+                            // Do not attach WebView session cookies to plaintext requests.
+                            String amzCookies = "https".equalsIgnoreCase(currentUrl.getProtocol())
+                                ? CookieManager.getInstance().getCookie(currentUrl.toString()) : null;
                             if (amzCookies != null && !amzCookies.isEmpty()) {
                                 conn.setRequestProperty("Cookie", amzCookies);
                             }
@@ -1875,7 +1895,23 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private boolean isInAppInstallerEnabled() {
+        // Non-production builds must never invoke the package installer.
+        return "app.sfoglia.rss".equals(getPackageName())
+            && (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0;
+    }
+
+    private JSONObject installerDisabledResult() {
+        JSONObject res = new JSONObject();
+        try {
+            res.put("ok", false);
+            res.put("error", "Installazione aggiornamenti non disponibile in questa build.");
+        } catch (Exception ignored) {}
+        return res;
+    }
+
     private boolean canInstallUnknownApps() {
+        if (!isInAppInstallerEnabled()) return false;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return true;
         }
@@ -1887,6 +1923,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private boolean openUnknownSourcesSettingsScreen() {
+        if (!isInAppInstallerEnabled()) return false;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return true;
         }
@@ -2062,6 +2099,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private boolean launchApkInstaller(File apkFile) {
+        if (!isInAppInstallerEnabled()) return false;
         if (!hasValidApkHeader(apkFile)) {
             return false;
         }
@@ -2086,6 +2124,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private JSONObject performSafeApkDownload(String reqId, String initialUrl, String requestedFileName) {
+        if (!isInAppInstallerEnabled()) return installerDisabledResult();
         JSONObject result = new JSONObject();
         File partFile = null;
         try {
@@ -2511,6 +2550,10 @@ public class MainActivity extends BridgeActivity {
             if (reqId == null || !REQ_ID_PATTERN.matcher(reqId).matches()) {
                 return;
             }
+            if (!isInAppInstallerEnabled()) {
+                deliverUpdateResult(reqId, installerDisabledResult());
+                return;
+            }
             ExecutorService exec = fetchExecutor;
             if (exec == null || exec.isShutdown()) {
                 JSONObject err = new JSONObject();
@@ -2543,6 +2586,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public String installCachedApk(String fileName) {
+            if (!isInAppInstallerEnabled()) return installerDisabledResult().toString();
             if (!updateInProgress.compareAndSet(false, true)) return updateBusyResult().toString();
             JSONObject res = new JSONObject();
             try {

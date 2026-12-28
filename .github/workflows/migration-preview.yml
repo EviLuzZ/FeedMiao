@@ -81,6 +81,11 @@ jobs:
           BADGING=$("$AAPT" dump badging "$APK")
           grep -q "^package: name='app.sfoglia.rss.migration' versionCode='90' versionName='2.1.6-migration'" <<< "$BADGING"
           if grep -q "^application-debuggable" <<< "$BADGING"; then exit 1; fi
+          PERMISSIONS=$("$AAPT" dump permissions "$APK")
+          if grep -q 'android.permission.REQUEST_INSTALL_PACKAGES' <<< "$PERMISSIONS"; then
+            echo "::error::Migration rehearsal must not request installer privileges."
+            exit 1
+          fi
           "$APKSIGNER" verify --verbose --print-certs "$APK"
           mkdir -p migration-out
           cp "$APK" migration-out/FeedMiao-2.1.6-migrazione.apk

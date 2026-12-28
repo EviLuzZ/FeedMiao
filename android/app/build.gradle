@@ -22,8 +22,8 @@ android {
         applicationId "app.sfoglia.rss"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 89
-        versionName "2.1.5"
+        versionCode 90
+        versionName "2.1.6"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -33,14 +33,7 @@ android {
     }
     signingConfigs {
         debug {
-            // CI uses the exact restored production debug keystore, never an implicit new key.
-            def sharedDebugStore = System.getenv("ANDROID_DEBUG_KEYSTORE_PATH")
-            if (sharedDebugStore) {
-                storeFile file(sharedDebugStore)
-                storePassword "android"
-                keyAlias "androiddebugkey"
-                keyPassword "android"
-            }
+            // Debug keys are for validation only, never for public releases.
         }
         release {
             if (hasReleaseSigning) {
@@ -64,12 +57,27 @@ android {
             }
         }
         release {
+            debuggable false
+            // A restore rehearsal never replaces the existing app and is never a public release.
+            if (project.hasProperty("feedmiaoMigrationPreview")) {
+                if (!hasReleaseSigning) {
+                    throw new GradleException("The migration preview must be signed with a dedicated test key.")
+                }
+                applicationIdSuffix ".migration"
+                versionNameSuffix "-migration"
+                resValue "string", "app_name", "FeedMiao Migrazione"
+                resValue "string", "title_activity_main", "FeedMiao Migrazione"
+            }
             if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
             }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+    }
+    // The isolated recovery test has no reason to request APK installation.
+    if (project.hasProperty("feedmiaoMigrationPreview")) {
+        sourceSets.release.manifest.srcFile 'src/migrationPreview/AndroidManifest.xml'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21

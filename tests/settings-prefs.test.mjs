@@ -31,7 +31,7 @@ test('settings search covers all 11 categories and submenu items with accent-ins
   assert.ok(densityHits.some((h) => h.target === 'reading'));
 
   const opmlHits = searchSettingsCatalog('opml');
-  assert.ok(opmlHits.some((h) => h.target === 'dataPrivacy'));
+  assert.ok(opmlHits.some((h) => h.target === 'cloud' && h.anchorId === 'account-backup'));
 
   const cacheHits = searchSettingsCatalog('cache');
   assert.ok(cacheHits.some((h) => h.target === 'dataPrivacy'));
@@ -97,7 +97,13 @@ test('settings search covers all 11 categories and submenu items with accent-ins
 test('separates foreground refresh, background, app updates and local statistics', () => {
   assert.ok(searchSettingsCatalog('aggiornamento automatico').some(h => h.target === 'feedPreferences'));
   assert.ok(searchSettingsCatalog('aggiornamento app').some(h => h.target === 'updates'));
-  assert.ok(searchSettingsCatalog('azzera statistiche').some(h => h.target === 'dataPrivacy'));
+  assert.ok(searchSettingsCatalog('azzera statistiche').some(h => h.target === 'about'));
   assert.ok(searchSettingsCatalog('canali youtube').some(h => h.target === 'sources' && h.sourceTab === 'youtube'));
   assert.ok(searchSettingsCatalog('prodotti amazon').some(h => h.target === 'sources' && h.sourceTab === 'amazon'));
+});
+
+test('backup and privacy search results reach the new account and assistance anchors',()=>{
+  assert.ok(searchSettingsCatalog('backup').some(h=>h.target==='cloud'&&h.anchorId==='account-backup'));
+  assert.ok(searchSettingsCatalog('privacy').some(h=>h.target==='about'&&h.anchorId==='privacy-policy'));
+  assert.ok(searchSettingsCatalog('azzera statistiche').some(h=>h.target==='about'&&h.anchorId==='reading-tracking'));
 });

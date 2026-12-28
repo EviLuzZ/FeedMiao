@@ -1,51 +1,88 @@
-import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
 import {ImageDown,Loader2,ImageOff} from 'lucide-react';
 import {fetchArticleOgImage} from '../lib/clientRss';
+import {automaticCoverBudget} from '../lib/coverRecovery';
+import {recordCoverOutcome} from '../lib/diagnosticCounters';
 import {isSafeHttpUrl} from '../types/feed';
 
 const manualCoverLoads=new Set<string>();
-export function clearManualCoverLoads(){manualCoverLoads.clear();}
+export function clearManualCoverLoads(){manualCoverLoads.clear();automaticCoverBudget.clear();}
 function rememberCover(key:string){
   if(!key)return;
   manualCoverLoads.delete(key);manualCoverLoads.add(key);
   if(manualCoverLoads.size>300){const first=manualCoverLoads.values().next().value;if(first)manualCoverLoads.delete(first);}
 }
 
-/** Never requests the HTML of an article merely to fill a missing cover.
- * Known pictures use native lazy loading; missing covers are discovered only
- * after a deliberate tap, even with automatic images enabled.
- */
+/** Native lazy image rendering plus bounded, visible RSS metadata recovery.
+ * On-demand / restricted networks never trigger automatic HTML lookups. */
 export function ArticleCover({src,link,title,autoLoad,allowDiscovery=false,onOpen,href,onResolved,className,fallback,overlay}:{
  src?:string;link?:string;title:string;autoLoad:boolean;allowDiscovery?:boolean;onOpen?:()=>void;href?:string;onResolved?:(url:string)=>void;className:string;fallback:ReactNode;overlay?:ReactNode;
 }) {
   const [discovered,setDiscovered]=useState('');
   const manualKey=link||href||src||'';
   const [manual,setManual]=useState(()=>manualCoverLoads.has(manualKey));
-  const [failedSrc,setFailedSrc]=useState('');
+  const [failedUrls,setFailedUrls]=useState<string[]>([]);
   const [lookup,setLookup]=useState<'idle'|'loading'|'missing'>('idle');
-  const controller=useRef<AbortController|null>(null);
-  useEffect(()=>()=>controller.current?.abort(),[]);
-  const candidate=src&&isSafeHttpUrl(src)?src:discovered;
-  const safe=candidate&&candidate!==failedSrc?candidate:'';
-  const canDiscover=allowDiscovery&&Boolean(link&&isSafeHttpUrl(link))&&!candidate;
-  const request=async()=>{
-    rememberCover(manualKey);
-    setManual(true);
-    if(!canDiscover||!link||lookup==='loading')return;
-    controller.current?.abort();
-    const pending=new AbortController();controller.current=pending;
-    setLookup('loading');
+  const controller=useRef<{pending:AbortController;automatic:boolean}|null>(null);
+  const automaticAttempts=useRef(0);
+  const resolved=useRef('');
+  const trigger=useRef<HTMLButtonElement|null>(null);
+  useEffect(()=>()=>{controller.current?.pending.abort();controller.current=null;},[]);
+  useEffect(()=>{
+    if(!autoLoad&&controller.current?.automatic){
+      controller.current.pending.abort();controller.current=null;setLookup('idle');
+    }
+  },[autoLoad]);
+  const primary=src&&isSafeHttpUrl(src)?src:'';
+  const safe=[discovered,primary].find(candidate=>candidate&&!failedUrls.includes(candidate))||'';
+  const canDiscover=allowDiscovery&&Boolean(link&&isSafeHttpUrl(link))&&!safe;
+  const request=useCallback(async(automatic=false)=>{
+    if(!automatic){rememberCover(manualKey);setManual(true);}
+    if(!canDiscover||!link||controller.current)return;
+    if(automatic){
+      if(automaticAttempts.current>=2||!automaticCoverBudget.reserve(link)){recordCoverOutcome(link,'budgetSkipped');return;}
+      automaticAttempts.current++;
+    }
+    const pending=new AbortController();controller.current={pending,automatic};
+    setLookup('loading');recordCoverOutcome(link,'lookup');
     try{
-      const found=await fetchArticleOgImage(link,pending.signal);
+      const found=await fetchArticleOgImage(link,pending.signal,failedUrls);
       if(pending.signal.aborted)return;
-      if(found){setDiscovered(found);setLookup('idle');onResolved?.(found);}
-      else setLookup('missing');
-    }catch{if(!pending.signal.aborted)setLookup('missing');}
+      if(found){setDiscovered(found);setLookup('idle');}
+      else {setLookup('missing');recordCoverOutcome(link,'missing');}
+    }catch{if(!pending.signal.aborted){setLookup('missing');recordCoverOutcome(link,'missing');}}
+    finally{if(controller.current?.pending===pending)controller.current=null;}
+  },[canDiscover,link,manualKey,failedUrls]);
+  useEffect(()=>{
+    const node=trigger.current;
+    if(!autoLoad||!canDiscover||lookup!=='idle'||!node||automaticAttempts.current>=2||typeof IntersectionObserver==='undefined')return;
+    const observer=new IntersectionObserver(entries=>{
+      if(entries.some(entry=>entry.isIntersecting)&&document.visibilityState==='visible'){
+        observer.disconnect();void request(true);
+      }
+    },{threshold:0.15});
+    observer.observe(node);return()=>observer.disconnect();
+  },[autoLoad,canDiscover,lookup,request]);
+  const fail=(url:string)=>{
+    recordCoverOutcome(link||href||url,'failed');
+    setFailedUrls(prev=>prev.includes(url)?prev:[...prev.slice(-5),url]);
+    setLookup('idle');
   };
-  if((safe&&!autoLoad&&!manual)||(canDiscover&&lookup!=='missing')){
-    return <button type="button" data-no-article-gesture onClick={()=>void request()} disabled={lookup==='loading'} aria-label={'Carica immagine: '+title} className={className+' flex flex-col gap-1 items-center justify-center bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-amethyst'}>{lookup==='loading'?<Loader2 className="w-5 h-5 animate-spin"/>:<ImageDown className="w-5 h-5"/>}<span className="text-[10px]">{lookup==='loading'?'Caricamento…':'Carica'}</span></button>;
+  const retry=()=>{
+    if(lookup==='missing'&&primary&&failedUrls.includes(primary)){
+      // Explicit tap may retry a transiently failed primary image; never loop automatically.
+      rememberCover(manualKey);setManual(true);setFailedUrls([]);setDiscovered('');setLookup('idle');
+    }else void request();
+  };
+  if((safe&&!autoLoad&&!manual)||canDiscover){
+    return <button ref={trigger} type="button" data-no-article-gesture onClick={retry} disabled={lookup==='loading'} aria-label={'Carica immagine: '+title} className={className+' flex flex-col gap-1 items-center justify-center bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-amethyst'}>{lookup==='loading'?<Loader2 className="w-5 h-5 animate-spin"/>:lookup==='missing'?<ImageOff className="w-5 h-5"/>:<ImageDown className="w-5 h-5"/>}<span className="text-[10px]">{lookup==='loading'?'Caricamento…':lookup==='missing'?'Riprova':'Carica'}</span></button>;
   }
-  const content=safe?<><img src={safe} alt="" loading={manual?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer" className="w-full h-full object-cover" onError={()=>setFailedSrc(candidate)}/>{overlay}</>:<span className="flex items-center justify-center w-full h-full bg-pal-lilac/30 dark:bg-pal-amethyst/10">{lookup==='missing'?<ImageOff className="w-5 h-5 text-pal-muted" aria-label="Immagine non disponibile"/>:fallback}{overlay}</span>;
+  const content=safe?<><img key={safe} src={safe} alt="" loading={manual?'eager':'lazy'} decoding="async" referrerPolicy="no-referrer" className="w-full h-full object-cover" onError={()=>fail(safe)} onLoad={event=>{
+      if(event.currentTarget.naturalWidth<16||event.currentTarget.naturalHeight<16){fail(safe);return;}
+      recordCoverOutcome(link||href||safe,'loaded');
+      // Keep old RSS image until the alternative has actually loaded.
+      if(discovered===safe&&resolved.current!==safe){resolved.current=safe;recordCoverOutcome(link||safe,'recovered');onResolved?.(safe);}
+    }}/>{overlay}</>:<span className="flex items-center justify-center w-full h-full bg-pal-lilac/30 dark:bg-pal-amethyst/10">{fallback}{overlay}</span>;
   if(href&&isSafeHttpUrl(href))return <a href={href} target="_blank" rel="noopener noreferrer" aria-label={title} className={className+' relative block'}>{content}</a>;
   if(onOpen)return <button type="button" onClick={onOpen} aria-label={title} className={className+' relative'}>{content}</button>;
   return <div className={className+' relative'}>{content}</div>;

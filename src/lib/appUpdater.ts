@@ -1,4 +1,4 @@
-import { APP_VERSION, DEFAULT_GITHUB_REPO } from './appInfo.ts';
+import { APP_VERSION, DEFAULT_GITHUB_REPO, IS_MIGRATION_PREVIEW } from './appInfo.ts';
 
 const STORAGE_REPO_KEY = 'feedmiao-github-repo-v1';
 const STORAGE_LAST_CHECK_KEY = 'feedmiao-update-check-v1';
@@ -179,12 +179,21 @@ export function isTrustedGitHubUrl(raw: string): boolean {
       host === 'github.com' ||
       host === 'api.github.com' ||
       host === 'objects.githubusercontent.com' ||
-      host === 'release-assets.githubusercontent.com' ||
-      host.endsWith('.githubusercontent.com')
+      host === 'release-assets.githubusercontent.com'
     );
   } catch {
     return false;
   }
+}
+
+export function isStableGitHubApkUrl(raw: string, repo?: string, tag?: string, name?: string): boolean {
+  if (!isTrustedGitHubUrl(raw)) return false;
+  const url = new URL(raw);
+  if (url.hostname !== 'github.com' || url.search || url.hash) return false;
+  const match = url.pathname.match(/^\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/releases\/download\/(v?[0-9]+\.[0-9]+\.[0-9]+)\/([A-Za-z0-9._-]{1,80}\.apk)$/);
+  if (!match || !normalizeGitHubRepo(match[1])) return false;
+  return (!repo || match[1].toLowerCase() === repo.toLowerCase()) &&
+    (!tag || match[2] === tag) && (!name || match[3] === name);
 }
 
 export function buildGitHubReleasesPageUrl(repo: string): string | null {
@@ -237,6 +246,7 @@ export function saveGitHubRepo(raw: string): string | null {
 }
 
 export function getCachedUpdateCheck(expectedRepo?: string): UpdateCheckResult | null {
+  if (IS_MIGRATION_PREVIEW) return null;
   if (typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(STORAGE_LAST_CHECK_KEY);
@@ -252,7 +262,7 @@ export function getCachedUpdateCheck(expectedRepo?: string): UpdateCheckResult |
     const currentVersion = getEffectiveInstalledVersion();
     if (parsed.release) {
       if (!isStableReleaseTag(parsed.release.tagName) || !parsed.release.apkUrl ||
-          !isTrustedGitHubUrl(parsed.release.apkUrl) || !parsed.release.apkName ||
+          !isStableGitHubApkUrl(parsed.release.apkUrl, parsed.repo, parsed.release.tagName, parsed.release.apkName ?? undefined) || !parsed.release.apkName ||
           !SAFE_APK_NAME_REGEX.test(parsed.release.apkName)) return null;
       const hasNewer = compareSemver(parsed.release.version, currentVersion) > 0;
       return {
@@ -277,6 +287,7 @@ export function saveCachedUpdateCheck(result: UpdateCheckResult): void {
 }
 
 export function shouldAutoCheckUpdates(repo: string): boolean {
+  if (IS_MIGRATION_PREVIEW) return false;
   if (!normalizeGitHubRepo(repo)) return false;
   const cached = getCachedUpdateCheck(repo);
   if (!cached) return true;
@@ -362,7 +373,7 @@ function parseReleasePayload(repo: string, raw: RawGitHubRelease): GitHubRelease
     })
     .filter(
       (a) =>
-        SAFE_APK_NAME_REGEX.test(a.name) && isTrustedGitHubUrl(a.url)
+        SAFE_APK_NAME_REGEX.test(a.name) && isStableGitHubApkUrl(a.url, repo, tagName, a.name)
     );
 
   const chosenApk =
@@ -389,6 +400,7 @@ export async function checkGitHubUpdate(
   rawRepo: string,
   signal?: AbortSignal
 ): Promise<UpdateCheckResult> {
+  if (IS_MIGRATION_PREVIEW) throw new Error('Aggiornamenti disattivati nella copia di migrazione.');
   const repo = normalizeGitHubRepo(rawRepo);
   if (!repo) {
     throw new Error('Inserisci un repository GitHub valido nel formato utente/repository.');
@@ -473,12 +485,14 @@ export async function checkGitHubUpdate(
 }
 
 export function canInstallNativeUpdate(): boolean {
+  if (IS_MIGRATION_PREVIEW) return false;
   if (typeof window === 'undefined') return false;
   const win = window as unknown as SfogliaUpdateBridgeGlobal;
   return typeof win.SfogliaNative?.downloadAndInstallApk === 'function';
 }
 
 export function openNativeInstallPermissionSettings(): boolean {
+  if (IS_MIGRATION_PREVIEW) return false;
   if (typeof window === 'undefined') return false;
   try {
     const win = window as unknown as SfogliaUpdateBridgeGlobal;
@@ -493,8 +507,9 @@ export function downloadAndInstallNativeApk(
   apkName: string | null,
   onProgress?: (progress: UpdateDownloadProgress) => void
 ): Promise<NativeInstallResult> {
+  if (IS_MIGRATION_PREVIEW) return Promise.resolve({ ok: false, error: 'Aggiornamenti disattivati nella copia di migrazione.' });
   return new Promise((resolve) => {
-    if (!isTrustedGitHubUrl(apkUrl)) {
+    if (!isStableGitHubApkUrl(apkUrl, undefined, undefined, apkName ?? undefined)) {
       resolve({
         ok: false,
         error: 'Indirizzo di download non valido (sono consentiti solo file GitHub ufficiali).',
@@ -547,6 +562,7 @@ export function downloadAndInstallNativeApk(
 }
 
 export function installCachedNativeApk(fileName: string): NativeInstallResult {
+  if (IS_MIGRATION_PREVIEW) return { ok: false, error: 'Aggiornamenti disattivati nella copia di migrazione.' };
   if (typeof window === 'undefined') {
     return { ok: false, error: 'Funzione non disponibile nel browser.' };
   }

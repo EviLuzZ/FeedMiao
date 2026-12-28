@@ -72,8 +72,28 @@ async function measureRequest<T>(kind:RequestKind,task:()=>Promise<T>,classify:(
 export function measureNativeRequest<T>(task:()=>Promise<T>):Promise<T>{return measureRequest('native',task,()=> 'ok');}
 /** HTTP response headers or error; full parsing time is measured by platform refreshes. */
 export const diagnosticFetch:typeof fetch=(input,init)=>measureRequest('http',()=>fetch(input,init),value=>{if(!value.ok)recordDiagnosticError('http','HTTP '+value.status);return value.ok?'ok':'error';});
+type CoverOutcome='loaded'|'failed'|'lookup'|'missing'|'recovered'|'budgetSkipped';
+type CoverCounts=Record<CoverOutcome,number>;
+const blankCover=():CoverCounts=>({loaded:0,failed:0,lookup:0,missing:0,recovered:0,budgetSkipped:0});
+const coverTotals=blankCover();
+const coverOrigins=new Map<string,CoverCounts>();
+const overflowCover=blankCover();
+/** Only anonymous per-origin counters are exported; origin strings stay in bounded session memory. */
+export function recordCoverOutcome(url:string,outcome:CoverOutcome){
+  coverTotals[outcome]++;
+  let origin:string;try{origin=new URL(url).origin;}catch{return;}
+  let counts=coverOrigins.get(origin);
+  if(!counts){
+    if(coverOrigins.size>=32){overflowCover[outcome]++;return;}
+    counts=blankCover();coverOrigins.set(origin,counts);
+  }
+  counts[outcome]++;
+}
+export function imageDiagnosticCounters(){
+  return {totals:{...coverTotals},sources:Array.from(coverOrigins.values(),(counts,index)=>({slot:index+1,...counts})),overflow:{...overflowCover}};
+}
 export function getDiagnosticCounters(){
   const platform=(id:RefreshPlatform)=>({active:refresh[id].active,last:refresh[id].last?{...refresh[id].last}:null});
-  return {sessionStartedAt,sharedJoins,backoffSkips,forcedCacheBypasses,conditionalReuses,network:{native:{...network.native},http:{...network.http}},
+  return {images:imageDiagnosticCounters(),sessionStartedAt,sharedJoins,backoffSkips,forcedCacheBypasses,conditionalReuses,network:{native:{...network.native},http:{...network.http}},
     refresh:{rss:platform('rss'),telegram:platform('telegram'),youtube:platform('youtube'),amazon:platform('amazon')}};
 }

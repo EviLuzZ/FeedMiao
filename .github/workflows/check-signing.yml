@@ -1,0 +1,24 @@
+name: Check release signing readiness (no release)
+
+on:
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  signing-readiness:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check presence only (never print or use private key)
+        env:
+          SIGNING_READY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          if [ "$SIGNING_READY" = "true" ]; then
+            echo "All four release-signing secrets are available. Key compatibility still requires verification."
+          else
+            echo "::error::Release-signing credentials not fully available. Publishing an in-place Android update is blocked."
+            exit 1
+          fi

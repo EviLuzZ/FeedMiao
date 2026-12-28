@@ -11,6 +11,7 @@ import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
@@ -81,6 +82,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -96,6 +98,8 @@ public class MainActivity extends BridgeActivity {
     private static final long MIN_APK_BYTES = 100L * 1024L;
     private static final int MAX_REDIRECTS = 3;
     private static final int MAX_UPDATE_REDIRECTS = 5;
+    private final AtomicBoolean updateInProgress = new AtomicBoolean(false);
+    private static final Pattern RELEASE_APK_PATH = Pattern.compile("^/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/v?[0-9]+\\.[0-9]+\\.[0-9]+/[A-Za-z0-9_.-]+\\.apk$");
     private static final String USER_AGENT =
         "SfogliaRSSReader/1.0 (+https://sfoglia.app; RSS/Atom Feed Fetcher)";
     static final String NOTIFICATION_CHANNEL_ID = "feedmiao_tag_alerts";
@@ -154,6 +158,14 @@ public class MainActivity extends BridgeActivity {
             WebView webView = getBridge().getWebView();
             // Native canvas remains visible until the web document paints.
             webView.setBackgroundColor(Color.TRANSPARENT);
+            WebSettings appSettings = webView.getSettings();
+            appSettings.setAllowFileAccess(false);
+            appSettings.setAllowContentAccess(false);
+            appSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) appSettings.setSafeBrowsingEnabled(true);
+            if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+                WebView.setWebContentsDebuggingEnabled(false);
+            }
             webView.addJavascriptInterface(new SfogliaNativeBridge(), "SfogliaNative");
         }
 
@@ -668,7 +680,8 @@ public class MainActivity extends BridgeActivity {
                 String scheme = uri.getScheme();
                 if (
                     scheme == null ||
-                    (!scheme.equalsIgnoreCase("https") && !scheme.equalsIgnoreCase("http")) ||
+                    !scheme.equalsIgnoreCase("https") || uri.getRawUserInfo() != null ||
+                    (uri.getPort() != -1 && uri.getPort() != 443) ||
                     !isAllowedAmazonHost(uri.getHost())
                 ) {
                     JSONObject err = new JSONObject();
@@ -755,6 +768,7 @@ public class MainActivity extends BridgeActivity {
             settings.setAllowFileAccess(false);
             settings.setAllowContentAccess(false);
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) settings.setSafeBrowsingEnabled(true);
             settings.setUserAgentString(AMAZON_MOBILE_UA);
             CookieManager.getInstance().setAcceptCookie(true);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -846,7 +860,9 @@ public class MainActivity extends BridgeActivity {
                         String scheme = target.getScheme();
                         if (
                             scheme != null &&
-                            (scheme.equalsIgnoreCase("https") || scheme.equalsIgnoreCase("http")) &&
+                            scheme.equalsIgnoreCase("https") &&
+                            target.getUserInfo() == null &&
+                            (target.getPort() == -1 || target.getPort() == 443) &&
                             isAllowedAmazonHost(target.getHost())
                         ) {
                             return false;
@@ -860,6 +876,21 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public void onPageFinished(WebView view, String loadedUrl) {
                     if (resolved[0] || dialogClosed[0] || loadedUrl == null) return;
+                    Uri loaded = Uri.parse(loadedUrl);
+                    if (!"https".equalsIgnoreCase(loaded.getScheme()) || loaded.getUserInfo() != null ||
+                        (loaded.getPort() != -1 && loaded.getPort() != 443) || !isAllowedAmazonHost(loaded.getHost())) {
+                        view.stopLoading();
+                        resolved[0] = true;
+                        dialog.dismiss();
+                        activeAmazonVerifyDialog = null;
+                        JSONObject blocked = new JSONObject();
+                        try {
+                            blocked.put("ok", false);
+                            blocked.put("error", "Pagina di verifica Amazon non consentita.");
+                        } catch (Exception ignored) {}
+                        deliverAmazonVerifyResult(reqId, blocked);
+                        return;
+                    }
                     progress.setVisibility(View.GONE);
                     currentLoadedUrl[0] = loadedUrl;
                     try {
@@ -876,9 +907,8 @@ public class MainActivity extends BridgeActivity {
                     }
                     final String probeJs =
                         "(function(){try{" +
-                        "var h=document.documentElement?document.documentElement.outerHTML:'';" +
-                        "var lh=h.slice(0,60000).toLowerCase();" +
-                        "var hasCaptcha=lh.indexOf('validatecaptcha')>=0||lh.indexOf('digita i caratteri')>=0||lh.indexOf('type the characters')>=0;" +
+                        "var lh=(document.body?document.body.textContent:'').slice(0,60000).toLowerCase();" +
+                        "var hasCaptcha=!!document.querySelector('form[action*=\"validateCaptcha\"],img[src*=\"captcha\"]')||lh.indexOf('digita i caratteri')>=0||lh.indexOf('type the characters')>=0;" +
                         "if(hasCaptcha){return JSON.stringify({state:'captcha'});}" +
                         "var hasProduct=!!(document.querySelector('#productTitle, #title, #titleSection, #corePriceDisplay_desktop_feature_div, #corePriceDisplay_mobile_feature_div, #corePrice_mobile_feature_div'));" +
                         "if(!hasProduct){return JSON.stringify({state:'other'});}" +
@@ -995,9 +1025,8 @@ public class MainActivity extends BridgeActivity {
                         "bodyParts+='<div id=\"corePriceDisplay_desktop_feature_div\" data-fm-verified=\"1\"><span class=\"priceToPay\"><span class=\"a-offscreen\">'+escHtml(matchedPrice)+'</span></span>'+(matchedList?'<span class=\"basisPrice\"><span class=\"a-offscreen\">'+escHtml(matchedList)+'</span></span>':'')+'</div>';" +
                         "if(matchedAvail){bodyParts+='<div id=\"availability\">'+escHtml(matchedAvail)+'</div>';}" +
                         "var compactHtml='<!DOCTYPE html><html><head>'+headMeta+'</head><body>'+bodyParts+'</body></html>';" +
-                        "if(matchedTitle&&matchedImg){return JSON.stringify({state:'solved',html:compactHtml});}" +
-                        "var merged=compactHtml+h.slice(0,Math.max(0,900000-compactHtml.length));" +
-                        "return JSON.stringify({state:'solved',html:merged});" +
+                        // Missing title/image are handled by the product parser; never return the entire page.
+                        "return JSON.stringify({state:'solved',html:compactHtml});" +
                         "}" +
                         "return JSON.stringify({state:'other'});" +
                         "}catch(e){return JSON.stringify({state:'error'});}})()";
@@ -1005,8 +1034,9 @@ public class MainActivity extends BridgeActivity {
                         if (resolved[0] || dialogClosed[0] || isFinishing() || isDestroyed() || !dialog.isShowing()) {
                             return;
                         }
+                        if (!loadedUrl.equals(view.getUrl())) return;
                         view.evaluateJavascript(probeJs, raw -> {
-                            if (resolved[0] || dialogClosed[0] || raw == null) return;
+                            if (resolved[0] || dialogClosed[0] || raw == null || !loadedUrl.equals(view.getUrl())) return;
                             try {
                                 String decoded = new JSONObject("{\"v\":" + raw + "}").getString("v");
                                 JSONObject stateObj = new JSONObject(decoded);
@@ -1618,7 +1648,9 @@ public class MainActivity extends BridgeActivity {
                     if (isAllowedAmazonHost(currentUrl.getHost())) {
                         conn.setRequestProperty("User-Agent", AMAZON_MOBILE_UA);
                         try {
-                            String amzCookies = CookieManager.getInstance().getCookie(currentUrl.toString());
+                            // Do not attach WebView session cookies to plaintext requests.
+                            String amzCookies = "https".equalsIgnoreCase(currentUrl.getProtocol())
+                                ? CookieManager.getInstance().getCookie(currentUrl.toString()) : null;
                             if (amzCookies != null && !amzCookies.isEmpty()) {
                                 conn.setRequestProperty("Cookie", amzCookies);
                             }
@@ -1791,8 +1823,7 @@ public class MainActivity extends BridgeActivity {
         return lower.equals("github.com")
             || lower.equals("api.github.com")
             || lower.equals("objects.githubusercontent.com")
-            || lower.equals("release-assets.githubusercontent.com")
-            || lower.endsWith(".githubusercontent.com");
+            || lower.equals("release-assets.githubusercontent.com");
     }
 
     private static URL validateGitHubDownloadUrl(String rawUrl) throws IOException {
@@ -1864,7 +1895,23 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private boolean isInAppInstallerEnabled() {
+        // Non-production builds must never invoke the package installer.
+        return "app.sfoglia.rss".equals(getPackageName())
+            && (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0;
+    }
+
+    private JSONObject installerDisabledResult() {
+        JSONObject res = new JSONObject();
+        try {
+            res.put("ok", false);
+            res.put("error", "Installazione aggiornamenti non disponibile in questa build.");
+        } catch (Exception ignored) {}
+        return res;
+    }
+
     private boolean canInstallUnknownApps() {
+        if (!isInAppInstallerEnabled()) return false;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return true;
         }
@@ -1876,6 +1923,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private boolean openUnknownSourcesSettingsScreen() {
+        if (!isInAppInstallerEnabled()) return false;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return true;
         }
@@ -1989,6 +2037,13 @@ public class MainActivity extends BridgeActivity {
                 );
             }
 
+            long installedVersion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? installedInfo.getLongVersionCode() : installedInfo.versionCode;
+            long archiveVersion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? archiveInfo.getLongVersionCode() : archiveInfo.versionCode;
+            if (archiveVersion <= installedVersion || archiveInfo.applicationInfo == null
+                || (archiveInfo.applicationInfo.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                return new SignatureCheckResult(false, false, "", "", "APK non valido: versione non più recente o build Debug.");
+            }
+
             Signature[] installedSigs = extractPackageSignatures(installedInfo);
             Signature[] archiveSigs = extractPackageSignatures(archiveInfo);
 
@@ -2034,7 +2089,17 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private JSONObject updateBusyResult() {
+        JSONObject res = new JSONObject();
+        try {
+            res.put("ok", false);
+            res.put("error", "Un aggiornamento è già in corso o il servizio non è disponibile.");
+        } catch (Exception ignored) {}
+        return res;
+    }
+
     private boolean launchApkInstaller(File apkFile) {
+        if (!isInAppInstallerEnabled()) return false;
         if (!hasValidApkHeader(apkFile)) {
             return false;
         }
@@ -2059,10 +2124,16 @@ public class MainActivity extends BridgeActivity {
     }
 
     private JSONObject performSafeApkDownload(String reqId, String initialUrl, String requestedFileName) {
+        if (!isInAppInstallerEnabled()) return installerDisabledResult();
         JSONObject result = new JSONObject();
         File partFile = null;
         try {
             URL currentUrl = validateGitHubDownloadUrl(initialUrl);
+            if (!"github.com".equalsIgnoreCase(currentUrl.getHost())
+                || !RELEASE_APK_PATH.matcher(currentUrl.getPath()).matches()
+                || currentUrl.getQuery() != null || currentUrl.getRef() != null) {
+                throw new IOException("Il download deve partire da un asset APK di una release stabile GitHub.");
+            }
             File finalFile = resolveConfinedApkFile(requestedFileName);
             File updatesDir = finalFile.getParentFile();
             partFile = new File(updatesDir, finalFile.getName() + ".part");
@@ -2170,12 +2241,15 @@ public class MainActivity extends BridgeActivity {
                         result.put("ok", false);
                         result.put("needsPermission", false);
                         result.put("launched", false);
+                        finalFile.delete();
                         result.put("signatureCheckFailed", true);
                         result.put("error", sigCheck.errorMessage);
                         return result;
                     }
                     if (!sigCheck.matches) {
-                        result.put("ok", true);
+                        finalFile.delete();
+                        result.put("ok", false);
+                        result.put("error", "Firma APK diversa da quella installata. Aggiornamento bloccato.");
                         result.put("needsPermission", false);
                         result.put("launched", false);
                         result.put("signatureMismatch", true);
@@ -2369,7 +2443,8 @@ public class MainActivity extends BridgeActivity {
                 ? filename
                 : "feedmiao-backup.json";
             try {
-                File cacheDir = getCacheDir();
+                File cacheDir = new File(getCacheDir(), "exports");
+                if (!cacheDir.isDirectory() && !cacheDir.mkdirs()) return false;
                 File outFile = new File(cacheDir, safeName);
                 String canonicalDir = cacheDir.getCanonicalPath() + File.separator;
                 if (!outFile.getCanonicalPath().startsWith(canonicalDir)) {
@@ -2475,6 +2550,10 @@ public class MainActivity extends BridgeActivity {
             if (reqId == null || !REQ_ID_PATTERN.matcher(reqId).matches()) {
                 return;
             }
+            if (!isInAppInstallerEnabled()) {
+                deliverUpdateResult(reqId, installerDisabledResult());
+                return;
+            }
             ExecutorService exec = fetchExecutor;
             if (exec == null || exec.isShutdown()) {
                 JSONObject err = new JSONObject();
@@ -2487,14 +2566,28 @@ public class MainActivity extends BridgeActivity {
                 deliverUpdateResult(reqId, err);
                 return;
             }
-            exec.execute(() -> {
-                JSONObject res = performSafeApkDownload(reqId, apkUrl, fileName);
-                deliverUpdateResult(reqId, res);
-            });
+            if (!updateInProgress.compareAndSet(false, true)) {
+                deliverUpdateResult(reqId, updateBusyResult());
+                return;
+            }
+            try {
+                exec.execute(() -> {
+                    try {
+                        deliverUpdateResult(reqId, performSafeApkDownload(reqId, apkUrl, fileName));
+                    } finally {
+                        updateInProgress.set(false);
+                    }
+                });
+            } catch (RuntimeException ex) {
+                updateInProgress.set(false);
+                deliverUpdateResult(reqId, updateBusyResult());
+            }
         }
 
         @JavascriptInterface
         public String installCachedApk(String fileName) {
+            if (!isInAppInstallerEnabled()) return installerDisabledResult().toString();
+            if (!updateInProgress.compareAndSet(false, true)) return updateBusyResult().toString();
             JSONObject res = new JSONObject();
             try {
                 File apkFile = resolveConfinedApkFile(fileName);
@@ -2508,12 +2601,15 @@ public class MainActivity extends BridgeActivity {
                     res.put("ok", false);
                     res.put("needsPermission", false);
                     res.put("launched", false);
+                    apkFile.delete();
                     res.put("signatureCheckFailed", true);
                     res.put("error", sigCheck.errorMessage);
                     return res.toString();
                 }
                 if (!sigCheck.matches) {
-                    res.put("ok", true);
+                    apkFile.delete();
+                    res.put("ok", false);
+                    res.put("error", "Firma APK diversa da quella installata. Aggiornamento bloccato.");
                     res.put("needsPermission", false);
                     res.put("launched", false);
                     res.put("signatureMismatch", true);
@@ -2543,6 +2639,8 @@ public class MainActivity extends BridgeActivity {
                 } catch (Exception ignored) {
                     // Ignore
                 }
+            } finally {
+                updateInProgress.set(false);
             }
             return res.toString();
         }
@@ -2916,10 +3014,15 @@ public class MainActivity extends BridgeActivity {
                 appCtx.getSharedPreferences(DIGEST_HISTORY_PREFS, Context.MODE_PRIVATE).edit().clear().commit();
                 BackgroundCheckJobService.clearStoredData(appCtx);
                 // Only remove temporary copies produced by the app, not user-exported files.
-                File[] backupCopies = appCtx.getCacheDir().listFiles((dir, name) ->
-                    name.startsWith("feedmiao-backup") && name.endsWith(".json"));
-                if (backupCopies != null) {
-                    for (File backup : backupCopies) if (!backup.delete()) widgetCleared = false;
+                // Include exports from prior versions and the new confined directory.
+                File[] exportDirs = { appCtx.getCacheDir(), new File(appCtx.getCacheDir(), "exports") };
+                for (File exportDir : exportDirs) {
+                    File[] copies = exportDir.listFiles((dir, name) ->
+                        name.endsWith(".json") && (name.startsWith("feedmiao-backup")
+                            || name.startsWith("feedmiao-diagnostica")));
+                    if (copies != null) {
+                        for (File copy : copies) if (!copy.delete()) widgetCleared = false;
+                    }
                 }
                 android.app.job.JobScheduler scheduler =
                     (android.app.job.JobScheduler) appCtx.getSystemService(Context.JOB_SCHEDULER_SERVICE);

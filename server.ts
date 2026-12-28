@@ -1,13 +1,17 @@
+import {collectCoverCandidates,jsonLdCoverValues} from './src/lib/coverRecovery.ts';
 import express from 'express';
 import dns from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import Parser from 'rss-parser';
-import * as cheerio from 'cheerio';
+import type { HtmlDocument, HtmlSelection } from './src/lib/serverHtmlSelection.ts';
+import type { Element } from 'domhandler';
+import { loadHtmlSafe } from './src/lib/serverHtmlBudget.ts';
 import { GoogleGenAI } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 
@@ -80,32 +84,7 @@ function checkTtsRateLimit(clientKey: string): { ok: boolean; reason?: 'ip' | 'g
 
 const PORT = 3000;
 
-// Protezione: HTML con annidamento estremo blocca il parser per secondi
-const MAX_HTML_DEPTH = 2000;
-const NON_NESTING_TAGS = new Set(
-  ('area base br col embed hr img input link meta source track wbr p li dt dd tr td th ' +
-    'thead tbody tfoot colgroup option optgroup rt rp html head body').split(' ')
-);
-const SVG_SELF_CLOSING = new Set('path circle rect line polygon polyline ellipse use stop'.split(' '));
-
-function isHtmlTooDeep(html: string): boolean {
-  const re = /<!--[\s\S]*?(?:-->|$)|<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)|<(\/?)([a-zA-Z][^\s/>]*)([^<>]*)>?/gi;
-  let depth = 0;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(html)) !== null) {
-    const tag = m[3]?.toLowerCase();
-    if (!tag || NON_NESTING_TAGS.has(tag)) continue;
-    if (SVG_SELF_CLOSING.has(tag) && m[4].endsWith('/')) continue;
-    if (m[2]) depth = Math.max(0, depth - 1);
-    else if (++depth > MAX_HTML_DEPTH) return true;
-  }
-  return false;
-}
-
-function loadHtmlSafe(html: string) {
-  return cheerio.load(isHtmlTooDeep(html) ? '' : html);
-}
-
+// Bounded parsing of untrusted external HTML.
 // Limite di richieste per le rotte che scaricano pagine esterne
 const fetchHits = new Map<string, number>();
 let fetchWindowStart = Date.now();
@@ -192,6 +171,7 @@ interface ParsedArticle {
 
 interface FeedCacheEntry {
   fetchedAt: number;
+  fromCache?: boolean;
   articles: ParsedArticle[];
   siteTitle: string;
   siteUrl: string;
@@ -220,7 +200,7 @@ interface ServerFullArticle {
 
 const feedCache = new Map<string, FeedCacheEntry>();
 const inFlightFeeds = new Map<string, Promise<FeedCacheEntry>>();
-const ogImageCache = new Map<string, { url: string; fetchedAt: number }>();
+const ogImageCache = new Map<string, { urls: string[]; fetchedAt: number }>();
 const articleCache = new Map<string, { data: ServerFullArticle; fetchedAt: number }>();
 
 interface ServerTelegramChannelResult {
@@ -344,7 +324,7 @@ function extractCssBgUrl(styleAttr: string | undefined): string {
   return sanitizeHttpUrl(match[1].trim());
 }
 
-function parseTelegramChannelHtmlServer(
+export function parseTelegramChannelHtmlServer(
   html: string,
   username: string,
   fallbackCategory: string
@@ -1068,7 +1048,7 @@ function pickBestServerSrcset(srcset: string | undefined, baseUrl: string): stri
 function extractImageFromItem(
   item: Parser.Item & CustomRssItem,
   baseUrl: string,
-  parsedHtmlDocs: cheerio.CheerioAPI[]
+  parsedHtmlDocs: HtmlDocument[]
 ): string {
   // 1. media:content
   const mediaContent = item['media:content'];
@@ -1140,6 +1120,8 @@ function extractImageFromItem(
         parsedHtml(imgEl).attr('data-original'),
         parsedHtml(imgEl).attr('data-hi-res-src'),
         parsedHtml(imgEl).attr('data-url'),
+        parsedHtml(imgEl).attr('data-original-src'),
+        pickBestServerSrcset(parsedHtml(imgEl).attr('data-srcset') || parsedHtml(imgEl).attr('data-lazy-srcset') || parsedHtml(imgEl).attr('srcset'), baseUrl),
         parsedHtml(imgEl).attr('src'),
       ];
       for (const raw of attrCandidates) {
@@ -1159,7 +1141,7 @@ function extractImageFromItem(
   return '';
 }
 
-function extractItemContentAndImage(
+export function extractItemContentAndImage(
   item: Parser.Item & CustomRssItem,
   baseUrl: string
 ): { excerpt: string; paragraphs: string[]; readMinutes: number; imageUrl: string } {
@@ -1222,7 +1204,7 @@ const BOILERPLATE_TEXT_PATTERN =
   /^(leggi anche\s*:|riproduzione riservata|©|tutti i diritti riservati|condividi su|iscriviti alla newsletter|accetta i cookie)/i;
 
 function extractJsonLdArticleMeta(
-  $: cheerio.CheerioAPI
+  $: HtmlDocument
 ): { articleBody: string; author: string; image: string; title: string } {
   let articleBody = '';
   let author = '';
@@ -1306,7 +1288,7 @@ function isUsefulArticleImage(url: string): boolean {
   return true;
 }
 
-function extractFullArticleFromHtml(html: string, finalUrl: string): ServerFullArticle {
+export function extractFullArticleFromHtml(html: string, finalUrl: string): ServerFullArticle {
   const $ = loadHtmlSafe(html);
 
   const jsonLd = extractJsonLdArticleMeta($);
@@ -1364,7 +1346,7 @@ function extractFullArticleFromHtml(html: string, finalUrl: string): ServerFullA
     'main',
   ];
 
-  const candidateSet = new Set<cheerio.Cheerio<any>[0]>();
+  const candidateSet = new Set<Element>();
   for (const sel of preferredSelectors) {
     $(sel).each((_, el) => {
       candidateSet.add(el);
@@ -1377,7 +1359,7 @@ function extractFullArticleFromHtml(html: string, finalUrl: string): ServerFullA
     }
   });
 
-  const scoreElement = (el: any): number => {
+  const scoreElement = (el: Element): number => {
     const node = $(el);
     let pTextLen = 0;
     let pCount = 0;
@@ -1406,7 +1388,7 @@ function extractFullArticleFromHtml(html: string, finalUrl: string): ServerFullA
     return score;
   };
 
-  let bestEl: any = null;
+  let bestEl: Element | null = null;
   let bestScore = 0;
   for (const el of candidateSet) {
     const sc = scoreElement(el);
@@ -1424,7 +1406,7 @@ function extractFullArticleFromHtml(html: string, finalUrl: string): ServerFullA
 
   const normalizedTitle = metaTitle.replace(/\s+/g, ' ').trim().toLowerCase();
 
-  const walk = (container: cheerio.Cheerio<any>) => {
+  const walk = (container: HtmlSelection<Element>) => {
     container.children().each((_, child) => {
       if (blocks.length >= 160) return;
       const tag = (child.tagName || '').toLowerCase();
@@ -1639,7 +1621,7 @@ async function fetchAndParseFeed(
   const cacheKey = feedUrl.trim();
   const cached = feedCache.get(cacheKey);
   if (!bypassCache && cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
-    return attachFeedMetadata(cached, feedId, sourceName, category, faviconUrl);
+    return {...attachFeedMetadata(cached, feedId, sourceName, category, faviconUrl),fromCache:true};
   }
 
   let pending = inFlightFeeds.get(cacheKey);
@@ -2276,7 +2258,7 @@ function extractAmazonCaptchaChallenge(
   return { sessionId, imageUrl: safeImg };
 }
 
-function parseAmazonProductHtmlServer(
+export function parseAmazonProductHtmlServer(
   html: string,
   finalUrl: string,
   httpStatus: number,
@@ -2866,6 +2848,8 @@ async function startServer() {
       ok: boolean;
       count: number;
       error?: string;
+      validatedAt?: string;
+      fromCache?: boolean;
     }> = [];
 
     const results = await Promise.all(
@@ -2891,7 +2875,7 @@ async function startServer() {
             faviconUrl,
             bypassCache
           );
-          feedStatuses.push({ feedId, ok: true, count: parsed.articles.length });
+          feedStatuses.push({ feedId, ok: true, count: parsed.articles.length, validatedAt:new Date(parsed.fetchedAt).toISOString(), fromCache:parsed.fromCache===true });
           return parsed.articles;
         } catch (err) {
           feedStatuses.push({
@@ -2930,86 +2914,34 @@ async function startServer() {
     });
   });
 
-  // Safe OpenGraph image lookup for articles missing a thumbnail in XML
+  // Safe, bounded metadata lookup; backward-compatible imageUrl plus alternatives.
   app.get('/api/rss/og-image', async (req, res) => {
     const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
     if (!rawUrl || rawUrl.length > 1000) {
-      res.status(400).json({ imageUrl: '' });
-      return;
+      res.status(400).json({imageUrl:'',imageCandidates:[]});return;
     }
-
-    const cached = ogImageCache.get(rawUrl);
-    if (cached && Date.now() - cached.fetchedAt < OG_CACHE_TTL_MS) {
-      res.json({ imageUrl: cached.url });
-      return;
+    const cached=ogImageCache.get(rawUrl);
+    if(cached&&Date.now()-cached.fetchedAt<(cached.urls.length?OG_CACHE_TTL_MS:15*60*1000)){
+      res.json({imageUrl:cached.urls[0]||'',imageCandidates:cached.urls});return;
     }
-
-    try {
-      const { text, finalUrl } = await safeFetchText(rawUrl, 'text/html,*/*;q=0.5');
-      const $ = loadHtmlSafe(text.slice(0, 140_000));
-      const metaCandidates = [
-        $('meta[property="og:image:secure_url"]').attr('content'),
-        $('meta[property="og:image"]').attr('content'),
-        $('meta[property="og:image:url"]').attr('content'),
-        $('meta[name="twitter:image"]').attr('content'),
-        $('meta[name="twitter:image:src"]').attr('content'),
-        $('meta[itemprop="image"]').attr('content'),
-        $('link[rel="image_src"]').attr('href'),
-      ];
-      let safeImg = '';
-      for (const raw of metaCandidates) {
-        const cand = sanitizeHttpUrl(raw, finalUrl);
-        if (cand && !isPlaceholderOrTrackingImage(cand)) {
-          safeImg = cand;
-          break;
-        }
+    try{
+      const {text,finalUrl}=await safeFetchText(rawUrl,'text/html,*/*;q=0.5');
+      const $=loadHtmlSafe(text.slice(0,140_000));
+      const raw:unknown[]=[];
+      const selectors=['meta[property="og:image:secure_url"]','meta[property="og:image"]','meta[property="og:image:url"]','meta[name="twitter:image"]','meta[property="twitter:image"]','meta[name="twitter:image:src"]','meta[itemprop="image"]'];
+      for(const selector of selectors)for(const el of $(selector).toArray().slice(0,6))raw.push($(el).attr('content'));
+      raw.push($('link[rel="image_src"]').attr('href'));
+      for(const el of $('script[type="application/ld+json"]').toArray().slice(0,12))raw.push(...jsonLdCoverValues($(el).text()));
+      for(const el of $('article img, main img, .entry-content img, .post-content img').toArray().slice(0,12)){
+        const img=$(el),w=Number(img.attr('width')||0),h=Number(img.attr('height')||0);
+        if((w>0&&w<60)||(h>0&&h<60))continue;
+        raw.push(img.attr('data-src'),img.attr('data-lazy-src'),img.attr('data-original'),pickBestServerSrcset(img.attr('data-srcset')||img.attr('srcset'),finalUrl),img.attr('src'));
       }
-      if (!safeImg) {
-        for (const el of $('script[type="application/ld+json"]').toArray()) {
-          const rawJson = $(el).text().trim();
-          if (!rawJson || rawJson.length > 200_000) continue;
-          try {
-            const stack: unknown[] = [JSON.parse(rawJson)];
-            while (stack.length > 0 && !safeImg) {
-              const node = stack.pop();
-              if (!node || typeof node !== 'object') continue;
-              if (Array.isArray(node)) {
-                for (const entry of node) stack.push(entry);
-                continue;
-              }
-              const rec = node as Record<string, unknown>;
-              if (Array.isArray(rec['@graph'])) stack.push(rec['@graph']);
-              if (rec.image) {
-                const img = Array.isArray(rec.image) ? rec.image[0] : rec.image;
-                const rawImg =
-                  typeof img === 'string'
-                    ? img
-                    : img && typeof img === 'object' && typeof (img as Record<string, unknown>).url === 'string'
-                      ? String((img as Record<string, unknown>).url)
-                      : '';
-                const cand = sanitizeHttpUrl(rawImg, finalUrl);
-                if (cand && !isPlaceholderOrTrackingImage(cand)) {
-                  safeImg = cand;
-                  break;
-                }
-              }
-            }
-          } catch {
-            // Ignore malformed JSON-LD
-          }
-          if (safeImg) break;
-        }
-      }
-      setBoundedCache(
-        ogImageCache,
-        rawUrl,
-        { url: safeImg, fetchedAt: Date.now() },
-        MAX_OG_CACHE_ENTRIES,
-        OG_CACHE_TTL_MS
-      );
-      res.json({ imageUrl: safeImg });
-    } catch {
-      res.json({ imageUrl: '' });
+      const urls=collectCoverCandidates(raw,finalUrl);
+      setBoundedCache(ogImageCache,rawUrl,{urls,fetchedAt:Date.now()},MAX_OG_CACHE_ENTRIES,OG_CACHE_TTL_MS);
+      res.json({imageUrl:urls[0]||'',imageCandidates:urls});
+    }catch{
+      res.status(502).json({imageUrl:'',imageCandidates:[]});
     }
   });
 
@@ -3385,4 +3317,5 @@ async function startServer() {
   });
 }
 
-startServer();
+// Permit importing the pure extractors for regression tests without opening a listening socket.
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) startServer();

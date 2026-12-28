@@ -754,8 +754,8 @@ public class BackgroundCheckJobService extends JobService {
                 if (!FeedWidgetStore.isSafeHttpUrl(url)) continue;
 
                 JSONObject cond = cacheHeaders.optJSONObject(url);
-                String etag = !collectDigest && cond != null ? cond.optString("etag", "") : "";
-                String lastMod = !collectDigest && cond != null ? cond.optString("lastModified", "") : "";
+                String etag = !collectDigest && cond != null && cond.optBoolean("validatedRss", false) ? cond.optString("etag", "") : "";
+                String lastMod = !collectDigest && cond != null && cond.optBoolean("validatedRss", false) ? cond.optString("lastModified", "") : "";
 
                 JSONObject res = MainActivity.performConditionalFetch(
                     url,
@@ -769,18 +769,24 @@ public class BackgroundCheckJobService extends JobService {
                 }
                 if (!res.optBoolean("ok", false)) { failedChecks++; continue; }
 
+                String xml = res.optString("text", "");
+                // A 200 response may be an HTML error page or malformed feed.
+                // Never cache validators or report success until the RSS root parses.
+                List<CandidateItem> items = xml.isEmpty() ? null : parseRssXml(xml, feedName, feedCat);
+                if (items == null) {
+                    if (cacheHeaders.remove(url) != null) dirtyCache = true;
+                    failedChecks++;
+                    continue;
+                }
+                successfulChecks++;
                 String newEtag = res.optString("etag", "");
                 String newLastMod = res.optString("lastModified", "");
-                if (!newEtag.isEmpty() || !newLastMod.isEmpty()) {
+                if (url.equals(res.optString("finalUrl", "")) && (!newEtag.isEmpty() || !newLastMod.isEmpty())) {
                     putCacheHeader(cacheHeaders, url, newEtag, newLastMod);
+                    try { cacheHeaders.getJSONObject(url).put("validatedRss", true); } catch (Exception ignored) {}
                     dirtyCache = true;
-                }
+                } else if (cacheHeaders.remove(url) != null) dirtyCache = true;
 
-                String xml = res.optString("text", "");
-                if (xml.isEmpty()) { failedChecks++; continue; }
-                successfulChecks++;
-
-                List<CandidateItem> items = parseRssXml(xml, feedName, feedCat);
                 if (collectDigest) digestCandidates.addAll(items);
                 if (!rssTagWork) continue;
                 for (CandidateItem art : items) {
@@ -1282,6 +1288,7 @@ public class BackgroundCheckJobService extends JobService {
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false);
             parser.setInput(new StringReader(xmlText));
 
+            boolean validRoot = false;
             boolean inEntry = false;
             String feedTitle = fallbackSourceName != null ? fallbackSourceName.trim() : "";
             String defaultCat = fallbackCategory != null ? cleanText(fallbackCategory, 40) : "";
@@ -1293,9 +1300,13 @@ public class BackgroundCheckJobService extends JobService {
             String currentTag = "";
 
             int eventType = parser.getEventType();
-            while (eventType != XmlPullParser.END_DOCUMENT && items.size() < MAX_ITEMS_PER_SOURCE) {
+            while (eventType != XmlPullParser.END_DOCUMENT) {
                 if (eventType == XmlPullParser.START_TAG) {
                     String tag = parser.getName() != null ? parser.getName().toLowerCase(Locale.ROOT) : "";
+                    if (parser.getDepth() == 1) {
+                        validRoot = tag.equals("rss") || tag.equals("feed") || tag.equals("rdf:rdf") || tag.equals("rdf");
+                        if (!validRoot) return null;
+                    }
                     currentTag = tag;
                     if (tag.equals("item") || tag.equals("entry")) {
                         inEntry = true;
@@ -1349,7 +1360,7 @@ public class BackgroundCheckJobService extends JobService {
                 } else if (eventType == XmlPullParser.END_TAG) {
                     String tag = parser.getName() != null ? parser.getName().toLowerCase(Locale.ROOT) : "";
                     if (tag.equals("item") || tag.equals("entry")) {
-                        if (!title.isEmpty() && FeedWidgetStore.isSafeHttpUrl(link)) {
+                        if (items.size() < MAX_ITEMS_PER_SOURCE && !title.isEmpty() && FeedWidgetStore.isSafeHttpUrl(link)) {
                             String resolvedCat = !defaultCat.isEmpty() ? defaultCat : category;
                             String srcName = feedTitle.isEmpty() ? "FeedMiao" : feedTitle;
                             items.add(
@@ -1370,10 +1381,10 @@ public class BackgroundCheckJobService extends JobService {
                 }
                 eventType = parser.next();
             }
+            return validRoot ? items : null;
         } catch (Exception ignored) {
-            // Return parsed items so far
+            return null; // malformed XML is not a successful check
         }
-        return items;
     }
 
     private static List<CandidateItem> parseTelegramHtml(

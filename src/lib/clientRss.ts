@@ -1,3 +1,4 @@
+import {collectCoverCandidates,jsonLdCoverValues,selectAlternativeCover,MAX_COVER_CANDIDATES} from './coverRecovery';
 import { diagnosticFetch, measureNativeRequest, countForcedCacheBypass, countConditionalReuse } from './diagnosticCounters';
 import {
   isSafeHttpUrl,
@@ -12,7 +13,7 @@ import {
 } from '../types/feed';
 import { API_BASE_URL, apiUrl } from './api';
 import { ResourceCache, SharedRequests } from './resourceBudget';
-import {RequestBackoff,RequestFailure} from './requestBackoff';
+import {BackoffError,RequestBackoff,RequestFailure} from './requestBackoff';
 
 interface NativeFetchResponse {
   ok: boolean;
@@ -66,7 +67,7 @@ const nativeBackoff = new RequestBackoff();
 const nativeRequests = new SharedRequests<NativeText>(3, false, true);
 const batchRequests = new SharedRequests<BatchFeedResponse>(2, true, true);
 const articleRequests = new SharedRequests<FullArticleContent>(2, true, true);
-const ogRequests = new SharedRequests<string>(2, true, true);
+const ogRequests = new SharedRequests<string[]>(2, true, true);
 const localFeedCache = new ResourceCache<FeedCacheEntry>(40, 3 * 1024 * 1024);
 const localArticleCache = new ResourceCache<FullArticleContent>(24, 2 * 1024 * 1024);
 const LOCAL_CACHE_TTL_MS = 3 * 60 * 1000;
@@ -360,6 +361,8 @@ function extractFirstImageFromHtmlDoc(htmlDoc: Document, baseUrl: string): strin
       img.getAttribute('data-original'),
       img.getAttribute('data-hi-res-src'),
       img.getAttribute('data-url'),
+      img.getAttribute('data-original-src'),
+      pickBestImageFromSrcset(img.getAttribute('data-srcset') || img.getAttribute('data-lazy-srcset') || img.getAttribute('srcset'), baseUrl),
       img.getAttribute('src'),
     ];
     for (const raw of attrCandidates) {
@@ -399,10 +402,10 @@ function extractImageAndContent(
       tag.includes('media') ||
       tag === 'thumbnail' ||
       tag.includes('featuredvisual');
-    const url = node.getAttribute('url');
+    const url = node.getAttribute('url') || node.getAttribute('href');
     const type = (node.getAttribute('type') || '').toLowerCase();
     const medium = (node.getAttribute('medium') || '').toLowerCase();
-    if (!url || (!isMediaLike && !type.startsWith('image/'))) continue;
+    if (!url || (!isMediaLike && !type.startsWith('image/')) || (medium && medium !== 'image' && !type.startsWith('image/'))) continue;
     if (
       type &&
       !type.startsWith('image/') &&
@@ -655,7 +658,7 @@ async function fetchBatchFeedsNatively(
       const cacheKey = JSON.stringify([f.url.trim(),f.id,f.name,f.siteUrl,f.category,f.faviconUrl]);
       if(forceRefresh)countForcedCacheBypass();
       const cached = forceRefresh ? undefined : localFeedCache.get(cacheKey,e=>Date.now()-e.validatedAt<LOCAL_CACHE_TTL_MS);
-      if (cached) return {feedId:f.id,articles:cached.articles};
+      if (cached) return {feedId:f.id,articles:cached.articles,validatedAt:cached.validatedAt,fromCache:true};
       const previous=localFeedCache.peek(cacheKey);
       const response=await nativeFetchText(f.url,
         'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5',signal,
@@ -675,7 +678,7 @@ async function fetchBatchFeedsNatively(
         entry={articles:parsed.articles,validatedAt:Date.now(),etag:sameResource?response.etag:undefined,lastModified:sameResource?response.lastModified:undefined};
       }
       if(generation===cacheGeneration)localFeedCache.set(cacheKey,entry,FEED_VALIDATOR_TTL_MS,articleWeight(entry.articles)+512);
-      return {feedId:f.id,articles:entry.articles};
+      return {feedId:f.id,articles:entry.articles,validatedAt:entry.validatedAt,fromCache:false};
     })
   );
 
@@ -690,6 +693,8 @@ async function fetchBatchFeedsNatively(
         feedId: feed.id,
         ok: true,
         count: result.value.articles.length,
+        validatedAt: new Date(result.value.validatedAt).toISOString(),
+        fromCache: result.value.fromCache,
       });
     } else {
       const errMsg =
@@ -701,6 +706,7 @@ async function fetchBatchFeedsNatively(
         ok: false,
         count: 0,
         error: errMsg,
+        ...(result.reason instanceof BackoffError ? {retryAt:new Date(Date.now()+result.reason.remainingMs).toISOString()} : {}),
       });
     }
   });
@@ -814,6 +820,35 @@ export function fetchBatchFeeds(
   return batchRequests.run(key, sharedSignal=>fetchBatchFeedsUnshared(feeds,forceRefresh,sharedSignal),signal);
 }
 async function fetchBatchFeedsUnshared(
+  feeds:Array<Pick<FeedSource,'id'|'url'|'name'|'siteUrl'|'category'|'faviconUrl'>>, forceRefresh:boolean, signal:AbortSignal
+):Promise<BatchFeedResponse> {
+  // Both server and native transport bound each batch to 30. Process every source
+  // in sequential bounded chunks instead of silently omitting sources after 30.
+  if (feeds.length <= 30) return fetchFeedChunk(feeds,forceRefresh,signal);
+  const articles:Article[]=[];
+  const feedStatuses:FeedFetchStatus[]=[];
+  const keys=new Set<string>();
+  for(let offset=0;offset<feeds.length;offset+=30){
+    if(signal.aborted)throw new DOMException('Annullato','AbortError');
+    const chunk=feeds.slice(offset,offset+30);
+    try{
+      const result=await fetchFeedChunk(chunk,forceRefresh,signal);
+      if(signal.aborted)throw new DOMException('Annullato','AbortError');
+      feedStatuses.push(...result.feedStatuses);
+      for(const article of result.articles){
+        if(!keys.has(article.articleKey)){keys.add(article.articleKey);articles.push(article);}
+      }
+      // Preserve the existing overall resource budget on Android and desktop.
+      if(articles.length>400){const kept=sortArticlesByDateDesc(articles).slice(0,400);articles.splice(0,articles.length,...kept);keys.clear();for(const article of kept)keys.add(article.articleKey);}
+    }catch(error){
+      if(signal.aborted)throw error;
+      const message=error instanceof Error?error.message:'Errore caricamento feed.';
+      feedStatuses.push(...chunk.map(feed=>({feedId:feed.id,ok:false,count:0,error:message})));
+    }
+  }
+  return {articles:sortArticlesByDateDesc(articles).slice(0,400),feedStatuses,fetchedAt:new Date().toISOString()};
+}
+async function fetchFeedChunk(
   feeds:Array<Pick<FeedSource,'id'|'url'|'name'|'siteUrl'|'category'|'faviconUrl'>>, forceRefresh:boolean, signal:AbortSignal
 ):Promise<BatchFeedResponse> {
   // On standalone Android APK (no remote API_BASE_URL configured), fetch directly on-device
@@ -1618,10 +1653,10 @@ export async function shareArticle(
 
 const OG_IMAGE_CACHE_HIT_TTL_MS = 24 * 60 * 60 * 1000;
 const OG_IMAGE_CACHE_MISS_TTL_MS = 15 * 60 * 1000;
-const ogImageMemoryCache = new ResourceCache<string>(240,256*1024);
-function setOgCache(key:string,url:string,generation:number) {
+const ogImageMemoryCache = new ResourceCache<string[]>(240,256*1024);
+function setOgCache(key:string,urls:string[],generation:number,transient=false) {
   if (generation !== cacheGeneration) return;
-  ogImageMemoryCache.set(key,url,url?OG_IMAGE_CACHE_HIT_TTL_MS:OG_IMAGE_CACHE_MISS_TTL_MS,128+2*(key.length+url.length));
+  ogImageMemoryCache.set(key,urls,transient?30_000:urls.length?OG_IMAGE_CACHE_HIT_TTL_MS:OG_IMAGE_CACHE_MISS_TTL_MS,128+2*(key.length+urls.reduce((sum,url)=>sum+url.length,0)));
 }
 /** Only temporary network data; never touches saved articles or offline archive. */
 export function clearTemporaryNetworkCaches() {
@@ -1650,117 +1685,53 @@ export function getTemporaryNetworkCacheMetrics(){
     covers:{entries:ogImageMemoryCache.size,estimatedBytes:ogImageMemoryCache.weight,...ogImageMemoryCache.metrics}};
 }
 
-function extractOgImageFromHtml(html: string, finalUrl: string): string {
-  const doc = new DOMParser().parseFromString(html.slice(0, 140_000), 'text/html');
-
-  const metaSelectors = [
-    'meta[property="og:image:secure_url"]',
-    'meta[property="og:image"]',
-    'meta[property="og:image:url"]',
-    'meta[name="twitter:image"]',
-    'meta[name="twitter:image:src"]',
-    'meta[itemprop="image"]',
-  ];
-  for (const sel of metaSelectors) {
-    const val = doc.querySelector(sel)?.getAttribute('content');
-    const safe = sanitizeHttpUrl(val, finalUrl);
-    if (safe && !isPlaceholderOrTrackingImage(safe)) {
-      return safe;
+function extractOgImagesFromHtml(html:string,finalUrl:string):string[] {
+  const doc=new DOMParser().parseFromString(html.slice(0,140_000),'text/html');
+  const raw:unknown[]=[];
+  const metaSelectors=['meta[property="og:image:secure_url"]','meta[property="og:image"]','meta[property="og:image:url"]','meta[name="twitter:image"]','meta[property="twitter:image"]','meta[name="twitter:image:src"]','meta[itemprop="image"]'];
+  for(const selector of metaSelectors)for(const el of Array.from(doc.querySelectorAll(selector)).slice(0,6))raw.push(el.getAttribute('content'));
+  raw.push(doc.querySelector('link[rel="image_src"]')?.getAttribute('href'));
+  for(const el of Array.from(doc.querySelectorAll('script[type="application/ld+json"]')).slice(0,12))raw.push(...jsonLdCoverValues(el.textContent||''));
+  const article=doc.querySelector('article, main, .entry-content, .post-content');
+  if(article) {
+    // Limit DOM work and use lazy/responsive attributes before the ordinary src.
+    for(const el of Array.from(article.querySelectorAll('img')).slice(0,12)){
+      const w=Number(el.getAttribute('width')||0),h=Number(el.getAttribute('height')||0);
+      if((w>0&&w<60)||(h>0&&h<60))continue;
+      raw.push(el.getAttribute('data-src'),el.getAttribute('data-lazy-src'),el.getAttribute('data-original'),pickBestImageFromSrcset(el.getAttribute('data-srcset')||el.getAttribute('srcset'),finalUrl),el.getAttribute('src'));
     }
   }
-
-  const imageSrcLink = doc.querySelector('link[rel="image_src"]')?.getAttribute('href');
-  const safeLink = sanitizeHttpUrl(imageSrcLink, finalUrl);
-  if (safeLink && !isPlaceholderOrTrackingImage(safeLink)) {
-    return safeLink;
-  }
-
-  // Inspect JSON-LD image
-  for (const scriptEl of Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))) {
-    const raw = (scriptEl.textContent || '').trim();
-    if (!raw || raw.length > 200_000) continue;
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      const stack: unknown[] = [parsed];
-      while (stack.length > 0) {
-        const node = stack.pop();
-        if (!node || typeof node !== 'object') continue;
-        if (Array.isArray(node)) {
-          for (const item of node) stack.push(item);
-          continue;
-        }
-        const rec = node as Record<string, unknown>;
-        if (Array.isArray(rec['@graph'])) stack.push(rec['@graph']);
-        if (rec.image) {
-          const img = Array.isArray(rec.image) ? rec.image[0] : rec.image;
-          const rawImg =
-            typeof img === 'string'
-              ? img
-              : img && typeof img === 'object' && typeof (img as Record<string, unknown>).url === 'string'
-                ? String((img as Record<string, unknown>).url)
-                : '';
-          const safeLd = sanitizeHttpUrl(rawImg, finalUrl);
-          if (safeLd && !isPlaceholderOrTrackingImage(safeLd)) {
-            return safeLd;
-          }
-        }
-      }
-    } catch {
-      // Ignore malformed JSON-LD
-    }
-  }
-
-  // Last resort: first meaningful image inside <article> or <main>
-  const articleEl = doc.querySelector('article, main, .entry-content, .post-content');
-  if (articleEl) {
-    const tempDoc = new DOMParser().parseFromString(articleEl.innerHTML, 'text/html');
-    const found = extractFirstImageFromHtmlDoc(tempDoc, finalUrl);
-    if (found) return found;
-  }
-
-  return '';
+  return collectCoverCandidates(raw,finalUrl);
 }
 
-export function fetchArticleOgImage(articleUrl:string,signal?:AbortSignal):Promise<string> {
-  if (typeof window==='undefined'||!isSafeHttpUrl(articleUrl)||signal?.aborted) return Promise.resolve('');
+export async function fetchArticleOgImage(articleUrl:string,signal?:AbortSignal,excluded:readonly string[]=[]):Promise<string> {
+  if(typeof window==='undefined'||!isSafeHttpUrl(articleUrl)||articleUrl.length>1000||signal?.aborted)return '';
   const key=articleUrl.trim();
   const cached=ogImageMemoryCache.get(key);
-  if (cached!==undefined) return Promise.resolve(cached);
-  return ogRequests.run(key,sharedSignal=>fetchArticleOgImageUnshared(key,sharedSignal),signal);
+  const candidates=cached??await ogRequests.run(key,sharedSignal=>fetchArticleOgImagesUnshared(key,sharedSignal),signal);
+  return signal?.aborted?'':selectAlternativeCover(candidates,excluded);
 }
-async function fetchArticleOgImageUnshared(key:string,signal:AbortSignal):Promise<string> {
+async function fetchArticleOgImagesUnshared(key:string,signal:AbortSignal):Promise<string[]> {
   const generation=cacheGeneration;
   try {
-    if (hasNativeAndroidFetcher() && !API_BASE_URL) {
-      const { text, finalUrl } = await nativeFetchText(
-        key,
-        HTML_ACCEPT, signal
-      );
-      if (signal?.aborted) return '';
-      const found = extractOgImageFromHtml(text, finalUrl);
-      setOgCache(key, found,generation);
-      return found;
+    let found:string[];
+    if(hasNativeAndroidFetcher()&&!API_BASE_URL){
+      const {text,finalUrl}=await nativeFetchText(key,HTML_ACCEPT,signal);
+      if(signal.aborted)return [];
+      found=extractOgImagesFromHtml(text,finalUrl);
+    }else{
+      const res=await diagnosticFetch(apiUrl(`/api/rss/og-image?url=${encodeURIComponent(key)}`),{signal});
+      if(!res.ok){
+        if(!signal.aborted)setOgCache(key,[],generation,true);
+        return [];
+      }
+      const data=await parseJsonOrThrow<{imageUrl?:string;imageCandidates?:unknown[]}>(res);
+      found=collectCoverCandidates((Array.isArray(data.imageCandidates)?data.imageCandidates.slice(0,MAX_COVER_CANDIDATES):[data.imageUrl]),key);
     }
-
-    const res = await diagnosticFetch(
-      apiUrl(`/api/rss/og-image?url=${encodeURIComponent(key)}`),
-      { signal }
-    );
-    if (!res.ok) {
-      setOgCache(key, '',generation);
-      return '';
-    }
-    const data = await parseJsonOrThrow<{ imageUrl?: string }>(res);
-    const safe =
-      typeof data.imageUrl === 'string' &&
-      isSafeHttpUrl(data.imageUrl) &&
-      !isPlaceholderOrTrackingImage(data.imageUrl)
-        ? data.imageUrl
-        : '';
-    setOgCache(key, safe,generation);
-    return safe;
-  } catch {
-    // Network failures are not a permanent missing-image result. A new tap may retry.
-    return '';
+    if(!signal.aborted)setOgCache(key,found,generation);
+    return found;
+  }catch{
+    if(!signal.aborted)setOgCache(key,[],generation,true);
+    return [];
   }
 }

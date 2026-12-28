@@ -50,6 +50,10 @@ export interface FeedFetchStatus {
   ok: boolean;
   count: number;
   error?: string;
+  /** Time the resource was actually verified by the network, not the cache read. */
+  validatedAt?: string;
+  fromCache?: boolean;
+  retryAt?: string;
 }
 
 export interface DiscoveredFeed {

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -8,6 +9,7 @@ import { APP_NAME } from '../lib/appInfo';
 import { AppIcon } from './FeedMiaoLogo';
 
 interface SettingsAboutViewProps {
+  privacySection: ReactNode;
   installedVersion: string;
   recordedErrorCount: number;
   onOpenBugReport: () => void;
@@ -16,6 +18,7 @@ interface SettingsAboutViewProps {
 }
 
 export function SettingsAboutView({
+  privacySection,
   installedVersion,
   recordedErrorCount,
   onOpenBugReport,
@@ -97,6 +100,7 @@ export function SettingsAboutView({
         </div>
       </div>
 
+      {privacySection}
     </section>
   );
 }

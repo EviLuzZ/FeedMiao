@@ -27,6 +27,7 @@ import { formatRelativeTimeIt } from '../types/feed';
 interface CloudSyncViewProps {
   onBack: () => void;
   initialSection?: AccountSubSection;
+  backupSection?: ReactNode;
   authReady: boolean;
   user: User | null;
   emailVerified: boolean;
@@ -189,6 +190,7 @@ function formatCreationDateIt(raw?: string): string | null {
 export function CloudSyncView({
   onBack,
   initialSection = 'menu',
+  backupSection,
   authReady,
   user,
   emailVerified,
@@ -997,7 +999,7 @@ export function CloudSyncView({
   return (
     <section className="max-w-2xl mx-auto space-y-5 pb-6">
       <AccountHeader
-        title="Account"
+        title="Account e dati"
         backLabel="Torna alle opzioni"
         onBack={onBack}
       />
@@ -1041,6 +1043,8 @@ export function CloudSyncView({
           />
         </div>
       </div>
+
+      {backupSection}
 
       {/* GESTIONE ACCOUNT */}
       <div className="space-y-1.5">

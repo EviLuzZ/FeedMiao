@@ -24,6 +24,13 @@
 
 ---
 
+## Novità — 2.1.2
+
+- Backup JSON: salva e ripristina posizione, dimensione e visibilità dei moduli di Oggi, preferenze dei gesti e articoli nascosti. I backup precedenti non cancellano queste preferenze.
+- Amazon: notifiche dei ribassi coerenti con aggiornamenti simultanei; prezzi precedenti non sovrascrivono letture più recenti, storico senza duplicati e controlli senza prezzo segnalati correttamente.
+- Rimossi ricerca legacy, client AI vocale non utilizzato (resta la lettura vocale del dispositivo), vecchio algoritmo digest e funzioni non referenziate. Eliminata la richiesta Firestore di prova eseguita a ogni avvio, senza toccare la sincronizzazione cloud.
+- Aggiornamento verificato rispetto alla 2.1.1 prima della pubblicazione: identificativo Android invariato e versionCode incrementato.
+
 ## Novità — 2.1.1
 
 - Diagnostica in Opzioni › Informazioni e assistenza: tempi di aggiornamento RSS, Telegram, YouTube e Amazon, contatori di richieste dei contenuti, condivisione delle operazioni, memoria e cache, stato cloud e controlli Android.

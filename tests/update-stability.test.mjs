@@ -55,3 +55,54 @@ test('quiet hours support midnight, exact end, daytime and invalid input', () =>
   assert.equal(isWithinQuietHours('10:00','12:00',at(11,0)),true);
   assert.equal(isWithinQuietHours('25:00','12:00',at(11,0)),false);
 });
+
+test('the installed Android version determines update availability, including after installation',async()=>{
+  let installed='2.1.1';
+  const storage=new Map();
+  globalThis.window={SfogliaNative:{getInstalledAppVersion:()=>JSON.stringify({versionName:installed})},
+    localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)}};
+  try {
+    await withMockFetch([response(release(APP_VERSION))],async()=>{
+      const check=await checkGitHubUpdate(repo);
+      assert.equal(check.status, APP_VERSION === installed ? 'up-to-date' : 'update-available');
+      assert.equal(check.currentVersion,installed);
+      assert.equal(check.release.apkName,'FeedMiao-v'+APP_VERSION+'.apk');
+    });
+    installed=APP_VERSION;
+    assert.equal(getCachedUpdateCheck(repo).status,'up-to-date');
+  } finally {delete globalThis.window;}
+});
+
+test('native update bridge forwards progress and a signature rejection without reporting success',async()=>{
+  const {downloadAndInstallNativeApk}=await import('../src/lib/appUpdater.ts');
+  const expected=asset(APP_VERSION);
+  const progress=[];
+  globalThis.window={SfogliaNative:{downloadAndInstallApk(id,url,file){
+    assert.equal(url,expected.browser_download_url);
+    assert.equal(file,expected.name);
+    window.__sfogliaUpdateProgress(id,50,100,200);
+    window.__sfogliaUpdateCallback(id,JSON.stringify({ok:false,signatureMismatch:true}));
+  }}};
+  try{
+    const result=await downloadAndInstallNativeApk(expected.browser_download_url,expected.name,value=>progress.push(value));
+    assert.deepEqual(result,{ok:false,signatureMismatch:true});
+    assert.deepEqual(progress,[{percent:50,downloadedBytes:100,totalBytes:200}]);
+  } finally {delete globalThis.window;}
+});
+
+test('native updater, package metadata and Android identity agree',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
+  const [android,pkg,lock,desktop,capacitor]=await Promise.all([
+    read('android/app/build.gradle'),read('package.json'),read('package-lock.json'),
+    read('desktop/package.json'),read('capacitor.config.json')
+  ]);
+  assert.equal(android.match(/versionName\s+"([^"]+)"/)[1],APP_VERSION);
+  assert.equal(JSON.parse(pkg).version,APP_VERSION);
+  assert.equal(JSON.parse(lock).version,APP_VERSION);
+  assert.equal(JSON.parse(lock).packages[''].version,APP_VERSION);
+  assert.equal(JSON.parse(desktop).version,APP_VERSION);
+  assert.equal(JSON.parse(capacitor).appId,'app.sfoglia.rss');
+  assert.match(android,/applicationId "app\.sfoglia\.rss"/);
+  assert.ok(Number(android.match(/versionCode\s+(\d+)/)[1])>=86);
+});

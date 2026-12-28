@@ -62,7 +62,7 @@ interface AmazonViewProps {
   onDeletePricePoint: (productId: string, recordedAt: string) => void;
   onRemoveProduct: (productId: string) => void;
   onRefreshOne: (productId: string) => Promise<AmazonFetchResult | null>;
-  onApplyResolvedResult: (productId: string, result: AmazonFetchResult) => void;
+  onApplyResolvedResult: (productId: string, result: AmazonFetchResult) => boolean;
   onRefreshAll: () => Promise<void>;
   minimal?: boolean;
   showAppIcon?: boolean;
@@ -374,8 +374,8 @@ export function AmazonView({
           if (mode.kind === 'add') {
             finalizeAddedResult(outcome.result, mode.targetPrice, mode.notifyAnyDrop);
           } else {
-            onApplyResolvedResult(mode.productId, outcome.result);
-            setDetailFeedback('Verifica completata e prezzo aggiornato.');
+            const applied = onApplyResolvedResult(mode.productId, outcome.result);
+            setDetailFeedback(applied ? 'Verifica completata e prezzo aggiornato.' : 'Prezzo non aggiornato: verifica il prodotto e riprova.');
           }
           return;
         }
@@ -620,8 +620,8 @@ export function AmazonView({
       | { kind: 'refresh'; productId: string }
   ) => {
     if (mode.kind === 'refresh') {
-      onApplyResolvedResult(mode.productId, result);
-      setDetailFeedback('Verifica completata e prezzo aggiornato.');
+      const applied = onApplyResolvedResult(mode.productId, result);
+      setDetailFeedback(applied ? 'Verifica completata e prezzo aggiornato.' : 'Prezzo non aggiornato: verifica il prodotto e riprova.');
       return;
     }
     const nowIso = result.fetchedAt || new Date().toISOString();
@@ -666,7 +666,9 @@ export function AmazonView({
   const triggerRefreshWithVerify = async (product: AmazonProduct) => {
     setDetailFeedback(null);
     const result = await onRefreshOne(product.id);
-    if (result && result.ok && result.price !== null) return;
+    // A null response means busy, cancelled, or a displayed request error;
+    // it must not start a second native verification dialog.
+    if (!result || (result.ok && result.price !== null)) return;
 
     const safeTargetUrl =
       result && isSafeHttpUrl(result.url) ? result.url : product.url;

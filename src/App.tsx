@@ -1,3 +1,4 @@
+import { isAmazonObservationCurrent, isAmazonRefreshTargetCurrent } from './lib/amazonRefreshGuard';
 import { useAmazonProductsState } from './hooks/useAmazonProductsState';
 import { beginMeasuredRefresh } from './lib/diagnosticCounters';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -967,9 +968,16 @@ export default function App() {
     []
   );
 
+  const clearAmazonPendingStatus = useCallback((productId: string) => {
+    setAmazonStatuses(prev => prev[productId]?.checking
+      ? { ...prev, [productId]: { productId, checking: false } }
+      : prev);
+  }, []);
+
   const applyAmazonFetchResult = useCallback(
     (productId: string, result: AmazonFetchResult) => {
       const nowIso = result.fetchedAt || new Date().toISOString();
+      if (!isAmazonObservationCurrent(amazonProductsRef.current.find(p => p.id === productId), nowIso)) return false;
       let dropEvent: {
         product: AmazonProduct;
         prevPrice: number;
@@ -1050,6 +1058,7 @@ export default function App() {
         [productId]: { productId, checking: false, ok: result.price !== null,
           error: result.price === null ? 'Prezzo momentaneamente non leggibile su questa pagina.' : undefined },
       }));
+      return result.price !== null;
     },
     [notifyAmazonPriceDrop]
   );
@@ -1064,6 +1073,15 @@ export default function App() {
       amazonProductRequests.current.add(productId);
       const finishMeasurement=beginMeasuredRefresh('amazon');
       let priceRead=false;
+      let discarded=false;
+      const isCurrentTarget = () => isAmazonRefreshTargetCurrent(
+        target, amazonProductsRef.current.find(p => p.id === productId)
+      );
+      const discard = () => {
+        discarded=true;
+        clearAmazonPendingStatus(productId);
+        return null;
+      };
 
       setAmazonStatuses((prev) => ({
         ...prev,
@@ -1073,6 +1091,7 @@ export default function App() {
       try {
         const result = await fetchAmazonProduct(target.url, { forceRefresh });
         const nowIso = result.fetchedAt || new Date().toISOString();
+        if (!isCurrentTarget() || !isAmazonObservationCurrent(target, nowIso)) return discard();
 
         if (!result.ok) {
           setAmazonProducts((prev) => {
@@ -1106,6 +1125,7 @@ export default function App() {
         applyAmazonFetchResult(productId, result);
         return result;
       } catch (err) {
+        if (!isCurrentTarget()) return discard();
         const msg =
           err instanceof Error
             ? err.message
@@ -1125,11 +1145,11 @@ export default function App() {
         }));
         return null;
       } finally {
-        finishMeasurement(priceRead?1:0,priceRead?0:1);
+        finishMeasurement(!discarded&&priceRead?1:0,!discarded&&!priceRead?1:0,discarded);
         amazonProductRequests.current.delete(productId);
       }
     },
-    [applyAmazonFetchResult]
+    [applyAmazonFetchResult, clearAmazonPendingStatus]
   );
 
   const refreshAllAmazonProducts = useCallback(
@@ -1313,15 +1333,19 @@ export default function App() {
             let currentPrice = p.currentPrice;
             let lastCheckedAt = p.lastCheckedAt;
             let hasUnreadDrop = p.hasUnreadDrop;
+            let lastError = p.lastError;
             for (const u of ordered) {
+              const uMs = Date.parse(u.recordedAt);
+              const addedMs = Date.parse(p.addedAt);
+              if (!Number.isFinite(uMs) || (Number.isFinite(addedMs) && uMs < addedMs)) continue;
               history = appendPricePoint(history, u.price, 'auto', u.recordedAt);
-              const uMs = Date.parse(u.recordedAt) || 0;
               const prevMs = lastCheckedAt ? Date.parse(lastCheckedAt) || 0 : 0;
               if (uMs >= prevMs) {
                 currentPrice = u.price;
-                lastCheckedAt = new Date(uMs || Date.now()).toISOString();
+                lastCheckedAt = new Date(uMs).toISOString();
+                lastError = null;
+                if (u.isDrop) hasUnreadDrop = true;
               }
-              if (u.isDrop) hasUnreadDrop = true;
             }
             return {
               ...p,
@@ -1329,7 +1353,7 @@ export default function App() {
               currentPrice,
               lastCheckedAt,
               hasUnreadDrop,
-              lastError: null,
+              lastError,
             };
           });
           if (changed) {

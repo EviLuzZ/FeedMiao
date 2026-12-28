@@ -495,7 +495,10 @@ export function drainNativeBackgroundEvents(): BackgroundDrainedEvents | null {
                 typeof u.productId === 'string' &&
                 typeof u.price === 'number' &&
                 Number.isFinite(u.price) &&
-                u.price > 0
+                u.price > 0 &&
+                typeof u.recordedAt === 'string' &&
+                Number.isFinite(Date.parse(u.recordedAt)) &&
+                typeof u.isDrop === 'boolean'
             )
         )
       : [];

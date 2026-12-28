@@ -67,6 +67,8 @@ import { NotificationsView } from './NotificationsView';
 import { PerformanceBatteryView } from './PerformanceBatteryView';
 import { DiagnosticsView } from './DiagnosticsView';
 import type { RefreshPlatform } from '../lib/diagnosticCounters';
+import { SettingsBackupSection } from './SettingsBackupSection';
+import { SettingsPrivacySection } from './SettingsPrivacySection';
 import { SettingsAboutView } from './SettingsAboutView';
 import { SettingsDataPrivacyView } from './SettingsDataPrivacyView';
 import { SettingsReadingView } from './SettingsReadingView';
@@ -407,11 +409,17 @@ export function SettingsView({
   /* SUBVIEWS                                                                   */
   /* -------------------------------------------------------------------------- */
 
-  if (subView === 'cloud' && cloudSync) {
+  if (subView === 'cloud') {
+    const backupSection = <SettingsBackupSection feeds={feeds} onExportBackup={onExportBackup} onImportBackupText={onImportBackupText}/>;
+    if (!cloudSync) return <section className="max-w-2xl mx-auto space-y-5 pb-6">
+      <MinimalSubHeader title="Account e dati" onBack={()=>setSubView('main')}/>
+      {backupSection}
+    </section>;
     return (
       <CloudSyncView
         onBack={() => setSubView('main')}
         initialSection={accountInitialSection}
+        backupSection={backupSection}
         authReady={cloudSync.authReady}
         user={cloudSync.user}
         emailVerified={cloudSync.emailVerified}
@@ -838,17 +846,11 @@ export function SettingsView({
   if (subView === 'dataPrivacy') {
     return (
       <SettingsDataPrivacyView
-        trackingEnabled={trackingEnabled}
-        onToggleTracking={onToggleTracking}
-        readingSessionsCount={sessions.length}
-        onClearStats={onClearStats}
         feeds={feeds}
         articlesCount={articles.length}
         savedCount={savedCount}
         loadingFeeds={loadingFeeds}
         onRefreshFeeds={onRefreshFeeds}
-        onExportBackup={onExportBackup}
-        onImportBackupText={onImportBackupText}
         onClearArchive={onClearArchive}
         onAfterClearCache={onAfterClearCache}
         onBack={() => setSubView('main')}
@@ -859,6 +861,7 @@ export function SettingsView({
   if (subView === 'about') {
     return (
       <SettingsAboutView
+        privacySection={<SettingsPrivacySection trackingEnabled={trackingEnabled} onToggleTracking={onToggleTracking} readingSessionsCount={sessions.length} onClearStats={onClearStats}/>}
         installedVersion={installedVersion}
         recordedErrorCount={recordedErrorCount}
         onOpenBugReport={() => navigateTo('bugReport', 'about')}
@@ -1060,13 +1063,9 @@ export function SettingsView({
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
               <SettingsMenuRow
                 icon={<UserCircle2 className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-                title="Account e sincronizzazione"
+                title="Account e dati"
                 showDot={hasAccountAttention}
-                onClick={() =>
-                  cloudSync
-                    ? navigateTo('cloud', 'main', { accountSection: 'menu' })
-                    : navigateTo('dataPrivacy')
-                }
+                onClick={() => navigateTo('cloud', 'main', { accountSection: 'menu' })}
               />
               <SettingsMenuRow
                 icon={<BatteryCharging className="w-[19px] h-[19px]" strokeWidth={1.8} />}
@@ -1075,7 +1074,7 @@ export function SettingsView({
               />
               <SettingsMenuRow
                 icon={<Database className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-                title="Dati e privacy"
+                title="Archiviazione e cache"
                 onClick={() => navigateTo('dataPrivacy')}
               />
             </div>

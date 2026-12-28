@@ -1,3 +1,4 @@
+import {collectCoverCandidates,jsonLdCoverValues} from './src/lib/coverRecovery.ts';
 import express from 'express';
 import dns from 'node:dns/promises';
 import http from 'node:http';
@@ -199,7 +200,7 @@ interface ServerFullArticle {
 
 const feedCache = new Map<string, FeedCacheEntry>();
 const inFlightFeeds = new Map<string, Promise<FeedCacheEntry>>();
-const ogImageCache = new Map<string, { url: string; fetchedAt: number }>();
+const ogImageCache = new Map<string, { urls: string[]; fetchedAt: number }>();
 const articleCache = new Map<string, { data: ServerFullArticle; fetchedAt: number }>();
 
 interface ServerTelegramChannelResult {
@@ -1119,6 +1120,8 @@ function extractImageFromItem(
         parsedHtml(imgEl).attr('data-original'),
         parsedHtml(imgEl).attr('data-hi-res-src'),
         parsedHtml(imgEl).attr('data-url'),
+        parsedHtml(imgEl).attr('data-original-src'),
+        pickBestServerSrcset(parsedHtml(imgEl).attr('data-srcset') || parsedHtml(imgEl).attr('data-lazy-srcset') || parsedHtml(imgEl).attr('srcset'), baseUrl),
         parsedHtml(imgEl).attr('src'),
       ];
       for (const raw of attrCandidates) {
@@ -2911,86 +2914,34 @@ async function startServer() {
     });
   });
 
-  // Safe OpenGraph image lookup for articles missing a thumbnail in XML
+  // Safe, bounded metadata lookup; backward-compatible imageUrl plus alternatives.
   app.get('/api/rss/og-image', async (req, res) => {
     const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
     if (!rawUrl || rawUrl.length > 1000) {
-      res.status(400).json({ imageUrl: '' });
-      return;
+      res.status(400).json({imageUrl:'',imageCandidates:[]});return;
     }
-
-    const cached = ogImageCache.get(rawUrl);
-    if (cached && Date.now() - cached.fetchedAt < OG_CACHE_TTL_MS) {
-      res.json({ imageUrl: cached.url });
-      return;
+    const cached=ogImageCache.get(rawUrl);
+    if(cached&&Date.now()-cached.fetchedAt<(cached.urls.length?OG_CACHE_TTL_MS:15*60*1000)){
+      res.json({imageUrl:cached.urls[0]||'',imageCandidates:cached.urls});return;
     }
-
-    try {
-      const { text, finalUrl } = await safeFetchText(rawUrl, 'text/html,*/*;q=0.5');
-      const $ = loadHtmlSafe(text.slice(0, 140_000));
-      const metaCandidates = [
-        $('meta[property="og:image:secure_url"]').attr('content'),
-        $('meta[property="og:image"]').attr('content'),
-        $('meta[property="og:image:url"]').attr('content'),
-        $('meta[name="twitter:image"]').attr('content'),
-        $('meta[name="twitter:image:src"]').attr('content'),
-        $('meta[itemprop="image"]').attr('content'),
-        $('link[rel="image_src"]').attr('href'),
-      ];
-      let safeImg = '';
-      for (const raw of metaCandidates) {
-        const cand = sanitizeHttpUrl(raw, finalUrl);
-        if (cand && !isPlaceholderOrTrackingImage(cand)) {
-          safeImg = cand;
-          break;
-        }
+    try{
+      const {text,finalUrl}=await safeFetchText(rawUrl,'text/html,*/*;q=0.5');
+      const $=loadHtmlSafe(text.slice(0,140_000));
+      const raw:unknown[]=[];
+      const selectors=['meta[property="og:image:secure_url"]','meta[property="og:image"]','meta[property="og:image:url"]','meta[name="twitter:image"]','meta[property="twitter:image"]','meta[name="twitter:image:src"]','meta[itemprop="image"]'];
+      for(const selector of selectors)for(const el of $(selector).toArray().slice(0,6))raw.push($(el).attr('content'));
+      raw.push($('link[rel="image_src"]').attr('href'));
+      for(const el of $('script[type="application/ld+json"]').toArray().slice(0,12))raw.push(...jsonLdCoverValues($(el).text()));
+      for(const el of $('article img, main img, .entry-content img, .post-content img').toArray().slice(0,12)){
+        const img=$(el),w=Number(img.attr('width')||0),h=Number(img.attr('height')||0);
+        if((w>0&&w<60)||(h>0&&h<60))continue;
+        raw.push(img.attr('data-src'),img.attr('data-lazy-src'),img.attr('data-original'),pickBestServerSrcset(img.attr('data-srcset')||img.attr('srcset'),finalUrl),img.attr('src'));
       }
-      if (!safeImg) {
-        for (const el of $('script[type="application/ld+json"]').toArray()) {
-          const rawJson = $(el).text().trim();
-          if (!rawJson || rawJson.length > 200_000) continue;
-          try {
-            const stack: unknown[] = [JSON.parse(rawJson)];
-            while (stack.length > 0 && !safeImg) {
-              const node = stack.pop();
-              if (!node || typeof node !== 'object') continue;
-              if (Array.isArray(node)) {
-                for (const entry of node) stack.push(entry);
-                continue;
-              }
-              const rec = node as Record<string, unknown>;
-              if (Array.isArray(rec['@graph'])) stack.push(rec['@graph']);
-              if (rec.image) {
-                const img = Array.isArray(rec.image) ? rec.image[0] : rec.image;
-                const rawImg =
-                  typeof img === 'string'
-                    ? img
-                    : img && typeof img === 'object' && typeof (img as Record<string, unknown>).url === 'string'
-                      ? String((img as Record<string, unknown>).url)
-                      : '';
-                const cand = sanitizeHttpUrl(rawImg, finalUrl);
-                if (cand && !isPlaceholderOrTrackingImage(cand)) {
-                  safeImg = cand;
-                  break;
-                }
-              }
-            }
-          } catch {
-            // Ignore malformed JSON-LD
-          }
-          if (safeImg) break;
-        }
-      }
-      setBoundedCache(
-        ogImageCache,
-        rawUrl,
-        { url: safeImg, fetchedAt: Date.now() },
-        MAX_OG_CACHE_ENTRIES,
-        OG_CACHE_TTL_MS
-      );
-      res.json({ imageUrl: safeImg });
-    } catch {
-      res.json({ imageUrl: '' });
+      const urls=collectCoverCandidates(raw,finalUrl);
+      setBoundedCache(ogImageCache,rawUrl,{urls,fetchedAt:Date.now()},MAX_OG_CACHE_ENTRIES,OG_CACHE_TTL_MS);
+      res.json({imageUrl:urls[0]||'',imageCandidates:urls});
+    }catch{
+      res.status(502).json({imageUrl:'',imageCandidates:[]});
     }
   });
 

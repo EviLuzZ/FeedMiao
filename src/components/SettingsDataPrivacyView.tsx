@@ -1,17 +1,12 @@
-import { type ChangeEvent, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   ArrowLeft,
   Brush,
   ChevronRight,
-  Database,
-  Download,
-  ExternalLink,
   FileText,
   Folder,
   Loader2,
-  ShieldCheck,
   Trash2,
-  Upload,
 } from 'lucide-react';
 import { formatBytesIt } from '../lib/appUpdater';
 import { getArchiveStorageBytes } from '../lib/articleArchive';
@@ -20,46 +15,29 @@ import {
   getCacheUsageSummary,
   type CacheUsageSummary,
 } from '../lib/performancePrefs';
-import { downloadOpmlFile } from '../lib/readerTools';
 import type { FeedSource } from '../types/feed';
 
 interface SettingsDataPrivacyViewProps {
-  trackingEnabled: boolean;
-  onToggleTracking: (enabled: boolean) => void;
-  readingSessionsCount: number;
-  onClearStats: () => void;
   feeds: FeedSource[];
   articlesCount: number;
   savedCount: number;
   loadingFeeds: boolean;
   onRefreshFeeds: () => void;
-  onExportBackup: () => { ok: boolean; message: string };
-  onImportBackupText: (rawText: string) => { ok: boolean; message: string };
   onClearArchive: () => void;
   onAfterClearCache?: () => void;
   onBack: () => void;
 }
 
 export function SettingsDataPrivacyView({
-  trackingEnabled, onToggleTracking, readingSessionsCount, onClearStats,
   feeds,
   articlesCount,
   savedCount,
   loadingFeeds,
   onRefreshFeeds,
-  onExportBackup,
-  onImportBackupText,
   onClearArchive,
   onAfterClearCache,
   onBack,
 }: SettingsDataPrivacyViewProps) {
-  const [confirmStatsReset, setConfirmStatsReset] = useState(false);
-  const [statsNotice, setStatsNotice] = useState('');
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [backupNotice, setBackupNotice] = useState<{
-    tone: 'ok' | 'error';
-    text: string;
-  } | null>(null);
   const [cacheSummary, setCacheSummary] = useState<CacheUsageSummary>(() =>
     getCacheUsageSummary()
   );
@@ -71,43 +49,6 @@ export function SettingsDataPrivacyView({
   const [archiveNotice, setArchiveNotice] = useState<string | null>(null);
 
   const archiveBytes = getArchiveStorageBytes();
-
-  const handleExportJson = () => {
-    const res = onExportBackup();
-    setBackupNotice({ tone: res.ok ? 'ok' : 'error', text: res.message });
-  };
-
-  const handleExportOpml = () => {
-    if (feeds.length === 0) {
-      setBackupNotice({
-        tone: 'error',
-        text: 'Nessun sito RSS presente da esportare in OPML.',
-      });
-      return;
-    }
-    const res = downloadOpmlFile(feeds);
-    setBackupNotice({ tone: res.ok ? 'ok' : 'error', text: res.message });
-  };
-
-  const handleFileSelected = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    if (file.size > 24 * 1024 * 1024) {
-      setBackupNotice({ tone: 'error', text: 'Il file selezionato è troppo grande.' });
-      return;
-    }
-    try {
-      const text = await file.text();
-      const res = onImportBackupText(text);
-      setBackupNotice({ tone: res.ok ? 'ok' : 'error', text: res.message });
-    } catch {
-      setBackupNotice({
-        tone: 'error',
-        text: 'Impossibile leggere il file selezionato.',
-      });
-    }
-  };
 
   const handleClearTempCache = async () => {
     if (clearingCache) return;
@@ -147,82 +88,9 @@ export function SettingsDataPrivacyView({
           <ArrowLeft className="w-5 h-5" strokeWidth={2} />
         </button>
         <h1 className="font-editorial text-[24px] sm:text-[28px] font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
-          Dati e privacy
+          Archiviazione e cache
         </h1>
       </header>
-
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".json,.opml,.xml,application/json,text/xml,application/xml"
-        onChange={handleFileSelected}
-        className="hidden"
-        aria-label="Seleziona file di backup FeedMiao o OPML"
-      />
-
-      {/* BACKUP E RIPRISTINO */}
-      <div className="space-y-1.5">
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-          Backup e ripristino
-        </h2>
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-          <button type="button" onClick={handleExportJson} className={rowClass}>
-            <div className="flex items-center gap-3.5 min-w-0">
-              <Database
-                className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0"
-                strokeWidth={1.8}
-              />
-              <span className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist truncate">
-                Backup JSON
-              </span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-pal-subtle dark:text-pal-lilac/65 shrink-0" />
-          </button>
-
-          <button type="button" onClick={handleExportOpml} className={rowClass}>
-            <div className="flex items-center gap-3.5 min-w-0">
-              <Upload
-                className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0"
-                strokeWidth={1.8}
-              />
-              <span className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist truncate">
-                Esporta OPML
-              </span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-pal-subtle dark:text-pal-lilac/65 shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className={rowClass}
-          >
-            <div className="flex items-center gap-3.5 min-w-0">
-              <Download
-                className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0"
-                strokeWidth={1.8}
-              />
-              <span className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist truncate">
-                Importa JSON / OPML
-              </span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-pal-subtle dark:text-pal-lilac/65 shrink-0" />
-          </button>
-        </div>
-
-        {backupNotice && (
-          <div
-            role="status"
-            className={`rounded-xl px-3.5 py-2.5 text-xs leading-relaxed border ${
-              backupNotice.tone === 'error'
-                ? 'bg-rose-50 dark:bg-rose-500/12 border-rose-300/70 dark:border-rose-500/35 text-rose-800 dark:text-rose-200'
-                : 'bg-white dark:bg-pal-dark-card border-pal-lilac/60 dark:border-white/[0.08] text-pal-deep dark:text-pal-mist'
-            }`}
-          >
-            {backupNotice.text}
-          </div>
-        )}
-      </div>
 
       {/* ARCHIVIAZIONE */}
       <div className="space-y-1.5">
@@ -436,43 +304,6 @@ export function SettingsDataPrivacyView({
         )}
       </div>
 
-      <div id="reading-tracking" className="space-y-1.5">
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">Attività di lettura</h2>
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden">
-          <label className="flex items-center justify-between gap-3 p-4 cursor-pointer">
-            <span><span className="block text-sm font-medium">Registra statistiche di lettura</span><span className="block text-xs text-pal-muted dark:text-pal-lilac/80">I dati rimangono nel dispositivo.</span></span>
-            <input type="checkbox" role="switch" checked={trackingEnabled} onChange={e => onToggleTracking(e.target.checked)} aria-label="Registra statistiche di lettura" className="appearance-none w-11 h-6 rounded-full bg-pal-lilac dark:bg-white/20 checked:bg-pal-royal dark:checked:bg-pal-amethyst relative shrink-0 after:content-[''] after:absolute after:top-1 after:left-1 after:w-4 after:h-4 after:bg-white after:rounded-full checked:after:translate-x-5" />
-          </label>
-          <div className="p-4 border-t border-pal-lilac/40 dark:border-white/10 space-y-2">
-            {confirmStatsReset ? <>
-              <p className="text-sm">Eliminare tutte le statistiche registrate? Preferiti e articoli non verranno modificati.</p>
-              <div className="flex gap-2"><button type="button" className="min-h-[44px] px-3 rounded-xl bg-pal-mist dark:bg-pal-dark-bg text-sm" onClick={()=>setConfirmStatsReset(false)}>Annulla</button><button type="button" className="min-h-[44px] px-3 rounded-xl bg-rose-700 text-white text-sm" onClick={()=>{onClearStats();setConfirmStatsReset(false);setStatsNotice('Statistiche azzerate.');}}>Azzera</button></div>
-            </> : <button type="button" disabled={readingSessionsCount===0} onClick={()=>{setStatsNotice('');setConfirmStatsReset(true);}} className="text-sm font-medium text-rose-700 dark:text-rose-400 disabled:opacity-40 min-h-[32px]">Azzera statistiche</button>}
-            {statsNotice && <p role="status" className="text-xs text-pal-muted dark:text-pal-lilac">{statsNotice}</p>}
-          </div>
-        </div>
-      </div>
-
-      {/* PRIVACY */}
-      <div className="space-y-1.5">
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-          Privacy
-        </h2>
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden">
-          <a href="/privacy.html" className={rowClass}>
-            <div className="flex items-center gap-3.5 min-w-0">
-              <ShieldCheck
-                className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0"
-                strokeWidth={1.8}
-              />
-              <span className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist truncate">
-                Informativa privacy
-              </span>
-            </div>
-            <ExternalLink className="w-4 h-4 text-pal-royal dark:text-pal-amethyst shrink-0" />
-          </a>
-        </div>
-      </div>
     </section>
   );
 }

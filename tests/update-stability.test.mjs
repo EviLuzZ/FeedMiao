@@ -93,16 +93,36 @@ test('native update bridge forwards progress and a signature rejection without r
 test('native updater, package metadata and Android identity agree',async()=>{
   const {readFile}=await import('node:fs/promises');
   const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
-  const [android,pkg,lock,desktop,capacitor]=await Promise.all([
+  const [android,pkg,lock,desktop,capacitor,config]=await Promise.all([
     read('android/app/build.gradle'),read('package.json'),read('package-lock.json'),
-    read('desktop/package.json'),read('capacitor.config.json')
+    read('desktop/package.json'),read('capacitor.config.json'),read('android/app/src/main/res/xml/config.xml')
   ]);
   assert.equal(android.match(/versionName\s+"([^"]+)"/)[1],APP_VERSION);
   assert.equal(JSON.parse(pkg).version,APP_VERSION);
   assert.equal(JSON.parse(lock).version,APP_VERSION);
   assert.equal(JSON.parse(lock).packages[''].version,APP_VERSION);
   assert.equal(JSON.parse(desktop).version,APP_VERSION);
+  assert.equal(config.match(/<widget\b[^>]*\bversion="([^"]+)"/)[1],APP_VERSION);
   assert.equal(JSON.parse(capacitor).appId,'app.sfoglia.rss');
   assert.match(android,/applicationId "app\.sfoglia\.rss"/);
   assert.ok(Number(android.match(/versionCode\s+(\d+)/)[1])>=86);
+});
+
+test('Android widget resources no longer reference deleted legacy colors or drawables',async()=>{
+  const {readdir,readFile}=await import('node:fs/promises');
+  const root=new URL('../android/app/src/main/',import.meta.url);
+  const legacyColor=/(?:@color\/|\bR\.color\.)(?:widget_card_\w+|widget_item_bg|widget_title_read)\b/;
+  const legacyDrawable=/(?:@drawable\/|\bR\.drawable\.)(?:ic_widget_refresh|widget_card_[012]_bg|widget_item_bg|widget_refresh_btn_bg|widget_refresh_pill_bg)\b/;
+  async function check(dir){
+    for(const entry of await readdir(dir,{withFileTypes:true})){
+      const path=new URL(entry.name+(entry.isDirectory()?'/':''),dir);
+      if(entry.isDirectory()) await check(path);
+      else if(/\.(?:xml|java)$/.test(entry.name)){
+        const content=await readFile(path,'utf8');
+        assert.doesNotMatch(content,legacyColor,path.pathname);
+        assert.doesNotMatch(content,legacyDrawable,path.pathname);
+      }
+    }
+  }
+  await check(root);
 });

@@ -11,6 +11,30 @@ const refresh:Record<RefreshPlatform,{active:number;seq:number;last:RefreshResul
 };
 const sessionStartedAt=Date.now();
 let sharedJoins=0;
+export type DiagnosticErrorCategory='http'|'timeout'|'network'|'invalid_feed'|'other';
+type ErrorEvent={kind:RequestKind|RefreshPlatform;category:DiagnosticErrorCategory;httpStatus:number|null};
+const recentErrors:ErrorEvent[]=[];
+export function classifyDiagnosticError(error:unknown):{category:DiagnosticErrorCategory;httpStatus:number|null}{
+  const text=error instanceof Error?error.message:typeof error==='string'?error:'';
+  const status=text.match(/\bHTTP\s+([45]\d{2})\b/i);
+  if(status)return {category:'http',httpStatus:Number(status[1])};
+  if(/timeout|timed? out|tempo scaduto/i.test(text))return {category:'timeout',httpStatus:null};
+  if(/XML|RSS\/Atom|non è un feed/i.test(text))return {category:'invalid_feed',httpStatus:null};
+  if(/network|rete|connection|connessione|failed to fetch|offline/i.test(text))return {category:'network',httpStatus:null};
+  return {category:'other',httpStatus:null};
+}
+export function recordDiagnosticError(kind:ErrorEvent['kind'],error:unknown){
+  recentErrors.unshift({kind,...classifyDiagnosticError(error)});
+  if(recentErrors.length>50)recentErrors.pop();
+}
+let frameCount=0, frameMs=0, slowFrames=0;
+export function recordScrollFrame(ms:number){
+  if(!Number.isFinite(ms)||ms<=0||ms>250)return;
+  frameCount++;frameMs+=ms;if(ms>32)slowFrames++;
+}
+export function getScrollMetrics(){return {sampledFrames:frameCount,meanFrameMs:frameCount?Math.round(frameMs/frameCount*10)/10:null,slowFrames};}
+export function getRecentDiagnosticErrors(){return recentErrors.map(e=>({...e}));}
+
 const clock=()=>typeof performance!=='undefined'?performance.now():Date.now();
 const duration=(start:number)=>Math.max(0,Math.round(clock()-start));
 const isAbort=(error:unknown)=>error instanceof Error&&error.name==='AbortError';
@@ -31,7 +55,7 @@ async function measureRequest<T>(kind:RequestKind,task:()=>Promise<T>,classify:(
   counters.started++;counters.active++;counters.peak=Math.max(counters.peak,counters.active);
   let result:Outcome='error';
   try{const value=await task();result=classify(value);return value;}
-  catch(error){result=isAbort(error)?'cancelled':'error';throw error;}
+  catch(error){result=isAbort(error)?'cancelled':'error';if(result==='error')recordDiagnosticError(kind,error);throw error;}
   finally{
     counters.active--;counters.totalMs+=duration(start);
     if(result==='ok')counters.ok++;
@@ -41,7 +65,7 @@ async function measureRequest<T>(kind:RequestKind,task:()=>Promise<T>,classify:(
 }
 export function measureNativeRequest<T>(task:()=>Promise<T>):Promise<T>{return measureRequest('native',task,()=> 'ok');}
 /** HTTP response headers or error; full parsing time is measured by platform refreshes. */
-export const diagnosticFetch:typeof fetch=(input,init)=>measureRequest('http',()=>fetch(input,init),value=>value.ok?'ok':'error');
+export const diagnosticFetch:typeof fetch=(input,init)=>measureRequest('http',()=>fetch(input,init),value=>{if(!value.ok)recordDiagnosticError('http','HTTP '+value.status);return value.ok?'ok':'error';});
 export function getDiagnosticCounters(){
   const platform=(id:RefreshPlatform)=>({active:refresh[id].active,last:refresh[id].last?{...refresh[id].last}:null});
   return {sessionStartedAt,sharedJoins,network:{native:{...network.native},http:{...network.http}},

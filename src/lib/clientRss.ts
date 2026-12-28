@@ -522,6 +522,7 @@ function parseFeedXml(
   }
 
   const rootTag = (doc.documentElement?.localName || doc.documentElement?.tagName || '').toLowerCase();
+  if (!['feed', 'rss', 'rdf'].includes(rootTag)) throw new Error('Il documento non è un feed RSS/Atom valido.');
   const isAtom = rootTag === 'feed';
 
   const channel = isAtom
@@ -794,7 +795,7 @@ export function fetchBatchFeeds(
   forceRefresh: boolean,
   signal?: AbortSignal
 ): Promise<BatchFeedResponse> {
-  const key = JSON.stringify(feeds.map(f=>[f.id,f.url,f.name,f.siteUrl,f.category,f.faviconUrl]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
+  const key = JSON.stringify([forceRefresh, feeds.map(f=>[f.id,f.url,f.name,f.siteUrl,f.category,f.faviconUrl]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
   return batchRequests.run(key, sharedSignal=>fetchBatchFeedsUnshared(feeds,forceRefresh,sharedSignal),signal);
 }
 async function fetchBatchFeedsUnshared(
@@ -1623,8 +1624,8 @@ export function pruneTemporaryNetworkCaches() {
 /** Bounded cache sizes are estimates, not actual process RAM. */
 export function getTemporaryNetworkCacheMetrics(){
   pruneTemporaryNetworkCaches();
-  return {feeds:{entries:localFeedCache.size,estimatedBytes:localFeedCache.weight},articles:{entries:localArticleCache.size,estimatedBytes:localArticleCache.weight},
-    covers:{entries:ogImageMemoryCache.size,estimatedBytes:ogImageMemoryCache.weight}};
+  return {feeds:{entries:localFeedCache.size,estimatedBytes:localFeedCache.weight,...localFeedCache.metrics},articles:{entries:localArticleCache.size,estimatedBytes:localArticleCache.weight,...localArticleCache.metrics},
+    covers:{entries:ogImageMemoryCache.size,estimatedBytes:ogImageMemoryCache.weight,...ogImageMemoryCache.metrics}};
 }
 
 function extractOgImageFromHtml(html: string, finalUrl: string): string {

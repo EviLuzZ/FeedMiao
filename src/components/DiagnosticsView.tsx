@@ -7,7 +7,7 @@ import type {RefreshPlatform} from '../lib/diagnosticCounters';
 
 const CARD='rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden';
 const MUTED='text-xs text-pal-muted dark:text-pal-lilac/85';
-const labels:Record<RefreshPlatform,string>={rss:'RSS',telegram:'Telegram',youtube:'YouTube',amazon:'Amazon · singolo prodotto'};
+const labels:Record<RefreshPlatform,string>={rss:'RSS',telegram:'Telegram',youtube:'YouTube',amazon:'Amazon · ultimo controllo'};
 const cloudLabels={signed_out:'Non connesso',unverified_email:'Email da verificare',connecting:'Connessione',syncing:'Sincronizzazione',synced:'Sincronizzato',error:'Errore',unavailable:'Non disponibile'};
 const bgLabels={ok:'Completato',partial:'Parziale',error:'Non riuscito',interrupted:'Interrotto',running:'In corso',no_work:'Nessun lavoro',never:'Mai eseguito',skipped_battery_saver:'Risparmio energetico',skipped_network:'In attesa di Wi-Fi',skipped_notifications:'Notifiche bloccate'};
 function formatDuration(ms:number|null){return ms===null?'—':ms<1000?ms+' ms':(ms/1000).toLocaleString('it-IT',{maximumFractionDigits:1})+' s';}
@@ -46,16 +46,24 @@ export function DiagnosticsView({context,onBack}:{context:DiagnosticContext;onBa
     </Group>
     <Group title="Memoria e cache">
       <Metric label="RAM processo Android (PSS)" value={size(report.memory.appProcessPssBytes)} detail="Non include processi separati del WebView"/>
+      {report.memory.samples.appProcessPssBytes&&<Metric label="RAM PSS · min / media / max" value={[report.memory.samples.appProcessPssBytes.min,report.memory.samples.appProcessPssBytes.mean,report.memory.samples.appProcessPssBytes.max].map(size).join(" / ")} detail={report.memory.samples.appProcessPssBytes.count+" rilevazioni su richiesta"}/>}
       <Metric label="Heap Java" value={size(report.memory.javaHeapUsedBytes)}/>
       <Metric label="Heap JavaScript" value={size(report.memory.jsHeapUsedBytes)} detail="Stima del browser, se disponibile"/>
       <Metric label="Cache temporanea locale" value={size(report.cache.temporaryLocalEstimateBytes)} detail="Stima; cache WebView nativa non misurata"/>
       <Metric label="Cache temporanea in memoria" value={size(Object.values(report.cache.memoryEstimate).reduce((sum,c)=>sum+c.estimatedBytes,0))} detail="Budget stimato, non RAM misurata"/>
+      <Metric label="Cache in memoria · riutilizzi" value={Object.values(report.cache.memoryEstimate).reduce((sum,c)=>sum+c.hits,0)} detail="Accessi riusciti ai cache temporanei"/>
       <Metric label="Archivio offline" value={size(report.cache.offlineArchiveEstimateBytes)}/>
       <Metric label="Salvati e annotazioni" value={size(report.cache.savedEstimateBytes)}/>
+    </Group>
+    <Group title="Fluidità e avvio">
+      <Metric label="Frame Oggi (media)" value={formatDuration(report.rendering.todayScroll.meanFrameMs)} detail={report.rendering.todayScroll.sampledFrames+' frame campionati durante lo scroll'}/>
+      <Metric label="Frame oltre 32 ms" value={report.rendering.todayScroll.slowFrames}/>
+      <Metric label="Primo contenuto WebView" value={formatDuration(report.rendering.firstContentfulPaintMs)} detail="Non equivale al tempo totale di avvio Android"/>
     </Group>
     <Group title="Servizi in background">
       <Metric label="Controllo ad app chiusa" value={report.refresh.backgroundEnabled===false?'Disattivo':!report.background.available?'Non disponibile':report.background.scheduled?'Pianificato':'Non pianificato'}/>
       <Metric label="Ultimo ciclo" value={report.background.available?bgLabels[report.background.status]:'Non disponibile'} detail={report.background.available?formatItalianDateTime(report.background.lastRunAt):undefined}/>
+      {report.background.reason&&<Metric label="Motivo interruzione" value={report.background.reason==='foreground_resumed'?'App tornata in primo piano':report.background.reason==='process_ended'?'Processo terminato':report.background.reason.replace('android_stop','Stop Android')}/>}
       {report.background.durationMs!==null&&<Metric label="Durata ultimo ciclo" value={formatDuration(report.background.durationMs)} detail={`${report.background.successfulChecks??'—'} riusciti · ${report.background.failedChecks??'—'} non riusciti`}/>}
       <Metric label="Ultima risposta riuscita" value={report.background.available?formatItalianDateTime(report.background.lastSuccessAt):'—'}/>
       <Metric label="Restrizioni Android" value={bool(report.background.restricted)}/>
@@ -65,10 +73,11 @@ export function DiagnosticsView({context,onBack}:{context:DiagnosticContext;onBa
     <Group title="Sincronizzazione e assistenza">
       <Metric label="Cloud" value={cloudLabels[report.cloud.status]} detail={`Ultima sincronizzazione: ${formatItalianDateTime(report.cloud.lastSyncAt)}`}/>
       <Metric label="Errori nel registro locale" value={report.recordedErrorCount}/>
+      <Metric label="Errori tecnici recenti" value={report.recentRequestErrors.length} detail={report.recentRequestErrors.slice(0,5).map(e=>e.kind+': '+(e.httpStatus?'HTTP '+e.httpStatus:e.category)).join(' · ')||'Nessuno in questa sessione'}/>
     </Group>
     <p className={MUTED}>I contatori di rete e i tempi si azzerano al riavvio del processo. Non misurano il traffico delle immagini, Firebase o il consumo effettivo della batteria.</p>
     <button type="button" onClick={exportNow} className="w-full min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold text-sm"><Download className="w-4 h-4"/> Esporta report diagnostico</button>
-    <p className={MUTED}>Il JSON non contiene URL, articoli, ricerche, email o il contenuto dei log. Nessun invio automatico.</p>
+    <p className={MUTED}>Il JSON contiene solo categorie tecniche e codici HTTP, non URL, articoli, ricerche, email o messaggi dei log. Nessun invio automatico.</p>
     {notice&&<p role="status" className="text-sm text-pal-muted dark:text-pal-lilac">{notice}</p>}
   </section>;
 }

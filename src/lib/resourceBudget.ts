@@ -4,12 +4,15 @@ import { countSharedJoin } from './diagnosticCounters.ts';
 export class ResourceCache<T> {
   private entries = new Map<string, {value:T; expires:number; weight:number}>();
   private bytes = 0;
+  private hits = 0;
+  private misses = 0;
   private readonly maxEntries:number;
   private readonly maxWeight:number;
   private readonly now:()=>number;
   constructor(maxEntries:number,maxWeight:number,now=Date.now){this.maxEntries=maxEntries;this.maxWeight=maxWeight;this.now=now;}
   get size() { return this.entries.size; }
   get weight() { return this.bytes; }
+  get metrics(){return {hits:this.hits,misses:this.misses};}
   private remove(key:string) {
     const entry = this.entries.get(key);
     if (!entry) return;
@@ -18,8 +21,9 @@ export class ResourceCache<T> {
   }
   get(key:string): T|undefined {
     const entry = this.entries.get(key);
-    if (!entry) return undefined;
-    if (entry.expires <= this.now()) { this.remove(key); return undefined; }
+    if (!entry) {this.misses++;return undefined;}
+    if (entry.expires <= this.now()) { this.remove(key); this.misses++;return undefined; }
+    this.hits++;
     this.entries.delete(key);
     this.entries.set(key, entry);
     return entry.value;

@@ -58,6 +58,7 @@ public class BackgroundCheckJobService extends JobService {
     private static final String KEY_LAST_BG_RUN_MS = "last_bg_run_ms";
     private static final String KEY_LAST_BG_SUCCESS_MS = "last_bg_success_ms";
     private static final String KEY_LAST_BG_STATUS = "last_bg_status";
+    private static final String KEY_LAST_BG_REASON = "last_bg_reason";
     private static final String KEY_LAST_BG_DURATION_MS = "last_bg_duration_ms";
     private static final String KEY_LAST_BG_SUCCESS_COUNT = "last_bg_success_count";
     private static final String KEY_LAST_BG_FAILURE_COUNT = "last_bg_failure_count";
@@ -132,6 +133,7 @@ public class BackgroundCheckJobService extends JobService {
     private static volatile long sDataGeneration = 0;
     private static final AtomicBoolean sJobRunning = new AtomicBoolean(false);
     private final AtomicBoolean mCancelled = new AtomicBoolean(false);
+    private volatile int mStopReason = -1;
 
     public static void setForegroundActive(boolean active) {
         sForegroundActive = active;
@@ -349,7 +351,7 @@ public class BackgroundCheckJobService extends JobService {
     private static synchronized void recordStatus(SharedPreferences prefs, long generation, String status) {
         if (generation == sDataGeneration && prefs.contains(KEY_CONFIG_JSON)) {
             prefs.edit().putString(KEY_LAST_BG_STATUS, status)
-                .remove(KEY_LAST_BG_DURATION_MS).remove(KEY_LAST_BG_SUCCESS_COUNT).remove(KEY_LAST_BG_FAILURE_COUNT).apply();
+                .remove(KEY_LAST_BG_REASON).remove(KEY_LAST_BG_DURATION_MS).remove(KEY_LAST_BG_SUCCESS_COUNT).remove(KEY_LAST_BG_FAILURE_COUNT).apply();
         }
     }
 
@@ -424,7 +426,9 @@ public class BackgroundCheckJobService extends JobService {
             out.put("lastBgRunMs", prefs.getLong(KEY_LAST_BG_RUN_MS, 0L));
             out.put("lastBgSuccessMs", prefs.getLong(KEY_LAST_BG_SUCCESS_MS, 0L));
             String lastStatus = prefs.getString(KEY_LAST_BG_STATUS, "never");
-            out.put("lastBgStatus", "running".equals(lastStatus) && !sJobRunning.get() ? "interrupted" : lastStatus);
+            boolean abandoned = "running".equals(lastStatus) && !sJobRunning.get();
+            out.put("lastBgStatus", abandoned ? "interrupted" : lastStatus);
+            out.put("lastBgReason", abandoned ? "process_ended" : prefs.getString(KEY_LAST_BG_REASON, ""));
             out.put("lastBgDurationMs", prefs.getLong(KEY_LAST_BG_DURATION_MS, -1L));
             out.put("lastBgSuccessCount", prefs.getInt(KEY_LAST_BG_SUCCESS_COUNT, -1));
             out.put("lastBgFailureCount", prefs.getInt(KEY_LAST_BG_FAILURE_COUNT, -1));
@@ -470,26 +474,34 @@ public class BackgroundCheckJobService extends JobService {
             return false;
         }
         mCancelled.set(false);
+        mStopReason = -1;
+        final long started = android.os.SystemClock.elapsedRealtime();
         final Context appContext = getApplicationContext();
         final long generation = sDataGeneration;
         Thread worker = new Thread(() -> {
             try {
                 runCheckCycle(appContext, mCancelled, generation);
             } catch (Exception ignored) {
-                recordStatus(appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE), generation, "error");
+                if (!mCancelled.get()) recordStatus(appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE), generation, "error");
                 // Swallow unexpected errors cleanly to protect battery
             } finally {
                 if (mCancelled.get()) {
                     SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
                     synchronized (BackgroundCheckJobService.class) {
-                        if ("running".equals(prefs.getString(KEY_LAST_BG_STATUS, ""))) recordStatus(prefs, generation, "interrupted");
+                        if (generation == sDataGeneration && prefs.contains(KEY_CONFIG_JSON)
+                            && "running".equals(prefs.getString(KEY_LAST_BG_STATUS, ""))) {
+                            prefs.edit().putString(KEY_LAST_BG_STATUS, "interrupted")
+                                .putString(KEY_LAST_BG_REASON, mStopReason >= 0 ? "android_stop_" + mStopReason : "android_stop")
+                                .putLong(KEY_LAST_BG_DURATION_MS, android.os.SystemClock.elapsedRealtime() - started).apply();
+                        }
                     }
                 }
-                sJobRunning.set(false);
                 try {
-                    jobFinished(params, false);
+                    if (!mCancelled.get()) jobFinished(params, false);
                 } catch (Exception ignored) {
                     // Ignore
+                } finally {
+                    sJobRunning.set(false);
                 }
             }
         }, "feedmiao-bg-check");
@@ -501,6 +513,7 @@ public class BackgroundCheckJobService extends JobService {
 
     @Override
     public boolean onStopJob(JobParameters params) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) mStopReason = params.getStopReason();
         mCancelled.set(true);
         return false; // Wait for next battery-friendly scheduled window
     }
@@ -699,7 +712,7 @@ public class BackgroundCheckJobService extends JobService {
         synchronized (BackgroundCheckJobService.class) {
             if (generation != sDataGeneration || cancelled.get()) return;
             SharedPreferences.Editor runEditor = prefs.edit().putLong(KEY_LAST_BG_RUN_MS, nowMs)
-                .putString(KEY_LAST_BG_STATUS, "running")
+                .putString(KEY_LAST_BG_STATUS, "running").remove(KEY_LAST_BG_REASON)
                 .remove(KEY_LAST_BG_DURATION_MS).remove(KEY_LAST_BG_SUCCESS_COUNT).remove(KEY_LAST_BG_FAILURE_COUNT);
             if (collectDigest) runEditor.putLong(KEY_LAST_DIGEST_ATTEMPT_MS, nowMs);
             runEditor.apply();
@@ -1021,6 +1034,7 @@ public class BackgroundCheckJobService extends JobService {
         editor.putInt(KEY_LAST_BG_SUCCESS_COUNT, successfulChecks);
         editor.putInt(KEY_LAST_BG_FAILURE_COUNT, failedChecks);
         if (successfulChecks > 0) editor.putLong(KEY_LAST_BG_SUCCESS_MS, System.currentTimeMillis());
+        editor.putString(KEY_LAST_BG_REASON, sForegroundActive ? "foreground_resumed" : "");
         editor.putString(KEY_LAST_BG_STATUS, sForegroundActive ? "interrupted"
             : failedChecks > 0 ? (successfulChecks > 0 ? "partial" : "error")
             : successfulChecks > 0 ? "ok" : "no_work");

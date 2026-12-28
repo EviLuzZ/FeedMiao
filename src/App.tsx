@@ -1,6 +1,6 @@
 import { isAmazonObservationCurrent, isAmazonRefreshTargetCurrent } from './lib/amazonRefreshGuard';
 import { useAmazonProductsState } from './hooks/useAmazonProductsState';
-import { beginMeasuredRefresh } from './lib/diagnosticCounters';
+import { beginMeasuredRefresh, recordDiagnosticError } from './lib/diagnosticCounters';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
@@ -741,6 +741,7 @@ export default function App() {
               succeededCount += 1;
               okUpdates[st.feedId] = nowIso;
             } else if (st.error) {
+              recordDiagnosticError('rss',st.error);
               const failedFeed = enabledFeeds.find((f) => f.id === st.feedId);
               logAppError({
                 source: 'rss',
@@ -845,6 +846,7 @@ export default function App() {
               });
             }
           } catch (err) {
+            if(!request?.controller.signal.aborted)recordDiagnosticError('telegram',err);
             nextStatuses[ch.id] = {
               channelId: ch.id,
               ok: false,
@@ -1066,12 +1068,12 @@ export default function App() {
   const refreshAmazonProduct = useCallback(
     async (
       productId: string,
-      forceRefresh = true
+      forceRefresh = true, measure = true
     ): Promise<AmazonFetchResult | null> => {
       const target = amazonProductsRef.current.find((p) => p.id === productId);
       if (!target || amazonProductRequests.current.has(productId)) return null;
       amazonProductRequests.current.add(productId);
-      const finishMeasurement=beginMeasuredRefresh('amazon');
+      const finishMeasurement=measure?beginMeasuredRefresh('amazon'):null;
       let priceRead=false;
       let discarded=false;
       const isCurrentTarget = () => isAmazonRefreshTargetCurrent(
@@ -1094,6 +1096,7 @@ export default function App() {
         if (!isCurrentTarget() || !isAmazonObservationCurrent(target, nowIso)) return discard();
 
         if (!result.ok) {
+          recordDiagnosticError('amazon',result.error);
           setAmazonProducts((prev) => {
             const next = prev.map((p) =>
               p.id === productId
@@ -1122,10 +1125,12 @@ export default function App() {
         }
 
         priceRead=result.price!==null;
+        if(!priceRead)recordDiagnosticError('amazon','Prezzo non leggibile');
         applyAmazonFetchResult(productId, result);
         return result;
       } catch (err) {
         if (!isCurrentTarget()) return discard();
+        recordDiagnosticError('amazon',err);
         const msg =
           err instanceof Error
             ? err.message
@@ -1145,7 +1150,7 @@ export default function App() {
         }));
         return null;
       } finally {
-        finishMeasurement(!discarded&&priceRead?1:0,!discarded&&!priceRead?1:0,discarded);
+        finishMeasurement?.(!discarded&&priceRead?1:0,!discarded&&!priceRead?1:0,discarded);
         amazonProductRequests.current.delete(productId);
       }
     },
@@ -1159,12 +1164,16 @@ export default function App() {
       amazonCheckingRef.current = true;
       lastAmazonRefreshMsRef.current = Date.now();
       setCheckingAmazonAll(true);
+      const finishMeasurement=beginMeasuredRefresh('amazon');
+      let ok=0, failed=0;
       try {
-        // Sequential checks with small spacing reduce bot challenges on Amazon
         for (const p of targets) {
-          await refreshAmazonProduct(p.id, forceRefresh);
+          if(!amazonProductsRef.current.some(current=>current.id===p.id&&current.enabled)||amazonProductRequests.current.has(p.id))continue;
+          const result=await refreshAmazonProduct(p.id, forceRefresh, false);
+          if(result?.ok&&result.price!==null)ok++;else failed++;
         }
       } finally {
+        finishMeasurement(ok,failed);
         amazonCheckingRef.current = false;
         setCheckingAmazonAll(false);
       }

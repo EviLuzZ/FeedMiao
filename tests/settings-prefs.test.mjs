@@ -107,3 +107,9 @@ test('backup and privacy search results reach the new account and assistance anc
   assert.ok(searchSettingsCatalog('privacy').some(h=>h.target==='about'&&h.anchorId==='privacy-policy'));
   assert.ok(searchSettingsCatalog('azzera statistiche').some(h=>h.target==='about'&&h.anchorId==='reading-tracking'));
 });
+
+test('obsolete navigation setting is not searchable; appearance palette and theme still are',()=>{
+  assert.ok(!SETTINGS_SEARCH_CATALOG.some(h=>h.id==='appearance-navbar'||h.anchorId==='appearance-navbar'));
+  assert.ok(!searchSettingsCatalog('barra di navigazione').some(h=>h.target==='appearance'));
+  assert.ok(searchSettingsCatalog('palette').some(h=>h.anchorId==='appearance-palette'));
+});

@@ -11,7 +11,6 @@ import { MainSectionHeader } from './MainSectionHeader';
 import { ArticleCover } from './ArticleCover';
 import { SwipeArticleCard } from './SwipeArticleCard';
 import type { DigestSnapshot } from '../lib/digestNotification';
-import type { NavVisibility } from '../lib/statusFormatting';
 
 export type MediaPlatform = NewsPlatform;
 interface TodayViewProps {
@@ -27,7 +26,6 @@ interface TodayViewProps {
   savedKeySet: Set<string>;
   readKeySet: Set<string>;
   highlightTags: readonly string[];
-  navVisibility: NavVisibility;
   latestDigest: DigestSnapshot | null;
   onOpenDigest: (digest: DigestSnapshot) => void;
   onToggleRead: (article: Article) => void;
@@ -128,29 +126,28 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     window.addEventListener('scroll',scroll,{passive:true});
     return()=>{window.removeEventListener('scroll',scroll);if(raf)cancelAnimationFrame(raf);};
   },[]);
-  const news=useMemo(()=>({rss:p.articles,telegram:p.navVisibility.telegram?p.telegramPosts:EMPTY_NEWS.telegram,youtube:p.navVisibility.youtube?p.youtubeVideos:EMPTY_NEWS.youtube}),[p.articles,p.telegramPosts,p.youtubeVideos,p.navVisibility.telegram,p.navVisibility.youtube]);
+  const news=useMemo(()=>({rss:p.articles,telegram:p.telegramPosts,youtube:p.youtubeVideos}),[p.articles,p.telegramPosts,p.youtubeVideos]);
   const summary=useMemo(()=>v.unread||v.sources||v.highlights?summarizeTodayNews(news,readKeySet,p.highlightTags,v.highlights):{unreadCount:0,counts:{rss:0,telegram:0,youtube:0},highlights:[]},[news,readKeySet,p.highlightTags,v.unread,v.sources,v.highlights]);
   const health=useMemo(()=>summarizeFeedHealth(p.feeds,p.feedStatuses),[p.feeds,p.feedStatuses]);
-  const drops=useMemo(()=>p.navVisibility.amazon&&(v.amazon||(v.sources&&prefs.visiblePlatforms.amazon))?selectAmazonPriceDrops(p.amazonProducts):[],[p.amazonProducts,p.navVisibility.amazon,v.amazon,v.sources,prefs.visiblePlatforms.amazon]);
+  const drops=useMemo(()=>(v.amazon||(v.sources&&prefs.visiblePlatforms.amazon))?selectAmazonPriceDrops(p.amazonProducts):[],[p.amazonProducts,v.amazon,v.sources,prefs.visiblePlatforms.amazon]);
   const enabledRss=useMemo(()=>v.sources||v.shortcuts?p.feeds.filter(f=>f.enabled):[],[p.feeds,v.sources,v.shortcuts]);
-  const enabledAmazonCount=useMemo(()=>v.sources&&prefs.visiblePlatforms.amazon&&p.navVisibility.amazon?p.amazonProducts.filter(product=>product.enabled).length:0,[v.sources,prefs.visiblePlatforms.amazon,p.navVisibility.amazon,p.amazonProducts]);
-  const activePlatforms=prefs.platformOrder.filter(platform=>prefs.visiblePlatforms[platform]&&(platform==='rss'||p.navVisibility[platform]));
-  const videos=useMemo(()=>v.youtube&&p.navVisibility.youtube?selectDashboardArticles({...EMPTY_NEWS,youtube:news.youtube},prefs.limits.youtube):[],[v.youtube,p.navVisibility.youtube,news.youtube,prefs.limits.youtube]);
-  const telegram=useMemo(()=>v.telegram&&p.navVisibility.telegram?selectDashboardArticles({...EMPTY_NEWS,telegram:news.telegram},prefs.limits.telegram):[],[v.telegram,p.navVisibility.telegram,news.telegram,prefs.limits.telegram]);
+  const enabledAmazonCount=useMemo(()=>v.sources&&prefs.visiblePlatforms.amazon?p.amazonProducts.filter(product=>product.enabled).length:0,[v.sources,prefs.visiblePlatforms.amazon,p.amazonProducts]);
+  const activePlatforms=prefs.platformOrder.filter(platform=>prefs.visiblePlatforms[platform]);
+  const videos=useMemo(()=>v.youtube?selectDashboardArticles({...EMPTY_NEWS,youtube:news.youtube},prefs.limits.youtube):[],[v.youtube,news.youtube,prefs.limits.youtube]);
+  const telegram=useMemo(()=>v.telegram?selectDashboardArticles({...EMPTY_NEWS,telegram:news.telegram},prefs.limits.telegram):[],[v.telegram,news.telegram,prefs.limits.telegram]);
   const topics=useMemo(()=>v.topics?selectDashboardArticles(news,prefs.limits.topics,p.highlightTags):[],[v.topics,news,prefs.limits.topics,p.highlightTags]);
   const savedContent=useMemo(()=>{
     const result:{saved:TodayHighlight[];unread:TodayHighlight[]}={saved:[],unread:[]};
     if(!v.saved&&!v.continueReading)return result;
     for(const article of p.savedArticles){
       const platform=articlePlatform(article);
-      if(platform!=='rss'&&!p.navVisibility[platform])continue;
       const item={article,platform,keywordBoost:false,ts:0};
       if(v.saved&&result.saved.length<prefs.limits.saved)result.saved.push(item);
       if(v.continueReading&&result.unread.length<prefs.limits.continueReading&&!readKeySet.has(article.articleKey))result.unread.push(item);
       if((!v.saved||result.saved.length>=prefs.limits.saved)&&(!v.continueReading||result.unread.length>=prefs.limits.continueReading))break;
     }
     return result;
-  },[p.savedArticles,p.navVisibility.telegram,p.navVisibility.youtube,v.saved,v.continueReading,prefs.limits.saved,prefs.limits.continueReading,readKeySet]);
+  },[p.savedArticles,v.saved,v.continueReading,prefs.limits.saved,prefs.limits.continueReading,readKeySet]);
 
   const platformCount=(platform:DashboardPlatform)=>platform==='rss'?enabledRss.length:platform==='telegram'?p.telegramChannelsCount:platform==='youtube'?p.youtubeChannelsCount:enabledAmazonCount;
   const tileText=(platform:DashboardPlatform)=>{
@@ -189,11 +186,11 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     if(id==='highlights')return renderArticleList(id,summary.highlights,'Nessuna nuova notizia da leggere.',()=>p.onOpenUnread('all'));
     if(id==='continueReading')return renderArticleList(id,savedContent.unread,'Nessun articolo da continuare.',p.onOpenSaved);
     if(id==='saved')return renderArticleList(id,savedContent.saved,'Nessun articolo salvato.',p.onOpenSaved);
-    if(id==='youtube')return renderArticleList(id,videos,p.navVisibility.youtube?'Nessun video disponibile.':'YouTube è nascosto nelle opzioni.',p.navVisibility.youtube?()=>p.onOpenFeed('youtube'):undefined);
-    if(id==='telegram')return renderArticleList(id,telegram,p.navVisibility.telegram?'Nessun messaggio disponibile.':'Telegram è nascosto nelle opzioni.',p.navVisibility.telegram?()=>p.onOpenFeed('telegram'):undefined);
+    if(id==='youtube')return renderArticleList(id,videos,'Nessun video disponibile.',()=>p.onOpenFeed('youtube'));
+    if(id==='telegram')return renderArticleList(id,telegram,'Nessun messaggio disponibile.',()=>p.onOpenFeed('telegram'));
     if(id==='topics')return renderArticleList(id,topics,p.highlightTags.length?'Nessuna notizia per i tuoi argomenti.':'Aggiungi i tag che segui nelle opzioni.');
     if(id==='shortcuts')return <section className="space-y-1"><SectionHeading label="Fonti preferite" half={half} onOpen={()=>p.onOpenSources('rss')}/>{enabledRss.length?<div className={half?'grid gap-1.5':'flex flex-wrap gap-2'}>{enabledRss.slice(0,prefs.limits.shortcuts).map(feed=><button type="button" key={feed.id} onClick={()=>p.onSelectSourceShortcut(feed.id)} className={`min-h-[42px] min-w-0 max-w-full truncate px-3 rounded-xl text-sm text-left ${CARD}`}>{feed.name}</button>)}</div>:<Empty>Nessuna fonte disponibile.</Empty>}</section>;
-    if(id==='amazon')return <section className="space-y-1"><SectionHeading label="Offerte Amazon" half={half} onOpen={p.navVisibility.amazon?()=>p.onOpenSources('amazon'):undefined}/>{drops.length?<div className={DIVIDED}>{drops.slice(0,prefs.limits.amazon).map(({product,currentPrice,discountPercent})=><button type="button" key={product.id} onClick={()=>p.onOpenAmazonProduct(product.id)} className={`w-full min-h-[48px] text-left flex gap-2 items-center ${compact||half?'p-2.5':'p-3'}`}>{!half&&!compact&&<span className="shrink-0 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 p-2"><Tag className="w-4 h-4"/></span>}<span className="flex-1 min-w-0"><span className={`block font-semibold break-words line-clamp-2 ${half?'text-xs':'text-sm'}`}>{product.title}</span><span className="block text-xs mt-1 text-emerald-700 dark:text-emerald-300 font-semibold">{formatAmazonPrice(currentPrice,product.currency)}{discountPercent?' · −'+discountPercent+'%':''}</span></span>{!half&&<ChevronRight className="w-4 h-4 shrink-0"/>}</button>)}</div>:<Empty>{p.navVisibility.amazon?'Nessun prezzo in calo.':'Amazon è nascosto nelle opzioni.'}</Empty>}</section>;
+    if(id==='amazon')return <section className="space-y-1"><SectionHeading label="Offerte Amazon" half={half} onOpen={()=>p.onOpenSources('amazon')}/>{drops.length?<div className={DIVIDED}>{drops.slice(0,prefs.limits.amazon).map(({product,currentPrice,discountPercent})=><button type="button" key={product.id} onClick={()=>p.onOpenAmazonProduct(product.id)} className={`w-full min-h-[48px] text-left flex gap-2 items-center ${compact||half?'p-2.5':'p-3'}`}>{!half&&!compact&&<span className="shrink-0 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 p-2"><Tag className="w-4 h-4"/></span>}<span className="flex-1 min-w-0"><span className={`block font-semibold break-words line-clamp-2 ${half?'text-xs':'text-sm'}`}>{product.title}</span><span className="block text-xs mt-1 text-emerald-700 dark:text-emerald-300 font-semibold">{formatAmazonPrice(currentPrice,product.currency)}{discountPercent?' · −'+discountPercent+'%':''}</span></span>{!half&&<ChevronRight className="w-4 h-4 shrink-0"/>}</button>)}</div>:<Empty>Nessun prezzo in calo.</Empty>}</section>;
     return null;
   };
   const headBtn='w-11 h-11 rounded-xl flex items-center justify-center text-pal-royal dark:text-pal-amethyst hover:bg-pal-lilac/25 dark:hover:bg-white/[0.06]';

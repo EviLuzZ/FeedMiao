@@ -29,3 +29,18 @@ test('account menu renders local backup even without an authenticated user and a
     assert.doesNotMatch(about,/Backup JSON/);
   }finally{await server.close();}
 });
+
+test('appearance renders palette and theme but not legacy navigation controls',async()=>{
+  const server=await createServer({server:{middlewareMode:true},appType:'custom'});
+  try{
+    const {SettingsView}=await server.ssrLoadModule('/src/components/SettingsView.tsx');
+    const nop=()=>{};
+    const markup=renderToStaticMarkup(React.createElement(SettingsView,{
+      initialSubView:'appearance',theme:'light',onSetTheme:nop,onSetColorPalette:nop,
+      navVisibility:{telegram:false,youtube:false,amazon:false},onUpdateNavVisibility:nop
+    }));
+    assert.match(markup,/id="appearance-theme"/);
+    assert.match(markup,/id="appearance-palette"/);
+    assert.doesNotMatch(markup,/appearance-navbar|Barra di navigazione|Nascondi Telegram dalla barra/);
+  }finally{await server.close();}
+});

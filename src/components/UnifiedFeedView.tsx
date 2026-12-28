@@ -20,7 +20,6 @@ import { WindowedGrid } from './WindowedGrid';
 import type {UnifiedFeedModel,UnifiedPlatformFilter} from '../lib/unifiedFeed';
 export type {UnifiedPlatformFilter} from '../lib/unifiedFeed';
 import { useFeedDensity } from '../lib/settingsPrefs';
-import type { NavVisibility } from '../lib/statusFormatting';
 import {
   formatRelativeTimeIt,
   type Article,
@@ -36,7 +35,6 @@ interface UnifiedFeedViewProps {
   visibleCount:number;
   onLoadMore:()=>void;
   focusedIndex:number;
-  navVisibility?: NavVisibility;
   availableCategories: readonly string[];
   selectedCategory: string;
   onSelectCategory: (cat: string) => void;
@@ -90,7 +88,6 @@ function PlatformBadgeIcon({
 
 export function UnifiedFeedView({
   model, visibleCount, onLoadMore, focusedIndex,
-  navVisibility,
   availableCategories,
   selectedCategory,
   onSelectCategory,
@@ -117,13 +114,6 @@ export function UnifiedFeedView({
   const feedDensity = useFeedDensity();
   const {autoLoad} = useImageLoadingPolicy();
   const isRefreshing = refreshing ?? loading;
-  const showTelegram = navVisibility?.telegram ?? true;
-  const showYouTube = navVisibility?.youtube ?? true;
-  const effectivePlatformFilter: UnifiedPlatformFilter =
-    (platformFilter === 'telegram' && !showTelegram) ||
-    (platformFilter === 'youtube' && !showYouTube)
-      ? 'all'
-      : platformFilter;
 
   const {clusters,unreadKeys:unreadVisibleKeys}=model;
   const visibleClusters=clusters.slice(0,visibleCount);
@@ -138,8 +128,8 @@ export function UnifiedFeedView({
   }> = [
     { id: 'all', label: 'Tutti' },
     { id: 'rss', label: 'RSS' },
-    ...(showTelegram ? [{ id: 'telegram' as const, label: 'Telegram' }] : []),
-    ...(showYouTube ? [{ id: 'youtube' as const, label: 'YouTube' }] : []),
+    { id: 'telegram', label: 'Telegram' },
+    { id: 'youtube', label: 'YouTube' },
   ];
 
   return (
@@ -169,7 +159,7 @@ export function UnifiedFeedView({
       {/* Platform Filter Tabs matching mockup */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
         {filterButtons.map(({ id, label }) => {
-          const isActive = effectivePlatformFilter === id;
+          const isActive = platformFilter === id;
           return (
             <button
               key={id}

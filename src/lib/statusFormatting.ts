@@ -1,41 +1,5 @@
-export interface NavVisibility {
-  telegram: boolean;
-  youtube: boolean;
-  amazon: boolean;
-}
-
-export const DEFAULT_NAV_VISIBILITY: NavVisibility = {
-  telegram: true,
-  youtube: true,
-  amazon: true,
-};
-
-const NAV_VISIBILITY_KEY = 'feedmiao_nav_visibility';
 const FEED_LAST_OK_KEY = 'feedmiao_feed_last_ok';
 const AMAZON_LAST_OK_KEY = 'feedmiao_amazon_last_ok';
-
-export function loadNavVisibility(): NavVisibility {
-  try {
-    const raw = window.localStorage.getItem(NAV_VISIBILITY_KEY);
-    if (!raw) return { ...DEFAULT_NAV_VISIBILITY };
-    const parsed = JSON.parse(raw) as Partial<Record<keyof NavVisibility, unknown>>;
-    return {
-      telegram: typeof parsed.telegram === 'boolean' ? parsed.telegram : true,
-      youtube: typeof parsed.youtube === 'boolean' ? parsed.youtube : true,
-      amazon: typeof parsed.amazon === 'boolean' ? parsed.amazon : true,
-    };
-  } catch {
-    return { ...DEFAULT_NAV_VISIBILITY };
-  }
-}
-
-export function saveNavVisibility(value: NavVisibility): void {
-  try {
-    window.localStorage.setItem(NAV_VISIBILITY_KEY, JSON.stringify(value));
-  } catch {
-    // Ignore storage quota / privacy mode errors
-  }
-}
 
 function loadTimestampMap(storageKey: string): Record<string, string> {
   try {

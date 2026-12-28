@@ -179,15 +179,6 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     keywords: ['palette', 'colori', 'viola', 'anteprima', 'aspetto'],
   },
   {
-    id: 'appearance-navbar',
-    anchorId: 'appearance-navbar',
-    title: 'Personalizzazione barra di navigazione',
-    categoryLabel: 'Aspetto e lettura',
-    description: 'Mostra o nascondi Telegram, YouTube e Amazon',
-    target: 'appearance',
-    keywords: ['barra', 'navigazione', 'menu', 'nascondi', 'sezioni'],
-  },
-  {
     id: 'reading-font',
     anchorId: 'reading-font',
     title: 'Dimensione e stile del font',

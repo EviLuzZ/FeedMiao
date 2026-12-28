@@ -1,0 +1,33 @@
+name: Check production signing availability (no release)
+on:
+  push:
+    branches: ['testing/check-production-signing-216']
+permissions:
+  contents: read
+jobs:
+  check-signing:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check existing configured credentials and certificate fingerprint
+        env:
+          SIGNING_STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SIGNING_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$SIGNING_STORE" || -z "$SIGNING_PASSWORD" || -z "$SIGNING_ALIAS" || -z "$SIGNING_KEY_PASSWORD" ]]; then
+            echo "Production signing secrets are incomplete or missing: no compatible production APK can currently be built."
+            exit 0
+          fi
+          umask 077
+          keyfile=$(mktemp)
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s' "$SIGNING_STORE" | tr -d '[:space:]' | base64 --decode > "$keyfile"
+          fp=$(keytool -exportcert -keystore "$keyfile" -storepass:env SIGNING_PASSWORD -alias "$SIGNING_ALIAS" | sha256sum | cut -d' ' -f1)
+          if [[ "$fp" == 5d8e3fa572c775d9fa333c241156442a23ddef8d10ac0263872eb06bcfca55ee ]]; then
+            echo "Production certificate matches published 2.1.4 and 2.1.5."
+          else
+            echo "Configured certificate differs from installed-version certificate; in-place update blocked."
+          fi

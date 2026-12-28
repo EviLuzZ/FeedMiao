@@ -58,7 +58,7 @@ export function BottomNavV2({
               aria-current={isActive ? 'page' : undefined}
               className={`relative flex flex-col items-center justify-center min-h-[50px] rounded-2xl gap-0.5 text-[11px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst ${
                 isActive
-                  ? 'bg-[#E9DDFB] dark:bg-[#CFAFF6] text-[#28124D] dark:text-[#1A1026] font-semibold'
+                  ? 'fm-nav-selected bg-[#E9DDFB] dark:bg-[#CFAFF6] text-[#28124D] dark:text-[#1A1026] font-semibold'
                   : 'text-pal-muted dark:text-[#CFC8DA] hover:text-pal-deep dark:hover:text-white font-medium'
               }`}
             >

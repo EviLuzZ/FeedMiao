@@ -1,4 +1,5 @@
 import { isAmazonObservationCurrent, isAmazonRefreshTargetCurrent } from './lib/amazonRefreshGuard';
+import {loadFeedView,saveFeedView,orderFeedClusters,type FeedOrder} from './lib/feedViewPrefs';
 import { useAmazonProductsState } from './hooks/useAmazonProductsState';
 import { BackoffError } from './lib/requestBackoff';
 import { beginMeasuredRefresh, recordDiagnosticError } from './lib/diagnosticCounters';
@@ -271,7 +272,8 @@ export default function App() {
     loadDashboardPrefs()
   );
   const [unifiedPlatformFilter, setUnifiedPlatformFilter] =
-    useState<UnifiedPlatformFilter>('all');
+    useState<UnifiedPlatformFilter>(()=>loadFeedView().platform);
+  const [feedOrder,setFeedOrder]=useState<FeedOrder>(()=>loadFeedView().order);
   const [sourcesHubTab, setSourcesHubTab] = useState<SourcesHubTab>('rss');
   const [settingsNav, setSettingsNav] = useState<{
     subView: 'main' | 'notifications' | 'cloud';
@@ -303,7 +305,7 @@ export default function App() {
   const [openedAmazonProductId, setOpenedAmazonProductId] = useState<string | null>(
     null
   );
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [unreadOnly, setUnreadOnly] = useState(()=>loadFeedView().unreadOnly);
   const [readArticleKeys, setReadArticleKeys] = useState<string[]>(() =>
     loadReadArticleKeys()
   );
@@ -343,7 +345,8 @@ export default function App() {
   );
   const [telegramLastUpdated, setTelegramLastUpdated] = useState<string | null>(null);
 
-  const [selectedCategory, setSelectedCategory] = useState<string>('Tutti');
+  const [selectedCategory, setSelectedCategory] = useState<string>(()=>loadFeedView().category);
+  useEffect(()=>saveFeedView({platform:unifiedPlatformFilter,category:selectedCategory,unreadOnly,order:feedOrder}),[unifiedPlatformFilter,selectedCategory,unreadOnly,feedOrder]);
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState<number>(INFINITE_PAGE_SIZE);
 
@@ -2315,6 +2318,8 @@ export default function App() {
         setReadArticleKeys(loadReadArticleKeys());
         setMutedKeywords(loadMutedKeywords());
         setGroupDuplicates(loadGroupDuplicates());
+        const restoredFeedView=loadFeedView();
+        setUnifiedPlatformFilter(restoredFeedView.platform);setSelectedCategory(restoredFeedView.category);setUnreadOnly(restoredFeedView.unreadOnly);setFeedOrder(restoredFeedView.order);
         setDigestSettings(loadDigestSettings());
         setAnnotations(loadArticleAnnotations());
         setSavedCollections(loadSavedCollections());
@@ -2528,8 +2533,8 @@ export default function App() {
       groupDuplicates,showTelegram:true,showYouTube:true,
     },readFilter);
   },[activeView,needsFeedModel,visibleRss,visibleTelegram,visibleYouTube,unifiedPlatformFilter,selectedSourceId,selectedCategory,unreadOnly,groupDuplicates,readFilter]);
-  const feedModel=useMemo(()=>({...baseFeedModel,unreadKeys:baseFeedModel.unreadKeys.filter(key=>!readKeySet.has(key))}),[baseFeedModel,readKeySet]);
-  const filteredArticles=useMemo(()=>baseFeedModel.clusters.map(c=>c.primary),[baseFeedModel]);
+  const feedModel=useMemo(()=>({...baseFeedModel,clusters:orderFeedClusters(baseFeedModel.clusters,feedOrder,readKeySet),unreadKeys:baseFeedModel.unreadKeys.filter(key=>!readKeySet.has(key))}),[baseFeedModel,readKeySet,feedOrder]);
+  const filteredArticles=useMemo(()=>feedModel.clusters.map(c=>c.primary),[feedModel.clusters]);
   const relatedArticles=useMemo(()=>{
     if(!readerArticle)return [];
     const key=readerArticle.articleKey;
@@ -2541,7 +2546,7 @@ export default function App() {
   useEffect(() => {
     setVisibleCount(INFINITE_PAGE_SIZE);
     setFocusedArticleIndex(-1);
-  }, [activeView, selectedCategory, selectedSourceId, unifiedPlatformFilter, unreadOnly, groupDuplicates]);
+  }, [activeView, selectedCategory, selectedSourceId, unifiedPlatformFilter, unreadOnly, groupDuplicates, feedOrder]);
 
   // Web & Desktop keyboard shortcuts (j/k, Enter, s, m, o, u, r, /, ?)
   useEffect(() => {
@@ -2990,7 +2995,10 @@ export default function App() {
             groupDuplicates={groupDuplicates}
             onToggleGroupDuplicates={() => handleToggleGroupDuplicates(!groupDuplicates)}
             platformFilter={unifiedPlatformFilter}
-            onChangePlatformFilter={setUnifiedPlatformFilter}
+            onChangePlatformFilter={(platform)=>{setUnifiedPlatformFilter(platform);setSelectedSourceId(null);}}
+            order={feedOrder}
+            onChangeOrder={setFeedOrder}
+            onHideArticle={hideArticle}
             savedKeySet={savedKeySet}
             readKeySet={readKeySet}
             loading={loadingFeeds && articles.length === 0}
@@ -3312,7 +3320,7 @@ export default function App() {
             theme={library.theme}
             onSetTheme={library.setTheme}
             colorPalette={library.colorPalette}
-            onSetColorPalette={library.setColorPalette}
+            onSetColorPalette={library.chooseBuiltInPalette}
             textSize={library.textSize}
             onSetTextSize={library.setTextSize}
             fontPreset={library.fontPreset}

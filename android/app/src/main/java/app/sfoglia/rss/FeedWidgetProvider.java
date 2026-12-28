@@ -460,6 +460,8 @@ public class FeedWidgetProvider extends AppWidgetProvider {
             bgRes = R.drawable.widget_bg_light;
         }
         views.setImageViewResource(R.id.widget_bg_layer, bgRes);
+        views.setInt(R.id.widget_bg_layer, "setColorFilter", "amoled".equals(theme)
+            ? Color.TRANSPARENT : FeedWidgetStore.paletteColor(context, theme, "surface", Color.TRANSPARENT));
         int alpha255 = Math.round((Math.max(40, Math.min(100, cfg.opacity)) / 100f) * 255f);
         views.setInt(R.id.widget_bg_layer, "setImageAlpha", alpha255);
 
@@ -469,10 +471,10 @@ public class FeedWidgetProvider extends AppWidgetProvider {
             "light".equals(theme) ? R.drawable.ic_widget_logo_light : R.drawable.ic_widget_logo_dark
         );
 
-        int colorTitle = getThemeTitleColor(theme);
-        int colorAccent = getThemeAccentColor(theme);
-        int colorMuted = getThemeMutedColor(theme);
-        int colorDivider = getThemeDividerColor(theme);
+        int colorTitle = FeedWidgetStore.paletteColor(context, theme, "text", getThemeTitleColor(theme));
+        int colorAccent = FeedWidgetStore.paletteColor(context, theme, "primary", getThemeAccentColor(theme));
+        int colorMuted = FeedWidgetStore.paletteColor(context, theme, "text", getThemeMutedColor(theme));
+        int colorDivider = FeedWidgetStore.paletteColor(context, theme, "soft", getThemeDividerColor(theme));
 
         views.setTextColor(R.id.widget_title, colorTitle);
         views.setTextColor(R.id.widget_subtitle, colorMuted);

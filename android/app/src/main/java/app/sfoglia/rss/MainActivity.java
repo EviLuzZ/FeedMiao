@@ -2392,6 +2392,14 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void syncWidgetPalette(String paletteJson) {
+            android.content.Context appCtx = getApplicationContext();
+            if (FeedWidgetStore.savePersonalPalette(appCtx, paletteJson)) {
+                FeedWidgetProvider.updateAllWidgets(appCtx);
+            }
+        }
+
+        @JavascriptInterface
         public void syncWidgetConfig(String configJson) {
             android.content.Context appCtx = getApplicationContext();
             FeedWidgetStore.saveGlobalConfig(appCtx, configJson);

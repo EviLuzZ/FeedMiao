@@ -1,9 +1,10 @@
+import { usePersonalPalettes,activePersonalPalette,applyPersonalPalette,savePersonalPalettes,loadPersonalPalettes } from '../lib/customPalettes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { commitStateUpdate } from '../lib/committedState';
 import { applyFeedEdit, type FeedEdit, type FeedEditResult } from '../lib/feedEdit';
 import { APP_NAME, APP_VERSION } from '../lib/appInfo';
 import { getSavedGitHubRepo, normalizeGitHubRepo, saveGitHubRepo } from '../lib/appUpdater';
-import { shareNativeBackupFile } from '../lib/clientRss';
+import { shareNativeBackupFile, syncNativeWidgetPalette } from '../lib/clientRss';
 import {
   readNotificationSettings,
   sanitizeNotificationSettingsInput,
@@ -361,6 +362,20 @@ export function useFeedLibrary() {
     }
   }, [colorPalette]);
 
+  const personalPalettes = usePersonalPalettes();
+  const personalPalette = activePersonalPalette(personalPalettes);
+  useEffect(()=>{
+    applyPersonalPalette(document.documentElement,personalPalette,resolvedTheme);
+    return ()=>applyPersonalPalette(document.documentElement,undefined,resolvedTheme);
+  },[personalPalette,resolvedTheme]);
+  useEffect(()=>{
+    syncNativeWidgetPalette(personalPalette?{light:personalPalette.light,dark:personalPalette.dark}:{});
+  },[personalPalette]);
+  const chooseBuiltInPalette=useCallback((palette:ColorPalette)=>{
+    const current=loadPersonalPalettes();
+    if(current.activeId&&!savePersonalPalettes({...current,activeId:null}))return;
+    setColorPaletteState(palette);
+  },[]);
   const amoledEnabled = useAmoledEnabled();
 
   // Sync browser theme-color and Android native system bar colors/icons
@@ -368,7 +383,7 @@ export function useFeedLibrary() {
     const isDark = resolvedTheme === 'dark';
     const colors =
       MINIMAL_BAR_COLORS[colorPalette] || MINIMAL_BAR_COLORS.violet;
-    const barHex = isDark ? (amoledEnabled ? '#000000' : colors.dark) : colors.light;
+    const barHex = isDark ? (amoledEnabled ? '#000000' : personalPalette?.dark.background ?? colors.dark) : personalPalette?.light.background ?? colors.light;
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
@@ -385,7 +400,7 @@ export function useFeedLibrary() {
     } catch {
       // Ignore when not running inside the Android wrapper
     }
-  }, [colorPalette, designStyle, resolvedTheme, amoledEnabled]);
+  }, [colorPalette, designStyle, resolvedTheme, amoledEnabled, personalPalette]);
 
   // Apply global text scale via root data attribute
   useEffect(() => {
@@ -1097,6 +1112,8 @@ export function useFeedLibrary() {
     setDesignStyle: setDesignStyleState,
     colorPalette,
     setColorPalette: setColorPaletteState,
+    chooseBuiltInPalette,
+    personalPalettes,
     textSize,
     setTextSize: setTextSizeState,
     fontPreset,

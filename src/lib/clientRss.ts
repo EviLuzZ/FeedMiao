@@ -55,6 +55,7 @@ interface SfogliaNativeGlobal {
     syncWidgetData?: (articlesJson: string, feedsJson: string) => void;
     clearWidgetArchive?: () => boolean;
     setWidgetTextSize?: (sizeId: string) => void;
+    syncWidgetPalette?: (paletteJson: string) => void;
     syncWidgetConfig?: (configJson: string) => void;
     syncWidgetArticleState?: (readLinksJson: string, savedLinksJson: string) => void;
     consumePendingWidgetAction?: () => string;
@@ -1471,6 +1472,13 @@ export function syncNativeWidgetTextSize(size: 'sm' | 'md' | 'lg' | 'xl'): void 
   } catch {
     // Ignore when running outside the Android wrapper
   }
+}
+
+export function syncNativeWidgetPalette(palette: Record<string, unknown>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    (window as unknown as SfogliaNativeGlobal).SfogliaNative?.syncWidgetPalette?.(JSON.stringify(palette));
+  } catch { /* Older native wrapper */ }
 }
 
 export function syncNativeWidgetConfig(config: Record<string, unknown>): void {

@@ -139,6 +139,8 @@ export const SAFE_CACHE_STORAGE_KEYS = [
 ] as const;
 
 export const PROTECTED_USER_STORAGE_KEYS = [
+  'feedmiao_personal_palettes_v1',
+  'feedmiao_feed_view_v1',
   'feedmiao_saved_articles_v1',
   'feedmiao_article_archive_v1',
   'feedmiao_article_annotations_v1',

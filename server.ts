@@ -168,6 +168,7 @@ interface ParsedArticle {
 
 interface FeedCacheEntry {
   fetchedAt: number;
+  fromCache?: boolean;
   articles: ParsedArticle[];
   siteTitle: string;
   siteUrl: string;
@@ -1615,7 +1616,7 @@ async function fetchAndParseFeed(
   const cacheKey = feedUrl.trim();
   const cached = feedCache.get(cacheKey);
   if (!bypassCache && cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
-    return attachFeedMetadata(cached, feedId, sourceName, category, faviconUrl);
+    return {...attachFeedMetadata(cached, feedId, sourceName, category, faviconUrl),fromCache:true};
   }
 
   let pending = inFlightFeeds.get(cacheKey);
@@ -2842,6 +2843,8 @@ async function startServer() {
       ok: boolean;
       count: number;
       error?: string;
+      validatedAt?: string;
+      fromCache?: boolean;
     }> = [];
 
     const results = await Promise.all(
@@ -2867,7 +2870,7 @@ async function startServer() {
             faviconUrl,
             bypassCache
           );
-          feedStatuses.push({ feedId, ok: true, count: parsed.articles.length });
+          feedStatuses.push({ feedId, ok: true, count: parsed.articles.length, validatedAt:new Date(parsed.fetchedAt).toISOString(), fromCache:parsed.fromCache===true });
           return parsed.articles;
         } catch (err) {
           feedStatuses.push({

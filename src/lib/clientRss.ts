@@ -12,7 +12,7 @@ import {
 } from '../types/feed';
 import { API_BASE_URL, apiUrl } from './api';
 import { ResourceCache, SharedRequests } from './resourceBudget';
-import {RequestBackoff,RequestFailure} from './requestBackoff';
+import {BackoffError,RequestBackoff,RequestFailure} from './requestBackoff';
 
 interface NativeFetchResponse {
   ok: boolean;
@@ -655,7 +655,7 @@ async function fetchBatchFeedsNatively(
       const cacheKey = JSON.stringify([f.url.trim(),f.id,f.name,f.siteUrl,f.category,f.faviconUrl]);
       if(forceRefresh)countForcedCacheBypass();
       const cached = forceRefresh ? undefined : localFeedCache.get(cacheKey,e=>Date.now()-e.validatedAt<LOCAL_CACHE_TTL_MS);
-      if (cached) return {feedId:f.id,articles:cached.articles};
+      if (cached) return {feedId:f.id,articles:cached.articles,validatedAt:cached.validatedAt,fromCache:true};
       const previous=localFeedCache.peek(cacheKey);
       const response=await nativeFetchText(f.url,
         'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5',signal,
@@ -675,7 +675,7 @@ async function fetchBatchFeedsNatively(
         entry={articles:parsed.articles,validatedAt:Date.now(),etag:sameResource?response.etag:undefined,lastModified:sameResource?response.lastModified:undefined};
       }
       if(generation===cacheGeneration)localFeedCache.set(cacheKey,entry,FEED_VALIDATOR_TTL_MS,articleWeight(entry.articles)+512);
-      return {feedId:f.id,articles:entry.articles};
+      return {feedId:f.id,articles:entry.articles,validatedAt:entry.validatedAt,fromCache:false};
     })
   );
 
@@ -690,6 +690,8 @@ async function fetchBatchFeedsNatively(
         feedId: feed.id,
         ok: true,
         count: result.value.articles.length,
+        validatedAt: new Date(result.value.validatedAt).toISOString(),
+        fromCache: result.value.fromCache,
       });
     } else {
       const errMsg =
@@ -701,6 +703,7 @@ async function fetchBatchFeedsNatively(
         ok: false,
         count: 0,
         error: errMsg,
+        ...(result.reason instanceof BackoffError ? {retryAt:new Date(Date.now()+result.reason.remainingMs).toISOString()} : {}),
       });
     }
   });
@@ -814,6 +817,35 @@ export function fetchBatchFeeds(
   return batchRequests.run(key, sharedSignal=>fetchBatchFeedsUnshared(feeds,forceRefresh,sharedSignal),signal);
 }
 async function fetchBatchFeedsUnshared(
+  feeds:Array<Pick<FeedSource,'id'|'url'|'name'|'siteUrl'|'category'|'faviconUrl'>>, forceRefresh:boolean, signal:AbortSignal
+):Promise<BatchFeedResponse> {
+  // Both server and native transport bound each batch to 30. Process every source
+  // in sequential bounded chunks instead of silently omitting sources after 30.
+  if (feeds.length <= 30) return fetchFeedChunk(feeds,forceRefresh,signal);
+  const articles:Article[]=[];
+  const feedStatuses:FeedFetchStatus[]=[];
+  const keys=new Set<string>();
+  for(let offset=0;offset<feeds.length;offset+=30){
+    if(signal.aborted)throw new DOMException('Annullato','AbortError');
+    const chunk=feeds.slice(offset,offset+30);
+    try{
+      const result=await fetchFeedChunk(chunk,forceRefresh,signal);
+      if(signal.aborted)throw new DOMException('Annullato','AbortError');
+      feedStatuses.push(...result.feedStatuses);
+      for(const article of result.articles){
+        if(!keys.has(article.articleKey)){keys.add(article.articleKey);articles.push(article);}
+      }
+      // Preserve the existing overall resource budget on Android and desktop.
+      if(articles.length>400){const kept=sortArticlesByDateDesc(articles).slice(0,400);articles.splice(0,articles.length,...kept);keys.clear();for(const article of kept)keys.add(article.articleKey);}
+    }catch(error){
+      if(signal.aborted)throw error;
+      const message=error instanceof Error?error.message:'Errore caricamento feed.';
+      feedStatuses.push(...chunk.map(feed=>({feedId:feed.id,ok:false,count:0,error:message})));
+    }
+  }
+  return {articles:sortArticlesByDateDesc(articles).slice(0,400),feedStatuses,fetchedAt:new Date().toISOString()};
+}
+async function fetchFeedChunk(
   feeds:Array<Pick<FeedSource,'id'|'url'|'name'|'siteUrl'|'category'|'faviconUrl'>>, forceRefresh:boolean, signal:AbortSignal
 ):Promise<BatchFeedResponse> {
   // On standalone Android APK (no remote API_BASE_URL configured), fetch directly on-device

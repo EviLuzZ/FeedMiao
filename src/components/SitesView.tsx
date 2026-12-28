@@ -964,7 +964,7 @@ export function SitesView({
                                 ) : hasError ? (
                                   <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400 shrink-0">
                                     <AlertCircle className="w-3 h-3" />
-                                    <span>Errore</span>
+                                    <span>{status?.retryAt ? 'In attesa' : 'Errore'}</span>
                                   </span>
                                 ) : status?.ok ? (
                                   <span className="text-[11px] font-mono tabular-nums text-pal-subtle dark:text-pal-lilac/70 shrink-0">
@@ -1050,7 +1050,7 @@ export function SitesView({
                                 <div className="text-[11px] space-y-0.5 text-pal-muted dark:text-pal-lilac">
                                   {status?.ok ? (
                                     <p className="font-mono tabular-nums">
-                                      {status.count} articoli caricati
+                                      {status.count} articoli {status.fromCache ? 'dalla cache' : 'verificati'}
                                     </p>
                                   ) : status && !status.ok ? (
                                     <p className="text-amber-700 dark:text-amber-400 font-medium">
@@ -1060,6 +1060,9 @@ export function SitesView({
                                       )}
                                     </p>
                                   ) : null}
+                                  {status?.retryAt && (
+                                    <p>Nuovo tentativo non prima delle {new Date(status.retryAt).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}.</p>
+                                  )}
                                   {lastSuccessMap?.[feed.id] && (
                                     <p>
                                       Ultimo aggiornamento riuscito:{' '}

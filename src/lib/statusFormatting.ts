@@ -100,7 +100,7 @@ export function formatFriendlyError(
   ) {
     return 'Connessione assente o instabile. Controlla la rete e riprova.';
   }
-  if (lower.includes('timeout') || lower.includes('timed out') || lower.includes('abort')) {
+  if (lower.includes('timeout') || lower.includes('timed out') || lower.includes('tempo scaduto') || lower.includes('abort')) {
     return 'Il sito ha impiegato troppo tempo a rispondere. Riprova tra poco.';
   }
   if (lower.includes('cors')) {

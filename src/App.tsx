@@ -739,7 +739,9 @@ export default function App() {
             statusMap[st.feedId] = st;
             if (st.ok) {
               succeededCount += 1;
-              okUpdates[st.feedId] = nowIso;
+              // Cache hits must not pretend to be fresh network syncs.
+              const actual = st.validatedAt || (st.fromCache ? null : nowIso);
+              if(actual && Number.isFinite(Date.parse(actual))) okUpdates[st.feedId] = actual;
             } else if (st.error) {
               recordDiagnosticError('rss',st.error);
               if(st.error.startsWith('Aggiornamento sospeso temporaneamente'))continue;
@@ -756,14 +758,16 @@ export default function App() {
         setFeedStatuses(statusMap);
         if (Object.keys(okUpdates).length > 0) {
           setFeedLastSuccessMap((prev) => {
-            const next = { ...prev, ...okUpdates };
+            const next = { ...prev };
+            for(const [id,actual] of Object.entries(okUpdates)){
+              if(!next[id] || Date.parse(actual)>Date.parse(next[id]))next[id]=actual;
+            }
             saveFeedLastSuccessMap(next);
             return next;
           });
         }
-        if (succeededCount > 0 || !Array.isArray(data.feedStatuses) || data.feedStatuses.length === 0) {
-          setLastUpdated(nowIso);
-        }
+        const latestVerified = Object.values(okUpdates).sort().at(-1);
+        if(latestVerified) setLastUpdated(prev=>!prev||Date.parse(latestVerified)>Date.parse(prev)?latestVerified:prev);
         setFetchError(null);
       } catch (err) {
         if (controller.signal.aborted || requestSeq !== fetchSeqRef.current) {

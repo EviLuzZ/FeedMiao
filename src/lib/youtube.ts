@@ -1,4 +1,4 @@
-import type { Article, FeedSource } from '../types/feed';
+import type { Article, FeedSource, FeedFetchStatus } from '../types/feed';
 
 export interface YouTubeVideoItem {
   videoId: string;
@@ -183,6 +183,16 @@ export function saveCachedYouTubeVideos(videos: readonly YouTubeVideoItem[]): vo
   }
 }
 
+export function failedYouTubeChannels(enabledIds:readonly string[],statuses:readonly FeedFetchStatus[]):FeedFetchStatus[]{
+  const byId=new Map(statuses.map(s=>[s.feedId,s]));
+  return enabledIds.flatMap(feedId=>{
+    const status=byId.get(feedId);
+    return status?.ok?[]:[status??{feedId,ok:false,count:0,error:'Risposta del canale non disponibile.'}];
+  });
+}
+export function shouldRetryYouTube(error:string|undefined):boolean{
+  return /\bHTTP\s+5\d{2}\b|timeout|timed? out|tempo scaduto/i.test(error??'');
+}
 /** Replace successful channels, retain the last cached videos on transient errors. */
 export function mergeYouTubeVideos(cached: YouTubeVideoItem[], articles: readonly Article[], enabledIds: readonly string[], failedIds: readonly string[]): YouTubeVideoItem[] {
   const enabled = new Set(enabledIds), failed = new Set(failedIds);

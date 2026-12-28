@@ -24,6 +24,10 @@
 
 ---
 
+## Novità — 2.1.3
+
+Consultare le [note della versione](release-notes/v2.1.3.md).
+
 ## Novità — 2.1.2
 
 - Backup JSON: salva e ripristina posizione, dimensione e visibilità dei moduli di Oggi, preferenze dei gesti e articoli nascosti. I backup precedenti non cancellano queste preferenze.

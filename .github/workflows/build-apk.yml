@@ -193,6 +193,8 @@ jobs:
           # 1.9.6 is the last official Android APK; 1.9.7 may contain Windows assets only.
           if [ "$TAG" = "v2.0.0" ]; then
             PREVIOUS_TAG="v1.9.6"
+          elif [ "$TAG" = "v2.1.3" ]; then
+            PREVIOUS_TAG="v2.1.2"
           elif [ "$TAG" = "v2.1.2" ]; then
             PREVIOUS_TAG="v2.1.1"
           elif [ "$TAG" = "v2.1.1" ]; then
@@ -269,6 +271,10 @@ jobs:
             NOTES="${NOTES} · Firma ${CERT_FP}"
           fi
           NOTES="${NOTES}). Puoi scaricare e installare l'APK direttamente dalle Impostazioni dell'app."
+
+          if [ -f "release-notes/$TAG.md" ]; then
+            NOTES="$NOTES"$'\n\n'"$(cat "release-notes/$TAG.md")"
+          fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${ASSETS[@]}" --clobber

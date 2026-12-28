@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowRight, BarChart3, Bookmark, ChevronRight, MoreHorizontal, Newspaper, Play, Rss, Search, Send, Settings, SlidersHorizontal, Tag } from 'lucide-react';
+import { recordScrollFrame } from '../lib/diagnosticCounters';
 import { useImageLoadingPolicy } from '../lib/performancePrefs';
 import { DASHBOARD_SECTION_META, PLATFORM_LABELS, formatItalianDateHeader, selectDashboardArticles, selectAmazonPriceDrops, summarizeFeedHealth, summarizeTodayNews, type DashboardPreferences, type DashboardSectionId, type DashboardPlatform, type NewsPlatform, type TodayHighlight } from '../lib/dashboardPrefs';
 import { formatAmazonPrice, type AmazonProduct } from '../lib/amazon';
@@ -114,6 +115,18 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     window.addEventListener('focus',update);document.addEventListener('visibilitychange',update);
     return()=>{window.clearInterval(timer);window.removeEventListener('focus',update);document.removeEventListener('visibilitychange',update)};
   },[]);
+  useEffect(()=>{
+    let raf=0,last=0,until=0;
+    const frame=(now:number)=>{
+      raf=0;
+      if(document.visibilityState!=='visible'||now>until){last=0;return;}
+      if(last)recordScrollFrame(now-last);
+      last=now;raf=requestAnimationFrame(frame);
+    };
+    const scroll=()=>{until=performance.now()+250;if(!raf){last=0;raf=requestAnimationFrame(frame);}};
+    window.addEventListener('scroll',scroll,{passive:true});
+    return()=>{window.removeEventListener('scroll',scroll);if(raf)cancelAnimationFrame(raf);};
+  },[]);
   const news=useMemo(()=>({rss:p.articles,telegram:p.navVisibility.telegram?p.telegramPosts:EMPTY_NEWS.telegram,youtube:p.navVisibility.youtube?p.youtubeVideos:EMPTY_NEWS.youtube}),[p.articles,p.telegramPosts,p.youtubeVideos,p.navVisibility.telegram,p.navVisibility.youtube]);
   const summary=useMemo(()=>v.unread||v.sources||v.highlights?summarizeTodayNews(news,readKeySet,p.highlightTags,v.highlights):{unreadCount:0,counts:{rss:0,telegram:0,youtube:0},highlights:[]},[news,readKeySet,p.highlightTags,v.unread,v.sources,v.highlights]);
   const health=useMemo(()=>summarizeFeedHealth(p.feeds,p.feedStatuses),[p.feeds,p.feedStatuses]);
@@ -188,7 +201,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     <div className="-mt-2 flex items-center justify-between gap-2"><p className="text-sm text-pal-muted dark:text-pal-lilac">{formatItalianDateHeader(now)}</p><button type="button" onClick={p.onCustomize} aria-label="Personalizza Oggi" className={`min-h-[44px] flex items-center gap-1.5 px-2 text-xs font-medium text-pal-muted dark:text-pal-lilac`}><SlidersHorizontal className="w-4 h-4"/> Personalizza</button></div>
     {health.failing.length>0&&<div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 p-3 flex items-center gap-2 text-xs text-amber-900 dark:text-amber-200"><AlertTriangle className="w-4 h-4 shrink-0"/><button type="button" onClick={()=>p.onOpenSources('rss')} className="flex-1 text-left font-medium">{health.failing.length===1?'1 fonte non risponde':`${health.failing.length} fonti non rispondono`}</button><button type="button" onClick={p.onRetryFeeds} className="min-h-[36px] px-2 font-semibold">Riprova</button></div>}
     <div className="grid grid-cols-2 gap-3 items-stretch">
-      {prefs.sectionOrder.filter(id=>v[id]).map(id=><div key={id} data-module={id} className={`min-w-0 ${prefs.sizes[id]==='half'?'col-span-1':'col-span-2'}`}>{renderSection(id)}</div>)}
+      {prefs.sectionOrder.filter(id=>v[id]).map(id=><div key={id} data-module={id} className={`min-w-0 ${prefs.sizes[id]==='half'?'col-span-1':'col-span-2'}`} style={{contentVisibility:'auto',containIntrinsicSize:'auto 180px'}}>{renderSection(id)}</div>)}
     </div>
     {!prefs.sectionOrder.some(id=>v[id])&&<Empty>Nessun modulo visibile. Personalizza Oggi per aggiungerne uno.</Empty>}
     <button type="button" onClick={p.onCustomize} className="mx-auto min-h-[44px] flex items-center gap-2 px-4 rounded-xl text-sm font-medium text-pal-muted dark:text-pal-lilac"><SlidersHorizontal className="w-4 h-4"/> Personalizza Oggi</button>

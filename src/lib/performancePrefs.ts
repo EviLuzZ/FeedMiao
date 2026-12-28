@@ -100,6 +100,7 @@ export interface PowerDiagnostics {
   lastBgRunMs: number;
   lastBgSuccessMs: number;
   lastBgStatus: 'ok' | 'skipped_battery_saver' | 'skipped_network' | 'skipped_notifications' | 'error' | 'partial' | 'interrupted' | 'running' | 'no_work' | 'never';
+  lastBgReason?: string;
   lastBgDurationMs?: number;
   lastBgSuccessCount?: number;
   lastBgFailureCount?: number;
@@ -337,6 +338,7 @@ function readNativeDiagnosticsRaw(): Partial<PowerDiagnostics> & {
       lastBgSuccessMs:
         typeof parsed.lastBgSuccessMs === 'number' ? parsed.lastBgSuccessMs : 0,
       lastBgStatus,
+      lastBgReason: typeof parsed.lastBgReason==='string' && /^(foreground_resumed|process_ended|android_stop(?:_[0-9]{1,3})?)$/.test(parsed.lastBgReason)?parsed.lastBgReason:undefined,
       lastBgDurationMs: typeof parsed.lastBgDurationMs==='number' && parsed.lastBgDurationMs>=0 ? parsed.lastBgDurationMs : undefined,
       lastBgSuccessCount: typeof parsed.lastBgSuccessCount==='number' && parsed.lastBgSuccessCount>=0 ? parsed.lastBgSuccessCount : undefined,
       lastBgFailureCount: typeof parsed.lastBgFailureCount==='number' && parsed.lastBgFailureCount>=0 ? parsed.lastBgFailureCount : undefined,
@@ -388,6 +390,7 @@ export function readPowerDiagnostics(): PowerDiagnostics {
       lastBgRunMs: native.lastBgRunMs ?? 0,
       lastBgSuccessMs: native.lastBgSuccessMs ?? 0,
       lastBgStatus: native.lastBgStatus ?? 'never',
+      lastBgReason:native.lastBgReason,
       lastBgDurationMs:native.lastBgDurationMs,
       lastBgSuccessCount:native.lastBgSuccessCount,
       lastBgFailureCount:native.lastBgFailureCount,

@@ -1,8 +1,8 @@
-import { beginMeasuredRefresh } from '../lib/diagnosticCounters';
+import { beginMeasuredRefresh, recordDiagnosticError } from '../lib/diagnosticCounters';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchBatchFeeds } from '../lib/clientRss';
 import { formatFriendlyError } from '../lib/statusFormatting';
-import { loadCachedYouTubeVideos, mergeYouTubeVideos, saveCachedYouTubeVideos } from '../lib/youtube';
+import { loadCachedYouTubeVideos, mergeYouTubeVideos, saveCachedYouTubeVideos, failedYouTubeChannels, shouldRetryYouTube } from '../lib/youtube';
 import type { FeedSource } from '../types/feed';
 
 /** One shared video cache across Oggi, Feed and the YouTube source page. */
@@ -44,9 +44,22 @@ export function useYouTubeContent(feeds: FeedSource[]) {
     setLoading(true);
     setLoadError(null);
     try {
-      const {articles, feedStatuses, fetchedAt} = await fetchBatchFeeds(enabled, force, running.controller.signal);
+      let {articles, feedStatuses, fetchedAt} = await fetchBatchFeeds(enabled, force, running.controller.signal);
+      const initialFailures=failedYouTubeChannels(enabled.map(f=>f.id),feedStatuses??[]);
+      const retryIds=new Set(initialFailures.filter(s=>shouldRetryYouTube(s.error)).map(s=>s.feedId));
+      if(retryIds.size && !running.controller.signal.aborted){
+        // Retry only transient server failures, once. Never retry quota/permission errors.
+        await new Promise(resolve=>setTimeout(resolve,750));
+        if(running.controller.signal.aborted)return;
+        try{
+          const retry=await fetchBatchFeeds(enabled.filter(f=>retryIds.has(f.id)),true,running.controller.signal);
+          articles=[...articles,...retry.articles];
+          feedStatuses=[...(feedStatuses??[]).filter(s=>!retryIds.has(s.feedId)),...(retry.feedStatuses??[])];
+        }catch(error){if(running.controller.signal.aborted)return;recordDiagnosticError('youtube',error);}
+      }
       if (request.current !== running || running.controller.signal.aborted) return;
-      const failed = Array.isArray(feedStatuses) ? feedStatuses.filter(s=>!s.ok) : [];
+      const failed = failedYouTubeChannels(enabled.map(f=>f.id),feedStatuses??[]);
+      for(const status of failed)recordDiagnosticError('youtube',status.error);
       failedCount=failed.length;
       const next = mergeYouTubeVideos(cacheRef.current, articles, enabled.map(f=>f.id), failed.map(f=>f.feedId));
       if(next!==cacheRef.current){cacheRef.current=next;setCached(next);saveCachedYouTubeVideos(next);}
@@ -54,6 +67,7 @@ export function useYouTubeContent(feeds: FeedSource[]) {
       if (failed.length) setLoadError(failed.length===1 ? formatFriendlyError(failed[0].error,'Un canale YouTube non ha risposto.') : `${failed.length} canali YouTube non hanno risposto.`);
     } catch (error) {
       if (request.current !== running || running.controller.signal.aborted) return;
+      recordDiagnosticError('youtube',error);
       setLoadError(formatFriendlyError(error instanceof Error ? error.message : null,'Impossibile aggiornare i canali YouTube in questo momento.'));
     } finally {
       finishMeasurement(Math.max(0,enabled.length-failedCount),failedCount,request.current!==running||running.controller.signal.aborted);

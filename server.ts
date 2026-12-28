@@ -69,6 +69,11 @@ function checkTtsRateLimit(clientKey: string): { ok: boolean; reason?: 'ip' | 'g
       for (const [k, v] of ttsRateMap.entries()) {
         if (now >= v.resetAt) ttsRateMap.delete(k);
       }
+      while (ttsRateMap.size > 1000) {
+        const oldest = ttsRateMap.keys().next().value;
+        if (oldest === undefined) break;
+        ttsRateMap.delete(oldest);
+      }
     }
     ttsGlobalMinute.count += 1;
     ttsGlobalDay.count += 1;
@@ -1914,6 +1919,11 @@ function checkAmazonRateLimit(clientKey: string): boolean {
       for (const [k, v] of amazonRateMap.entries()) {
         if (now >= v.resetAt) amazonRateMap.delete(k);
       }
+      while (amazonRateMap.size > 1000) {
+        const oldest = amazonRateMap.keys().next().value;
+        if (oldest === undefined) break;
+        amazonRateMap.delete(oldest);
+      }
     }
     return true;
   }
@@ -2584,7 +2594,7 @@ async function startServer() {
     next();
   });
 
-  app.use(['/api/rss', '/api/tts', '/api/amazon'], (req, res, next) => {
+  app.use(['/api/rss', '/api/telegram', '/api/tts', '/api/amazon'], (req, res, next) => {
     const origin = req.headers.origin;
     if (origin && ALLOWED_CAPACITOR_ORIGINS.has(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);

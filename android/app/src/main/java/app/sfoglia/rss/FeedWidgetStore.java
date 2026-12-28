@@ -34,7 +34,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -326,6 +325,23 @@ public final class FeedWidgetStore {
             }
             if (savedLinksJson != null && !savedLinksJson.trim().isEmpty()) {
                 Set<String> savedSet = parseLinkSet(savedLinksJson);
+                // Preserve any pending local widget save/unsave toggles not yet drained by web
+                try {
+                    JSONArray pendingSaved = new JSONArray(prefs.getString(KEY_PENDING_SAVED, "[]"));
+                    for (int i = 0; i < pendingSaved.length(); i++) {
+                        JSONObject mut = pendingSaved.optJSONObject(i);
+                        if (mut == null) continue;
+                        String link = mut.optString("link", "").trim();
+                        if (link.isEmpty()) continue;
+                        if (mut.optBoolean("saved", false)) {
+                            savedSet.add(link);
+                        } else {
+                            savedSet.remove(link);
+                        }
+                    }
+                } catch (Exception ignored) {
+                    // Ignore malformed pending saved JSON
+                }
                 editor.putString(KEY_SAVED_LINKS, serializeLinkSet(savedSet));
             }
             editor.apply();

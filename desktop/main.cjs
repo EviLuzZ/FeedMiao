@@ -183,7 +183,7 @@ function isBlockedIp(ip) {
   }
   if (net.isIPv6(clean)) {
     if (clean === '::' || clean === '::1') return true;
-    if (clean.startsWith('fc') || clean.startsWith('fd') || clean.startsWith('fe80:')) return true;
+    if (clean.startsWith('fc') || clean.startsWith('fd') || /^fe[89ab][0-9a-f]:/.test(clean)) return true;
     if (clean.startsWith('::ffff:')) {
       return isBlockedIp(clean.slice(7));
     }
@@ -462,7 +462,14 @@ async function startLocalStaticServer() {
       res.end();
       return;
     }
-    fs.createReadStream(resolved).pipe(res);
+    const stream = fs.createReadStream(resolved);
+    stream.on('error', () => {
+      if (!res.headersSent) {
+        res.writeHead(500);
+      }
+      res.end();
+    });
+    stream.pipe(res);
   });
 
   for (let i = 0; i < MAX_PORT_TRIES; i++) {
@@ -692,7 +699,18 @@ function createMainWindow() {
       mainWindow.hide();
       updateTrayMenu();
     } else {
-      scheduleSaveState();
+      if (saveBoundsTimer) {
+        clearTimeout(saveBoundsTimer);
+        saveBoundsTimer = null;
+      }
+      if (!mainWindow.isDestroyed() && !mainWindow.isMinimized()) {
+        const b = mainWindow.getBounds();
+        widgetState.x = b.x;
+        widgetState.y = b.y;
+        widgetState.width = b.width;
+        widgetState.height = b.height;
+      }
+      saveWidgetState();
     }
   });
 
@@ -827,15 +845,15 @@ if (!gotLock) {
     if (saveBoundsTimer) {
       clearTimeout(saveBoundsTimer);
       saveBoundsTimer = null;
-      if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized()) {
-        const b = mainWindow.getBounds();
-        widgetState.x = b.x;
-        widgetState.y = b.y;
-        widgetState.width = b.width;
-        widgetState.height = b.height;
-      }
-      saveWidgetState();
     }
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized()) {
+      const b = mainWindow.getBounds();
+      widgetState.x = b.x;
+      widgetState.y = b.y;
+      widgetState.width = b.width;
+      widgetState.height = b.height;
+    }
+    saveWidgetState();
     if (staticServer) {
       try {
         staticServer.close();

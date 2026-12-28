@@ -2,9 +2,7 @@
 <resources>
     <color name="widget_bg">#FFFFFF</color>
     <color name="widget_border">#E5DCF4</color>
-    <color name="widget_item_bg">#FFFFFF</color>
     <color name="widget_title">#15101F</color>
-    <color name="widget_title_read">#7A7289</color>
     <color name="widget_accent">#4B1F96</color>
     <color name="widget_muted">#5C556B</color>
     <color name="widget_divider">#ECE6F6</color>
@@ -17,12 +15,4 @@
     <color name="widget_ribbon_4">#F79C5B</color>
     <color name="widget_ribbon_5">#F2CE5B</color>
     <color name="widget_ribbon_6">#5AD17A</color>
-
-    <!-- Backwards-compatible legacy card colors (kept for existing resource references) -->
-    <color name="widget_card_0_bg">#FFFFFF</color>
-    <color name="widget_card_0_border">#E5DCF4</color>
-    <color name="widget_card_1_bg">#F6F5F9</color>
-    <color name="widget_card_1_border">#E5DCF4</color>
-    <color name="widget_card_2_bg">#F6F5F9</color>
-    <color name="widget_card_2_border">#E5DCF4</color>
 </resources>

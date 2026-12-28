@@ -21,6 +21,9 @@ test('widget preview reflects selected theme, six ribbon stops, opacity and AMOL
   assert.equal(light.surface,'rgba(255, 255, 255, 0.7)');
   assert.equal(dark.title,p.dark.text);
   assert.equal(dark.accent,p.dark.primary);
+  assert.notEqual(dark.muted,p.dark.text);
+  assert.notEqual(dark.read,p.dark.primary);
+  assert.notEqual(dark.read,p.dark.text);
   assert.deepEqual(dark.ribbon,PALETTE_ROLES.map(r=>p.dark[r]));
   assert.equal(widgetPalettePreview(p,'amoled',50).surface,'rgba(0, 0, 0, 0.5)');
   assert.deepEqual(widgetPalettePreview({...p,ribbon:false},'dark',100).ribbon,DEFAULT_RIBBON);

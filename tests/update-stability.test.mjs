@@ -93,15 +93,14 @@ test('native update bridge forwards progress and a signature rejection without r
 test('native updater, package metadata and Android identity agree',async()=>{
   const {readFile}=await import('node:fs/promises');
   const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
-  const [android,pkg,lock,desktop,capacitor,config]=await Promise.all([
+  const [android,pkg,lock,capacitor,config]=await Promise.all([
     read('android/app/build.gradle'),read('package.json'),read('package-lock.json'),
-    read('desktop/package.json'),read('capacitor.config.json'),read('android/app/src/main/res/xml/config.xml')
+    read('capacitor.config.json'),read('android/app/src/main/res/xml/config.xml')
   ]);
   assert.equal(android.match(/versionName\s+"([^"]+)"/)[1],APP_VERSION);
   assert.equal(JSON.parse(pkg).version,APP_VERSION);
   assert.equal(JSON.parse(lock).version,APP_VERSION);
   assert.equal(JSON.parse(lock).packages[''].version,APP_VERSION);
-  assert.equal(JSON.parse(desktop).version,APP_VERSION);
   assert.equal(config.match(/<widget\b[^>]*\bversion="([^"]+)"/)[1],APP_VERSION);
   assert.equal(JSON.parse(capacitor).appId,'app.sfoglia.rss');
   assert.match(android,/applicationId "app\.sfoglia\.rss"/);

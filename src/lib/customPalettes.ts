@@ -115,6 +115,21 @@ export function seedPaletteFromSwatches(swatches:readonly string[]):Pick<Persona
     dark:generatePalette('dark',DEFAULT_COLORS.dark,[],hue)};
 }
 export const DEFAULT_RIBBON=['#7B42F6','#C788F5','#EF79A6','#F79C5B','#F2CE5B','#5AD17A'] as const;
+export function blendHex(fg:string,bg:string,fgWeight:number):string{
+  const a=normalizeHex(fg),b=normalizeHex(bg);
+  if(!a)return b||'#000000';
+  if(!b)return a;
+  const w=Math.max(0,Math.min(1,fgWeight));
+  const ch=[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*w+parseInt(b.slice(i,i+2),16)*(1-w)).toString(16).padStart(2,'0'));
+  return ('#'+ch.join('')).toUpperCase();
+}
+export function readableMuted(text:string,surface:string,background=surface):string{
+  for(const w of [0.72,0.82,0.9,1]){
+    const candidate=blendHex(text,surface,w);
+    if(contrast(candidate,surface)>=4.5&&contrast(candidate,background)>=4.5)return candidate;
+  }
+  return text;
+}
 export function widgetPalettePreview(p:PersonalPalette|undefined,theme:'light'|'dark'|'amoled',opacity:number){
   const c=p?.[theme==='light'?'light':'dark'];
   const surface=theme==='amoled'?'#000000':c?.surface??(theme==='dark'?'#120D18':'#FFFFFF');
@@ -122,17 +137,17 @@ export function widgetPalettePreview(p:PersonalPalette|undefined,theme:'light'|'
   return {surface:`rgba(${rgb}, ${Math.max(40,Math.min(100,opacity))/100})`,
     title:c?.text??(theme==='light'?'#15101F':'#F6F5F9'),
     accent:c?.primary??(theme==='light'?'#4B1F96':'#D2B2F8'),
-    muted:c?.text??(theme==='light'?'#5C556B':theme==='amoled'?'#A69DB8':'#B8AFC8'),
-    read:c?.primary??(theme==='light'?'#7A7289':theme==='amoled'?'#766E85':'#8E84A2'),
+    muted:c?readableMuted(c.text,surface,theme==='amoled'?'#000000':c.background):(theme==='light'?'#5C556B':theme==='amoled'?'#A69DB8':'#B8AFC8'),
+    read:c?blendHex(c.text,surface,0.58):(theme==='light'?'#7A7289':theme==='amoled'?'#766E85':'#8E84A2'),
     divider:c?.soft??(theme==='light'?'#ECE6F6':theme==='amoled'?'#1F1F26':'#2B2236'),
     ribbon:p?.ribbon&&c?PALETTE_ROLES.map(role=>c[role]):[...DEFAULT_RIBBON]};
 }
-export function customPaletteVars(colors:PaletteColors,mode:PaletteMode):Record<string,string>{
+export function customPaletteVars(colors:PaletteColors,_mode:PaletteMode):Record<string,string>{
   // Six explicit roles; dark "mist" and "lilac" are text tokens in the existing UI.
   return {'--fm-bg':colors.background,'--fm-surface':colors.surface,'--fm-text':colors.text,'--fm-primary':colors.primary,'--fm-accent':colors.accent,'--fm-soft':colors.soft,
     '--fm-primary-ink':readableInk(colors.primary),'--fm-accent-ink':readableInk(colors.accent),
     '--fm-ribbon':`linear-gradient(90deg,${colors.background},${colors.surface},${colors.text},${colors.primary},${colors.accent},${colors.soft})`,
-    '--fm-muted':mode==='dark'?colors.text:colors.text};
+    '--fm-muted':readableMuted(colors.text,colors.surface,colors.background)};
 }
 export function applyPersonalPalette(root:HTMLElement,p:PersonalPalette|undefined,mode:PaletteMode):void{
   const keys=Object.keys(customPaletteVars(DEFAULT_COLORS.light,'light'));

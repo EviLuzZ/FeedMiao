@@ -486,7 +486,7 @@ public class FeedWidgetProvider extends AppWidgetProvider {
 
         int colorTitle = FeedWidgetStore.paletteColor(context, theme, "text", getThemeTitleColor(theme));
         int colorAccent = FeedWidgetStore.paletteColor(context, theme, "primary", getThemeAccentColor(theme));
-        int colorMuted = FeedWidgetStore.paletteColor(context, theme, "text", getThemeMutedColor(theme));
+        int colorMuted = FeedWidgetStore.paletteMutedColor(context, theme, getThemeMutedColor(theme));
         int colorDivider = FeedWidgetStore.paletteColor(context, theme, "soft", getThemeDividerColor(theme));
 
         views.setTextColor(R.id.widget_title, colorTitle);

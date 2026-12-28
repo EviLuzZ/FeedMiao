@@ -87,9 +87,9 @@ public class FeedWidgetService extends RemoteViewsService {
             if (position < 0) return null;
 
             int colorTitle = FeedWidgetStore.paletteColor(context, effectiveTheme, "text", FeedWidgetProvider.getThemeTitleColor(effectiveTheme));
-            int colorTitleRead = FeedWidgetStore.paletteColor(context, effectiveTheme, "primary", FeedWidgetProvider.getThemeTitleReadColor(effectiveTheme));
+            int colorTitleRead = FeedWidgetStore.paletteReadColor(context, effectiveTheme, FeedWidgetProvider.getThemeTitleReadColor(effectiveTheme));
             int colorAccent = FeedWidgetStore.paletteColor(context, effectiveTheme, "primary", FeedWidgetProvider.getThemeAccentColor(effectiveTheme));
-            int colorMuted = FeedWidgetStore.paletteColor(context, effectiveTheme, "text", FeedWidgetProvider.getThemeMutedColor(effectiveTheme));
+            int colorMuted = FeedWidgetStore.paletteMutedColor(context, effectiveTheme, FeedWidgetProvider.getThemeMutedColor(effectiveTheme));
             int colorDivider = FeedWidgetStore.paletteColor(context, effectiveTheme, "soft", FeedWidgetProvider.getThemeDividerColor(effectiveTheme));
 
             if (position == articles.size()) {

@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {Check, Copy, Download, Lock, Pencil, Plus, Shuffle, Trash2, Unlock, Upload} from 'lucide-react';
 import {activePersonalPalette, contrastIssues, DEFAULT_COLORS, generatePalette, isPaletteReadable, loadPersonalPalettes, makePalette, mergePersonalPalettes, newPaletteId, normalizeColors, normalizeHex, PALETTE_ROLES, readableInk, sanitizePersonalPalette, seedPaletteFromSwatches, savePersonalPalettes, usePersonalPalettes, type PaletteMode, type PaletteRole, type PersonalPalette} from '../lib/customPalettes';
 import {COLOR_PALETTE_OPTIONS, type ColorPalette} from '../types/feed';
@@ -16,9 +16,11 @@ export function PersonalPaletteEditor({basePalette}:{basePalette:ColorPalette}){
   const [locks,setLocks]=useState<Record<PaletteMode,PaletteRole[]>>({light:[],dark:[]});
   const [preview,setPreview]=useState('Feed');
   const [base,setBase]=useState<ColorPalette| 'new'>(basePalette);
+  const [confirmDeleteId,setConfirmDeleteId]=useState<string|null>(null);
   const [message,setMessage]=useState('');
   const file=useRef<HTMLInputElement>(null);
-  const start=(p:PersonalPalette)=>{setDraft(p);setMode('light');setLocks({light:[],dark:[]});setMessage('');};
+  useEffect(()=>{setBase(prev=>prev==='new'?'new':basePalette);},[basePalette]);
+  const start=(p:PersonalPalette)=>{setDraft(p);setMode('light');setLocks({light:[],dark:[]});setConfirmDeleteId(null);setMessage('');};
   const create=()=>{
     const opt=COLOR_PALETTE_OPTIONS.find(p=>p.id===base);
     const seed=opt?seedPaletteFromSwatches(opt.swatches):undefined;
@@ -34,8 +36,8 @@ export function PersonalPaletteEditor({basePalette}:{basePalette:ColorPalette}){
     if(persist({palettes,activeId:p.id},'Palette salvata e applicata.'))setDraft(null);
   };
   const remove=(p:PersonalPalette)=>{
-    if(!window.confirm('Eliminare la palette «'+p.name+'»?'))return;
     const latest=loadPersonalPalettes();persist({palettes:latest.palettes.filter(x=>x.id!==p.id),activeId:latest.activeId===p.id?null:latest.activeId},'Palette eliminata.');
+    setConfirmDeleteId(null);
     if(draft?.id===p.id)setDraft(null);
   };
   const exportAll=()=>{
@@ -65,7 +67,8 @@ export function PersonalPaletteEditor({basePalette}:{basePalette:ColorPalette}){
     {store.palettes.map(p=><div key={p.id} className="rounded-xl border border-pal-lilac/60 dark:border-white/10 p-3 space-y-2">
       <div className="flex items-center justify-between gap-2"><span className="font-semibold break-words min-w-0">{p.name}</span>{active?.id===p.id&&<span className="flex gap-1 items-center text-xs"><Check size={14}/> Attiva</span>}</div>
       <div className="flex h-5 rounded-lg overflow-hidden border border-black/10">{PALETTE_ROLES.map(r=><span key={r} className="flex-1" style={{background:p.light[r]}}/>)}</div>
-      <div className="flex flex-wrap gap-2"><button className={button} onClick={()=>activate(p)}>Usa</button><button className={button} onClick={()=>start({...p,light:{...p.light},dark:{...p.dark}})}><Pencil size={14}/> Modifica</button><button className={button} onClick={()=>start({...p,id:newPaletteId(),name:(p.name+' copia').slice(0,60),light:{...p.light},dark:{...p.dark}})}><Copy size={14}/> Duplica</button><button className={button} aria-label={'Elimina '+p.name} onClick={()=>remove(p)}><Trash2 size={14}/></button></div>
+      <div className="flex flex-wrap gap-2"><button type="button" className={button} onClick={()=>activate(p)}>Usa</button><button type="button" className={button} onClick={()=>start({...p,light:{...p.light},dark:{...p.dark}})}><Pencil size={14}/> Modifica</button><button type="button" className={button} onClick={()=>start({...p,id:newPaletteId(),name:(p.name+' copia').slice(0,60),light:{...p.light},dark:{...p.dark}})}><Copy size={14}/> Duplica</button><button type="button" className={button} aria-label={'Elimina '+p.name} onClick={()=>setConfirmDeleteId(confirmDeleteId===p.id?null:p.id)}><Trash2 size={14}/></button></div>
+      {confirmDeleteId===p.id&&<div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-pal-lilac/50 dark:border-white/10 text-sm"><span>Eliminare «{p.name}»?</span><div className="flex gap-2"><button type="button" className={button} onClick={()=>setConfirmDeleteId(null)}>Annulla</button><button type="button" className={primary} onClick={()=>remove(p)}>Elimina</button></div></div>}
     </div>)}
     <div className="flex gap-2 flex-wrap"><button className={button} onClick={()=>file.current?.click()}><Upload size={15}/> Importa</button><button className={button} disabled={!store.palettes.length} onClick={exportAll}><Download size={15}/> Esporta</button><input ref={file} type="file" accept=".json,application/json" hidden onChange={e=>void importFile(e.target.files?.[0])}/></div>
     {draft&&<div className="space-y-4 border-t border-pal-lilac/60 dark:border-white/10 pt-4">

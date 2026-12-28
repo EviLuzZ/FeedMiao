@@ -76,11 +76,39 @@ public final class FeedWidgetStore {
         } catch (Exception ignored) { return false; }
     }
 
+    public static boolean hasPersonalPalette(Context context) {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            return new JSONObject(prefs.getString(KEY_PERSONAL_PALETTE, "{}")).has("light");
+        } catch (Exception ignored) { return false; }
+    }
+
     public static boolean hasPersonalRibbon(Context context) {
         try {
             SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             return new JSONObject(prefs.getString(KEY_PERSONAL_PALETTE, "{}")).optBoolean("ribbon", false);
         } catch (Exception ignored) { return false; }
+    }
+
+    public static int blendColor(int fg, int bg, float fgWeight) {
+        float w = Math.max(0f, Math.min(1f, fgWeight));
+        int r = Math.round(android.graphics.Color.red(fg) * w + android.graphics.Color.red(bg) * (1f - w));
+        int g = Math.round(android.graphics.Color.green(fg) * w + android.graphics.Color.green(bg) * (1f - w));
+        int b = Math.round(android.graphics.Color.blue(fg) * w + android.graphics.Color.blue(bg) * (1f - w));
+        return android.graphics.Color.rgb(r, g, b);
+    }
+
+    public static int readableInk(int bg) {
+        double r = android.graphics.Color.red(bg) / 255.0;
+        double g = android.graphics.Color.green(bg) / 255.0;
+        double b = android.graphics.Color.blue(bg) / 255.0;
+        r = r <= 0.04045 ? r / 12.92 : Math.pow((r + 0.055) / 1.055, 2.4);
+        g = g <= 0.04045 ? g / 12.92 : Math.pow((g + 0.055) / 1.055, 2.4);
+        b = b <= 0.04045 ? b / 12.92 : Math.pow((b + 0.055) / 1.055, 2.4);
+        double lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        return (1.05 / (lum + 0.05)) >= ((lum + 0.05) / 0.05)
+            ? android.graphics.Color.WHITE
+            : android.graphics.Color.BLACK;
     }
 
     public static int paletteColor(Context context, String theme, String role, int fallback) {
@@ -90,6 +118,24 @@ public final class FeedWidgetStore {
                 .getJSONObject("light".equals(theme) ? "light" : "dark");
             return android.graphics.Color.parseColor(colors.getString(role));
         } catch (Exception ignored) { return fallback; }
+    }
+
+    public static int paletteMutedColor(Context context, String theme, int fallback) {
+        if (!hasPersonalPalette(context)) return fallback;
+        int text = paletteColor(context, theme, "text", fallback);
+        int surface = "amoled".equals(theme)
+            ? android.graphics.Color.BLACK
+            : paletteColor(context, theme, "surface", "light".equals(theme) ? android.graphics.Color.WHITE : android.graphics.Color.BLACK);
+        return blendColor(text, surface, 0.72f);
+    }
+
+    public static int paletteReadColor(Context context, String theme, int fallback) {
+        if (!hasPersonalPalette(context)) return fallback;
+        int text = paletteColor(context, theme, "text", fallback);
+        int surface = "amoled".equals(theme)
+            ? android.graphics.Color.BLACK
+            : paletteColor(context, theme, "surface", "light".equals(theme) ? android.graphics.Color.WHITE : android.graphics.Color.BLACK);
+        return blendColor(text, surface, 0.58f);
     }
 
     private static final String KEY_ARTICLES = "articles_json";

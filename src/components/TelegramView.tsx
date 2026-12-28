@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  ChevronRight,
+  MoreVertical,
+  Plus,
   Download,
   ExternalLink,
   List,
@@ -37,6 +38,8 @@ import { TelegramImportModal } from './TelegramImportModal';
 import { TelegramManagePanel } from './TelegramManagePanel';
 
 interface TelegramViewProps {
+  prefillUrl?: string;
+  onPrefillConsumed?: () => void;
   channels: TelegramChannel[];
   statuses: Record<string, TelegramChannelStatus>;
   postsByChannel: Record<string, Article[]>;
@@ -69,6 +72,8 @@ function sortPostsNewestFirst(list: Article[] | undefined): Article[] {
 }
 
 export function TelegramView({
+  prefillUrl,
+  onPrefillConsumed,
   channels,
   statuses,
   postsByChannel,
@@ -90,21 +95,34 @@ export function TelegramView({
   showAppIcon = true,
 }: TelegramViewProps) {
   const [section, setSection] = useState<'channels' | 'tags'>('channels');
-  const [mode, setMode] = useState<'browse' | 'manage'>('browse');
+  const [mode, setMode] = useState<'browse' | 'manage' | 'add' | 'channel'>(prefillUrl ? 'add' : 'browse');
+  const [channelPrefill, setChannelPrefill] = useState(prefillUrl ?? '');
   const [openedChannelId, setOpenedChannelId] = useState<string | null>(null);
+  const [managedChannelId, setManagedChannelId] = useState<string | null>(null);
+  const [channelFilter, setChannelFilter] = useState<'all' | 'active' | 'paused' | 'error'>('all');
   const [channelSearch, setChannelSearch] = useState('');
   const [postSearch, setPostSearch] = useState('');
   const [selectedTag, setSelectedTag] = useState<string>('Tutti');
   const [tagSearch, setTagSearch] = useState('');
   const [importOpen, setImportOpen] = useState(false);
 
+  useEffect(() => {
+    if (!prefillUrl) return;
+    setChannelPrefill(prefillUrl);
+    setOpenedChannelId(null);
+    setSection('channels');
+    setMode('add');
+    onPrefillConsumed?.();
+  }, [prefillUrl, onPrefillConsumed]);
+
   const canGoBackInTelegram =
-    (mode === 'manage' && channels.length > 0) ||
+    (mode !== 'browse' && channels.length > 0) ||
     openedChannelId !== null ||
     section === 'tags';
 
   useBackHandler(canGoBackInTelegram, 50, () => {
-    if (mode === 'manage' && channels.length > 0) {
+    if (mode !== 'browse' && channels.length > 0) {
+      setChannelPrefill('');
       setMode('browse');
       return true;
     }
@@ -142,12 +160,14 @@ export function TelegramView({
 
   const filteredChannels = useMemo(() => {
     const q = channelSearch.trim().toLowerCase();
-    if (!q) return channels;
     return channels.filter((ch) => {
+      if (channelFilter === 'active' && !ch.enabled) return false;
+      if (channelFilter === 'paused' && ch.enabled) return false;
+      if (channelFilter === 'error' && (!ch.enabled || !statuses[ch.id] || statuses[ch.id].ok)) return false;
       const hay = `${ch.name} ${ch.username} ${ch.description} ${ch.tags.join(' ')}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [channels, channelSearch]);
+  }, [channels, channelSearch, channelFilter, statuses]);
 
   const openedChannelPosts = useMemo(() => {
     if (!openedChannel) return [];
@@ -264,14 +284,14 @@ export function TelegramView({
   };
 
   // First-time empty state or explicit management mode
-  if (channels.length === 0 || mode === 'manage') {
+  if (channels.length === 0 || mode !== 'browse') {
     return (
       <section className="space-y-5 max-w-3xl mx-auto">
         <div className="space-y-3">
           {channels.length > 0 && (
             <button
               type="button"
-              onClick={() => setMode('browse')}
+              onClick={() => { setChannelPrefill(''); setMode('browse'); }}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -300,10 +320,10 @@ export function TelegramView({
               ) : (
                 <>
                   <h1 className="font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist">
-                    Gestisci canali
+                    {mode === 'add' ? 'Aggiungi canale' : mode === 'channel' ? 'Gestisci canale' : 'Gestisci canali'}
                   </h1>
                   <p className="mt-1 text-xs text-pal-muted dark:text-pal-lilac">
-                    Aggiungi o rimuovi canali pubblici, tag di avviso e notifiche push.
+                    {mode === 'channel' ? 'Modifica le preferenze senza rimuovere il canale.' : mode === 'add' ? 'Inserisci il link del canale pubblico.' : 'Canali, parole chiave e notifiche push.'}
                   </p>
                 </>
               )}
@@ -311,16 +331,22 @@ export function TelegramView({
           </div>
         </div>
 
+        {channels.length === 0 && <button type="button" className="min-h-[44px] text-sm font-semibold text-pal-royal dark:text-pal-lilac" onClick={() => setMode(mode === 'manage' ? 'browse' : 'manage')}>{mode === 'manage' ? 'Torna ad aggiungi canale' : 'Impostazioni avvisi e tag'}</button>}
         <TelegramManagePanel
+          key={mode + ":" + (managedChannelId ?? "") + ":" + channelPrefill}
+          initialChannelInput={mode === 'add' ? channelPrefill : undefined}
+          variant={mode === 'channel' ? 'channel' : mode === 'add' || (channels.length === 0 && mode === 'browse') ? 'add' : 'all'}
+          selectedChannelId={managedChannelId ?? undefined}
           channels={channels}
           statuses={statuses}
           notificationSettings={notificationSettings}
           onUpdateNotificationSettings={onUpdateNotificationSettings}
           onAddChannel={onAddChannel}
           onUpdateChannel={onUpdateChannel}
-          onRemoveChannel={onRemoveChannel}
+          onRemoveChannel={(id) => { onRemoveChannel(id); if (mode === 'channel') setMode('browse'); }}
           onOpenImport={() => setImportOpen(true)}
           onOpenPostsAfterAdd={() => {
+            setChannelPrefill('');
             setMode('browse');
             setSection('channels');
             setOpenedChannelId(null);
@@ -447,7 +473,7 @@ export function TelegramView({
 
             <div className="flex items-center gap-2 shrink-0">
               {allChannelPosts.length > 0 && (
-                <div className="relative flex-1 sm:w-48 md:w-56">
+                <div className="relative basis-full sm:basis-auto sm:flex-1 min-w-0">
                   <Search
                     className="w-4 h-4 text-pal-amethyst absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                     aria-hidden="true"
@@ -604,8 +630,8 @@ export function TelegramView({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {section === 'channels' && channels.length > 3 && (
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          {section === 'channels' && (
             <div className="relative flex-1 sm:w-48 md:w-56">
               <Search
                 className="w-4 h-4 text-pal-amethyst absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -661,6 +687,7 @@ export function TelegramView({
             <span className="hidden sm:inline">Importa</span>
           </button>
 
+          <button type="button" onClick={() => { setChannelPrefill(''); setMode('add'); window.scrollTo({top: 0, behavior: 'auto'}); }} className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-pal-mist dark:text-pal-dark-bg text-xs font-semibold"><Plus className="w-4 h-4" /> Canale</button>
           <button
             type="button"
             onClick={() => setMode('manage')}
@@ -669,7 +696,7 @@ export function TelegramView({
             className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 transition-colors whitespace-nowrap"
           >
             <Settings2 className="w-4 h-4" />
-            <span>Gestisci</span>
+            <span>Avvisi</span>
           </button>
         </div>
       </div>
@@ -759,6 +786,7 @@ export function TelegramView({
         </button>
       </div>
 
+      {section === 'channels' && <div className="grid grid-cols-4 gap-1.5">{([['all','Tutti'],['active','Attivi'],['paused','In pausa'],['error','Errori']] as const).map(([id,label]) => <button key={id} type="button" aria-pressed={channelFilter === id} onClick={() => setChannelFilter(id)} className={'min-h-[44px] rounded-xl text-xs font-semibold ' + (channelFilter === id ? 'bg-pal-royal dark:bg-pal-amethyst text-pal-mist dark:text-pal-dark-bg' : 'bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist border border-pal-lilac/70')}>{label}</button>)}</div>}
       {section === 'channels' ? (
         loading && Object.keys(postsByChannel).length === 0 ? (
           <SectionLoadingState
@@ -768,9 +796,9 @@ export function TelegramView({
         ) : filteredChannels.length === 0 ? (
           <SectionEmptyState
             title="Nessun canale trovato"
-            description="Prova a rimuovere la ricerca per rivedere tutti i canali."
+            description="Cambia filtro o ricerca per rivedere tutti i canali."
             actionLabel="Mostra tutti"
-            onAction={() => setChannelSearch('')}
+            onAction={() => { setChannelSearch(''); setChannelFilter('all'); }}
           />
         ) : (
           <div className="grid grid-cols-1 gap-3.5">
@@ -783,11 +811,11 @@ export function TelegramView({
               const st = statuses[ch.id];
 
               return (
+                <div key={ch.id} className="flex items-center rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25">
                 <button
-                  key={ch.id}
                   type="button"
                   onClick={() => handleOpenChannel(ch.id)}
-                  className={`group w-full rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4 text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
+                  className={`group flex-1 min-w-0 rounded-2xl p-3 flex items-center justify-between gap-2 text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac ${
                     minimal
                       ? 'bg-white dark:bg-pal-dark-card ring-1 ring-black/[0.06] dark:ring-white/[0.08] hover:ring-black/[0.15] dark:hover:ring-white/[0.18]'
                       : 'bg-white hover:bg-pal-lilac/18 dark:bg-pal-dark-card dark:hover:bg-pal-deep border border-pal-lilac/85 dark:border-pal-amethyst/30'
@@ -865,8 +893,9 @@ export function TelegramView({
                     </div>
                   </div>
 
-                  <ChevronRight className="w-5 h-5 text-pal-amethyst dark:text-pal-lilac group-hover:translate-x-0.5 transition-transform shrink-0" />
                 </button>
+                <button type="button" aria-label={"Gestisci " + ch.name} onClick={() => { setManagedChannelId(ch.id); setMode('channel'); window.scrollTo({top: 0, behavior: 'auto'}); }} className="min-w-[44px] min-h-[44px] flex items-center justify-center text-pal-royal dark:text-pal-lilac"><MoreVertical className="w-5 h-5" /></button>
+                </div>
               );
             })}
           </div>

@@ -1,0 +1,73 @@
+name: Publish FeedMiao 2.1.6 isolated test prerelease
+
+on:
+  push:
+    branches: ['testing/publish-v2.1.6-test.1']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish-test-only:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v2.1.6-test.1
+      CANDIDATE_SHA: 56b8158522aabb8ed46d53fbf191b47a94d243ca
+      ARTIFACT_ID: '18043115914'
+      EXPECTED_ZIP_SHA: 8d9a829a61871b0ec1a6c96031539e1bfad79ed3e22fea98c825fda92fb65c75
+    steps:
+      - name: Download exact validated artifact and verify provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          meta=$(gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID")
+          test "$(jq -r '.workflow_run.head_sha' <<< "$meta")" = "$CANDIDATE_SHA"
+          test "$(jq -r '.name' <<< "$meta")" = FeedMiao-validation-apk
+          test "$(jq -r '.expired' <<< "$meta")" = false
+          test "$(jq -r '.digest' <<< "$meta")" = "sha256:$EXPECTED_ZIP_SHA"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID/zip" -o validation.zip
+          echo "$EXPECTED_ZIP_SHA  validation.zip" | sha256sum -c -
+          mkdir extracted
+          unzip -q validation.zip -d extracted
+          mapfile -t apks < <(find extracted -type f -name '*.apk')
+          test "${#apks[@]}" -eq 1
+          cp "${apks[0]}" FeedMiao-v2.1.6-test.1-validation.apk
+      - name: Verify APK is a separately installable validation build, not production
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          apksigner=$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          test -x "$apksigner"
+          aapt="$(dirname "$apksigner")/aapt"
+          test -x "$aapt"
+          apk=FeedMiao-v2.1.6-test.1-validation.apk
+          "$apksigner" verify --print-certs "$apk"
+          badging=$("$aapt" dump badging "$apk")
+          echo "$badging" | grep -E "^package: name='app\.sfoglia\.rss\.validation' versionCode='90' versionName='2\.1\.6-test'"
+          echo "$badging" | grep '^application-debuggable'
+          sha256sum "$apk" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Publish explicitly labeled prerelease (never latest)
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Test prerelease already exists: refusing to overwrite"; exit 1
+          fi
+          cat > notes.md <<'EOF'
+          Build di validazione sperimentale 2.1.6 — non è una release stabile.
+
+          - App separata: FeedMiao Test (`app.sfoglia.rss.validation`), firmata con certificato Debug di validazione. Non sostituisce la versione 2.1.4/2.1.5 né accede ai loro dati locali.
+          - Artefatto CI 52277542577: 101 test Node locali superati, TypeScript, build Web e Gradle CI riusciti.
+          - Il risultato Play Protect di questa build non dimostra l'esito della futura Release di produzione, poiché identificativo e firma sono diversi.
+          - Audit backend: 5 segnalazioni high e 1 moderate ancora presenti; limiti di parsing implementati, correzione dipendenze in attesa.
+          - Se Play Protect segnala o blocca l'APK, interrompere l'installazione e comunicare lo screenshot; non disabilitare Play Protect.
+          - Non è un aggiornamento automatico. La release ufficiale 2.1.6 rimane bloccata dalla firma e dai controlli di sicurezza.
+          EOF
+          gh release create "$TAG" FeedMiao-v2.1.6-test.1-validation.apk SHA256SUMS.txt \
+            --target "$CANDIDATE_SHA" --prerelease --latest=false \
+            --title "FeedMiao v2.1.6-test.1 — Validation preview (Debug)" --notes-file notes.md
+          gh release view "$TAG" --json url,isPrerelease,tagName,assets

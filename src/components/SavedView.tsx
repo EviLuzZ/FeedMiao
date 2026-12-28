@@ -8,7 +8,7 @@ import {
 } from '../types/feed';
 import { ArticleCover } from './ArticleCover';
 import { WindowedGrid } from './WindowedGrid';
-import { AppIcon } from './FeedMiaoLogo';
+import { MainSectionHeader } from './MainSectionHeader';
 
 interface SavedViewProps {
   savedArticles: readonly Article[];
@@ -54,23 +54,7 @@ export function SavedView({
 
   return (
     <div className="space-y-4 pb-2">
-      <header className="flex items-center justify-between gap-3 pt-1">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <AppIcon
-            width={46}
-            height={46}
-            className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"
-          />
-          <div className="min-w-0">
-            <h1 className="font-editorial text-[32px] sm:text-[36px] font-bold leading-none tracking-tight text-pal-deep dark:text-white truncate">
-              Salvati
-            </h1>
-            <p className="mt-1 text-[13px] text-pal-muted dark:text-[#C5BCCF] tabular-nums">
-              {savedArticles.length}{' '}
-              {savedArticles.length === 1 ? 'articolo salvato' : 'articoli salvati'}
-            </p>
-          </div>
-        </div>
+      <MainSectionHeader title="Salvati" actions={
         <button
           type="button"
           onClick={() => setAddingCollection((prev) => !prev)}
@@ -79,7 +63,8 @@ export function SavedView({
           <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Raccolta</span>
         </button>
-      </header>
+      } />
+      <p className="text-[13px] text-pal-muted dark:text-pal-lilac tabular-nums">{savedArticles.length} {savedArticles.length === 1 ? 'articolo salvato' : 'articoli salvati'}</p>
 
       {addingCollection && (
         <form

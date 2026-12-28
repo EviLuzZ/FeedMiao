@@ -1,3 +1,4 @@
+import { AMAZON_PRICE_SELECTORS, AMAZON_SPLIT_PRICE_SELECTORS, parseAmazonOfferPrice, parseAmazonSplitPrice } from './amazonOfferPrice';
 import { diagnosticFetch } from './diagnosticCounters';
 import {SharedRequests} from './resourceBudget';
 import {RequestFailure,RequestBackoff} from './requestBackoff';
@@ -749,54 +750,22 @@ function parseAmazonHtmlInBrowser(html: string, finalUrl: string): AmazonFetchRe
     imageUrl = cdnFallbackImg;
   }
 
-  const selectors = [
-    '#corePriceDisplay_desktop_feature_div .priceToPay .a-offscreen',
-    '#corePriceDisplay_desktop_feature_div .a-price:not(.a-text-price) .a-offscreen',
-    '#corePrice_feature_div .a-price:not(.a-text-price) .a-offscreen',
-    '#corePrice_mobile_feature_div .priceToPay .a-offscreen',
-    '#corePrice_mobile_feature_div .a-price:not(.a-text-price) .a-offscreen',
-    '#apex_offerDisplay_mobile .priceToPay .a-offscreen',
-    '#apex_offerDisplay_desktop .priceToPay .a-offscreen',
-    '#priceblock_dealprice',
-    '#priceblock_ourprice',
-    '#priceblock_saleprice',
-    '#price_inside_buybox',
-    '#newBuyBoxPrice',
-    '.reinventPricePriceToPayMargin .a-offscreen',
-  ];
-
   let rawMatched = '';
   let price: number | null = null;
-  for (const sel of selectors) {
-    const text = doc.querySelector(sel)?.textContent || '';
-    const num = parseLocalizedPrice(text);
-    if (num !== null) {
-      price = num;
-      rawMatched = text;
-      break;
-    }
+  for (const selector of AMAZON_PRICE_SELECTORS) {
+    // A unit-price node can be nested inside a primary-price wrapper.
+    const element = doc.querySelector(selector);
+    if (!element || element.closest('.pricePerUnit, .a-text-price, .basisPrice')) continue;
+    const text = element.textContent || '';
+    const candidate = parseAmazonOfferPrice(text);
+    if (candidate !== null) { price = candidate; rawMatched = text; break; }
   }
-
   if (price === null) {
-    const scope = doc.querySelector(
-      '#corePriceDisplay_desktop_feature_div .priceToPay, #corePrice_feature_div .priceToPay, #corePrice_mobile_feature_div .priceToPay, #apex_offerDisplay_mobile .priceToPay'
-    );
-    if (scope) {
-      const whole = (scope.querySelector('.a-price-whole')?.textContent || '').replace(
-        /[^\d]/g,
-        ''
-      );
-      const frac = (scope.querySelector('.a-price-fraction')?.textContent || '').replace(
-        /[^\d]/g,
-        ''
-      );
-      if (whole) {
-        const num = parseLocalizedPrice(`${whole},${frac || '00'}`);
-        if (num !== null) {
-          price = num;
-          rawMatched = scope.textContent || '';
-        }
-      }
+    for (const selector of AMAZON_SPLIT_PRICE_SELECTORS) {
+      const scope = doc.querySelector(selector);
+      if (!scope || scope.closest('.pricePerUnit, .a-text-price, .basisPrice')) continue;
+      const candidate = parseAmazonSplitPrice(scope.querySelector('.a-price-whole')?.textContent || '', scope.querySelector('.a-price-fraction')?.textContent || '');
+      if (candidate !== null) { price = candidate; rawMatched = scope.textContent || ''; break; }
     }
   }
 
@@ -806,7 +775,7 @@ function parseAmazonHtmlInBrowser(html: string, finalUrl: string): AmazonFetchRe
     '#corePrice_mobile_feature_div .basisPrice .a-offscreen',
     '#corePriceDisplay_desktop_feature_div .a-text-price .a-offscreen',
   ]) {
-    const num = parseLocalizedPrice(doc.querySelector(sel)?.textContent || '');
+    const num = parseAmazonOfferPrice(doc.querySelector(sel)?.textContent || '');
     if (num !== null && (price === null || num > price)) {
       listPrice = num;
       break;
@@ -818,7 +787,7 @@ function parseAmazonHtmlInBrowser(html: string, finalUrl: string): AmazonFetchRe
   if (
     availText.includes('non disponibile') ||
     availText.includes('currently unavailable') ||
-    availText.includes('esaurito')
+    availText.includes('esaurito') || availText.includes('out of stock')
   ) {
     availability = 'out_of_stock';
   } else if (
@@ -876,7 +845,8 @@ export function fetchAmazonProduct(rawUrl:string,options?:{forceRefresh?:boolean
     productBackoff.assertReady(key);
     try{
       const result=await fetchAmazonProductUnshared(normalizedUrl,{...options,signal});
-      productBackoff.success(key);
+      if (result.ok && result.price !== null) productBackoff.success(key);
+      else productBackoff.failure(key, new Error(result.blocked ? 'Verifica di sicurezza Amazon' : 'Prezzo non leggibile'));
       return result;
     }catch(error){productBackoff.failure(key,error);throw error;}
   },options?.signal);

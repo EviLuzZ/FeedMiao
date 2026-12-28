@@ -63,6 +63,7 @@ import { AppUpdateView } from './AppUpdateView';
 import { BugReportView } from './BugReportView';
 import { CloudSyncView } from './CloudSyncView';
 import { AppIcon } from './FeedMiaoLogo';
+import { MainSectionHeader } from './MainSectionHeader';
 import { NotificationsView } from './NotificationsView';
 import { PerformanceBatteryView } from './PerformanceBatteryView';
 import { DiagnosticsView } from './DiagnosticsView';
@@ -536,7 +537,7 @@ export function SettingsView({
               <div className="flex items-center justify-between px-2 pt-0.5 text-[10px] font-semibold text-pal-muted dark:text-pal-lilac/80">
                 <span className="text-pal-royal dark:text-pal-amethyst">Oggi</span>
                 <span>Feed</span>
-                <span>Fonti</span>
+                <span>Seguiti</span>
                 <span>Salvati</span>
                 <span>Avvisi</span>
               </div>
@@ -923,19 +924,7 @@ export function SettingsView({
 
   return (
     <section className="max-w-2xl mx-auto space-y-5 pb-6">
-      {/* Header */}
-      <header className="flex items-center gap-3 min-w-0 pt-0.5">
-        {showAppIcon && (
-          <AppIcon
-            width={36}
-            height={36}
-            className="h-9 w-9 shrink-0 select-none"
-          />
-        )}
-        <h1 className="font-editorial text-[26px] sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
-          Opzioni
-        </h1>
-      </header>
+      <MainSectionHeader title="Opzioni" showIcon={showAppIcon} />
 
       {/* Barra di ricerca impostazioni */}
       <div className="relative">

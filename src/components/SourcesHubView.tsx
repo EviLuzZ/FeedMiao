@@ -7,7 +7,7 @@ import {
 import { summarizeFeedHealth } from '../lib/dashboardPrefs';
 import type { NavVisibility } from '../lib/statusFormatting';
 import type { FeedFetchStatus, FeedSource } from '../types/feed';
-import { AppIcon } from './FeedMiaoLogo';
+import { MainSectionHeader } from './MainSectionHeader';
 
 export type SourcesHubTab = 'rss' | 'telegram' | 'youtube' | 'amazon';
 
@@ -77,19 +77,8 @@ export function SourcesHubView({
 
   return (
     <div className="space-y-4 pb-2">
-      <header className="pt-1 space-y-3">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <AppIcon
-            width={46}
-            height={46}
-            className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"
-          />
-          <div className="min-w-0">
-            <h1 className="font-editorial text-[32px] sm:text-[36px] font-bold leading-none tracking-tight text-pal-deep dark:text-white truncate">
-              Seguiti
-            </h1>
-          </div>
-        </div>
+      <div className="space-y-3">
+        <MainSectionHeader title="Seguiti" />
 
         {/* Segmented Hub Tabs */}
         <div className="grid gap-1.5 pb-0.5" style={{ gridTemplateColumns: "repeat(" + visibleTabs.length + ", minmax(0, 1fr))" }}>
@@ -155,7 +144,7 @@ export function SourcesHubView({
             )}
           </div>
         )}
-      </header>
+      </div>
 
       <div>
         {resolvedTab === 'rss' && renderRss()}

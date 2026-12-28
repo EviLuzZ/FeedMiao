@@ -2970,10 +2970,15 @@ public class MainActivity extends BridgeActivity {
                 appCtx.getSharedPreferences(DIGEST_HISTORY_PREFS, Context.MODE_PRIVATE).edit().clear().commit();
                 BackgroundCheckJobService.clearStoredData(appCtx);
                 // Only remove temporary copies produced by the app, not user-exported files.
-                File[] backupCopies = appCtx.getCacheDir().listFiles((dir, name) ->
-                    name.startsWith("feedmiao-backup") && name.endsWith(".json"));
-                if (backupCopies != null) {
-                    for (File backup : backupCopies) if (!backup.delete()) widgetCleared = false;
+                // Include exports from prior versions and the new confined directory.
+                File[] exportDirs = { appCtx.getCacheDir(), new File(appCtx.getCacheDir(), "exports") };
+                for (File exportDir : exportDirs) {
+                    File[] copies = exportDir.listFiles((dir, name) ->
+                        name.endsWith(".json") && (name.startsWith("feedmiao-backup")
+                            || name.startsWith("feedmiao-diagnostica")));
+                    if (copies != null) {
+                        for (File copy : copies) if (!copy.delete()) widgetCleared = false;
+                    }
                 }
                 android.app.job.JobScheduler scheduler =
                     (android.app.job.JobScheduler) appCtx.getSystemService(Context.JOB_SCHEDULER_SERVICE);

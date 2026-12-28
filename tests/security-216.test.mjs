@@ -48,4 +48,6 @@ test('publishing is gated, no debug signing fallback, release build and provider
   assert.doesNotMatch(paths,/external-path|path="\."/);
   assert.match(paths,/path="updates\/"/);
   assert.match(paths,/path="exports\/"/);
+  const main=read("android/app/src/main/java/app/sfoglia/rss/MainActivity.java");
+  assert.match(main,/File\[\] exportDirs = \{ appCtx.getCacheDir\(\), new File\(appCtx.getCacheDir\(\), "exports"\) \}/);
 });

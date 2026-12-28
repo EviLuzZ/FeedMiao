@@ -49,7 +49,19 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug -PfeedmiaoValidation --no-daemon
+          ./gradlew testDebugUnitTest assembleDebug assembleRelease -PfeedmiaoValidation --no-daemon
+      - name: Check release manifest is not debuggable
+        run: |
+          set -euo pipefail
+          AAPT=$(find "$ANDROID_SDK_ROOT/build-tools" -name aapt | sort -V | tail -n 1)
+          BADGING=$("$AAPT" dump badging android/app/build/outputs/apk/release/*-unsigned.apk)
+          if grep -q "^application-debuggable" <<< "$BADGING"; then exit 1; fi
+      - name: Upload unsigned release build for verification (not installable)
+        uses: actions/upload-artifact@v6
+        with:
+          name: FeedMiao-release-unsigned
+          path: android/app/build/outputs/apk/release/*-unsigned.apk
+          retention-days: 7
       - name: Upload test APK only
         uses: actions/upload-artifact@v6
         with:

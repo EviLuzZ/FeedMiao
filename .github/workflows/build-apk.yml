@@ -5,6 +5,10 @@ on:
     branches: [main, master]
   workflow_dispatch:
     inputs:
+      publish:
+        description: "Pubblica solo dopo revisione di sicurezza e verifica su dispositivo"
+        type: boolean
+        default: false
       app_url:
         description: 'URL pubblico dell’app pubblicata (es. https://...run.app) per il backend RSS'
         required: false
@@ -68,7 +72,9 @@ jobs:
             node --input-type=module -e "
               import fs from 'node:fs';
               const cfg = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
-              cfg.server = { url: process.env.LIVE_APP_URL, cleartext: false };
+              const url = new URL(process.env.LIVE_APP_URL);
+              if (url.protocol !== 'https:' || url.username || url.password) throw new Error('APP_URL deve essere HTTPS e senza credenziali');
+              cfg.server = { url: url.href, cleartext: false };
               fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg, null, 2));
             "
           fi
@@ -94,8 +100,8 @@ jobs:
             echo "build_mode=release" >> "$GITHUB_OUTPUT"
           else
             echo "has_signing=false" >> "$GITHUB_OUTPUT"
-            echo "build_mode=debug" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Firma provvisoria::Aggiungi i 4 Secrets di firma (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) su GitHub per generare APK e AAB firmati in modo definitivo per il Play Store."
+            echo "build_mode=unsigned" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Firma mancante::Si produce soltanto un APK Release non firmato, non installabile. Nessuna pubblicazione."
           fi
 
       - name: Build signed Release APK & AAB
@@ -109,30 +115,12 @@ jobs:
           chmod +x gradlew
           ./gradlew testDebugUnitTest assembleRelease bundleRelease --no-daemon
 
-      - name: Restore shared debug keystore
-        id: debug_cache
-        if: steps.signing.outputs.has_signing != 'true'
-        uses: actions/cache/restore@v5
-        with:
-          path: ~/.android/debug.keystore
-          key: feedmiao-debug-keystore-v2
-
-      - name: Use only the existing signing key for upgrades
-        if: steps.signing.outputs.has_signing != 'true'
-        run: |
-          if [ ! -s "$HOME/.android/debug.keystore" ]; then
-            echo '::error::Chiave di firma precedente non disponibile. Impossibile pubblicare un aggiornamento compatibile.'
-            exit 1
-          fi
-          echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
-          echo "ANDROID_DEBUG_KEYSTORE_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
-
-      - name: Build Debug APK (fallback without signing secrets)
+      - name: Build unsigned Release APK (validation only, never publish)
         if: steps.signing.outputs.has_signing != 'true'
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug --no-daemon
+          ./gradlew testDebugUnitTest assembleRelease --no-daemon
 
       - name: Prepare APK and AAB with app name and version
         id: apk_meta
@@ -161,10 +149,10 @@ jobs:
             fi
             SIGN_LABEL="Release firmata"
           else
-            SOURCE_APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -n 1)
+            SOURCE_APK=$(ls android/app/build/outputs/apk/release/*-unsigned.apk | head -n 1)
             cp "$SOURCE_APK" "apk-out/${BASE_NAME}.apk"
             echo "aab_path=" >> "$GITHUB_OUTPUT"
-            SIGN_LABEL="Debug (chiave riutilizzabile)"
+            SIGN_LABEL="Release non firmata (solo validazione)"
           fi
 
           CERT_FP=""
@@ -179,7 +167,21 @@ jobs:
           echo "sign_label=${SIGN_LABEL}" >> "$GITHUB_OUTPUT"
           echo "cert_fp=${CERT_FP}" >> "$GITHUB_OUTPUT"
 
+      - name: Verify release is not debuggable
+        env:
+          APK_PATH: ${{ steps.apk_meta.outputs.apk_path }}
+        run: |
+          set -euo pipefail
+          AAPT=$(find "$ANDROID_SDK_ROOT/build-tools" -name aapt | sort -V | tail -n 1)
+          test -x "$AAPT"
+          BADGING=$("$AAPT" dump badging "$APK_PATH")
+          if grep -q "^application-debuggable" <<< "$BADGING"; then
+            echo "::error::APK debuggabile: pubblicazione bloccata."
+            exit 1
+          fi
+
       - name: Verify upgrade compatibility before publishing
+        if: steps.signing.outputs.has_signing == 'true'
         id: upgrade_compatibility
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -193,6 +195,8 @@ jobs:
           # 1.9.6 is the last official Android APK; 1.9.7 may contain Windows assets only.
           if [ "$TAG" = "v2.0.0" ]; then
             PREVIOUS_TAG="v1.9.6"
+          elif [ "$TAG" = "v2.1.6" ]; then
+            PREVIOUS_TAG="v2.1.5"
           elif [ "$TAG" = "v2.1.5" ]; then
             PREVIOUS_TAG="v2.1.4"
           elif [ "$TAG" = "v2.1.4" ]; then
@@ -256,7 +260,20 @@ jobs:
           test "$NEW_NAME" = "$APP_VERSION"
           echo "Aggiornamento compatibile: ${OLD_ID}, versionCode ${OLD_CODE} → ${NEW_CODE}, stessa firma SHA-256."
 
+      - name: Upload build artifacts
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.apk_meta.outputs.artifact_name }}-${{ steps.signing.outputs.build_mode }}
+          path: apk-out/*
+          retention-days: 30
+
+      - name: Block publication if runtime dependency audit reports high vulnerabilities
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Publish GitHub Release with APK (and AAB if signed)
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && steps.signing.outputs.has_signing == 'true' && steps.upgrade_compatibility.outcome == 'success' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.apk_meta.outputs.release_tag }}
@@ -291,12 +308,11 @@ jobs:
               --latest
           fi
 
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v6
-        with:
-          name: ${{ steps.apk_meta.outputs.artifact_name }}
-          path: apk-out/*
-          retention-days: 30
+      - name: Refuse requested publication without signing credentials
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && steps.signing.outputs.has_signing != 'true'
+        run: |
+          echo "::error::Pubblicazione richiesta ma firma Release mancante; nessuna release pubblicata."
+          exit 1
 
       - name: Clean up temporary keystore
         if: always()

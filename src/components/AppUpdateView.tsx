@@ -61,9 +61,6 @@ export function AppUpdateView({
   const [downloadProgress, setDownloadProgress] =
     useState<UpdateDownloadProgress | null>(null);
   const [pendingCachedApk, setPendingCachedApk] = useState<string | null>(null);
-  const [signatureMismatchUrl, setSignatureMismatchUrl] = useState<string | null>(
-    null
-  );
   const [installNotice, setInstallNotice] = useState<{
     tone: 'ok' | 'info' | 'error';
     text: string;
@@ -79,7 +76,6 @@ export function AppUpdateView({
     setChecking(true);
     setCheckError(null);
     setInstallNotice(null);
-    setSignatureMismatchUrl(null);
     try {
       const res = await checkGitHubUpdate(targetRepo);
       setCheckResult(res);
@@ -144,7 +140,6 @@ export function AppUpdateView({
     setDownloadProgress({ percent: 0, downloadedBytes: 0, totalBytes: 0 });
     setInstallNotice(null);
     setPendingCachedApk(null);
-    setSignatureMismatchUrl(null);
 
     const res = await downloadAndInstallNativeApk(apkUrl, apkName, (prog) => {
       setDownloadProgress(prog);
@@ -163,14 +158,13 @@ export function AppUpdateView({
     }
 
     if (res.signatureMismatch) {
-      setSignatureMismatchUrl(apkUrl);
       const fpDetail =
         res.installedSig && res.archiveSig
           ? ` (installata: ${res.installedSig}, nuovo APK: ${res.archiveSig})`
           : '';
       setInstallNotice({
-        tone: 'info',
-        text: `Questo APK ha una firma diversa dalla versione installata${fpDetail}, quindi Android non può aggiornarlo direttamente. Esporta un backup dalle Opzioni, scarica l’APK dal pulsante qui sotto, disinstalla l’app attuale e installa il nuovo file.`,
+        tone: 'error',
+        text: `Firma diversa dalla versione installata${fpDetail}. Aggiornamento bloccato: non disinstallare FeedMiao. Attendi una versione verificata e compatibile.`,
       });
       return;
     }
@@ -205,14 +199,13 @@ export function AppUpdateView({
     }
     if (res.signatureMismatch) {
       setPendingCachedApk(null);
-      setSignatureMismatchUrl(checkResult?.release?.apkUrl ?? null);
       const fpDetail =
         res.installedSig && res.archiveSig
           ? ` (installata: ${res.installedSig}, nuovo APK: ${res.archiveSig})`
           : '';
       setInstallNotice({
-        tone: 'info',
-        text: `Questo APK ha una firma diversa dalla versione installata${fpDetail}, quindi Android non può aggiornarlo direttamente. Esporta un backup dalle Opzioni, scarica l’APK dal pulsante qui sotto, disinstalla l’app attuale e installa il nuovo file.`,
+        tone: 'error',
+        text: `Firma diversa dalla versione installata${fpDetail}. Aggiornamento bloccato: non disinstallare FeedMiao. Attendi una versione verificata e compatibile.`,
       });
       return;
     }
@@ -499,17 +492,6 @@ export function AppUpdateView({
                   className="rounded-xl bg-pal-mist/75 dark:bg-pal-dark-bg border border-pal-lilac/65 dark:border-white/[0.1] px-3.5 py-3 text-xs leading-relaxed text-pal-deep dark:text-pal-mist space-y-2.5"
                 >
                   <p>{installNotice.text}</p>
-                  {signatureMismatchUrl && (
-                    <a
-                      href={signatureMismatchUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-2 min-h-[42px] px-3.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-white dark:text-pal-dark-bg text-xs font-semibold transition-colors"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>Scarica APK nel browser</span>
-                    </a>
-                  )}
                   {pendingCachedApk && isNativeAndroid && !hasUpdate && (
                     <div className="flex flex-col sm:flex-row gap-2">
                       <button

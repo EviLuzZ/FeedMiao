@@ -11,6 +11,7 @@ import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
@@ -81,6 +82,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -96,6 +98,8 @@ public class MainActivity extends BridgeActivity {
     private static final long MIN_APK_BYTES = 100L * 1024L;
     private static final int MAX_REDIRECTS = 3;
     private static final int MAX_UPDATE_REDIRECTS = 5;
+    private final AtomicBoolean updateInProgress = new AtomicBoolean(false);
+    private static final Pattern RELEASE_APK_PATH = Pattern.compile("^/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/v?[0-9]+\\.[0-9]+\\.[0-9]+/[A-Za-z0-9_.-]+\\.apk$");
     private static final String USER_AGENT =
         "SfogliaRSSReader/1.0 (+https://sfoglia.app; RSS/Atom Feed Fetcher)";
     static final String NOTIFICATION_CHANNEL_ID = "feedmiao_tag_alerts";
@@ -154,6 +158,14 @@ public class MainActivity extends BridgeActivity {
             WebView webView = getBridge().getWebView();
             // Native canvas remains visible until the web document paints.
             webView.setBackgroundColor(Color.TRANSPARENT);
+            WebSettings appSettings = webView.getSettings();
+            appSettings.setAllowFileAccess(false);
+            appSettings.setAllowContentAccess(false);
+            appSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) appSettings.setSafeBrowsingEnabled(true);
+            if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+                WebView.setWebContentsDebuggingEnabled(false);
+            }
             webView.addJavascriptInterface(new SfogliaNativeBridge(), "SfogliaNative");
         }
 
@@ -1791,8 +1803,7 @@ public class MainActivity extends BridgeActivity {
         return lower.equals("github.com")
             || lower.equals("api.github.com")
             || lower.equals("objects.githubusercontent.com")
-            || lower.equals("release-assets.githubusercontent.com")
-            || lower.endsWith(".githubusercontent.com");
+            || lower.equals("release-assets.githubusercontent.com");
     }
 
     private static URL validateGitHubDownloadUrl(String rawUrl) throws IOException {
@@ -1989,6 +2000,13 @@ public class MainActivity extends BridgeActivity {
                 );
             }
 
+            long installedVersion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? installedInfo.getLongVersionCode() : installedInfo.versionCode;
+            long archiveVersion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? archiveInfo.getLongVersionCode() : archiveInfo.versionCode;
+            if (archiveVersion <= installedVersion || archiveInfo.applicationInfo == null
+                || (archiveInfo.applicationInfo.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                return new SignatureCheckResult(false, false, "", "", "APK non valido: versione non più recente o build Debug.");
+            }
+
             Signature[] installedSigs = extractPackageSignatures(installedInfo);
             Signature[] archiveSigs = extractPackageSignatures(archiveInfo);
 
@@ -2034,6 +2052,15 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private JSONObject updateBusyResult() {
+        JSONObject res = new JSONObject();
+        try {
+            res.put("ok", false);
+            res.put("error", "Un aggiornamento è già in corso o il servizio non è disponibile.");
+        } catch (Exception ignored) {}
+        return res;
+    }
+
     private boolean launchApkInstaller(File apkFile) {
         if (!hasValidApkHeader(apkFile)) {
             return false;
@@ -2063,6 +2090,11 @@ public class MainActivity extends BridgeActivity {
         File partFile = null;
         try {
             URL currentUrl = validateGitHubDownloadUrl(initialUrl);
+            if (!"github.com".equalsIgnoreCase(currentUrl.getHost())
+                || !RELEASE_APK_PATH.matcher(currentUrl.getPath()).matches()
+                || currentUrl.getQuery() != null || currentUrl.getRef() != null) {
+                throw new IOException("Il download deve partire da un asset APK di una release stabile GitHub.");
+            }
             File finalFile = resolveConfinedApkFile(requestedFileName);
             File updatesDir = finalFile.getParentFile();
             partFile = new File(updatesDir, finalFile.getName() + ".part");
@@ -2170,12 +2202,15 @@ public class MainActivity extends BridgeActivity {
                         result.put("ok", false);
                         result.put("needsPermission", false);
                         result.put("launched", false);
+                        finalFile.delete();
                         result.put("signatureCheckFailed", true);
                         result.put("error", sigCheck.errorMessage);
                         return result;
                     }
                     if (!sigCheck.matches) {
-                        result.put("ok", true);
+                        finalFile.delete();
+                        result.put("ok", false);
+                        result.put("error", "Firma APK diversa da quella installata. Aggiornamento bloccato.");
                         result.put("needsPermission", false);
                         result.put("launched", false);
                         result.put("signatureMismatch", true);
@@ -2369,7 +2404,8 @@ public class MainActivity extends BridgeActivity {
                 ? filename
                 : "feedmiao-backup.json";
             try {
-                File cacheDir = getCacheDir();
+                File cacheDir = new File(getCacheDir(), "exports");
+                if (!cacheDir.isDirectory() && !cacheDir.mkdirs()) return false;
                 File outFile = new File(cacheDir, safeName);
                 String canonicalDir = cacheDir.getCanonicalPath() + File.separator;
                 if (!outFile.getCanonicalPath().startsWith(canonicalDir)) {
@@ -2487,14 +2523,27 @@ public class MainActivity extends BridgeActivity {
                 deliverUpdateResult(reqId, err);
                 return;
             }
-            exec.execute(() -> {
-                JSONObject res = performSafeApkDownload(reqId, apkUrl, fileName);
-                deliverUpdateResult(reqId, res);
-            });
+            if (!updateInProgress.compareAndSet(false, true)) {
+                deliverUpdateResult(reqId, updateBusyResult());
+                return;
+            }
+            try {
+                exec.execute(() -> {
+                    try {
+                        deliverUpdateResult(reqId, performSafeApkDownload(reqId, apkUrl, fileName));
+                    } finally {
+                        updateInProgress.set(false);
+                    }
+                });
+            } catch (RuntimeException ex) {
+                updateInProgress.set(false);
+                deliverUpdateResult(reqId, updateBusyResult());
+            }
         }
 
         @JavascriptInterface
         public String installCachedApk(String fileName) {
+            if (!updateInProgress.compareAndSet(false, true)) return updateBusyResult().toString();
             JSONObject res = new JSONObject();
             try {
                 File apkFile = resolveConfinedApkFile(fileName);
@@ -2508,12 +2557,15 @@ public class MainActivity extends BridgeActivity {
                     res.put("ok", false);
                     res.put("needsPermission", false);
                     res.put("launched", false);
+                    apkFile.delete();
                     res.put("signatureCheckFailed", true);
                     res.put("error", sigCheck.errorMessage);
                     return res.toString();
                 }
                 if (!sigCheck.matches) {
-                    res.put("ok", true);
+                    apkFile.delete();
+                    res.put("ok", false);
+                    res.put("error", "Firma APK diversa da quella installata. Aggiornamento bloccato.");
                     res.put("needsPermission", false);
                     res.put("launched", false);
                     res.put("signatureMismatch", true);
@@ -2543,6 +2595,8 @@ public class MainActivity extends BridgeActivity {
                 } catch (Exception ignored) {
                     // Ignore
                 }
+            } finally {
+                updateInProgress.set(false);
             }
             return res.toString();
         }

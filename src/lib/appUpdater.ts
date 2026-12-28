@@ -179,12 +179,21 @@ export function isTrustedGitHubUrl(raw: string): boolean {
       host === 'github.com' ||
       host === 'api.github.com' ||
       host === 'objects.githubusercontent.com' ||
-      host === 'release-assets.githubusercontent.com' ||
-      host.endsWith('.githubusercontent.com')
+      host === 'release-assets.githubusercontent.com'
     );
   } catch {
     return false;
   }
+}
+
+export function isStableGitHubApkUrl(raw: string, repo?: string, tag?: string, name?: string): boolean {
+  if (!isTrustedGitHubUrl(raw)) return false;
+  const url = new URL(raw);
+  if (url.hostname !== 'github.com' || url.search || url.hash) return false;
+  const match = url.pathname.match(/^\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/releases\/download\/(v?[0-9]+\.[0-9]+\.[0-9]+)\/([A-Za-z0-9._-]{1,80}\.apk)$/);
+  if (!match || !normalizeGitHubRepo(match[1])) return false;
+  return (!repo || match[1].toLowerCase() === repo.toLowerCase()) &&
+    (!tag || match[2] === tag) && (!name || match[3] === name);
 }
 
 export function buildGitHubReleasesPageUrl(repo: string): string | null {
@@ -252,7 +261,7 @@ export function getCachedUpdateCheck(expectedRepo?: string): UpdateCheckResult |
     const currentVersion = getEffectiveInstalledVersion();
     if (parsed.release) {
       if (!isStableReleaseTag(parsed.release.tagName) || !parsed.release.apkUrl ||
-          !isTrustedGitHubUrl(parsed.release.apkUrl) || !parsed.release.apkName ||
+          !isStableGitHubApkUrl(parsed.release.apkUrl, parsed.repo, parsed.release.tagName, parsed.release.apkName ?? undefined) || !parsed.release.apkName ||
           !SAFE_APK_NAME_REGEX.test(parsed.release.apkName)) return null;
       const hasNewer = compareSemver(parsed.release.version, currentVersion) > 0;
       return {
@@ -362,7 +371,7 @@ function parseReleasePayload(repo: string, raw: RawGitHubRelease): GitHubRelease
     })
     .filter(
       (a) =>
-        SAFE_APK_NAME_REGEX.test(a.name) && isTrustedGitHubUrl(a.url)
+        SAFE_APK_NAME_REGEX.test(a.name) && isStableGitHubApkUrl(a.url, repo, tagName, a.name)
     );
 
   const chosenApk =
@@ -494,7 +503,7 @@ export function downloadAndInstallNativeApk(
   onProgress?: (progress: UpdateDownloadProgress) => void
 ): Promise<NativeInstallResult> {
   return new Promise((resolve) => {
-    if (!isTrustedGitHubUrl(apkUrl)) {
+    if (!isStableGitHubApkUrl(apkUrl, undefined, undefined, apkName ?? undefined)) {
       resolve({
         ok: false,
         error: 'Indirizzo di download non valido (sono consentiti solo file GitHub ufficiali).',

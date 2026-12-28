@@ -7,7 +7,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import Parser from 'rss-parser';
-import * as cheerio from 'cheerio';
+import type * as cheerio from 'cheerio';
+import { loadHtmlSafe } from './src/lib/serverHtmlBudget.ts';
 import { GoogleGenAI } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 
@@ -80,32 +81,7 @@ function checkTtsRateLimit(clientKey: string): { ok: boolean; reason?: 'ip' | 'g
 
 const PORT = 3000;
 
-// Protezione: HTML con annidamento estremo blocca il parser per secondi
-const MAX_HTML_DEPTH = 2000;
-const NON_NESTING_TAGS = new Set(
-  ('area base br col embed hr img input link meta source track wbr p li dt dd tr td th ' +
-    'thead tbody tfoot colgroup option optgroup rt rp html head body').split(' ')
-);
-const SVG_SELF_CLOSING = new Set('path circle rect line polygon polyline ellipse use stop'.split(' '));
-
-function isHtmlTooDeep(html: string): boolean {
-  const re = /<!--[\s\S]*?(?:-->|$)|<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)|<(\/?)([a-zA-Z][^\s/>]*)([^<>]*)>?/gi;
-  let depth = 0;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(html)) !== null) {
-    const tag = m[3]?.toLowerCase();
-    if (!tag || NON_NESTING_TAGS.has(tag)) continue;
-    if (SVG_SELF_CLOSING.has(tag) && m[4].endsWith('/')) continue;
-    if (m[2]) depth = Math.max(0, depth - 1);
-    else if (++depth > MAX_HTML_DEPTH) return true;
-  }
-  return false;
-}
-
-function loadHtmlSafe(html: string) {
-  return cheerio.load(isHtmlTooDeep(html) ? '' : html);
-}
-
+// Bounded parsing of untrusted external HTML.
 // Limite di richieste per le rotte che scaricano pagine esterne
 const fetchHits = new Map<string, number>();
 let fetchWindowStart = Date.now();

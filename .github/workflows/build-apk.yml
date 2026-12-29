@@ -145,7 +145,7 @@ jobs:
             echo "::notice title=Firma mancante::Si produce soltanto un APK Release non firmato, non installabile. Nessuna pubblicazione."
           fi
 
-      - name: Build signed Release APK & AAB
+      - name: Build signed Release APK
         if: steps.signing.outputs.has_signing == 'true'
         working-directory: android
         env:

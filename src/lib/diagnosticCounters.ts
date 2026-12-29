@@ -26,7 +26,7 @@ export function classifyDiagnosticError(error:unknown):{category:DiagnosticError
   if(status)return {category:'http',httpStatus:Number(status[1])};
   if(/timeout|timed? out|tempo scaduto/i.test(text))return {category:'timeout',httpStatus:null};
   if(/XML|RSS\/Atom|non è un feed/i.test(text))return {category:'invalid_feed',httpStatus:null};
-  if(/network|rete|connection|connessione|failed to fetch|offline|unable to resolve host|unknown host|socket|ECONNRESET|ENOTFOUND/i.test(text))return {category:'network',httpStatus:null};
+  if(/network|rete|connection|connessione|failed to fetch|offline|unable to resolve host|unknown host|socket|ECONNRESET|ENOTFOUND|impossibile contattare|impossibile leggere la risposta/i.test(text))return {category:'network',httpStatus:null};
   return {category:'other',httpStatus:null};
 }
 export function recordDiagnosticError(kind:ErrorEvent['kind'],error:unknown){

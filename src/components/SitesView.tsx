@@ -28,7 +28,7 @@ import {
 import { discoverFeed } from '../lib/clientRss';
 import { logAppError } from '../lib/errorLogger';
 import { DISCOVERY_CATALOG, type CatalogPublication } from '../lib/recommendations';
-import { formatFriendlyError } from '../lib/statusFormatting';
+import { formatFriendlyError, formatRetryAt } from '../lib/statusFormatting';
 import {
   CATEGORIES,
   formatRelativeTimeIt,
@@ -940,7 +940,7 @@ export function SitesView({
                                 ) : hasError ? (
                                   <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400 shrink-0">
                                     <AlertCircle className="w-3 h-3" />
-                                    <span>{status?.retryAt ? 'In attesa' : 'Errore'}</span>
+                                    <span>{formatRetryAt(status?.retryAt) ? 'In attesa' : 'Errore'}</span>
                                   </span>
                                 ) : status?.ok ? (
                                   <span className="text-[11px] font-mono tabular-nums text-pal-subtle dark:text-pal-lilac/70 shrink-0">
@@ -1036,8 +1036,8 @@ export function SitesView({
                                       )}
                                     </p>
                                   ) : null}
-                                  {status?.retryAt && (
-                                    <p>Nuovo tentativo non prima delle {new Date(status.retryAt).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}.</p>
+                                  {formatRetryAt(status?.retryAt) && (
+                                    <p>Nuovo tentativo non prima di {formatRetryAt(status?.retryAt)}.</p>
                                   )}
                                   {lastSuccessMap?.[feed.id] && (
                                     <p>

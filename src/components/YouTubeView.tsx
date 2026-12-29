@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import type {FeedEdit,FeedEditResult} from '../lib/feedEdit';
-import {formatFriendlyError} from '../lib/statusFormatting';
+import {formatFriendlyError,formatRetryAt} from '../lib/statusFormatting';
 import { ArticleCover } from './ArticleCover';
 import { WindowedGrid } from './WindowedGrid';
 import {useImageLoadingPolicy} from '../lib/performancePrefs';
@@ -347,9 +347,9 @@ export function YouTubeView({
             <div className="flex flex-wrap gap-1">{(['all','active','paused','error'] as const).map(f=><button type="button" key={f} aria-pressed={manageFilter===f} onClick={()=>setManageFilter(f)} className={'min-h-[44px] px-2 rounded-lg text-xs font-semibold '+(manageFilter===f?'fm-nav-selected bg-pal-lilac dark:bg-pal-amethyst/25':'border border-pal-lilac/55 dark:border-white/10')}>{({all:'Tutti',active:'Attivi',paused:'In pausa',error:'Errori'})[f]} {counts[f]}</button>)}</div>
             {managed.length===0&&<p role="status" className="text-sm text-pal-muted">Nessun canale corrispondente.</p>}
             {managed.map(feed=><div key={feed.id} className="border border-pal-lilac/55 dark:border-white/10 rounded-xl p-3 space-y-2">
-              <div className="flex items-start gap-2 justify-between"><div className="min-w-0"><p className="font-semibold break-words">{feed.name}</p><p className="text-xs text-pal-muted dark:text-pal-lilac">{!feed.enabled?'In pausa':statuses[feed.id]?.ok===false?'Errore di aggiornamento':statuses[feed.id]?.ok?'Aggiornato':'Attivo'}</p></div>
+              <div className="flex items-start gap-2 justify-between"><div className="min-w-0"><p className="font-semibold break-words">{feed.name}</p><p className="text-xs text-pal-muted dark:text-pal-lilac">{!feed.enabled?'In pausa':statuses[feed.id]?.ok===false?(formatRetryAt(statuses[feed.id]?.retryAt)?'In attesa':'Errore di aggiornamento'):statuses[feed.id]?.ok?'Aggiornato':'Attivo'}</p></div>
               <button type="button" aria-label={(feed.enabled?'Metti in pausa ':'Riattiva ')+feed.name} aria-pressed={!feed.enabled} onClick={()=>onToggleFeed(feed)} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg border border-pal-lilac/55 dark:border-white/10">{feed.enabled?<Pause size={18}/>:<Play size={18}/>}</button></div>
-              {feed.enabled&&statuses[feed.id]?.ok===false&&<p className="text-xs text-amber-700 dark:text-amber-300">{formatFriendlyError(statuses[feed.id].error,'Canale temporaneamente non raggiungibile.')}</p>}
+              {feed.enabled&&statuses[feed.id]?.ok===false&&<p className="text-xs text-amber-700 dark:text-amber-300">{formatFriendlyError(statuses[feed.id].error,'Canale temporaneamente non raggiungibile.')}{formatRetryAt(statuses[feed.id].retryAt) && ' · Riprova da '+formatRetryAt(statuses[feed.id].retryAt)}</p>}
               {editing?.original.id===feed.id?<form className="space-y-2" onSubmit={e=>{e.preventDefault();const result=onRenameFeed(editing.original,{name:editing.name,url:editing.original.url});if(result.ok){setEditing(null);setManageError('');}else setManageError(result.error);}}>
                 <label className="text-sm">Nome del canale<input className="mt-1 w-full min-h-[44px] rounded-lg border border-pal-lilac/60 dark:border-white/15 bg-transparent px-2" value={editing.name} maxLength={120} onChange={e=>setEditing({...editing,name:e.target.value})}/></label>
                 {manageError&&<p role="alert" className="text-xs">{manageError}</p>}

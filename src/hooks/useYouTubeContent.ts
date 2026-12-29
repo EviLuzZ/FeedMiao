@@ -1,3 +1,4 @@
+import { latestVerifiedTimestamp, advanceVerifiedTimestamp } from '../lib/statusFormatting';
 import { beginMeasuredRefresh, recordDiagnosticError } from '../lib/diagnosticCounters';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchBatchFeeds } from '../lib/clientRss';
@@ -33,7 +34,7 @@ export function useYouTubeContent(feeds: FeedSource[]) {
     setLastUpdated(null);
   }, []);
   const refresh = useCallback(async (force = false) => {
-    if (request.current?.scope === scope && (!force || request.current.force)) return;
+    if (request.current?.scope === scope) return;
     request.current?.controller.abort();
     request.current = null;
     if (!enabled.length) {
@@ -59,7 +60,8 @@ export function useYouTubeContent(feeds: FeedSource[]) {
       setStatuses(Object.fromEntries([...(feedStatuses??[]),...failed].map(s=>[s.feedId,s])));
       const next = mergeYouTubeVideos(cacheRef.current, articles, enabled.map(f=>f.id), failed.map(f=>f.feedId),pausedIds);
       if(next!==cacheRef.current){cacheRef.current=next;setCached(next);saveCachedYouTubeVideos(next);}
-      if (failed.length < enabled.length) setLastUpdated(fetchedAt || new Date().toISOString());
+      const verified=latestVerifiedTimestamp(feedStatuses??[],fetchedAt);
+      if (verified) setLastUpdated(prev=>advanceVerifiedTimestamp(prev,verified));
       if (failed.length) setLoadError(failed.length===1 ? formatFriendlyError(failed[0].error,'Un canale YouTube non ha risposto.') : `${failed.length} canali YouTube non hanno risposto.`);
     } catch (error) {
       if (request.current !== running || running.controller.signal.aborted) return;

@@ -123,12 +123,12 @@ export function reuseArticleList(previous:Article[],incoming:Article[]):Article[
 export function mergeArticlesWithArchive(
   existing: Article[],
   incoming: Article[],
-  enabledFeedIds: ReadonlySet<string>
+  followedFeedIds: ReadonlySet<string>
 ): { merged: Article[]; newlyAdded: Article[] } {
   const byKey = new Map<string, Article>();
 
   for (const art of existing) {
-    if (enabledFeedIds.size > 0 && art.feedId && !enabledFeedIds.has(art.feedId)) {
+    if (art.feedId && !followedFeedIds.has(art.feedId)) {
       continue;
     }
     byKey.set(art.articleKey, art);
@@ -136,6 +136,7 @@ export function mergeArticlesWithArchive(
 
   const newlyAdded: Article[] = [];
   for (const art of incoming) {
+    if (art.feedId && !followedFeedIds.has(art.feedId)) continue;
     const prev = byKey.get(art.articleKey);
     if (!prev) {
       newlyAdded.push(art);

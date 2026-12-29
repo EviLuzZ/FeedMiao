@@ -1,3 +1,4 @@
+import { formatRetryAt } from '../lib/statusFormatting';
 import { FollowedToolbar } from './FollowedToolbar';
 import { FollowedSearch } from './FollowedSearch';
 import { useImageLoadingPolicy } from '../lib/performancePrefs';
@@ -1765,7 +1766,7 @@ export function AmazonView({
               ? formatFriendlyError(
                   statuses[failedProducts[0].id]?.error || failedProducts[0].lastError,
                   'Prezzo momentaneamente non leggibile.'
-                ) + ' L’ultimo prezzo noto resta salvato.'
+                ) + ' L’ultimo prezzo noto resta salvato.' + (formatRetryAt(statuses[failedProducts[0].id]?.retryAt) ? ' Riprova da '+formatRetryAt(statuses[failedProducts[0].id]?.retryAt)+'.' : '')
               : 'L’ultimo prezzo noto rimane salvato. Tocca un prodotto per vedere i dettagli o aggiornarlo manualmente.'
           }
           onRetry={() => void onRefreshAll()}

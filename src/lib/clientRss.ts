@@ -1,3 +1,4 @@
+import { assertNetworkOnline } from './networkAvailability';
 import {collectCoverCandidates,jsonLdCoverValues,selectAlternativeCover,MAX_COVER_CANDIDATES} from './coverRecovery';
 import { diagnosticFetch, measureNativeRequest, countForcedCacheBypass, countConditionalReuse } from './diagnosticCounters';
 import {
@@ -13,7 +14,7 @@ import {
 } from '../types/feed';
 import { API_BASE_URL, apiUrl } from './api';
 import { ResourceCache, SharedRequests } from './resourceBudget';
-import {BackoffError,RequestBackoff,RequestFailure} from './requestBackoff';
+import {RequestBackoff,RequestFailure,annotateRetry,retryAtForError} from './requestBackoff';
 
 interface NativeFetchResponse {
   ok: boolean;
@@ -84,6 +85,8 @@ const pendingNativeRequests = new Map<
 type NativeText = {text:string; finalUrl:string; contentType:string; etag?:string; lastModified?:string; notModified?:boolean};
 type FeedCacheEntry={articles:Article[];validatedAt:number;etag?:string;lastModified?:string};
 const nativeBackoff = new RequestBackoff();
+const feedParseBackoff = new RequestBackoff();
+const webBatchBackoff = new RequestBackoff();
 const nativeRequests = new SharedRequests<NativeText>(3, false, true);
 const batchRequests = new SharedRequests<BatchFeedResponse>(2, true, true);
 const articleRequests = new SharedRequests<FullArticleContent>(2, true, true);
@@ -136,12 +139,13 @@ export function nativeFetchText(url: string, acceptHeader: string, signal?:Abort
   const key=JSON.stringify([url.trim(),acceptHeader]);
   const requestKey=JSON.stringify([key,validators?.etag||'',validators?.lastModified||'']);
   return nativeRequests.run(requestKey,async()=>{
+    assertNetworkOnline();
     nativeBackoff.assertReady(key);
     try{
       const response=await measureNativeRequest(()=>performNativeFetchText(url,acceptHeader,validators));
       nativeBackoff.success(key);
       return response;
-    }catch(error){nativeBackoff.failure(key,error);throw error;}
+    }catch(error){throw annotateRetry(error,nativeBackoff.failure(key,error));}
   },signal);
 }
 function performNativeFetchText(url:string,acceptHeader:string,validators?:Pick<FeedCacheEntry,'etag'|'lastModified'>):Promise<NativeText> {
@@ -680,6 +684,8 @@ async function fetchBatchFeedsNatively(
       if(forceRefresh)countForcedCacheBypass();
       const cached = forceRefresh ? undefined : localFeedCache.get(cacheKey,e=>Date.now()-e.validatedAt<LOCAL_CACHE_TTL_MS);
       if (cached) return {feedId:f.id,articles:cached.articles,validatedAt:cached.validatedAt,fromCache:true};
+      const parseKey=f.url.trim();
+      feedParseBackoff.assertReady(parseKey);
       const previous=localFeedCache.peek(cacheKey);
       const response=await nativeFetchText(f.url,
         'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5',signal,
@@ -691,13 +697,19 @@ async function fetchBatchFeedsNatively(
         countConditionalReuse();
         entry={...previous,validatedAt:Date.now()};
       }else{
-        const parsed = parseFeedXml(response.text, response.finalUrl, {
-          feedId:f.id,sourceName:f.name,siteUrl:f.siteUrl,category:f.category,faviconUrl:f.faviconUrl,
-        });
+        let parsed: ReturnType<typeof parseFeedXml>;
+        try {
+          parsed = parseFeedXml(response.text, response.finalUrl, {
+            feedId:f.id,sourceName:f.name,siteUrl:f.siteUrl,category:f.category,faviconUrl:f.faviconUrl,
+          });
+        } catch(error) {
+          throw annotateRetry(error,feedParseBackoff.failure(parseKey,error));
+        }
         // Validators are scoped to the exact resource that returned them.
         const sameResource=new URL(f.url).href===new URL(response.finalUrl).href;
         entry={articles:parsed.articles,validatedAt:Date.now(),etag:sameResource?response.etag:undefined,lastModified:sameResource?response.lastModified:undefined};
       }
+      feedParseBackoff.success(parseKey);
       if(generation===cacheGeneration)localFeedCache.set(cacheKey,entry,FEED_VALIDATOR_TTL_MS,articleWeight(entry.articles)+512);
       return {feedId:f.id,articles:entry.articles,validatedAt:entry.validatedAt,fromCache:false};
     })
@@ -727,7 +739,7 @@ async function fetchBatchFeedsNatively(
         ok: false,
         count: 0,
         error: errMsg,
-        ...(result.reason instanceof BackoffError ? {retryAt:new Date(Date.now()+result.reason.remainingMs).toISOString()} : {}),
+        ...(retryAtForError(result.reason) ? {retryAt:retryAtForError(result.reason)} : {}),
       });
     }
   });
@@ -845,7 +857,6 @@ async function fetchBatchFeedsUnshared(
 ):Promise<BatchFeedResponse> {
   // Both server and native transport bound each batch to 30. Process every source
   // in sequential bounded chunks instead of silently omitting sources after 30.
-  if (feeds.length <= 30) return fetchFeedChunk(feeds,forceRefresh,signal);
   const articles:Article[]=[];
   const feedStatuses:FeedFetchStatus[]=[];
   const keys=new Set<string>();
@@ -864,7 +875,7 @@ async function fetchBatchFeedsUnshared(
     }catch(error){
       if(signal.aborted)throw error;
       const message=error instanceof Error?error.message:'Errore caricamento feed.';
-      feedStatuses.push(...chunk.map(feed=>({feedId:feed.id,ok:false,count:0,error:message})));
+      feedStatuses.push(...chunk.map(feed=>({feedId:feed.id,ok:false,count:0,error:message,retryAt:retryAtForError(error)})));
     }
   }
   return {articles:sortArticlesByDateDesc(articles).slice(0,400),feedStatuses,fetchedAt:new Date().toISOString()};
@@ -877,34 +888,38 @@ async function fetchFeedChunk(
     return fetchBatchFeedsNatively(feeds, forceRefresh, signal);
   }
 
+  const endpoint=apiUrl('/api/rss/batch');
+  assertNetworkOnline();
+  webBatchBackoff.assertReady(endpoint);
   try {
-    const res = await diagnosticFetch(apiUrl('/api/rss/batch'), {
+    const res = await diagnosticFetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal,
       body: JSON.stringify({ feeds, forceRefresh }),
     });
+    // Do not fall back to another transport on a real HTTP rate limit or outage.
+    if (!res.ok) throw new RequestFailure('HTTP '+res.status,res.status,res.headers.get('Retry-After')||undefined);
     const data = await parseJsonOrThrow<BatchFeedResponse & { error?: string }>(res);
-    if (!res.ok) {
-      throw new Error(data.error || 'Impossibile aggiornare i feed RSS.');
+    if (!Array.isArray(data.feedStatuses) || !Array.isArray(data.articles)) {
+      throw new Error('Risposta JSON RSS non valida.');
     }
+    const statuses = new Map(data.feedStatuses.filter(st=>st&&typeof st.feedId==='string'&&typeof st.ok==='boolean').map(st=>[st.feedId,st]));
+    const feedStatuses = feeds.map(f=>statuses.get(f.id)??{feedId:f.id,ok:false,count:0,error:'Risposta incompleta del servizio RSS.'});
+    const okIds=new Set(feedStatuses.filter(st=>st.ok).map(st=>st.feedId));
+    webBatchBackoff.success(endpoint);
     return {
-      ...data,
-      articles: Array.isArray(data.articles)
-        ? sortArticlesByDateDesc(data.articles)
-        : [],
+      feedStatuses,
+      articles: sortArticlesByDateDesc(data.articles.filter(a=>a&&okIds.has(a.feedId))),
+      fetchedAt:data.fetchedAt,
     };
   } catch (err) {
-    if (signal?.aborted) throw err;
+    if (signal.aborted) throw err;
     if (err instanceof Error && err.message === 'NON_JSON_RESPONSE') {
-      if (hasNativeAndroidFetcher()) {
-        return fetchBatchFeedsNatively(feeds, forceRefresh, signal);
-      }
-      throw new Error(
-        'Il server RSS non è raggiungibile in questo momento. Aggiorna l’app o riprova più tardi.'
-      );
+      if (hasNativeAndroidFetcher()) return fetchBatchFeedsNatively(feeds, forceRefresh, signal);
+      err=new Error('Impossibile contattare il servizio RSS.');
     }
-    throw err;
+    throw annotateRetry(err,webBatchBackoff.failure(endpoint,err));
   }
 }
 

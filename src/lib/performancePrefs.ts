@@ -340,7 +340,7 @@ function readNativeDiagnosticsRaw(): Partial<PowerDiagnostics> & {
       lastBgSuccessMs:
         typeof parsed.lastBgSuccessMs === 'number' ? parsed.lastBgSuccessMs : 0,
       lastBgStatus,
-      lastBgReason: typeof parsed.lastBgReason==='string' && /^(foreground_resumed|process_ended|android_stop(?:_[0-9]{1,3})?)$/.test(parsed.lastBgReason)?parsed.lastBgReason:undefined,
+      lastBgReason: typeof parsed.lastBgReason==='string' && /^(foreground_resumed|process_ended|source_cooldown|android_stop(?:_[0-9]{1,3})?)$/.test(parsed.lastBgReason)?parsed.lastBgReason:undefined,
       lastBgDurationMs: typeof parsed.lastBgDurationMs==='number' && parsed.lastBgDurationMs>=0 ? parsed.lastBgDurationMs : undefined,
       lastBgSuccessCount: typeof parsed.lastBgSuccessCount==='number' && parsed.lastBgSuccessCount>=0 ? parsed.lastBgSuccessCount : undefined,
       lastBgFailureCount: typeof parsed.lastBgFailureCount==='number' && parsed.lastBgFailureCount>=0 ? parsed.lastBgFailureCount : undefined,

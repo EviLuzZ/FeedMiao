@@ -495,7 +495,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   },
   {
     id: 'about-diagnostics',
-    title: 'Diagnostica e feedback',
+    title: 'Diagnostica',
     categoryLabel: 'Aggiornamenti app · Beta',
     description: 'Report locale su rete, cache, RAM, aggiornamenti e servizi in background',
     target: 'diagnostics',

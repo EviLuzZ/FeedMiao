@@ -2,13 +2,13 @@ import type { UnifiedPlatformFilter, UnifiedCluster } from './unifiedFeed.ts';
 export type FeedOrder = 'recent' | 'unread' | 'source';
 export interface FeedViewPrefs { platform: UnifiedPlatformFilter; category: string; unreadOnly: boolean; order: FeedOrder }
 export const FEED_VIEW_KEY='feedmiao_feed_view_v1';
-export const DEFAULT_FEED_VIEW:FeedViewPrefs={platform:'all',category:'Tutti',unreadOnly:false,order:'recent'};
+export const DEFAULT_FEED_VIEW:FeedViewPrefs={platform:'all',category:'Tutti',unreadOnly:true,order:'recent'};
 export function sanitizeFeedView(raw:unknown):FeedViewPrefs {
   const v=raw && typeof raw==='object' ? raw as Record<string,unknown> : {};
   return {
     platform:v.platform==='rss'||v.platform==='telegram'||v.platform==='youtube'?v.platform:'all',
     category:typeof v.category==='string'&&v.category.trim()?v.category.trim().slice(0,100):'Tutti',
-    unreadOnly:v.unreadOnly===true,
+    unreadOnly:v.unreadOnly!==false,
     order:v.order==='unread'||v.order==='source'?v.order:'recent'
   };
 }

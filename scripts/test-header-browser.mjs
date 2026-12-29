@@ -33,7 +33,7 @@ try {
   }))).join('');
   const fixture=join(temp,'headers.html');
   writeFileSync(fixture,`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style>
-    <main id="fixture">${header}</main><div id="hub">${hub}</div><div id="palette-test" class="bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist"><button id="palette-button" class="bg-pal-royal text-pal-mist">Test</button></div><pre id="result">PENDING</pre>
+    <main id="fixture">${header}</main><div id="hub">${hub}</div><div id="palette-test" class="bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist"><button id="palette-button" class="bg-pal-royal text-pal-mist">Test</button><span id="palette-muted" class="dark:text-pal-lilac">Metadati</span></div><pre id="result">PENDING</pre>
     <script>
     try {
       let checks=0; const root=document.documentElement, fixture=document.getElementById('fixture');
@@ -74,12 +74,13 @@ try {
         }
       }
       root.dataset.palette='violet';root.dataset.design='minimal';root.dataset.personalPalette='true';
-      for(const [key,value] of Object.entries({'--fm-bg':'#F1F1F1','--fm-surface':'#E3E4E5','--fm-text':'#112233','--fm-primary':'#113355','--fm-primary-ink':'#FFFFFF','--fm-accent':'#113355','--fm-accent-ink':'#FFFFFF','--fm-muted':'#112233','--fm-soft':'#DDEEFF'}))root.style.setProperty(key,value);
+      for(const [key,value] of Object.entries({'--fm-bg':'#F1F1F1','--fm-surface':'#E3E4E5','--fm-text':'#112233','--fm-primary':'#113355','--fm-primary-ink':'#FFFFFF','--fm-accent':'#113355','--fm-accent-ink':'#FFFFFF','--fm-muted':'#445566','--fm-soft':'#DDEEFF'}))root.style.setProperty(key,value);
       root.classList.remove('dark');
       const surface=document.getElementById('palette-test'),button=document.getElementById('palette-button');
       if(getComputedStyle(surface).backgroundColor!=='rgb(227, 228, 229)'||getComputedStyle(button).color!=='rgb(255, 255, 255)')throw Error('Custom light palette style not applied');
       root.classList.add('dark');
       if(getComputedStyle(surface).backgroundColor!=='rgb(227, 228, 229)')throw Error('Custom dark palette style not applied');
+      if(getComputedStyle(document.getElementById('palette-muted')).color!=='rgb(68, 85, 102)')throw Error('Custom dark secondary text is not muted');
       document.getElementById('result').textContent='PASS '+checks;
     } catch(e) { document.getElementById('result').textContent='FAIL '+e.message; }
     </script>`);

@@ -356,6 +356,15 @@ export function PerformanceBatteryView({
                 }
               />
             </div>
+            <div className="px-4 py-3 min-h-[50px] flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist">Rispetta il risparmio energetico</p>
+                <p className="text-xs text-pal-muted dark:text-pal-lilac">Se disattivato, i controlli possono continuare quando Android lo consente.</p>
+              </div>
+              <ToggleSwitch checked={notificationSettings.respectBatterySaver !== false}
+                label="Rispetta il risparmio energetico"
+                onToggle={() => onUpdateNotificationSettings({...notificationSettings, respectBatterySaver: notificationSettings.respectBatterySaver === false})}/>
+            </div>
           </div>
 
           <div className="px-1 pt-0.5 space-y-1">

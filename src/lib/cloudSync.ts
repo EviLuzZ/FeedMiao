@@ -1,3 +1,5 @@
+import {decodeCloudPalettes,decodeCloudFeedView,encodeCloudPalettes,type CloudPreferenceExtras} from './cloudPreferenceExtras';
+import {DEFAULT_FEED_VIEW} from './feedViewPrefs';
 import type { User } from 'firebase/auth';
 import {
   collection,
@@ -352,7 +354,7 @@ const VALID_AUTO_REFRESH: readonly AutoRefreshMinutes[] = [0, 5, 10];
 const VALID_BG_INTERVALS: readonly BackgroundIntervalMinutes[] = [15, 30, 60];
 const VALID_AVAIL = ['available', 'out_of_stock', 'unknown'] as const;
 
-export interface CloudPreferencesPayload {
+export interface CloudPreferencesPayload extends CloudPreferenceExtras {
   theme: ThemeMode;
   designStyle: DesignStyle;
   colorPalette: ColorPalette;
@@ -370,6 +372,8 @@ export interface CloudPreferencesPayload {
 
 export function createDefaultCloudPreferences(): CloudPreferencesPayload {
   return {
+    personalPalettes: {palettes:[],activeId:null},
+    feedView: {...DEFAULT_FEED_VIEW},
     theme: 'light',
     designStyle: 'minimal',
     colorPalette: 'violet',
@@ -477,7 +481,7 @@ function sanitizeOptionalPrice(val: unknown): number | null {
 
 // --- Serializers matching firestore.rules field sets verbatim ---
 
-export function serializePreferences(uid: string, prefs: CloudPreferencesPayload) {
+export function serializePreferences(uid: string, prefs: CloudPreferencesPayload, includeExtras = true) {
   const safeTheme = VALID_THEMES.includes(prefs.theme) ? prefs.theme : 'light';
   const safeDesign: DesignStyle = VALID_DESIGNS.includes(prefs.designStyle) ? 'minimal' : 'minimal';
   const safePalette = VALID_PALETTES.includes(prefs.colorPalette) ? prefs.colorPalette : 'violet';
@@ -502,7 +506,11 @@ export function serializePreferences(uid: string, prefs: CloudPreferencesPayload
     ? (ns.backgroundIntervalMinutes as BackgroundIntervalMinutes)
     : 30;
 
+  const paletteJson = includeExtras && prefs.personalPalettes ? encodeCloudPalettes(prefs.personalPalettes) : undefined;
+  const feedView = includeExtras ? decodeCloudFeedView(prefs.feedView) : undefined;
   return {
+    ...(paletteJson !== undefined ? {personalPalettesJson:paletteJson} : {}),
+    ...(feedView ? {feedView} : {}),
     ownerId: uid,
     theme: safeTheme,
     designStyle: safeDesign,
@@ -569,6 +577,8 @@ export function deserializePreferences(raw: Record<string, unknown>): CloudPrefe
     : 30;
 
   return {
+    personalPalettes: decodeCloudPalettes(raw.personalPalettesJson),
+    feedView: decodeCloudFeedView(raw.feedView),
     theme,
     designStyle,
     colorPalette,
@@ -969,16 +979,29 @@ export async function writePreferencesToCloud(
   uid: string,
   prefs: CloudPreferencesPayload,
   existsAlready: boolean
-): Promise<void> {
+): Promise<boolean> {
   const path = `users/${uid}/sync/preferences`;
   const ref = doc(db, 'users', uid, 'sync', 'preferences');
-  const serialized = serializePreferences(uid, prefs);
-  try {
+  const write = async (includeExtras: boolean) => {
+    const serialized = serializePreferences(uid, prefs, includeExtras);
     if (existsAlready) {
       const { ownerId: _ignored, ...mutableFields } = serialized;
       await updateDoc(ref, { ...mutableFields, updatedAt: serverTimestamp() });
     } else {
       await setDoc(ref, { ...serialized, updatedAt: serverTimestamp() });
+    }
+  };
+  try {
+    try {
+      await write(true);
+      return !prefs.personalPalettes || encodeCloudPalettes(prefs.personalPalettes)!==undefined;
+    } catch (error) {
+      // Older deployed rules reject the additional fields. Preserve basic sync
+      // and the local extras until the updated rules are deployed.
+      if (!(error && typeof error==='object' && 'code' in error && error.code==='permission-denied') ||
+          (!prefs.personalPalettes && !prefs.feedView)) throw error;
+      await write(false);
+      return false;
     }
   } catch (error) {
     handleFirestoreError(error, existsAlready ? OperationType.UPDATE : OperationType.CREATE, path);

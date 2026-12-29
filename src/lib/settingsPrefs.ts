@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { UpdateChannel } from './updateChannel';
 
 export type FeedDensity = 'compact' | 'standard' | 'large';
 
@@ -495,18 +496,18 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'about-diagnostics',
     title: 'Diagnostica',
-    categoryLabel: 'Informazioni e assistenza',
-    description: 'Report locale su rete, cache, RAM, aggiornamenti e servizi in background',
+    categoryLabel: 'Aggiornamento app',
+    description: 'Canale Beta: report locale su rete, cache, RAM e servizi in background',
     target: 'diagnostics',
-    keywords: ['diagnostica','report','ram','memoria','prestazioni','rete','cache','sincronizzazione','background','feedback','email','segnala','tester'],
+    keywords: ['diagnostica','report','ram','memoria','prestazioni','rete','cache','sincronizzazione','background','feedback','email','registro','log','tester'],
   },
   {
     id: 'about-bugs',
     title: 'Segnalazione bug e assistenza',
     categoryLabel: 'Informazioni e assistenza',
-    description: 'Invia una segnalazione o consulta il registro errori locale',
+    description: 'Invia una segnalazione via email, senza account',
     target: 'bugReport',
-    keywords: ['bug', 'errore', 'segnala', 'assistenza', 'supporto', 'log'],
+    keywords: ['bug', 'errore', 'segnala', 'assistenza', 'supporto', 'email'],
   },
   {
     id: 'about-info',
@@ -526,11 +527,12 @@ function normalizeSearchToken(value: string): string {
     .trim();
 }
 
-export function searchSettingsCatalog(rawQuery: string): SettingsSearchEntry[] {
+export function searchSettingsCatalog(rawQuery: string, channel: UpdateChannel = 'stable'): SettingsSearchEntry[] {
   const q = normalizeSearchToken(rawQuery);
   if (!q) return [];
   const tokens = q.split(/\s+/).filter(Boolean);
   return SETTINGS_SEARCH_CATALOG.filter((item) => {
+    if (item.target === 'diagnostics' && channel !== 'beta') return false;
     const haystack = normalizeSearchToken(
       `${item.title} ${item.categoryLabel} ${item.description} ${item.keywords.join(' ')}`
     );

@@ -11,7 +11,7 @@ export function assertNetworkOnline(): void {
 
 /** Foreground-only timer. Offline periods do not advance the last successful attempt
  * or wake the app periodically. Reconnection is debounced and runs once. */
-export function createForegroundRefreshScheduler(options: {
+export function createForegroundRefreshScheduler<TimerHandle>(options: {
   intervalMs: number;
   now: () => number;
   lastAttempt: () => number;
@@ -23,13 +23,15 @@ export function createForegroundRefreshScheduler(options: {
   hasNewsWork?: () => boolean;
   nextAmazonAt?: () => number | null;
   onWake?: (kind: "news"|"amazon"|"reconnect") => void;
-  setTimer: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>;
-  clearTimer: (id: ReturnType<typeof setTimeout>) => void;
+  setTimer: (callback: () => void, delay: number) => TimerHandle;
+  clearTimer: (id: TimerHandle) => void;
 }) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Timer callbacks may be native Web APIs: never invoke them with options as their receiver.
+  const {setTimer,clearTimer}=options;
+  let timer: TimerHandle | undefined;
   let reconnectPending = !options.online();
   let stopped = false;
-  const cancel = () => { if (timer !== undefined) options.clearTimer(timer); timer = undefined; };
+  const cancel = () => { if (timer !== undefined) clearTimer(timer); timer = undefined; };
   const eligible = () => !stopped && options.visible() && options.online();
   const hasNews = () => options.hasNewsWork?.() ?? true;
   const due = () => hasNews() && options.now() - options.lastAttempt() >= options.intervalMs;
@@ -50,7 +52,7 @@ export function createForegroundRefreshScheduler(options: {
     if(reconnectPending&&(hasNews()||nextAmazon!==null&&nextAmazon!==undefined))delays.push(1500);
     if(!delays.length)return;
     const delay=reconnectPending?1500:Math.max(500,Math.min(...delays));
-    timer=options.setTimer(tick,delay);
+    timer=setTimer(tick,delay);
   };
   function tick() {
     timer=undefined;

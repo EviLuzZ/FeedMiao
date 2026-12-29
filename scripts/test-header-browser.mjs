@@ -41,6 +41,21 @@ try {
     import {SourcesHubView} from './src/components/SourcesHubView';
     import {FollowedFilter} from './src/components/FollowedFilter';
     import {dispatchAppBack} from './src/lib/backNavigation';
+    import {createForegroundRefreshScheduler} from './src/lib/networkAvailability';
+    window.checkForegroundNativeTimers=()=>{
+      let online=true,visible=true;
+      const scheduler=()=>createForegroundRefreshScheduler({
+        intervalMs:300000,now:Date.now,lastAttempt:Date.now,online:()=>online,visible:()=>visible,
+        refresh(){},checkAmazon(){},setTimer:window.setTimeout,clearTimer:window.clearTimeout,
+      });
+      // Re-create the live timer on source add/change, and exercise network/visibility cleanup.
+      let active=scheduler();active.start();active.stop();
+      active=scheduler();active.start();active.stop();
+      active=scheduler();active.start();
+      visible=false;active.visibility();visible=true;active.visibility();
+      online=false;active.offline();online=true;active.online();
+      active.stop();
+    };
     import {Globe,FolderPlus,ChevronsDownUp} from 'lucide-react';
     function Toolbar(){
       const [query,setQuery]=useState('');
@@ -232,6 +247,7 @@ try {
       root.classList.add('dark');
       if(getComputedStyle(surface).backgroundColor!=='rgb(227, 228, 229)')throw Error('Custom dark palette style not applied');
       if(getComputedStyle(document.getElementById('palette-muted')).color!=='rgb(68, 85, 102)')throw Error('Custom dark secondary text is not muted');
+      window.checkForegroundNativeTimers();
       window.checkFollowedSearch();
       window.checkHub270();
       document.getElementById('result').textContent='PASS '+checks;
@@ -242,7 +258,7 @@ try {
   assert.equal(result.status,0,result.error?.message||result.stderr?.slice(-2000));
   const report=result.stdout.match(/<pre id="result">([^<]+)<\/pre>/)?.[1];
   assert.equal(report,'PASS 2304',report||'Chromium did not complete the layout checks');
-  console.log('Chromium header geometry:',report,'(6 headers × 6 widths × 8 font preferences × 4 text sizes × 2 themes; local fonts/fallbacks); hub tabs at six widths, custom palette CSS, interactive search, toolbar geometry, menu actions, focus, outside dismissal and Android back checked');
+  console.log('Chromium header geometry:',report,'(6 headers × 6 widths × 8 font preferences × 4 text sizes × 2 themes; local fonts/fallbacks); hub tabs at six widths, custom palette CSS, native foreground timer cleanup, interactive search, toolbar geometry, menu actions, focus, outside dismissal and Android back checked');
 } finally {
   await server.close();
   rmSync(temp,{recursive:true,force:true});

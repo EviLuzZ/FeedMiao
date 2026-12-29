@@ -1267,7 +1267,7 @@ export default function App() {
       hasNewsWork:()=>Boolean(enabledFeeds.length||enabledTelegramChannels.length||enabledYouTubeCount),
       nextAmazonAt:()=>!amazonProductsRef.current.some(p=>p.enabled)?null:amazonCheckingRef.current?Date.now()+30_000:(lastAmazonRefreshMsRef.current?lastAmazonRefreshMsRef.current+amazonInterval:firstAmazonScheduleRef.current),
       onWake:countBackgroundWake,
-      refresh:refreshNews,checkAmazon,setTimer:(callback,delay)=>setTimeout(callback,delay),clearTimer:clearTimeout,
+      refresh:refreshNews,checkAmazon,setTimer:(callback,delay)=>window.setTimeout(callback,delay),clearTimer:id=>window.clearTimeout(id),
     });
     scheduler.start();
     document.addEventListener('visibilitychange',scheduler.visibility);

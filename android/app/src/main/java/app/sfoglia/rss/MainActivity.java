@@ -2519,8 +2519,15 @@ public class MainActivity extends BridgeActivity {
                 || subject.contains("\r") || subject.contains("\n") || body == null || body.length() > 4000) return false;
             if (content == null || content.length() > 256 * 1024) return false;
             try {
-                Intent draft = new Intent(Intent.ACTION_SEND);
-                draft.setType(content.isEmpty() ? "message/rfc822" : "application/json");
+                Intent draft;
+                if (content.isEmpty()) {
+                    draft = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + recipient
+                        + "?subject=" + Uri.encode(subject) + "&body=" + Uri.encode(body)));
+                    if (draft.resolveActivity(getPackageManager()) == null) return false;
+                } else {
+                    draft = new Intent(Intent.ACTION_SEND);
+                    draft.setType("application/json");
+                }
                 draft.putExtra(Intent.EXTRA_EMAIL, new String[]{recipient});
                 draft.putExtra(Intent.EXTRA_SUBJECT, subject);
                 draft.putExtra(Intent.EXTRA_TEXT, body);

@@ -21,12 +21,13 @@ test('account menu renders local backup even without an authenticated user and a
     assert.match(account,/Esporta OPML/);
     assert.match(account,/Importa JSON \/ OPML/);
     const privacySection=React.createElement(SettingsPrivacySection,{trackingEnabled:true,onToggleTracking:nop,readingSessionsCount:2,onClearStats:nop});
-    const about=renderToStaticMarkup(React.createElement(SettingsAboutView,{installedVersion:'2.1.6',recordedErrorCount:0,onOpenBugReport:nop,onOpenDiagnostics:nop,onBack:nop,privacySection}));
+    const about=renderToStaticMarkup(React.createElement(SettingsAboutView,{installedVersion:'2.1.6',onOpenBugReport:nop,onBack:nop,privacySection}));
     assert.match(about,/Informazioni e assistenza/);
     assert.match(about,/id="privacy-policy"/);
     assert.match(about,/href="\/privacy.html"/);
     assert.match(about,/id="reading-tracking"/);
-    assert.doesNotMatch(about,/Backup JSON/);
+    assert.doesNotMatch(about,/Backup JSON|Diagnostica e feedback|registro errori/);
+    assert.match(about,/Segnalazione bug/);
   }finally{await server.close();}
 });
 
@@ -43,4 +44,42 @@ test('appearance renders palette and theme but not legacy navigation controls',a
     assert.match(markup,/id="appearance-palette"/);
     assert.doesNotMatch(markup,/appearance-navbar|Barra di navigazione|Nascondi Telegram dalla barra/);
   }finally{await server.close();}
+});
+
+test('beta-only diagnostics and email-only bug report render correctly for both channels',async()=>{
+  const server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
+  const storage=new Map();
+  const nop=()=>{};
+  globalThis.window={localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)}};
+  // Legacy report must remain available, but new reports don't include those old error logs.
+  globalThis.localStorage=window.localStorage;
+  try{
+    const {AppUpdateView}=await server.ssrLoadModule('/src/components/AppUpdateView.tsx');
+    const {BugReportView}=await server.ssrLoadModule('/src/components/BugReportView.tsx');
+    const {SettingsView}=await server.ssrLoadModule('/src/components/SettingsView.tsx');
+    const {saveUpdateChannel}=await server.ssrLoadModule('/src/lib/updateChannel.ts');
+    const {saveBugReport,readBugReports}=await server.ssrLoadModule('/src/lib/errorLogger.ts');
+    const legacy={id:'old',createdAt:'2026-12-01T10:00:00Z',category:'Altro',description:'Report precedente',attachedErrorsCount:1,diagnosticText:'Report locale storico'};
+    storage.set('sfoglia_bug_reports_v1',JSON.stringify([legacy]));
+    storage.set('sfoglia_error_logs_v1',JSON.stringify([{id:'err_old',timestamp:'2026-12-01T10:00:00Z',source:'runtime',message:'Vecchio log privato'}]));
+    for(const channel of ['stable','beta']){
+      assert.equal(saveUpdateChannel(channel),true);
+      const updates=renderToStaticMarkup(React.createElement(AppUpdateView,{onBack:nop,onOpenDiagnostics:nop}));
+      if(channel==='beta')assert.match(updates,/Diagnostica e feedback/);
+      else assert.doesNotMatch(updates,/Diagnostica e feedback/);
+      const report=renderToStaticMarkup(React.createElement(BugReportView,{onBack:nop,user:null,emailVerified:false}));
+      assert.match(report,/feedmiao@gmail\.com/);
+      assert.match(report,/Apri bozza email/);
+      assert.match(report,/Report precedente/);
+      assert.doesNotMatch(report,/Accedi al tuo account|Verifica email|Registro errori|Vecchio log privato|Allega gli errori|Segnalazioni ricevute/);
+    }
+    const saved=saveBugReport({category:'Altro',description:'Nuovo',draftText:'Testo della bozza'});
+    assert.equal(saved.attachedErrorsCount,0);
+    assert.equal(saved.diagnosticText,'Testo della bozza');
+    assert.deepEqual(readBugReports().find(r=>r.id==='old'),legacy);
+    saveUpdateChannel('stable');
+    const stale=renderToStaticMarkup(React.createElement(SettingsView,{initialSubView:'diagnostics',theme:'light'}));
+    assert.match(stale,/Aggiornamenti app/);
+    assert.doesNotMatch(stale,/Esporta report diagnostico|Diagnostica e feedback/);
+  }finally{delete globalThis.localStorage;delete globalThis.window;await server.close();}
 });

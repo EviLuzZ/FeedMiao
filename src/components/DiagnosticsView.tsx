@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ArrowLeft, Download, RefreshCw, Send, ChevronDown, ChevronRight, ShieldCheck, Rss, Wifi, Database, Image, Zap, BatteryCharging, Cloud, TriangleAlert, type LucideIcon } from 'lucide-react';
 import {collectDiagnosticReport,exportDiagnosticReport,type DiagnosticContext,type DiagnosticReport} from '../lib/diagnostics';
 import {LocalErrorLogView} from './LocalErrorLogView';
-import {sendContribution,technicalSummary} from '../lib/contributionReports';
+import {sendContribution} from '../lib/contributionReports';
 import {ContributionConsent} from './ContributionConsent';
 import {formatItalianDateTime} from '../lib/performancePrefs';
 import {formatBytesIt} from '../lib/appUpdater';
@@ -119,9 +119,9 @@ export function DiagnosticsView({context,onBack}:{context:DiagnosticContext;onBa
     </div><p className={MUTED}>I contatori di rete e i tempi si azzerano al riavvio del processo. Non misurano il traffico delle immagini, Firebase o il consumo effettivo della batteria.</p></section>
     <section className="space-y-1.5"><h2 className="px-1 text-xs font-semibold text-pal-muted dark:text-pal-lilac/85">Report</h2><div className={CARD}>
       <button type="button" aria-expanded={!!preview} onClick={review} disabled={sending} className="w-full px-3 py-2.5 min-h-[52px] flex items-center gap-3 text-left"><span className={TILE}><Send className="w-5 h-5"/></span><span className="flex-1 min-w-0"><span className="block text-[14.5px] font-semibold break-words">Esamina e invia report</span><span className={MUTED}>Solo dati tecnici</span></span><ChevronRight className="w-4 h-4 text-pal-muted dark:text-pal-lilac shrink-0"/></button>
-      {preview&&<div className="p-4 space-y-3"><p className={MUTED}>Verranno inviati solo questi contatori tecnici. Non serve aver attivato il contributo automatico o avere un account.</p><pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all text-[11px]">{JSON.stringify(technicalSummary(preview),null,2)}</pre><button type="button" disabled={sending} onClick={()=>void send()} className="w-full min-h-12 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold text-sm">{sending?'Invio…':'Conferma invio'}</button><button type="button" disabled={sending} onClick={()=>setPreview(null)} className="w-full min-h-11 text-sm">Annulla</button></div>}
+      {preview&&<div className="p-4 space-y-3"><p className={MUTED}>Verrà inviato il report tecnico completo, identico all’esportazione. Non serve aver attivato il contributo automatico o avere un account.</p><pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all text-[11px]">{JSON.stringify(preview,null,2)}</pre><button type="button" disabled={sending} onClick={()=>void send()} className="w-full min-h-12 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold text-sm">{sending?'Invio…':'Conferma invio'}</button><button type="button" disabled={sending} onClick={()=>setPreview(null)} className="w-full min-h-11 text-sm">Annulla</button></div>}
     <button type="button" onClick={exportNow} className="w-full px-3 py-2.5 min-h-[52px] flex items-center gap-3 text-left"><span className={TILE}><Download className="w-5 h-5"/></span><span className="flex-1 min-w-0 text-[14.5px] font-semibold break-words">Esporta report diagnostico</span><ChevronRight className="w-4 h-4 text-pal-muted dark:text-pal-lilac shrink-0"/></button>
-    </div><p className={MUTED}>L’esportazione locale resta disponibile. Il report cloud contiene solo contatori tecnici, senza URL, articoli, ricerche, email o messaggi dei log.</p></section>
+    </div><p className={MUTED}>L’esportazione locale resta disponibile. Il report cloud contiene gli stessi dati tecnici completi dell’esportazione, senza URL, articoli, ricerche, email o messaggi dei log.</p></section>
     {notice&&<p role="status" className="text-sm text-pal-muted dark:text-pal-lilac">{notice}</p>}
   </section>;
 }

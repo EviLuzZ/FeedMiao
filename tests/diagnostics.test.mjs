@@ -62,6 +62,10 @@ test('diagnostic report is searchable, reads native estimates on demand, and onl
   try{
     const {collectDiagnosticReport,exportDiagnosticReport}=await server.ssrLoadModule('/src/lib/diagnostics.ts');
     const {DiagnosticsView}=await server.ssrLoadModule('/src/components/DiagnosticsView.tsx');
+    const {fullDiagnosticMetrics,DIAGNOSTIC_JSON_PATTERN}=await server.ssrLoadModule('/src/lib/contributionReports.ts');
+    const {recordCoverOutcome,recordDiagnosticError}=await server.ssrLoadModule('/src/lib/diagnosticCounters.ts');
+    for(let i=0;i<32;i++)recordCoverOutcome('https://private-'+i+'.example/image','loaded');
+    for(let i=0;i<50;i++)recordDiagnosticError('http','HTTP 503 https://private.example');
     const context={version:'2.1.1',enabledSources:{rss:3,telegram:2,youtube:1,amazon:1},foregroundMinutes:5,backgroundEnabled:true,lastRssSync:'2026-12-27T10:00:00Z',cloudStatus:'synced',lastCloudSync:'2026-12-27T10:15:00Z',recordedErrors:1,email:'private@example.com'};
     const report=collectDiagnosticReport(context);
     assert.equal(report.background.status,'partial');
@@ -71,6 +75,14 @@ test('diagnostic report is searchable, reads native estimates on demand, and onl
     assert.equal(exportDiagnosticReport(report),true);
     assert.match(captured[0].filename,/^feedmiao-diagnostica-.*\.json$/);
     assert.deepEqual(JSON.parse(captured[0].text),report);
+    const metrics=fullDiagnosticMetrics(report);
+    assert.deepEqual(JSON.parse(metrics.reportJson),report);
+    assert.equal(metrics.schema,3);
+    assert.ok(DIAGNOSTIC_JSON_PATTERN.test(metrics.reportJson));
+    assert.throws(()=>fullDiagnosticMetrics({...report,private:'https://private.example'}),/non validi/);
+    const rules=await readFile(new URL('../firestore.rules',import.meta.url),'utf8');
+    const rulePattern=rules.match(/m\.reportJson\.matches\('([^']+)'\)/)[1].replace(/\\\\/g,'\\');
+    assert.equal(rulePattern,DIAGNOSTIC_JSON_PATTERN.source);
     assert.doesNotMatch(captured[0].text,/private|secret|Unique device model|@example|scheduleSignature/);
     const markup=renderToStaticMarkup(React.createElement(DiagnosticsView,{context,onBack:()=>{}}));
     assert.match(markup,/Diagnostica/);assert.match(markup,/Parziale/);assert.match(markup,/Esporta report diagnostico/);

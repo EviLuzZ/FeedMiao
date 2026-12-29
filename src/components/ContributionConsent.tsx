@@ -4,7 +4,7 @@ import {readContribution,saveContribution,CONTRIBUTION_EVENT,type ContributionPr
 import {useBackHandler} from '../lib/backNavigation';
 import {nativeServices} from '../lib/nativeServices';
 
-export function ContributionConsent({onClose}:{onClose?:()=>void}){
+export function ContributionConsent({onClose,embedded=false}:{onClose?:()=>void;embedded?:boolean}){
   const [prefs,setPrefs]=useState<ContributionPrefs>(readContribution);
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState('');
@@ -16,7 +16,7 @@ export function ContributionConsent({onClose}:{onClose?:()=>void}){
   useEffect(()=>{const update=()=>setPrefs(readContribution());window.addEventListener(CONTRIBUTION_EVENT,update);return()=>window.removeEventListener(CONTRIBUTION_EVENT,update)},[]);
   useBackHandler(!!onClose,126,()=>{void choose({...prefs,crashes:false,weekly:false});return true;});
   const controls=<div className="space-y-3">
-    <div className="flex gap-2 items-center"><ShieldCheck className="w-6 h-6 text-pal-royal dark:text-pal-amethyst"/><h2 className="font-semibold text-lg">Aiutaci a migliorare FeedMiao</h2></div>
+    {!embedded&&<div className="flex gap-2 items-center"><ShieldCheck className="w-6 h-6 text-pal-royal dark:text-pal-amethyst"/><h2 className="font-semibold text-lg">Aiutaci a migliorare FeedMiao</h2></div>}
     <p className="text-sm text-pal-muted dark:text-pal-lilac">È facoltativo. Non cambia le funzioni dell’app. Puoi inviare un report manuale anche se rifiuti.</p>
     {nativeServices()&&<label className="flex gap-3 items-start p-3 rounded-xl border border-pal-lilac/60"><input type="checkbox" checked={prefs.crashes} disabled={busy} onChange={e=>setPrefs({...prefs,crashes:e.target.checked})}/><span><strong className="block text-sm">Invia errori e arresti anomali</strong><span className="text-xs text-pal-muted dark:text-pal-lilac">Crashlytics riceve informazioni tecniche del dispositivo e sugli errori al riavvio.</span></span></label>}
     <label className="flex gap-3 items-start p-3 rounded-xl border border-pal-lilac/60"><input type="checkbox" checked={prefs.weekly} disabled={busy} onChange={e=>setPrefs({...prefs,weekly:e.target.checked})}/><span><strong className="block text-sm">Invia diagnostica periodica</strong><span className="text-xs text-pal-muted dark:text-pal-lilac">Circa una volta alla settimana quando usi l’app: contatori di rete, memoria, errori e fluidità, senza articoli, URL o email.</span></span></label>
@@ -25,5 +25,5 @@ export function ContributionConsent({onClose}:{onClose?:()=>void}){
     <div className="flex gap-2"><button type="button" disabled={busy} onClick={()=>void choose({...prefs,crashes:false,weekly:false})} className="flex-1 min-h-11 rounded-xl border border-pal-lilac/60 text-sm font-medium">{onClose?'No, grazie':'Disattiva tutto'}</button><button type="button" disabled={busy} onClick={()=>void choose(prefs)} className="flex-1 min-h-11 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold text-sm">{busy?'Salvataggio…':'Salva scelta'}</button></div>
     {notice&&<p role="status" className="text-xs">{notice}</p>}
   </div>;
-  return onClose?<div className="fixed inset-0 z-[81] bg-black/45 flex items-center justify-center p-4" data-no-pull-refresh><section role="dialog" aria-modal="true" aria-label="Contributo facoltativo" className="w-full max-w-[420px] max-h-[85dvh] overflow-y-auto rounded-3xl bg-white dark:bg-pal-dark-card p-5">{controls}</section></div>:<section className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 p-4">{controls}</section>;
+  return onClose?<div className="fixed inset-0 z-[81] bg-black/45 flex items-center justify-center p-4" data-no-pull-refresh><section role="dialog" aria-modal="true" aria-label="Contributo facoltativo" className="w-full max-w-[420px] max-h-[85dvh] overflow-y-auto rounded-3xl bg-white dark:bg-pal-dark-card p-5">{controls}</section></div>:<section className={embedded?'p-4':'rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 p-4'}>{controls}</section>;
 }

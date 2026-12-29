@@ -1,12 +1,15 @@
 import {getUpdateChannel} from '../lib/updateChannel';
 import {PersonalPaletteEditor} from './PersonalPaletteEditor';
 import {activePersonalPalette,usePersonalPalettes} from '../lib/customPalettes';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
   RefreshCw,
   BatteryCharging,
+  Bug,
+  Gauge,
+  CheckCircle2,
   Bell,
   Check,
   ChevronRight,
@@ -182,7 +185,7 @@ function MinimalSubHeader({
       >
         <ArrowLeft className="w-5 h-5" strokeWidth={2} />
       </button>
-      <h1 className="font-editorial text-[24px] sm:text-[28px] font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
+      <h1 className="font-editorial text-[24px] sm:text-[28px] font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist min-w-0 break-words">
         {title}
       </h1>
     </header>
@@ -193,12 +196,14 @@ function SettingsMenuRow({
   icon,
   title,
   rightText,
+  subtitle,
   showDot = false,
   onClick,
 }: {
   icon: ReactNode;
   title: string;
   rightText?: string;
+  subtitle?: string;
   showDot?: boolean;
   onClick: () => void;
 }) {
@@ -206,14 +211,15 @@ function SettingsMenuRow({
     <button
       type="button"
       onClick={onClick}
-      className="w-full px-4 py-3 min-h-[50px] hover:bg-pal-mist/60 dark:hover:bg-white/[0.04] active:bg-pal-mist/85 dark:active:bg-white/[0.06] flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
+      className="w-full px-3 py-2.5 min-h-[52px] hover:bg-pal-mist/60 dark:hover:bg-white/[0.04] active:bg-pal-mist/85 dark:active:bg-white/[0.06] flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
     >
-      <div className="flex items-center gap-3.5 min-w-0">
-        <span className="text-pal-royal dark:text-pal-amethyst flex items-center justify-center shrink-0">
+      <div className="flex items-center gap-3 min-w-0 flex-1">
+        <span className="w-9 h-9 rounded-xl bg-pal-lilac/35 dark:bg-pal-amethyst/10 text-pal-royal dark:text-pal-amethyst flex items-center justify-center shrink-0">
           {icon}
         </span>
-        <span className="text-[14.5px] font-medium text-pal-deep dark:text-pal-mist leading-snug truncate">
-          {title}
+        <span className="min-w-0">
+          <span className="block text-[14.5px] font-semibold text-pal-deep dark:text-pal-mist leading-snug break-words">{title}</span>
+          {subtitle && <span className="block mt-0.5 text-xs leading-snug text-pal-muted dark:text-pal-lilac/85 break-words">{subtitle}</span>}
         </span>
       </div>
       <div className="flex items-center gap-2 shrink-0">
@@ -294,6 +300,14 @@ export function SettingsView({
   const [notificationInitialSection, setNotificationInitialSection] =
     useState<NotificationSubSection>('menu');
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchToggleRef = useRef<HTMLButtonElement>(null);
+  const closeSearch = (restoreFocus = false) => {
+    setSearchQuery(''); setSearchOpen(false);
+    if (restoreFocus) searchToggleRef.current?.focus();
+  };
+  useEffect(() => { if (searchOpen && subView === 'main') searchInputRef.current?.focus(); }, [searchOpen, subView]);
   const [anchorId, setAnchorId] = useState<string | null>(null);
   const amoledEnabled = useAmoledEnabled();
 
@@ -318,6 +332,7 @@ export function SettingsView({
       anchorId?: string;
     }
   ) => {
+    closeSearch();
     setAccountInitialSection(options?.accountSection ?? 'menu');
     setNotificationInitialSection(options?.notificationSection ?? 'menu');
     setAnchorId(options?.anchorId ?? null);
@@ -332,18 +347,13 @@ export function SettingsView({
       setSubView('reading');
       return;
     }
-    if (subView === 'diagnostics') {
-      setSubView(returnTarget);
-      setReturnTarget('main');
+    if (subView === 'main' && searchOpen) {
+      closeSearch(true);
       return;
     }
-    if (subView === 'updates' || subView === 'bugReport') {
-      setSubView(returnTarget);
-      setReturnTarget('main');
-      return;
-    }
+    setAnchorId(null);
+    setSubView(returnTarget);
     setReturnTarget('main');
-    setSubView('main');
   };
 
   useEffect(() => {
@@ -359,11 +369,13 @@ export function SettingsView({
       setAccountInitialSection('menu');
       setNotificationInitialSection('menu');
       setReturnTarget('main');
+      setSearchOpen(false);
+      setSearchQuery('');
       setSubView(initialSubView);
     }
   }, [navigationNonce, initialSubView]);
 
-  useBackHandler(subView !== 'main', 60, () => {
+  useBackHandler(subView !== 'main' || searchOpen, 60, () => {
     handleBackFromChild();
     return true;
   });
@@ -410,7 +422,7 @@ export function SettingsView({
   if (subView === 'cloud') {
     const backupSection = <SettingsBackupSection feeds={feeds} onExportBackup={onExportBackup} onImportBackupText={onImportBackupText}/>;
     if (!cloudSync) return <section className="max-w-2xl mx-auto space-y-5 pb-6">
-      <MinimalSubHeader title="Account e dati" onBack={()=>setSubView('main')}/>
+      <MinimalSubHeader title="Account e sincronizzazione" onBack={()=>setSubView('main')}/>
       {backupSection}
     </section>;
     return (
@@ -709,6 +721,23 @@ export function SettingsView({
     );
   }
 
+  if (subView === 'newsMenu' || subView === 'deviceMenu') {
+    const news = subView === 'newsMenu';
+    const rows = news ? [
+      { icon: <Rss className="w-5 h-5"/>, title: 'Preferenze feed', subtitle: 'Contenuti, frequenza e filtri', target: 'feedPreferences' as const },
+      { icon: <Bell className="w-5 h-5"/>, title: 'Notifiche', subtitle: 'Avvisi, tag e digest', target: 'notifications' as const },
+    ] : [
+      { icon: <BatteryCharging className="w-5 h-5"/>, title: 'Prestazioni e batteria', subtitle: 'Attività, rete e autonomia', target: 'performance' as const },
+      { icon: <Database className="w-5 h-5"/>, title: 'Archiviazione e cache', subtitle: 'Spazio, archivio e pulizia', target: 'dataPrivacy' as const },
+    ];
+    return <section className="max-w-2xl mx-auto space-y-4 pb-6" data-settings-submenu={subView}>
+      <MinimalSubHeader title={news ? 'Feed e notifiche' : 'Prestazioni e spazio'} onBack={handleBackFromChild}/>
+      <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
+        {rows.map(row => <SettingsMenuRow key={row.target} icon={row.icon} title={row.title} subtitle={row.subtitle} onClick={() => navigateTo(row.target, subView)}/>)}
+      </div>
+    </section>;
+  }
+
   if (subView === 'feedPreferences') {
     return <FeedPreferencesView settings={notificationSettings} onUpdateSettings={onUpdateNotificationSettings}
       loading={loadingFeeds} lastUpdated={lastUpdated} onRefresh={onRefreshFeeds}
@@ -741,7 +770,7 @@ export function SettingsView({
         notificationSettings={notificationSettings}
         onUpdateNotificationSettings={onUpdateNotificationSettings}
         lastFeedSuccessAt={lastUpdated}
-        onBack={() => setSubView('main')}
+        onBack={handleBackFromChild}
       />
     );
   }
@@ -782,7 +811,7 @@ export function SettingsView({
         onRefreshFeeds={onRefreshFeeds}
         onClearArchive={onClearArchive}
         onAfterClearCache={onAfterClearCache}
-        onBack={() => setSubView('main')}
+        onBack={handleBackFromChild}
       />
     );
   }
@@ -792,7 +821,6 @@ export function SettingsView({
       <SettingsAboutView
         privacySection={<SettingsPrivacySection trackingEnabled={trackingEnabled} onToggleTracking={onToggleTracking} readingSessionsCount={sessions.length} onClearStats={onClearStats}/>}
         installedVersion={installedVersion}
-        onOpenBugReport={() => navigateTo('bugReport', 'about')}
         onBack={() => setSubView('main')}
       />
     );
@@ -838,30 +866,46 @@ export function SettingsView({
         (cloudSync.user && !cloudSync.emailVerified))
   );
 
-  const isSearching = searchQuery.trim().length > 0;
+  const isSearching = searchOpen && searchQuery.trim().length > 0;
+  const googleConnected = !!cloudSync?.user?.providerData?.some(provider => provider.providerId === 'google.com');
+  const accountStatus = !cloudSync ? 'Backup e dati locali'
+    : !cloudSync.authReady ? 'Verifica accesso…'
+    : !cloudSync.user ? 'Accedi o gestisci il backup'
+    : cloudSync.status === 'error' ? 'Verifica sincronizzazione'
+    : !cloudSync.emailVerified ? 'Email da verificare'
+    : cloudSync.status === 'syncing' || cloudSync.status === 'connecting' ? 'Sincronizzazione in corso…'
+    : !cloudSync.autoSyncEnabled ? 'Sincronizzazione in pausa'
+    : googleConnected ? 'Google collegato' : 'Account collegato';
+  const accountConnected = !!cloudSync?.user && cloudSync.emailVerified && !hasAccountAttention;
 
   return (
     <section className="max-w-2xl mx-auto space-y-5 pb-6">
-      <MainSectionHeader title="Opzioni" showIcon={showAppIcon} />
+      <MainSectionHeader title="Opzioni" showIcon={showAppIcon} actions={
+        <button ref={searchToggleRef} type="button" aria-label={searchOpen ? 'Chiudi ricerca impostazioni' : 'Cerca impostazioni'} aria-expanded={searchOpen} aria-controls="settings-search" onClick={() => searchOpen ? closeSearch(true) : setSearchOpen(true)} className="w-12 h-12 shrink-0 inline-flex items-center justify-center rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] text-pal-royal dark:text-pal-amethyst focus-visible:outline-2 focus-visible:outline-pal-royal">
+          {searchOpen ? <X className="w-5 h-5"/> : <Search className="w-5 h-5"/>}
+        </button>
+      } />
 
-      {/* Barra di ricerca impostazioni */}
-      <div className="relative">
+      {/* La ricerca occupa spazio solo quando aperta. */}
+      <div id="settings-search" className="relative" hidden={!searchOpen}>
         <Search
           className="w-[18px] h-[18px] text-pal-muted dark:text-pal-lilac/70 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
           aria-hidden="true"
         />
-        <input
+        {searchOpen && <input
+          ref={searchInputRef}
           type="search"
           value={searchQuery}
+          onKeyDown={event => { if(event.key === 'Escape') { event.preventDefault(); closeSearch(true); } }}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Cerca un’impostazione"
           aria-label="Cerca un’impostazione"
-          className="w-full min-h-[48px] pl-10 pr-10 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/65 dark:border-white/[0.08] text-sm text-pal-deep dark:text-pal-mist placeholder:text-pal-muted/80 dark:placeholder:text-pal-lilac/65 focus:outline-none focus:border-pal-royal dark:focus:border-pal-amethyst transition-colors"
-        />
+          className="w-full min-h-[48px] pl-10 pr-10 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/65 dark:border-white/[0.08] text-base text-pal-deep dark:text-pal-mist placeholder:text-pal-muted/80 dark:placeholder:text-pal-lilac/65 focus:outline-none focus:border-pal-royal dark:focus:border-pal-amethyst transition-colors"
+        />}
         {isSearching && (
           <button
             type="button"
-            onClick={() => setSearchQuery('')}
+            onClick={() => {setSearchQuery('');searchInputRef.current?.focus();}}
             aria-label="Cancella ricerca"
             className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] rounded-lg inline-flex items-center justify-center text-pal-muted hover:text-pal-deep dark:text-pal-lilac dark:hover:text-white"
           >
@@ -886,10 +930,10 @@ export function SettingsView({
                   key={entry.id}
                   type="button"
                   onClick={() => {
-                    setSearchQuery('');
+                    closeSearch();
                     if (entry.target === 'sources') { onOpenSources(entry.sourceTab ?? 'rss'); return; }
                     if (entry.target === 'stats') { onOpenReadingStats(); return; }
-                    navigateTo(entry.target, entry.target==='bugReport'?'about':'main', {
+                    navigateTo(entry.target, 'main', {
                       accountSection: entry.accountSection,
                       notificationSection: entry.notificationSection,
                       anchorId: entry.anchorId,
@@ -921,93 +965,33 @@ export function SettingsView({
           )}
         </div>
       ) : (
-        <div className="space-y-5">
-          {/* PERSONALIZZAZIONE */}
-          <div className="space-y-1.5">
-            <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-              Personalizzazione
-            </h2>
+        <div className="space-y-4">
+          <button type="button" data-settings-account onClick={() => navigateTo('cloud', 'main', {accountSection:'menu'})} className="w-full flex items-center gap-3 text-left rounded-2xl border border-pal-lilac/70 bg-pal-lilac/30 dark:bg-pal-amethyst/10 dark:border-white/[0.08] px-3 py-3.5 min-h-[76px] focus-visible:outline-2 focus-visible:outline-pal-royal">
+            <span className="w-11 h-11 flex items-center justify-center rounded-full bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg shrink-0"><UserCircle2 className="w-6 h-6" strokeWidth={1.8}/></span>
+            <span className="flex-1 min-w-0"><span className="block font-semibold text-[15px] leading-snug text-pal-deep dark:text-pal-mist break-words">Account e sincronizzazione</span><span className={`mt-1 flex items-center gap-1 text-xs leading-snug ${accountConnected?'text-emerald-700 dark:text-emerald-300':'text-pal-muted dark:text-pal-lilac'}`}>{accountConnected&&<CheckCircle2 className="w-3.5 h-3.5 shrink-0"/>}{accountStatus}</span></span>
+            {hasAccountAttention&&<span className="w-2 h-2 rounded-full bg-pal-royal dark:bg-pal-amethyst shrink-0" aria-hidden="true"/>}<ChevronRight className="w-4 h-4 shrink-0 text-pal-muted dark:text-pal-lilac"/>
+          </button>
+          <div className="space-y-1.5" data-settings-group="preferences">
+            <h2 className="px-1 text-xs font-semibold text-pal-muted dark:text-pal-lilac/85">Preferenze</h2>
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-              <SettingsMenuRow
-                icon={<Palette className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-                title="Aspetto e lettura"
-                onClick={() => navigateTo('appearance')}
-              />
-              <SettingsMenuRow
-                icon={<LayoutGrid className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-                title="Widget"
-                onClick={() => navigateTo('widget')}
-              />
+              <SettingsMenuRow icon={<Palette className="w-5 h-5" strokeWidth={1.8}/>} title="Aspetto e lettura" subtitle="Temi, testo e gesture" onClick={() => navigateTo('appearance')}/>
+              <SettingsMenuRow icon={<Bell className="w-5 h-5" strokeWidth={1.8}/>} title="Feed e notifiche" subtitle="Contenuti e avvisi" rightText={unreadNotifCount>0?String(unreadNotifCount):undefined} showDot={unreadNotifCount>0} onClick={() => navigateTo('newsMenu')}/>
+              <SettingsMenuRow icon={<LayoutGrid className="w-5 h-5" strokeWidth={1.8}/>} title="Widget" subtitle="Schermata Home" onClick={() => navigateTo('widget')}/>
             </div>
           </div>
-
-          {/* FEED E NOTIFICHE */}
-          <div className="space-y-1.5">
-            <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-              Notizie
-            </h2>
+          <div className="space-y-1.5" data-settings-group="device">
+            <h2 className="px-1 text-xs font-semibold text-pal-muted dark:text-pal-lilac/85">App e dispositivo</h2>
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-              <SettingsMenuRow
-                icon={<Rss className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-                title="Preferenze feed"
-                onClick={() => navigateTo('feedPreferences')}
-              />
-              <SettingsMenuRow
-                icon={<Bell className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-                title="Notifiche"
-                rightText={unreadNotifCount > 0 ? String(unreadNotifCount) : undefined}
-                showDot={unreadNotifCount > 0}
-                onClick={() => navigateTo('notifications')}
-              />
+              <SettingsMenuRow icon={<Gauge className="w-5 h-5" strokeWidth={1.8}/>} title="Prestazioni e spazio" subtitle="Batteria, memoria e cache" onClick={() => navigateTo('deviceMenu')}/>
+              {IS_MIGRATION_PREVIEW?<p className="p-3 text-xs text-pal-muted dark:text-pal-lilac">Copia di migrazione: gli aggiornamenti sono disattivati.</p>:<SettingsMenuRow icon={<RefreshCw className="w-5 h-5" strokeWidth={1.8}/>} title="Aggiornamenti" subtitle={'Versione '+installedVersion} rightText={hasUpdateAvailable?updateCheck?.release?.version:undefined} showDot={hasUpdateAvailable} onClick={() => navigateTo('updates')}/>}
             </div>
           </div>
-
-          {/* GESTIONE */}
-          <div className="space-y-1.5">
-            <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-              Gestione app
-            </h2>
+          <div className="space-y-1.5" data-settings-group="support">
+            <h2 className="px-1 text-xs font-semibold text-pal-muted dark:text-pal-lilac/85">Supporto</h2>
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-              <SettingsMenuRow
-                icon={<UserCircle2 className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-                title="Account e dati"
-                showDot={hasAccountAttention}
-                onClick={() => navigateTo('cloud', 'main', { accountSection: 'menu' })}
-              />
-              <SettingsMenuRow
-                icon={<BatteryCharging className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-                title="Prestazioni e batteria"
-                onClick={() => navigateTo('performance')}
-              />
-              <SettingsMenuRow
-                icon={<Database className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-                title="Archiviazione e cache"
-                onClick={() => navigateTo('dataPrivacy')}
-              />
-            </div>
-          </div>
-
-          {/* SUPPORTO */}
-          <div className="space-y-1.5">
-            <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-              Supporto
-            </h2>
-            <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-              {IS_MIGRATION_PREVIEW ? (
-                <p className="p-3 text-xs text-pal-muted dark:text-pal-lilac">Copia di migrazione: gli aggiornamenti sono disattivati. Non sostituisce FeedMiao.</p>
-              ) : <SettingsMenuRow
-                icon={<RefreshCw className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-                title="Aggiornamento app"
-                rightText={hasUpdateAvailable ? updateCheck?.release?.version : undefined}
-                showDot={hasUpdateAvailable}
-                onClick={() => navigateTo('updates')}
-              />}
-              <SettingsMenuRow icon={<Activity className="w-[19px] h-[19px]" strokeWidth={1.8}/>} title="Diagnostica avanzata" onClick={()=>navigateTo('diagnostics')}/>
-              <SettingsMenuRow
-                icon={<Info className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-                title="Informazioni e assistenza"
-                onClick={() => navigateTo('about')}
-              />
+              <SettingsMenuRow icon={<Activity className="w-5 h-5" strokeWidth={1.8}/>} title="Diagnostica avanzata" subtitle="Dati tecnici e contributo" onClick={() => navigateTo('diagnostics')}/>
+              <SettingsMenuRow icon={<Bug className="w-5 h-5" strokeWidth={1.8}/>} title="Segnala un bug" onClick={() => navigateTo('bugReport')}/>
+              <SettingsMenuRow icon={<Info className="w-5 h-5" strokeWidth={1.8}/>} title="Informazioni e privacy" onClick={() => navigateTo('about')}/>
             </div>
           </div>
           <p className="text-center text-xs text-pal-muted dark:text-pal-lilac/70">FeedMiao v{installedVersion}</p>

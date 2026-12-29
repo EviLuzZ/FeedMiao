@@ -15,9 +15,8 @@ export function LocalErrorLogView() {
       window.setTimeout(() => setCopiedId(current => current === id ? null : current), 2000);
     }
   };
-  return <details className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden">
-    <summary className="px-4 py-3 cursor-pointer text-sm font-semibold">Registro errori locale ({errorLogs.length})</summary>
-    <p className="px-4 text-xs text-pal-muted dark:text-pal-lilac/85">I log restano sul dispositivo. Controlla il contenuto prima di condividerlo.</p>
+  return <div>
+    <p className="px-4 pt-3 text-xs text-pal-muted dark:text-pal-lilac/85">I log restano sul dispositivo. Controlla il contenuto prima di condividerlo.</p>
     <div className="p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -106,5 +105,5 @@ export function LocalErrorLogView() {
               </div>
             )}
           </div>
-  </details>;
+  </div>;
 }

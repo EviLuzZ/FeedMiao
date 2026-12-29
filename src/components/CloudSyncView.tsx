@@ -75,7 +75,7 @@ function AccountHeader({
       >
         <ArrowLeft className="w-5 h-5" strokeWidth={2} />
       </button>
-      <h1 className="font-editorial text-[24px] sm:text-[28px] font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
+      <h1 className="font-editorial text-[24px] sm:text-[28px] font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist min-w-0 break-words">
         {title}
       </h1>
     </header>
@@ -1001,7 +1001,7 @@ export function CloudSyncView({
   return (
     <section className="max-w-2xl mx-auto space-y-5 pb-6">
       <AccountHeader
-        title="Account e dati"
+        title="Account e sincronizzazione"
         backLabel="Torna alle opzioni"
         onBack={onBack}
       />

@@ -1,3 +1,6 @@
+import { useBackHandler } from '../lib/backNavigation';
+import { FollowedToolbar } from './FollowedToolbar';
+import { summarizeFeedHealth } from '../lib/dashboardPrefs';
 import { FollowedSearch } from './FollowedSearch';
 import React, { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
@@ -15,7 +18,10 @@ import {
   Play,
   Plus,
   Search,
-  RefreshCw,
+  CheckCircle2,
+  Clock,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Trash2,
   X,
 } from 'lucide-react';
@@ -122,6 +128,12 @@ export function SitesView({
   const [editingFeedId, setEditingFeedId] = useState<string | null>(null);
   useEffect(()=>{ if(editingFeedId && expandedFeedId!==editingFeedId)setEditingFeedId(null); },[editingFeedId,expandedFeedId]);
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
+  useBackHandler(!addModalOpen && (creatingCategory || showDiscovery || expandedFeedId !== null), 50, () => {
+    if (creatingCategory) { setCreatingCategory(false); return true; }
+    if (showDiscovery) { setShowDiscovery(false); return true; }
+    if (expandedFeedId) { setExpandedFeedId(null); return true; }
+    return false;
+  });
 
   const existingUrlSet = useMemo(
     () => new Set(feeds.map((f) => f.url.toLowerCase().trim())),
@@ -251,27 +263,19 @@ export function SitesView({
     return ordered;
   }, [feeds, effectiveCategory, allCategories, normalizedListFilter]);
 
-  const allGroupsCollapsed =
-    groupedFeeds.length > 0 &&
-    groupedFeeds.every((g) => Boolean(collapsedCategories[g.category]));
+  const allGroupsCollapsed = groupedFeeds.length > 0 && groupedFeeds.every(g => collapsedCategories[g.category]);
+  const anyGroupsCollapsed = groupedFeeds.some(g => collapsedCategories[g.category]);
 
   const toggleGroupCollapsed = (category: string) => {
-    setCollapsedCategories((prev) => ({
-      ...prev,
-      [category]: !prev[category],
-    }));
+    if (normalizedListFilter) return;
+    setCollapsedCategories(prev => ({ ...prev, [category]: !prev[category] }));
   };
 
-  const toggleCollapseAll = () => {
-    if (allGroupsCollapsed) {
-      setCollapsedCategories({});
-    } else {
-      const next: Record<string, boolean> = {};
-      for (const g of groupedFeeds) {
-        next[g.category] = true;
-      }
-      setCollapsedCategories(next);
-    }
+  const setAllGroupsCollapsed = (collapsed: boolean) => {
+    setCollapsedCategories(prev => ({
+      ...prev,
+      ...Object.fromEntries(groupedFeeds.map(g => [g.category, collapsed])),
+    }));
   };
 
   const handleCreateCategory = (e: React.FormEvent) => {
@@ -402,13 +406,8 @@ export function SitesView({
     );
   };
 
-  const failedEnabledFeeds = useMemo(
-    () =>
-      feeds.filter(
-        (f) => f.enabled && feedStatuses[f.id] && !feedStatuses[f.id].ok
-      ),
-    [feeds, feedStatuses]
-  );
+  const health = useMemo(() => summarizeFeedHealth(feeds, feedStatuses), [feeds, feedStatuses]);
+  const failedEnabledFeeds = health.failing;
 
   const trimmedQuery = siteQuery.trim();
   const canTryManualAddress =
@@ -417,7 +416,7 @@ export function SitesView({
       (/[a-z0-9-]+\.[a-z]{2,}/i.test(trimmedQuery) && !/\s/.test(trimmedQuery)));
 
   return (
-    <section className="space-y-6 max-w-3xl mx-auto">
+    <section className="space-y-3 max-w-3xl mx-auto">
       {/* Header */}
       <div className="space-y-4">
         {onBack && !inHub && (
@@ -443,40 +442,27 @@ export function SitesView({
           </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2 min-w-0 w-full">
-            {feeds.length > 0 && <FollowedSearch value={listFilter} onChange={setListFilter}
+          <FollowedToolbar
+            search={feeds.length > 0 && <FollowedSearch value={listFilter} onChange={setListFilter}
               label="Filtra tra i tuoi siti salvati" placeholder="Cerca tra i siti…" />}
-            {onRetryAll && feeds.some(f => f.enabled) && (
-              <button type="button" onClick={onRetryAll} disabled={refreshing} aria-label="Aggiorna feed RSS" title="Aggiorna feed RSS"
-                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac">
-                <RefreshCw className={'w-4 h-4 ' + (refreshing ? 'animate-spin' : '')} aria-hidden="true" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setAddModalOpen(true)}
-              aria-label="Aggiungi sito"
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-xs font-semibold text-pal-mist dark:text-pal-dark-bg shadow-xs transition-colors whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Aggiungi sito</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setCreatingCategory((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-pal-lilac/30 dark:bg-pal-dark-card dark:hover:bg-pal-royal/60 border border-pal-lilac/85 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-mist transition-colors whitespace-nowrap"
-            >
-              <FolderPlus className="w-3.5 h-3.5" />
-              <span>Nuova categoria</span>
-            </button>
-            {inHub && <button type="button" aria-expanded={showDiscovery} onClick={() => setShowDiscovery(v => !v)}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac">
-              <Globe className="w-4 h-4" aria-hidden="true" /> Scopri siti
-            </button>}
-          </div>
+            refresh={{ label: 'Aggiorna feed RSS', onClick: () => onRetryAll?.(), disabled: !onRetryAll || !feeds.some(f => f.enabled), loading: refreshing }}
+            add={{ label: 'Aggiungi sito', onClick: () => setAddModalOpen(true) }}
+            actions={[
+              { label: 'Nuova categoria', icon: FolderPlus, onClick: () => setCreatingCategory(v => !v) },
+              ...(inHub ? [{ label: showDiscovery ? 'Chiudi scoperta siti' : 'Scopri siti', icon: Globe, onClick: () => setShowDiscovery(v => !v) }] : []),
+              ...(!normalizedListFilter && groupedFeeds.length > 1 && !allGroupsCollapsed ? [{ label: 'Comprimi tutte', icon: ChevronsDownUp, onClick: () => setAllGroupsCollapsed(true) }] : []),
+              ...(!normalizedListFilter && anyGroupsCollapsed ? [{ label: 'Espandi tutte', icon: ChevronsUpDown, onClick: () => setAllGroupsCollapsed(false) }] : []),
+            ]}
+          />
         </div>
       </div>
+
+      {health.totalEnabled > 0 && failedEnabledFeeds.length === 0 && (
+        <p role="status" className={'flex items-center gap-1.5 text-xs ' + (health.healthy === health.totalEnabled ? 'text-emerald-700 dark:text-emerald-400' : 'text-pal-muted dark:text-pal-lilac')}>
+          {health.healthy === health.totalEnabled ? <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" /> : <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />}
+          {health.healthy}/{health.totalEnabled} fonti verificate
+        </p>
+      )}
 
       {failedEnabledFeeds.length > 0 && (
         <SectionErrorBanner
@@ -802,7 +788,7 @@ export function SitesView({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActiveCategory(cat)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold whitespace-nowrap"
                 >
                   <span>{cat}</span>
                   <span className="font-mono tabular-nums opacity-80">
@@ -819,7 +805,7 @@ export function SitesView({
                     }}
                     aria-label={`Elimina categoria ${cat}`}
                     title="Elimina categoria vuota"
-                    className="pr-2 pl-0.5 py-2 opacity-75 hover:opacity-100 transition-opacity"
+                    className="min-h-[42px] min-w-[36px] flex items-center justify-center opacity-75 hover:opacity-100 transition-opacity"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -827,16 +813,6 @@ export function SitesView({
               </div>
             );
           })}
-        </div>
-      )}
-
-      {/* Collapse controls */}
-      {feeds.length > 8 && groupedFeeds.length > 1 && !normalizedListFilter && (
-        <div className="flex justify-end">
-          <button type="button" onClick={toggleCollapseAll}
-            className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-mist dark:hover:bg-white/[0.06] whitespace-nowrap transition-colors">
-            {allGroupsCollapsed ? 'Espandi tutte' : 'Comprimi tutte'}
-          </button>
         </div>
       )}
 
@@ -889,6 +865,7 @@ export function SitesView({
                   type="button"
                   onClick={() => toggleGroupCollapsed(group.category)}
                   aria-expanded={!isCollapsed}
+                  disabled={Boolean(normalizedListFilter)}
                   className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 bg-pal-mist/55 dark:bg-white/[0.03] hover:bg-pal-mist dark:hover:bg-white/[0.06] text-left transition-colors"
                 >
                   <div className="flex items-center gap-2 min-w-0">

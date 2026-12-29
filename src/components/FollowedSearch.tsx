@@ -1,5 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
+import { FOLLOWED_ICON_BUTTON } from './FollowedToolbar';
+import { useBackHandler } from '../lib/backNavigation';
 
 interface FollowedSearchProps {
   value: string;
@@ -20,6 +22,7 @@ export function FollowedSearch({ value, onChange, label, placeholder }: Followed
     setExpanded(false);
     button.current?.focus();
   };
+  useBackHandler(open, 80, () => { close(); return true; });
   return (
     <>
       <button
@@ -30,7 +33,7 @@ export function FollowedSearch({ value, onChange, label, placeholder }: Followed
         aria-expanded={open}
         aria-controls={id}
         onClick={() => open ? close() : setExpanded(true)}
-        className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 transition-colors"
+        className={FOLLOWED_ICON_BUTTON}
       >
         {open ? <X className="w-4 h-4" aria-hidden="true" /> : <Search className="w-4 h-4" aria-hidden="true" />}
       </button>

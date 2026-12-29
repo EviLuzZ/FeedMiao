@@ -1,9 +1,9 @@
+import { FollowedToolbar } from './FollowedToolbar';
 import { FollowedSearch } from './FollowedSearch';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   MoreVertical,
-  Plus,
   Download,
   ExternalLink,
   List,
@@ -582,7 +582,7 @@ export function TelegramView({
 
   // Main Telegram view: switcher between Canali list & Risultati tag
   return (
-    <section className="space-y-5 max-w-3xl mx-auto">
+    <section className="space-y-3 max-w-3xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         {showAppIcon && (
           <div className="flex items-center gap-3.5 min-w-0">
@@ -631,54 +631,19 @@ export function TelegramView({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 min-w-0 w-full">
-          {section === 'channels' && (
-            <FollowedSearch key="channels" value={channelSearch} onChange={setChannelSearch}
-              label="Cerca tra i canali Telegram" placeholder="Cerca canale…" />
-          )}
-          {section === 'tags' && tagMatchedEntries.length > 0 && (
-            <FollowedSearch key="tags" value={tagSearch} onChange={setTagSearch}
-              label="Cerca nei risultati dei tag" placeholder="Cerca nei risultati…" />
-          )}
-
-          <button
-            type="button"
-            onClick={onRefreshAll}
-            disabled={loading || activeChannels.length === 0}
-            aria-label="Aggiorna canali Telegram"
-            title="Aggiorna canali Telegram"
-            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setImportOpen(true)}
-            aria-label="Importa canali da Telegram"
-            title="Importa canali da Telegram"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 transition-colors whitespace-nowrap"
-          >
-            <Download className="w-4 h-4" />
-            <span>Importa</span>
-          </button>
-
-          <button type="button" onClick={() => { setChannelPrefill(''); setMode('add'); window.scrollTo({top: 0, behavior: 'auto'}); }} className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-pal-mist dark:text-pal-dark-bg text-xs font-semibold"><Plus className="w-4 h-4" /> Aggiungi canale</button>
-          <button
-            type="button"
-            onClick={() => setMode('manage')}
-            aria-label="Gestisci canali Telegram"
-            title="Gestisci canali, tag e notifiche"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 transition-colors whitespace-nowrap"
-          >
-            <Settings2 className="w-4 h-4" />
-            <span>Gestisci avvisi</span>
-          </button>
-          {!showAppIcon && lastUpdated && (
-            <span className="text-[11px] text-pal-muted dark:text-pal-lilac">Aggiornato {formatRelativeTimeIt(lastUpdated)}</span>
-          )}
-        </div>
+        <FollowedToolbar
+          search={section === 'channels' ?
+            <FollowedSearch key="channels" value={channelSearch} onChange={setChannelSearch} label="Cerca tra i canali Telegram" placeholder="Cerca canale…" /> :
+            (tagMatchedEntries.length > 0 || tagSearch.length > 0) && <FollowedSearch key="tags" value={tagSearch} onChange={setTagSearch} label="Cerca nei risultati dei tag" placeholder="Cerca nei risultati…" />}
+          refresh={{ label: 'Aggiorna canali Telegram', onClick: onRefreshAll, disabled: activeChannels.length === 0, loading }}
+          add={{ label: 'Aggiungi canale', onClick: () => { setChannelPrefill(''); setMode('add'); window.scrollTo({top: 0, behavior: 'auto'}); } }}
+          actions={[
+            { label: 'Importa canali', icon: Download, onClick: () => setImportOpen(true) },
+            { label: 'Gestisci avvisi', icon: Settings2, onClick: () => setMode('manage') },
+          ]}
+        />
       </div>
+      {!showAppIcon && lastUpdated && <p className="text-xs text-pal-muted dark:text-pal-lilac">Aggiornato {formatRelativeTimeIt(lastUpdated)}</p>}
 
       {failedActiveChannels.length > 0 && (
         <SectionErrorBanner

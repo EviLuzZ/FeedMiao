@@ -1,3 +1,4 @@
+import { FollowedToolbar } from './FollowedToolbar';
 import { FollowedSearch } from './FollowedSearch';
 import { useImageLoadingPolicy } from '../lib/performancePrefs';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
@@ -1702,7 +1703,7 @@ export function AmazonView({
 
   // --- Main Amazon List View ---
   return (
-    <section className="space-y-5 max-w-3xl mx-auto">
+    <section className="space-y-3 max-w-3xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         {showAppIcon && (
           <div className="flex items-center gap-3.5 min-w-0">
@@ -1735,39 +1736,11 @@ export function AmazonView({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 min-w-0 w-full">
-          {products.length > 0 && (
-            <FollowedSearch value={searchQuery} onChange={setSearchQuery}
-              label="Cerca tra i prodotti Amazon" placeholder="Cerca prodotto…" />
-          )}
-
-          {products.length > 0 && (
-            <button
-              type="button"
-              onClick={() => void onRefreshAll()}
-              disabled={checkingAll}
-              aria-label="Controlla tutti i prezzi Amazon"
-              title="Controlla tutti i prezzi"
-              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-royal/50 disabled:opacity-50 transition-colors"
-            >
-              <RefreshCw className={`w-4 h-4 ${checkingAll ? 'animate-spin' : ''}`} />
-            </button>
-          )}
-
-          {products.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setShowAddForm((v) => !v);
-                setAddError(null);
-              }}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold whitespace-nowrap transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Aggiungi prodotto</span>
-            </button>
-          )}
-        </div>
+        {products.length > 0 && <FollowedToolbar
+          search={<FollowedSearch value={searchQuery} onChange={setSearchQuery} label="Cerca tra i prodotti Amazon" placeholder="Cerca prodotto…" />}
+          refresh={{ label: 'Controlla tutti i prezzi Amazon', onClick: () => void onRefreshAll(), loading: checkingAll }}
+          add={{ label: 'Aggiungi prodotto', onClick: () => { setShowAddForm(v => !v); setAddError(null); } }}
+        />}
       </div>
 
       {/* Add form (always open on empty state, toggleable otherwise) */}

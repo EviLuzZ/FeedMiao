@@ -19,6 +19,7 @@ export class ResourceCache<T> {
     this.bytes -= entry.weight;
     this.entries.delete(key);
   }
+  delete(key:string) { this.remove(key); }
   peek(key:string):T|undefined {
     const entry=this.entries.get(key);
     if(!entry)return undefined;
@@ -72,6 +73,7 @@ export class SharedRequests<T> {
   private readonly cancelRunning:boolean;
   private readonly measured:boolean;
   constructor(concurrency=4,cancelRunning=true,measured=false){this.concurrency=Math.max(1,concurrency);this.cancelRunning=cancelRunning;this.measured=measured;}
+  has(key:string):boolean { return this.active.has(key); }
   run(key:string, task:(signal:AbortSignal)=>Promise<T>, signal?:AbortSignal):Promise<T> {
     if (signal?.aborted) return Promise.reject(abortError());
     let entry = this.active.get(key);

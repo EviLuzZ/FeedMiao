@@ -2,6 +2,9 @@ import { formatRetryAt } from '../lib/statusFormatting';
 import { FollowedToolbar } from './FollowedToolbar';
 import { FollowedSearch } from './FollowedSearch';
 import { useImageLoadingPolicy } from '../lib/performancePrefs';
+import { imageFailureCache } from '../lib/imageFailureCache';
+import { isNetworkOnline } from '../lib/networkAvailability';
+import { recordCoverOutcome } from '../lib/diagnosticCounters';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -134,7 +137,7 @@ function ProductThumb({
   url?: string;
   size?: 'md' | 'lg';
 }) {
-  const {autoLoad}=useImageLoadingPolicy();
+  const {autoLoad,network}=useImageLoadingPolicy();
   const [manual,setManual]=useState(false);
   const candidates = useMemo(
     () => getAmazonImageCandidates(src, asin, domain, url),
@@ -149,7 +152,14 @@ function ProductThumb({
   }, [candidatesKey]);
 
   const boxClass = size === 'lg' ? 'h-24 w-24 sm:h-28 sm:w-28 rounded-2xl' : 'h-16 w-16 rounded-xl';
-  const activeSrc = candidates[candidateIdx] || '';
+  const activeIdx=candidates.findIndex((url,idx)=>idx>=candidateIdx&&!imageFailureCache.isBlocked(url));
+  const activeSrc = activeIdx>=0?candidates[activeIdx]:'';
+  const blockedCandidate=candidates[candidateIdx]||'';
+  const suppressed=Boolean(blockedCandidate&&imageFailureCache.isBlocked(blockedCandidate));
+  useEffect(()=>{if(suppressed)recordCoverOutcome(blockedCandidate,'imageCooldown');},[suppressed,blockedCandidate]);
+  const retry=()=>{candidates.forEach(value=>imageFailureCache.retry(value));setCandidateIdx(0);setManual(true);};
+  const fail=()=>{imageFailureCache.failed(activeSrc,network.online&&isNetworkOnline());setCandidateIdx(activeIdx+1);};
+  if(!autoLoad&&!manual&&candidates.length) return <button type="button" onClick={e=>{e.preventDefault();e.stopPropagation();retry();}} aria-label={'Carica immagine: '+alt} className={boxClass+' shrink-0 rounded-xl bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-xs font-medium text-pal-royal dark:text-pal-amethyst'}>Carica</button>;
 
   if (!activeSrc) {
     return (
@@ -161,7 +171,6 @@ function ProductThumb({
     );
   }
 
-  if(!autoLoad&&!manual) return <button type="button" onClick={e=>{e.preventDefault();e.stopPropagation();setManual(true);}} aria-label={'Carica immagine: '+alt} className={boxClass+' shrink-0 rounded-xl bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-xs font-medium text-pal-royal dark:text-pal-amethyst'}>Carica</button>;
   return (
     <div
       className={`${boxClass} bg-white overflow-hidden shrink-0 border border-pal-lilac/60 dark:border-pal-amethyst/25 flex items-center justify-center p-1.5`}
@@ -170,16 +179,16 @@ function ProductThumb({
         key={activeSrc}
         src={activeSrc}
         alt={alt}
-        loading="lazy" decoding="async"
+        loading={manual?'eager':'lazy'} decoding="async"
         referrerPolicy="no-referrer"
         onLoad={(e) => {
           const img = e.currentTarget;
           // Skip Amazon's 1x1 transparent GIF placeholder returned for missing ASINs
           if (img.naturalWidth < 10 || img.naturalHeight < 10) {
-            setCandidateIdx((idx) => idx + 1);
-          }
+            fail();
+          } else imageFailureCache.retry(activeSrc);
         }}
-        onError={() => setCandidateIdx((idx) => idx + 1)}
+        onError={fail}
         className="w-full h-full object-contain"
       />
     </div>

@@ -1,3 +1,5 @@
+import { RequestBackoff, RequestFailure, BackoffError, annotateRetry, retryAtForError } from './src/lib/requestBackoff.ts';
+import { SharedRequests } from './src/lib/resourceBudget.ts';
 import { AMAZON_PRICE_SELECTORS, AMAZON_SPLIT_PRICE_SELECTORS, parseAmazonOfferPrice, parseAmazonSplitPrice } from './src/lib/amazonOfferPrice.ts';
 import {collectCoverCandidates,jsonLdCoverValues} from './src/lib/coverRecovery.ts';
 import express from 'express';
@@ -206,6 +208,9 @@ interface ServerFullArticle {
 
 const feedCache = new Map<string, FeedCacheEntry>();
 const inFlightFeeds = new Map<string, Promise<FeedCacheEntry>>();
+const sourceRequests = new SharedRequests<{text:string;finalUrl:string;contentType:string}>(4,false);
+const sourceBackoff = new RequestBackoff();
+const feedParseBackoff = new RequestBackoff();
 const ogImageCache = new Map<string, { urls: string[]; fetchedAt: number }>();
 const articleCache = new Map<string, { data: ServerFullArticle; fetchedAt: number }>();
 
@@ -219,6 +224,7 @@ interface ServerTelegramChannelResult {
   fetchedAt: number;
 }
 const telegramCache = new Map<string, ServerTelegramChannelResult>();
+const telegramRequests = new SharedRequests<ServerTelegramChannelResult>(3,false);
 
 const TELEGRAM_USERNAME_RE = /^[A-Za-z][A-Za-z0-9_]{3,31}$/;
 const TELEGRAM_FOLDER_CODE_RE = /^[A-Za-z0-9_-]{4,80}$/;
@@ -840,7 +846,8 @@ async function safeFetchText(
     }
 
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`Il sito ha risposto con stato HTTP ${response.status}.`);
+      const rawRetry=response.headers['retry-after'];
+      throw new RequestFailure(`Il sito ha risposto con stato HTTP ${response.status}.`,response.status,Array.isArray(rawRetry)?rawRetry[0]:rawRetry);
     }
 
     const rawCt = response.headers['content-type'];
@@ -852,6 +859,22 @@ async function safeFetchText(
   }
 
   throw new Error('Impossibile completare la richiesta.');
+}
+
+/** Shared, bounded upstream requests for RSS/YouTube and Telegram only.
+ * One cooldown per resource; manual refresh cannot bypass Retry-After. */
+function fetchSourceText(url: string, accept: string) {
+  const key=JSON.stringify([url.trim(),accept]);
+  return sourceRequests.run(key,async()=>{
+    sourceBackoff.assertReady(key);
+    try {
+      const result=await safeFetchText(url,accept);
+      sourceBackoff.success(key);
+      return result;
+    } catch(error) {
+      throw annotateRetry(error,sourceBackoff.failure(key,error));
+    }
+  });
 }
 
 // --- Sanitization & Content Extraction Helpers ---
@@ -1633,12 +1656,20 @@ async function fetchAndParseFeed(
   let pending = inFlightFeeds.get(cacheKey);
   if (!pending) {
     pending = (async () => {
-      const { text, finalUrl } = await safeFetchText(
+      feedParseBackoff.assertReady(cacheKey);
+      const { text, finalUrl } = await fetchSourceText(
         feedUrl,
         'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5'
       );
 
-      const parsed = await rssParser.parseString(text);
+      let parsed: Awaited<ReturnType<typeof rssParser.parseString>>;
+      try {
+        parsed = await rssParser.parseString(text);
+      } catch {
+        const error=new Error('Il feed RSS non contiene XML valido.');
+        throw annotateRetry(error,feedParseBackoff.failure(cacheKey,error));
+      }
+      feedParseBackoff.success(cacheKey);
       const resolvedSiteUrl =
         sanitizeHttpUrl(siteUrl) ||
         sanitizeHttpUrl(parsed.link) ||
@@ -2793,6 +2824,7 @@ async function startServer() {
       error?: string;
       validatedAt?: string;
       fromCache?: boolean;
+      retryAt?: string;
     }> = [];
 
     const results = await Promise.all(
@@ -2826,6 +2858,7 @@ async function startServer() {
             ok: false,
             count: 0,
             error: err instanceof Error ? err.message : 'Errore nel caricamento del feed.',
+            retryAt:retryAtForError(err),
           });
           return [] as ParsedArticle[];
         }
@@ -2851,7 +2884,7 @@ async function startServer() {
     });
 
     res.json({
-      articles: merged,
+      articles: merged.slice(0,400),
       feedStatuses,
       fetchedAt: new Date().toISOString(),
     });
@@ -2957,21 +2990,18 @@ async function startServer() {
     }
 
     try {
-      const previewUrl = `https://t.me/s/${username}`;
-      const { text } = await safeFetchText(
-        previewUrl,
-        'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5'
-      );
-      const parsed = parseTelegramChannelHtmlServer(text, username, category);
-      setBoundedCache(
-        telegramCache,
-        username,
-        parsed,
-        MAX_TELEGRAM_CACHE_ENTRIES,
-        TELEGRAM_CACHE_TTL_MS
-      );
+      const parsed=await telegramRequests.run(username,async()=>{
+        const previewUrl = `https://t.me/s/${username}`;
+        const { text } = await fetchSourceText(
+          previewUrl, 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5'
+        );
+        const result = parseTelegramChannelHtmlServer(text, username, category);
+        setBoundedCache(telegramCache,username,result,MAX_TELEGRAM_CACHE_ENTRIES,TELEGRAM_CACHE_TTL_MS);
+        return result;
+      });
       res.json({
         ...parsed,
+        articles: parsed.articles.map(art=>({...art,category})),
         fetchedAt: new Date(parsed.fetchedAt).toISOString(),
       });
     } catch (err) {
@@ -2979,7 +3009,9 @@ async function startServer() {
         err instanceof Error
           ? err.message
           : 'Impossibile caricare il canale Telegram.';
-      res.status(502).json({ error: message });
+      const retryAt=retryAtForError(err);
+      if(retryAt)res.setHeader('Retry-After',String(Math.max(1,Math.ceil((Date.parse(retryAt)-Date.now())/1000))));
+      res.status(err instanceof BackoffError ? 429 : 502).json({ error: message, retryAt, httpStatus:err instanceof RequestFailure?err.status:undefined });
     }
   });
 

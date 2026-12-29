@@ -51,6 +51,7 @@ public class BackgroundCheckJobService extends JobService {
     private static final String KEY_CONFIG_JSON = "config_json";
     private static final String KEY_SCHEDULE_SIG = "schedule_sig";
     private static final String KEY_NOTIFIED_KEYS = "notified_keys_json";
+    private static final String KEY_RETRY_JSON = "source_retry_json";
     private static final String KEY_ETAGS_JSON = "http_cache_headers_json";
     private static final String KEY_PENDING_NOTIFS = "pending_notifications_json";
     private static final String KEY_PENDING_AMAZON = "pending_amazon_updates_json";
@@ -335,7 +336,7 @@ public class BackgroundCheckJobService extends JobService {
         try {
             SharedPreferences prefs = context.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            prefs.edit().remove(KEY_ETAGS_JSON).apply();
+            prefs.edit().remove(KEY_ETAGS_JSON).remove(KEY_RETRY_JSON).apply();
         } catch (Exception ignored) {
             // Ignore
         }
@@ -692,6 +693,7 @@ public class BackgroundCheckJobService extends JobService {
         final long cycleStart = android.os.SystemClock.elapsedRealtime();
         int successfulChecks = 0;
         int failedChecks = 0;
+        int cooldownSkips = 0;
         // Load seen keys & HTTP cache headers (ETag / Last-Modified)
         JSONArray seenArr = readJsonArray(prefs.getString(KEY_NOTIFIED_KEYS, "[]"));
         LinkedHashSet<String> seenSet = new LinkedHashSet<>();
@@ -701,6 +703,7 @@ public class BackgroundCheckJobService extends JobService {
         }
         boolean wasSeeded = !seenSet.isEmpty();
 
+        JSONObject retries = readJsonObject(prefs.getString(KEY_RETRY_JSON, "{}"));
         JSONObject cacheHeaders = readJsonObject(prefs.getString(KEY_ETAGS_JSON, "{}"));
         JSONArray pendingNotifs = readJsonArray(prefs.getString(KEY_PENDING_NOTIFS, "[]"));
         JSONArray pendingAmazon = readJsonArray(prefs.getString(KEY_PENDING_AMAZON, "[]"));
@@ -723,6 +726,9 @@ public class BackgroundCheckJobService extends JobService {
                 String feedName = feed.optString("name", "").trim();
                 String feedCat = feed.optString("category", "").trim();
                 if (!FeedWidgetStore.isSafeHttpUrl(url)) continue;
+                String retryKey = SourceRetryPolicy.key(url);
+                if (SourceRetryPolicy.blocked(retries, retryKey, System.currentTimeMillis())) { cooldownSkips++; continue; }
+
 
                 JSONObject cond = cacheHeaders.optJSONObject(url);
                 String etag = !collectDigest && cond != null && cond.optBoolean("validatedRss", false) ? cond.optString("etag", "") : "";
@@ -734,11 +740,12 @@ public class BackgroundCheckJobService extends JobService {
                     etag,
                     lastMod
                 );
-                if (res.optBoolean("notModified", false)) {
+                if (res.optBoolean("notModified", false) && (!etag.isEmpty() || !lastMod.isEmpty())) {
+                    retries.remove(retryKey);
                     successfulChecks++;
                     continue; // 304 Not Modified -> 0 bytes downloaded, skip parsing!
                 }
-                if (!res.optBoolean("ok", false)) { failedChecks++; continue; }
+                if (!res.optBoolean("ok", false)) { SourceRetryPolicy.failure(retries, retryKey, res.optInt("status", 0), res.optString("retryAfter", ""), System.currentTimeMillis()); failedChecks++; continue; }
 
                 String xml = res.optString("text", "");
                 // A 200 response may be an HTML error page or malformed feed.
@@ -746,9 +753,11 @@ public class BackgroundCheckJobService extends JobService {
                 List<CandidateItem> items = xml.isEmpty() ? null : parseRssXml(xml, feedName, feedCat);
                 if (items == null) {
                     if (cacheHeaders.remove(url) != null) dirtyCache = true;
+                    SourceRetryPolicy.failure(retries, retryKey, 422, "", System.currentTimeMillis());
                     failedChecks++;
                     continue;
                 }
+                retries.remove(retryKey);
                 successfulChecks++;
                 String newEtag = res.optString("etag", "");
                 String newLastMod = res.optString("lastModified", "");
@@ -797,9 +806,12 @@ public class BackgroundCheckJobService extends JobService {
                 List<String> effectiveTags = new ArrayList<>(effectiveSet);
 
                 String url = "https://t.me/s/" + username;
+                String retryKey = SourceRetryPolicy.key(url);
+                if (SourceRetryPolicy.blocked(retries, retryKey, System.currentTimeMillis())) { cooldownSkips++; continue; }
+
                 JSONObject cond = cacheHeaders.optJSONObject(url);
-                String etag = !collectDigest && cond != null ? cond.optString("etag", "") : "";
-                String lastMod = !collectDigest && cond != null ? cond.optString("lastModified", "") : "";
+                String etag = !collectDigest && cond != null && cond.optBoolean("validatedTelegram", false) ? cond.optString("etag", "") : "";
+                String lastMod = !collectDigest && cond != null && cond.optBoolean("validatedTelegram", false) ? cond.optString("lastModified", "") : "";
 
                 JSONObject res = MainActivity.performConditionalFetch(
                     url,
@@ -807,24 +819,31 @@ public class BackgroundCheckJobService extends JobService {
                     etag,
                     lastMod
                 );
-                if (res.optBoolean("notModified", false)) {
+                if (res.optBoolean("notModified", false) && (!etag.isEmpty() || !lastMod.isEmpty())) {
+                    retries.remove(retryKey);
                     successfulChecks++;
                     continue;
                 }
-                if (!res.optBoolean("ok", false)) { failedChecks++; continue; }
-
-                String newEtag = res.optString("etag", "");
-                String newLastMod = res.optString("lastModified", "");
-                if (!newEtag.isEmpty() || !newLastMod.isEmpty()) {
-                    putCacheHeader(cacheHeaders, url, newEtag, newLastMod);
-                    dirtyCache = true;
-                }
+                if (!res.optBoolean("ok", false)) { SourceRetryPolicy.failure(retries, retryKey, res.optInt("status", 0), res.optString("retryAfter", ""), System.currentTimeMillis()); failedChecks++; continue; }
 
                 String html = res.optString("text", "");
-                if (html.isEmpty()) { failedChecks++; continue; }
-                successfulChecks++;
-
+                // An HTML challenge or generic Telegram landing page must not validate the cache.
+                if (!TG_TITLE_RE.matcher(html).find() && !TG_MESSAGE_SPLIT_RE.matcher(html).find()) {
+                    if (cacheHeaders.remove(url) != null) dirtyCache = true;
+                    SourceRetryPolicy.failure(retries, retryKey, 422, "", System.currentTimeMillis());
+                    failedChecks++;
+                    continue;
+                }
                 List<CandidateItem> posts = parseTelegramHtml(html, username, chName, chCat);
+                retries.remove(retryKey);
+                successfulChecks++;
+                String newEtag = res.optString("etag", "");
+                String newLastMod = res.optString("lastModified", "");
+                if (url.equals(res.optString("finalUrl", "")) && (!newEtag.isEmpty() || !newLastMod.isEmpty())) {
+                    putCacheHeader(cacheHeaders, url, newEtag, newLastMod);
+                    try { cacheHeaders.getJSONObject(url).put("validatedTelegram", true); } catch (Exception ignored) {}
+                    dirtyCache = true;
+                } else if (cacheHeaders.remove(url) != null) dirtyCache = true;
                 if (collectDigest) digestCandidates.addAll(posts);
                 if (!tgTagWork || effectiveTags.isEmpty()) continue;
                 for (CandidateItem post : posts) {
@@ -879,6 +898,9 @@ public class BackgroundCheckJobService extends JobService {
                 double prevPrice = storedPrevPrice > 0 ? storedPrevPrice : cfgPrevPrice;
 
                 if (prodId.isEmpty() || !FeedWidgetStore.isSafeHttpUrl(url)) continue;
+                String retryKey = SourceRetryPolicy.key(url);
+                if (SourceRetryPolicy.blocked(retries, retryKey, System.currentTimeMillis())) { cooldownSkips++; continue; }
+
 
                 JSONObject res = MainActivity.performConditionalFetch(
                     url,
@@ -886,9 +908,9 @@ public class BackgroundCheckJobService extends JobService {
                     "",
                     ""
                 );
-                if (!res.optBoolean("ok", false)) { failedChecks++; continue; }
+                if (!res.optBoolean("ok", false)) { SourceRetryPolicy.failure(retries, retryKey, res.optInt("status", 0), res.optString("retryAfter", ""), System.currentTimeMillis()); failedChecks++; continue; }
                 String html = res.optString("text", "");
-                if (html.isEmpty()) { failedChecks++; continue; }
+                if (html.isEmpty()) { SourceRetryPolicy.failure(retries, retryKey, 422, "", System.currentTimeMillis()); failedChecks++; continue; }
 
                 String lowerHead = html.substring(0, Math.min(html.length(), 40000)).toLowerCase(Locale.ROOT);
                 if (
@@ -898,13 +920,15 @@ public class BackgroundCheckJobService extends JobService {
                         && !html.contains("productTitle")
                         && !html.contains("corePrice")
                 ) {
+                    SourceRetryPolicy.failure(retries, retryKey, 403, "", System.currentTimeMillis());
                     failedChecks++;
                     break; // Stop immediately on anti-bot challenge to avoid draining battery or escalating blocks
                 }
 
-                if (extractAmazonTitle(html).isEmpty()) { failedChecks++; continue; }
+                if (extractAmazonTitle(html).isEmpty()) { SourceRetryPolicy.failure(retries, retryKey, 422, "", System.currentTimeMillis()); failedChecks++; continue; }
                 double newPrice = extractAmazonPrice(html);
-                if (newPrice <= 0) { failedChecks++; continue; }
+                if (newPrice <= 0) { SourceRetryPolicy.failure(retries, retryKey, 422, "", System.currentTimeMillis()); failedChecks++; continue; }
+                retries.remove(retryKey);
                 successfulChecks++;
 
                 String parsedTitle = extractAmazonTitle(html);
@@ -993,6 +1017,8 @@ public class BackgroundCheckJobService extends JobService {
             trimCacheHeaders(cacheHeaders);
             editor.putString(KEY_ETAGS_JSON, cacheHeaders.toString());
         }
+        SourceRetryPolicy.trim(retries, System.currentTimeMillis());
+        editor.putString(KEY_RETRY_JSON, retries.toString());
         if (dirtyAmazonPrices) {
             editor.putString(KEY_AMAZON_PRICES_JSON, lastAmazonPrices.toString());
         }
@@ -1012,10 +1038,10 @@ public class BackgroundCheckJobService extends JobService {
         editor.putInt(KEY_LAST_BG_SUCCESS_COUNT, successfulChecks);
         editor.putInt(KEY_LAST_BG_FAILURE_COUNT, failedChecks);
         if (successfulChecks > 0) editor.putLong(KEY_LAST_BG_SUCCESS_MS, System.currentTimeMillis());
-        editor.putString(KEY_LAST_BG_REASON, sForegroundActive ? "foreground_resumed" : "");
+        editor.putString(KEY_LAST_BG_REASON, sForegroundActive ? "foreground_resumed" : cooldownSkips > 0 ? "source_cooldown" : "");
         editor.putString(KEY_LAST_BG_STATUS, sForegroundActive ? "interrupted"
             : failedChecks > 0 ? (successfulChecks > 0 ? "partial" : "error")
-            : successfulChecks > 0 ? "ok" : "no_work");
+            : successfulChecks > 0 ? (cooldownSkips > 0 ? "partial" : "ok") : "no_work");
         editor.apply();
 
         // Dispatch up to 3 watch-friendly notifications per cycle

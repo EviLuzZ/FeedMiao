@@ -21,7 +21,7 @@ import {
   type TelegramChannel,
   type TelegramChannelStatus,
 } from '../lib/telegram';
-import { formatFriendlyError } from '../lib/statusFormatting';
+import { formatFriendlyError, formatRetryAt } from '../lib/statusFormatting';
 import {
   formatRelativeTimeIt,
   isSafeHttpUrl,
@@ -657,7 +657,7 @@ export function TelegramView({
               ? formatFriendlyError(
                   statuses[failedActiveChannels[0].id]?.error,
                   'Canale temporaneamente non raggiungibile.'
-                )
+                ) + (formatRetryAt(statuses[failedActiveChannels[0].id]?.retryAt) ? ' Riprova da '+formatRetryAt(statuses[failedActiveChannels[0].id]?.retryAt)+'.' : '')
               : 'Gli ultimi messaggi salvati restano disponibili qui sotto.'
           }
           onRetry={onRefreshAll}
@@ -796,7 +796,7 @@ export function TelegramView({
                           <span className="ml-1.5">· In pausa</span>
                         ) : st && !st.ok ? (
                           <span className="ml-1.5 font-medium text-pal-royal dark:text-pal-lilac">
-                            · Non raggiungibile
+                            · {formatRetryAt(st.retryAt) ? 'In attesa' : 'Non raggiungibile'}
                           </span>
                         ) : null}
                       </p>

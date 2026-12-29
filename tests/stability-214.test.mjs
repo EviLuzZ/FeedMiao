@@ -17,7 +17,8 @@ test('backoff respects Retry-After, isolates targets, grows after failure and re
   now++;guard.assertReady('a');guard.success('a');
   guard.failure('a',new RequestFailure('HTTP 503',503));now+=60000;guard.assertReady('a');
   guard.failure('b',new RequestFailure('HTTP 403',403));assert.throws(()=>guard.assertReady('b'),{name:'BackoffError'});
-  guard.failure('c',new RequestFailure('HTTP 404',404));guard.assertReady('c');
+  guard.failure('c',new RequestFailure('HTTP 404',404));assert.throws(()=>guard.assertReady('c'),{name:'BackoffError'});
+  now+=300000;guard.assertReady('c');
   guard.failure('d',new DOMException('cancelled','AbortError'));guard.assertReady('d');
   assert.equal(retryAfterMs('Thu, 01 Jan 1970 00:01:00 GMT',0),60000);
   assert.equal(retryAfterMs('invalid',0),0);

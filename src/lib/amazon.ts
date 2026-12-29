@@ -1,7 +1,8 @@
+import { assertNetworkOnline } from './networkAvailability';
 import { AMAZON_PRICE_SELECTORS, AMAZON_SPLIT_PRICE_SELECTORS, parseAmazonOfferPrice, parseAmazonSplitPrice } from './amazonOfferPrice';
 import { diagnosticFetch } from './diagnosticCounters';
 import {SharedRequests} from './resourceBudget';
-import {RequestFailure,RequestBackoff} from './requestBackoff';
+import {RequestFailure,RequestBackoff,annotateRetry,retryAtForError} from './requestBackoff';
 import { isSafeHttpUrl } from '../types/feed';
 import { API_BASE_URL, apiUrl } from './api';
 import { hasNativeAndroidFetcher, nativeFetchText } from './clientRss';
@@ -53,6 +54,7 @@ export interface AmazonFetchResult {
   captcha?: AmazonCaptchaInfo;
   error?: string;
   fetchedAt: string;
+  retryAt?: string;
 }
 
 export interface AmazonProductStatus {
@@ -61,6 +63,7 @@ export interface AmazonProductStatus {
   ok?: boolean;
   blocked?: boolean;
   error?: string;
+  retryAt?: string;
 }
 
 export interface AmazonPriceStats {
@@ -842,13 +845,17 @@ export function fetchAmazonProduct(rawUrl:string,options?:{forceRefresh?:boolean
   const asin=extractAmazonAsin(normalizedUrl);
   const key=asin?canonicalDomain(new URL(normalizedUrl).hostname)+':'+asin:normalizedUrl;
   return productRequests.run(key,async signal=>{
+    assertNetworkOnline();
     productBackoff.assertReady(key);
     try{
       const result=await fetchAmazonProductUnshared(normalizedUrl,{...options,signal});
       if (result.ok && result.price !== null) productBackoff.success(key);
-      else productBackoff.failure(key, new Error(result.blocked ? 'Verifica di sicurezza Amazon' : 'Prezzo non leggibile'));
+      else {
+        const until=productBackoff.failure(key, new Error(result.blocked ? 'Verifica di sicurezza Amazon' : 'Prezzo non leggibile'));
+        if(until!==undefined)result.retryAt=new Date(until).toISOString();
+      }
       return result;
-    }catch(error){productBackoff.failure(key,error);throw error;}
+    }catch(error){if(retryAtForError(error))throw error;throw annotateRetry(error,productBackoff.failure(key,error));}
   },options?.signal);
 }
 async function fetchAmazonProductUnshared(normalizedUrl:string,options?:{forceRefresh?:boolean;signal?:AbortSignal}):Promise<AmazonFetchResult>{

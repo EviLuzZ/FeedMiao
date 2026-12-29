@@ -1,3 +1,5 @@
+import { assertNetworkOnline } from './networkAvailability';
+import { RequestBackoff, RequestFailure, annotateRetry } from './requestBackoff';
 import { diagnosticFetch } from './diagnosticCounters';
 import {SharedRequests} from './resourceBudget';
 import { isSafeHttpUrl, type Article } from '../types/feed';
@@ -35,6 +37,7 @@ export interface TelegramChannelStatus {
   count: number;
   error?: string;
   fetchedAt?: string;
+  retryAt?: string;
 }
 
 export interface TelegramImportCandidate {
@@ -520,11 +523,25 @@ function parseTelegramHtmlInBrowser(
 }
 
 const channelRequests=new SharedRequests<TelegramChannelFetchResult>(3, true, true);
+const channelBackoff=new RequestBackoff();
 export function fetchTelegramChannel(rawChannel:string,options?:{forceRefresh?:boolean;category?:string;signal?:AbortSignal}):Promise<TelegramChannelFetchResult>{
   const username=normalizeTelegramUsername(rawChannel);
   if(!username)return Promise.reject(new Error('Inserisci un nome canale o link Telegram pubblico valido.'));
   const category=options?.category||'Telegram';
-  return channelRequests.run(JSON.stringify([username.toLowerCase(),category]),signal=>fetchTelegramChannelUnshared(username,{...options,signal}),options?.signal);
+  const key=username.toLowerCase();
+  return channelRequests.run(JSON.stringify([key,category]),async signal=>{
+    assertNetworkOnline();
+    channelBackoff.assertReady(key);
+    try {
+      const result=await fetchTelegramChannelUnshared(username,{...options,signal});
+      channelBackoff.success(key);
+      return result;
+    } catch(error) {
+      // If the native or server transport already supplied a deadline, preserve it.
+      if(error instanceof Error && 'retryAt' in error) throw error;
+      throw annotateRetry(error,channelBackoff.failure(key,error));
+    }
+  },options?.signal);
 }
 async function fetchTelegramChannelUnshared(username:string,options?:{forceRefresh?:boolean;category?:string;signal?:AbortSignal}):Promise<TelegramChannelFetchResult>{
   const category = options?.category || 'Telegram';
@@ -556,6 +573,7 @@ async function fetchTelegramChannelUnshared(username:string,options?:{forceRefre
   }
 
   const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  if (!res.ok&&!contentType.includes('application/json')) throw new RequestFailure('HTTP '+res.status,res.status,res.headers.get('Retry-After')||undefined);
   if (!contentType.includes('application/json')) {
     if (hasNativeAndroidFetcher()) {
       const { text } = await nativeFetchText(
@@ -569,10 +587,16 @@ async function fetchTelegramChannelUnshared(username:string,options?:{forceRefre
 
   const data = (await res.json()) as Partial<TelegramChannelFetchResult> & {
     error?: string;
+    httpStatus?: number;
+    retryAt?: string;
   };
   if (!res.ok) {
-    throw new Error(data.error || 'Impossibile caricare il canale Telegram.');
+    const upstream = typeof data.httpStatus==='number' && data.httpStatus>=400 && data.httpStatus<=599 ? data.httpStatus : res.status;
+    const failure=new RequestFailure(data.error || 'HTTP '+upstream,upstream,res.headers.get('Retry-After')||undefined);
+    // Keep service-level Retry-After even if upstream was rate limited.
+    throw failure;
   }
+  if(!Array.isArray(data.articles)||typeof data.fetchedAt!=='string'||!Number.isFinite(Date.parse(data.fetchedAt)))throw new Error('Risposta JSON Telegram non valida.');
 
   return {
     username: data.username || username,

@@ -1,9 +1,11 @@
+import { isNetworkOnline, OfflineError, createForegroundRefreshScheduler } from './lib/networkAvailability';
+import { advanceVerifiedTimestamp } from './lib/statusFormatting';
 import {usePersonalPalettes,savePersonalPalettes} from './lib/customPalettes';
 import type {CloudPreferencesPayload} from './lib/cloudSync';
 import { isAmazonObservationCurrent, isAmazonRefreshTargetCurrent } from './lib/amazonRefreshGuard';
 import {loadFeedView,saveFeedView,orderFeedClusters,type FeedOrder} from './lib/feedViewPrefs';
 import { useAmazonProductsState } from './hooks/useAmazonProductsState';
-import { BackoffError } from './lib/requestBackoff';
+import { BackoffError, retryAtForError } from './lib/requestBackoff';
 import { beginMeasuredRefresh, recordDiagnosticError } from './lib/diagnosticCounters';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -554,10 +556,14 @@ export default function App() {
     [youtubeFeeds]
   );
 
-  const enabledFeeds = useMemo(
-    () => library.feeds.filter((f) => f.enabled && !isYouTubeFeed(f)),
-    [library.feeds]
-  );
+  const enabledFeeds = useMemo(() => rssFollowedFeeds.filter(f => f.enabled), [rssFollowedFeeds]);
+  const subscribedRssIds = useMemo(() => new Set(rssFollowedFeeds.map(f=>f.id)), [rssFollowedFeeds]);
+
+  // Pausing hides a feed but must not delete its offline archive. Remove only actually unfollowed sources.
+  useEffect(() => {
+    const { merged } = mergeArticlesWithArchive(articlesRef.current, [], subscribedRssIds);
+    if (merged !== articlesRef.current) { articlesRef.current = merged; setArticles(merged); saveArchivedArticles(merged); }
+  }, [subscribedRssIds]);
 
   const enabledTelegramChannels = useMemo(
     () => telegramChannels.filter((c) => c.enabled),
@@ -576,7 +582,7 @@ export default function App() {
   const enabledFeedsSignature = useMemo(
     () =>
       enabledFeeds
-        .map((f) => `${f.id}|${f.url}|${f.name}|${f.category}`)
+        .map((f) => JSON.stringify([f.id,f.url,f.name,f.category,f.siteUrl,f.faviconUrl]))
         .sort()
         .join(';;'),
     [enabledFeeds]
@@ -698,8 +704,6 @@ export default function App() {
 
       if (enabledFeeds.length === 0) {
         fetchAbortRef.current = null;
-        setArticles([]);
-        saveArchivedArticles([]);
         setFeedStatuses({});
         setLoadingFeeds(false);
         setFetchError(null);
@@ -731,11 +735,10 @@ export default function App() {
         if (requestSeq !== fetchSeqRef.current) return;
 
         const incoming = Array.isArray(data.articles) ? data.articles : [];
-        const enabledIds = new Set(enabledFeeds.map((f) => f.id));
         const { merged, newlyAdded } = mergeArticlesWithArchive(
           articlesRef.current,
           incoming,
-          enabledIds
+          subscribedRssIds
         );
 
         if(merged!==articlesRef.current){
@@ -745,7 +748,7 @@ export default function App() {
         }
 
         if (newlyAdded.length > 0 || !hasSeededKeysRef.current) {
-          processTagNotifications(hasSeededKeysRef.current ? newlyAdded : merged);
+          processTagNotifications(hasSeededKeysRef.current ? newlyAdded : merged.filter(a=>enabledFeeds.some(f=>f.id===a.feedId)));
         }
 
         const nowIso = data.fetchedAt || new Date().toISOString();
@@ -809,7 +812,7 @@ export default function App() {
         }
       }
     },
-    [enabledFeeds, enabledFeedsSignature, processTagNotifications]
+    [enabledFeeds, enabledFeedsSignature, processTagNotifications, subscribedRssIds]
   );
 
   const handleEditFeed = useCallback((original: FeedSource, edit: FeedEdit) => {
@@ -888,6 +891,7 @@ export default function App() {
               channelId: ch.id,
               ok: false,
               count: 0,
+              retryAt:retryAtForError(err),
               error:
                 err instanceof Error && err.message
                   ? err.message
@@ -902,9 +906,8 @@ export default function App() {
       if (telegramRequestRef.current !== request) return;
       telegramRequestRef.current = null;
       setTelegramStatuses((prev) => ({ ...prev, ...nextStatuses }));
-      if (Object.values(nextStatuses).some((st) => st.ok)) {
-        setTelegramLastUpdated(new Date().toISOString());
-      }
+      const latest=Object.values(nextStatuses).filter(st=>st.ok&&st.fetchedAt&&Number.isFinite(Date.parse(st.fetchedAt))).map(st=>st.fetchedAt!).sort().at(-1);
+      if (latest) setTelegramLastUpdated(prev=>advanceVerifiedTimestamp(prev,latest));
       if (Object.keys(postsMap).length > 0) {
         const current=telegramPostsRef.current;
         let nextPosts=current;
@@ -1094,7 +1097,7 @@ export default function App() {
       }
       setAmazonStatuses((prev) => ({
         ...prev,
-        [productId]: { productId, checking: false, ok: result.price !== null,
+        [productId]: { productId, checking: false, ok: result.price !== null, retryAt:result.retryAt,
           error: result.price === null ? 'Prezzo momentaneamente non leggibile su questa pagina.' : undefined },
       }));
       return result.price !== null;
@@ -1155,6 +1158,7 @@ export default function App() {
               checking: false,
               ok: false,
               blocked: result.blocked,
+              retryAt: result.retryAt,
               error: result.error,
             },
           }));
@@ -1172,9 +1176,9 @@ export default function App() {
           err instanceof Error
             ? err.message
             : 'Impossibile controllare il prezzo Amazon.';
-        if (err instanceof BackoffError) {
+        if (err instanceof BackoffError || err instanceof OfflineError) {
           discarded = true;
-          setAmazonStatuses(prev => ({ ...prev, [productId]: { productId, checking: false, ok: false, error: msg } }));
+          setAmazonStatuses(prev => ({ ...prev, [productId]: { productId, checking: false, ok: false, error: msg, retryAt:retryAtForError(err) } }));
           return null;
         }
         setAmazonProducts((prev) => {
@@ -1204,7 +1208,7 @@ export default function App() {
       const targets = amazonProductsRef.current.filter((p) => p.enabled);
       if (targets.length === 0 || amazonCheckingRef.current) return;
       amazonCheckingRef.current = true;
-      lastAmazonRefreshMsRef.current = Date.now();
+      if (isNetworkOnline()) lastAmazonRefreshMsRef.current = Date.now();
       setCheckingAmazonAll(true);
       const finishMeasurement=beginMeasuredRefresh('amazon');
       let ok=0, failed=0;
@@ -1246,44 +1250,26 @@ export default function App() {
       }
       if (enabledYouTubeCount) void refreshYouTube(false);
     };
-    let timer:number|undefined;
-    const schedule=()=>{
-      if(timer!==undefined)window.clearTimeout(timer);
-      timer=undefined;
-      if(document.visibilityState!=='visible')return;
-      const elapsed=Date.now()-lastForegroundRefreshRef.current;
-      timer=window.setTimeout(tick,Math.max(500,intervalMs-elapsed));
-    };
     const checkAmazon=()=>{
       const now=Date.now();
       if(amazonProductsRef.current.some(p=>p.enabled)&&
         (!lastAmazonRefreshMsRef.current||now-lastAmazonRefreshMsRef.current>=Math.max(intervalMs,30*60_000)))
         void refreshAllAmazonProducts(true);
     };
-    function tick(){
-      if(document.visibilityState!=='visible')return;
-      // A manual refresh after this timer was scheduled must not trigger another cycle.
-      if(Date.now()-lastForegroundRefreshRef.current>=intervalMs){
-        if(navigator.onLine!==false)refreshNews();
-        else lastForegroundRefreshRef.current=Date.now();
-      }
-      if(navigator.onLine!==false)checkAmazon();
-      schedule();
-    }
-    const handleVisibility=()=>{
-      if(document.visibilityState==='visible'){
-        if(navigator.onLine!==false){
-          if(Date.now()-lastForegroundRefreshRef.current>=intervalMs)refreshNews();
-          checkAmazon();
-        }
-      }
-      schedule();
-    };
-    schedule();
-    document.addEventListener('visibilitychange',handleVisibility);
+    const scheduler=createForegroundRefreshScheduler({
+      intervalMs,now:Date.now,lastAttempt:()=>lastForegroundRefreshRef.current,
+      visible:()=>document.visibilityState==='visible',online:isNetworkOnline,
+      refresh:refreshNews,checkAmazon,setTimer:(callback,delay)=>setTimeout(callback,delay),clearTimer:clearTimeout,
+    });
+    scheduler.start();
+    document.addEventListener('visibilitychange',scheduler.visibility);
+    window.addEventListener('offline',scheduler.offline);
+    window.addEventListener('online',scheduler.online);
     return()=>{
-      if(timer!==undefined)window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange',handleVisibility);
+      scheduler.stop();
+      document.removeEventListener('visibilitychange',scheduler.visibility);
+      window.removeEventListener('offline',scheduler.offline);
+      window.removeEventListener('online',scheduler.online);
     };
 
   }, [
@@ -1318,9 +1304,9 @@ export default function App() {
   // Keep Android home screen widget updated without wiping cached items during cold-start loading
   useEffect(() => {
     if (articles.length > 0 || enabledFeeds.length === 0) {
-      syncNativeWidget(articles, rssFollowedFeeds);
+      syncNativeWidget(articles.filter(a=>enabledFeeds.some(f=>f.id===a.feedId)), rssFollowedFeeds);
     }
-  }, [articles, enabledFeeds.length, rssFollowedFeeds]);
+  }, [articles, enabledFeeds, rssFollowedFeeds]);
 
   useEffect(()=>{
     const cfg=readWidgetConfig('default');
@@ -1856,7 +1842,7 @@ export default function App() {
   }, []);
 
   const handleRefreshFeeds = useCallback(() => {
-    lastForegroundRefreshRef.current = Date.now();
+    if (isNetworkOnline()) lastForegroundRefreshRef.current = Date.now();
     if (enabledFeeds.length) void fetchAllFeeds(true);
     if (telegramChannelsRef.current.some(c=>c.enabled)) void fetchTelegramChannels(true);
     if (enabledYouTubeCount) void refreshYouTube(true);

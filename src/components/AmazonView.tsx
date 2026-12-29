@@ -1,3 +1,4 @@
+import { FollowedSearch } from './FollowedSearch';
 import { useImageLoadingPolicy } from '../lib/performancePrefs';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import {
@@ -9,7 +10,6 @@ import {
   MoreVertical,
   Plus,
   RefreshCw,
-  Search,
   ShieldCheck,
   ShoppingBag,
   Target,
@@ -1704,53 +1704,41 @@ export function AmazonView({
   return (
     <section className="space-y-5 max-w-3xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5 min-w-0">
-          {showAppIcon && (
-            <AppIcon
-              width={46}
-              height={46}
-              className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"
-            />
-          )}
-          <div className="min-w-0">
-            <p className="text-xs font-medium leading-4 text-pal-muted dark:text-pal-lilac truncate">
-              <span className="font-mono tabular-nums">
-                {products.length}{' '}
-                {products.length === 1 ? 'articolo seguito' : 'articoli seguiti'}
-              </span>
-              {droppedCount > 0 && (
-                <>
-                  <span aria-hidden="true" className="mx-2">
-                    ·
-                  </span>
-                  <span className="text-emerald-700 dark:text-emerald-400 font-semibold font-mono tabular-nums">
-                    {droppedCount} in calo
-                  </span>
-                </>
-              )}
-            </p>
-            <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
-              Amazon
-            </h1>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          {products.length > 0 && (
-            <div className="relative basis-full sm:basis-auto sm:flex-1 min-w-0">
-              <Search
-                className="w-4 h-4 text-pal-amethyst absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
+        {showAppIcon && (
+          <div className="flex items-center gap-3.5 min-w-0">
+              <AppIcon
+                width={46}
+                height={46}
+                className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"
               />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cerca prodotto…"
-                aria-label="Cerca tra i prodotti Amazon"
-                className="w-full h-10 pl-9 pr-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
-              />
+            <div className="min-w-0">
+              <p className="text-xs font-medium leading-4 text-pal-muted dark:text-pal-lilac truncate">
+                <span className="font-mono tabular-nums">
+                  {products.length}{' '}
+                  {products.length === 1 ? 'articolo seguito' : 'articoli seguiti'}
+                </span>
+                {droppedCount > 0 && (
+                  <>
+                    <span aria-hidden="true" className="mx-2">
+                      ·
+                    </span>
+                    <span className="text-emerald-700 dark:text-emerald-400 font-semibold font-mono tabular-nums">
+                      {droppedCount} in calo
+                    </span>
+                  </>
+                )}
+              </p>
+              <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
+                Amazon
+              </h1>
             </div>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2 min-w-0 w-full">
+          {products.length > 0 && (
+            <FollowedSearch value={searchQuery} onChange={setSearchQuery}
+              label="Cerca tra i prodotti Amazon" placeholder="Cerca prodotto…" />
           )}
 
           {products.length > 0 && (

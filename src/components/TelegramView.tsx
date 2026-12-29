@@ -1,3 +1,4 @@
+import { FollowedSearch } from './FollowedSearch';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -583,86 +584,61 @@ export function TelegramView({
   return (
     <section className="space-y-5 max-w-3xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5 min-w-0">
-          {showAppIcon && (
-            <AppIcon
-              width={46}
-              height={46}
-              className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"
-            />
-          )}
-          <div className="min-w-0">
-            <p className="text-xs font-medium leading-4 text-pal-muted dark:text-pal-lilac truncate">
-              <span className="font-mono tabular-nums">
-                {activeChannels.length}{' '}
-                {activeChannels.length === 1 ? 'canale attivo' : 'canali attivi'}
-              </span>
-              {channels.length > activeChannels.length && (
-                <>
-                  <span aria-hidden="true" className="mx-1.5">
-                    su
-                  </span>
-                  <span className="font-mono tabular-nums">{channels.length}</span>
-                </>
-              )}
-              {allConfiguredTags.length > 0 && (
-                <>
-                  <span aria-hidden="true" className="mx-2">
-                    ·
-                  </span>
-                  <span className="font-mono tabular-nums">
-                    {allConfiguredTags.length} tag
-                  </span>
-                </>
-              )}
-              {lastUpdated && (
-                <>
-                  <span aria-hidden="true" className="mx-2">
-                    ·
-                  </span>
-                  <span>Aggiornato {formatRelativeTimeIt(lastUpdated)}</span>
-                </>
-              )}
-            </p>
-            <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
-              Telegram
-            </h1>
+        {showAppIcon && (
+          <div className="flex items-center gap-3.5 min-w-0">
+              <AppIcon
+                width={46}
+                height={46}
+                className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl shadow-xs shrink-0 select-none"
+              />
+            <div className="min-w-0">
+              <p className="text-xs font-medium leading-4 text-pal-muted dark:text-pal-lilac truncate">
+                <span className="font-mono tabular-nums">
+                  {activeChannels.length}{' '}
+                  {activeChannels.length === 1 ? 'canale attivo' : 'canali attivi'}
+                </span>
+                {channels.length > activeChannels.length && (
+                  <>
+                    <span aria-hidden="true" className="mx-1.5">
+                      su
+                    </span>
+                    <span className="font-mono tabular-nums">{channels.length}</span>
+                  </>
+                )}
+                {allConfiguredTags.length > 0 && (
+                  <>
+                    <span aria-hidden="true" className="mx-2">
+                      ·
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      {allConfiguredTags.length} tag
+                    </span>
+                  </>
+                )}
+                {lastUpdated && (
+                  <>
+                    <span aria-hidden="true" className="mx-2">
+                      ·
+                    </span>
+                    <span>Aggiornato {formatRelativeTimeIt(lastUpdated)}</span>
+                  </>
+                )}
+              </p>
+              <h1 className="mt-0.5 font-editorial text-2xl sm:text-3xl font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
+                Telegram
+              </h1>
+            </div>
           </div>
-        </div>
+        )}
 
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 w-full">
           {section === 'channels' && (
-            <div className="relative basis-full sm:basis-auto sm:flex-1 min-w-0">
-              <Search
-                className="w-4 h-4 text-pal-amethyst absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={channelSearch}
-                onChange={(e) => setChannelSearch(e.target.value)}
-                placeholder="Cerca canale…"
-                aria-label="Cerca tra i canali Telegram"
-                className="w-full h-10 pl-9 pr-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
-              />
-            </div>
+            <FollowedSearch key="channels" value={channelSearch} onChange={setChannelSearch}
+              label="Cerca tra i canali Telegram" placeholder="Cerca canale…" />
           )}
-
           {section === 'tags' && tagMatchedEntries.length > 0 && (
-            <div className="relative basis-full sm:basis-auto sm:flex-1 min-w-0">
-              <Search
-                className="w-4 h-4 text-pal-amethyst absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={tagSearch}
-                onChange={(e) => setTagSearch(e.target.value)}
-                placeholder="Cerca nei risultati…"
-                aria-label="Cerca nei risultati dei tag"
-                className="w-full h-10 pl-9 pr-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
-              />
-            </div>
+            <FollowedSearch key="tags" value={tagSearch} onChange={setTagSearch}
+              label="Cerca nei risultati dei tag" placeholder="Cerca nei risultati…" />
           )}
 
           <button
@@ -698,6 +674,9 @@ export function TelegramView({
             <Settings2 className="w-4 h-4" />
             <span>Gestisci avvisi</span>
           </button>
+          {!showAppIcon && lastUpdated && (
+            <span className="text-[11px] text-pal-muted dark:text-pal-lilac">Aggiornato {formatRelativeTimeIt(lastUpdated)}</span>
+          )}
         </div>
       </div>
 

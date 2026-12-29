@@ -3084,12 +3084,14 @@ export default function App() {
                     />
                   )}
                   <SitesView
+                    inHub
                     addRequested={rssAddRequested}
                     onAddRequestHandled={() => setRssAddRequested(false)}
                     feeds={rssFollowedFeeds}
                     feedStatuses={feedStatuses}
                     lastSuccessMap={feedLastSuccessMap}
-                    onRetryAll={handleRefreshFeeds}
+                    onRetryAll={() => void fetchAllFeeds(true)}
+                    refreshing={loadingFeeds}
                     allCategories={library.allCategories}
                     customCategories={library.customCategories}
                     onAddFeed={library.requestAddFeed}

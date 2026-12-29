@@ -1,6 +1,14 @@
 package app.sfoglia.rss;
 
 import android.content.Context;
+import android.Manifest;
+import android.location.Location;
+import android.location.LocationManager;
+import android.location.LocationListener;
+import android.location.Geocoder;
+import android.os.Handler;
+import android.os.Looper;
+import java.util.Locale;
 import android.content.SharedPreferences;
 import android.os.CancellationSignal;
 import android.net.Uri;
@@ -21,12 +29,17 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import com.getcapacitor.PermissionState;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.HashSet;
 import java.util.Set;
 
 /** Google credentials are exchanged in the existing Firebase JS session; never persisted or logged here. */
-@CapacitorPlugin(name = "FeedMiaoServices")
+@CapacitorPlugin(name = "FeedMiaoServices", permissions = {
+    @Permission(alias = "weatherLocation", strings = {Manifest.permission.ACCESS_COARSE_LOCATION})
+})
 public class FeedMiaoServicesPlugin extends Plugin {
     private static final String CONSENT = "crash_reporting_opt_in";
     private final AtomicBoolean googleBusy = new AtomicBoolean(false);
@@ -122,7 +135,103 @@ public class FeedMiaoServicesPlugin extends Plugin {
         });
     }
 
+    private final AtomicBoolean weatherBusy = new AtomicBoolean(false);
+    private final Handler weatherHandler = new Handler(Looper.getMainLooper());
+    private LocationListener weatherListener;
+    private Runnable weatherTimeout;
+
+    @PluginMethod public void weatherLocation(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (!trustedPage()) { call.reject("Posizione non disponibile"); return; }
+            if (getPermissionState("weatherLocation") != PermissionState.GRANTED) {
+                requestPermissionForAlias("weatherLocation", call, "weatherLocationPermission");
+            } else resolveWeatherLocation(call);
+        });
+    }
+
+    @PermissionCallback private void weatherLocationPermission(PluginCall call) {
+        if (getPermissionState("weatherLocation") != PermissionState.GRANTED) {
+            call.reject("Permesso posizione non concesso"); return;
+        }
+        getActivity().runOnUiThread(() -> resolveWeatherLocation(call));
+    }
+
+    private void stopWeatherLocation() {
+        if (weatherTimeout != null) weatherHandler.removeCallbacks(weatherTimeout);
+        weatherTimeout = null;
+        if (weatherListener != null) {
+            try { ((LocationManager)getContext().getSystemService(Context.LOCATION_SERVICE)).removeUpdates(weatherListener); }
+            catch (Exception ignored) {}
+            weatherListener = null;
+        }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private void resolveWeatherLocation(PluginCall call) {
+        if (!trustedPage() || !weatherBusy.compareAndSet(false, true)) { call.reject("Posizione non disponibile"); return; }
+        try {
+            LocationManager manager = (LocationManager)getContext().getSystemService(Context.LOCATION_SERVICE);
+            if (manager == null || !manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) throw new IllegalStateException();
+            Location cached = manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+            if (cached != null && System.currentTimeMillis() - cached.getTime() < 30 * 60 * 1000L) {
+                finishWeatherLocation(call, cached); return;
+            }
+            weatherListener = new LocationListener() {
+                @Override public void onLocationChanged(Location location) { finishWeatherLocation(call, location); }
+                @Override public void onProviderEnabled(String provider) {}
+                @Override public void onProviderDisabled(String provider) { failWeatherLocation(call); }
+                @Override public void onStatusChanged(String provider, int status, android.os.Bundle extras) {}
+            };
+            weatherTimeout = () -> failWeatherLocation(call);
+            weatherHandler.postDelayed(weatherTimeout, 10000);
+            manager.requestSingleUpdate(LocationManager.NETWORK_PROVIDER, weatherListener, Looper.getMainLooper());
+        } catch (Exception ignored) { failWeatherLocation(call); }
+    }
+
+    private void failWeatherLocation(PluginCall call) {
+        stopWeatherLocation();
+        if (weatherBusy.getAndSet(false)) call.reject("Posizione non disponibile");
+    }
+
+    private void finishWeatherLocation(PluginCall call, Location location) {
+        stopWeatherLocation();
+        if (!weatherBusy.getAndSet(false)) return;
+        final double lat = Math.round(location.getLatitude()*10.0)/10.0;
+        final double lon = Math.round(location.getLongitude()*10.0)/10.0;
+        // Only approximate coordinates leave this method. No background tracking.
+        final AtomicBoolean delivered = new AtomicBoolean(false);
+        Runnable fallback = () -> {
+            if (delivered.compareAndSet(false, true)) {
+                JSObject result = new JSObject();
+                result.put("latitude", lat); result.put("longitude", lon); result.put("city", "Posizione attuale");
+                call.resolve(result);
+            }
+        };
+        weatherHandler.postDelayed(fallback, 4000);
+        new Thread(() -> {
+            String name = "Posizione attuale";
+            try {
+                if (Geocoder.isPresent()) {
+                    java.util.List<android.location.Address> addresses = new Geocoder(getContext(), Locale.ITALIAN).getFromLocation(lat, lon, 1);
+                    if (addresses != null && !addresses.isEmpty()) {
+                        String locality = addresses.get(0).getLocality();
+                        if (locality == null) locality = addresses.get(0).getSubAdminArea();
+                        if (locality != null && !locality.isEmpty()) name = locality;
+                    }
+                }
+            } catch (Exception ignored) {}
+            JSObject response = new JSObject();
+            response.put("latitude", lat); response.put("longitude", lon); response.put("city", name);
+            if (delivered.compareAndSet(false, true)) {
+                weatherHandler.removeCallbacks(fallback);
+                call.resolve(response);
+            }
+        }, "feedmiao-weather-city").start();
+    }
+
     @Override protected void handleOnDestroy() {
+        stopWeatherLocation();
+        weatherBusy.set(false);
         if (signInCancellation != null) signInCancellation.cancel();
         super.handleOnDestroy();
     }

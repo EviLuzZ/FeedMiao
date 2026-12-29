@@ -1,3 +1,4 @@
+import {ChangelogDialog} from './LaunchExperience';
 import { type FormEvent, useEffect, useState } from 'react';
 import {
   AlertCircle,
@@ -41,6 +42,7 @@ export function AppUpdateView({
   onBack,
   onUpdateStatusChange,
 }: AppUpdateViewProps) {
+  const [showChangelog,setShowChangelog]=useState(false);
   const currentVersion = getEffectiveInstalledVersion();
   const isNativeAndroid = canInstallNativeUpdate();
   const isAutoConfigured = hasDefaultBuildGitHubRepo();
@@ -258,6 +260,8 @@ export function AppUpdateView({
       </div>
       {awaitingStable&&<p role="status" className="rounded-xl bg-pal-lilac/25 dark:bg-pal-amethyst/10 p-3 text-xs leading-relaxed">Hai una Beta più recente della Stabile disponibile. Attendi una versione ufficiale compatibile: fonti e dati restano sul dispositivo.</p>}
 
+      <button type="button" onClick={()=>setShowChangelog(true)} className="w-full flex items-center gap-3 min-h-12 rounded-2xl border border-pal-lilac/60 dark:border-white/[0.08] px-4 text-left font-semibold text-sm"><Sparkles className="w-5 h-5 text-pal-royal dark:text-pal-amethyst"/> Novità di questa versione</button>
+      {showChangelog&&<ChangelogDialog onClose={()=>setShowChangelog(false)}/>}
       {/* VERSIONE */}
       <div className="space-y-1.5">
         <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">

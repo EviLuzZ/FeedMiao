@@ -1,3 +1,4 @@
+import {MiaoAvatar,MiaoAvatarPicker} from './MiaoAvatar';
 import { canUseGoogleSignIn } from '../lib/googleSignIn';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
@@ -547,7 +548,7 @@ export function CloudSyncView({
         {renderFeedbackBanners()}
 
         {!user ? (
-          renderAuthFormCard()
+          <><MiaoAvatarPicker user={null}/>{renderAuthFormCard()}</>
         ) : (
           <div className="space-y-5">
             {!emailVerified && renderVerifyEmailCard()}
@@ -559,18 +560,7 @@ export function CloudSyncView({
               </h2>
               <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
                 <div className="px-4 py-4 flex items-center gap-3.5">
-                  {user.photoURL ? (
-                    <img
-                      src={user.photoURL}
-                      alt={user.displayName || 'Profilo utente'}
-                      referrerPolicy="no-referrer"
-                      className="h-12 w-12 rounded-full object-cover border border-pal-lilac/70 dark:border-white/[0.12] shrink-0"
-                    />
-                  ) : (
-                    <div className="h-12 w-12 rounded-full bg-pal-royal/12 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-amethyst flex items-center justify-center text-base font-semibold shrink-0">
-                      {(user.displayName || user.email || 'U').slice(0, 1).toUpperCase()}
-                    </div>
-                  )}
+                  <MiaoAvatar user={user} className="h-12 w-12"/>
                   <div className="min-w-0">
                     <p className="text-[15px] font-semibold text-pal-deep dark:text-pal-mist truncate">
                       {user.displayName || 'Account FeedMiao'}
@@ -617,6 +607,7 @@ export function CloudSyncView({
               </div>
             </div>
 
+            <MiaoAvatarPicker user={user}/>
             {/* SINCRONIZZAZIONE CLOUD */}
             {emailVerified && (
               <>

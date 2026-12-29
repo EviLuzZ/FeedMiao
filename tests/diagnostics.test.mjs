@@ -85,7 +85,7 @@ test('diagnostic report is searchable, reads native estimates on demand, and onl
     assert.equal(rulePattern,DIAGNOSTIC_JSON_PATTERN.source);
     assert.doesNotMatch(captured[0].text,/private|secret|Unique device model|@example|scheduleSignature/);
     const markup=renderToStaticMarkup(React.createElement(DiagnosticsView,{context,onBack:()=>{}}));
-    assert.match(markup,/Diagnostica/);assert.match(markup,/Parziale/);assert.match(markup,/Esporta report diagnostico/);
+    assert.match(markup,/Diagnostica/);assert.match(markup,/Invia diagnostica periodica/);assert.doesNotMatch(markup,/Esporta report diagnostico|Esamina e invia report|RAM processo Android|Parziale/);
     delete globalThis.window;
     const fallback=collectDiagnosticReport({...context,lastCloudSync:null});
     assert.equal(fallback.background.available,false);

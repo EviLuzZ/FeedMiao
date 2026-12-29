@@ -1,0 +1,68 @@
+import {useEffect,useRef,useState} from 'react';
+import {CloudSun,MapPin,Search,X} from 'lucide-react';
+import {useBackHandler} from '../lib/backNavigation';
+import {nativeServices,isNativeAndroid} from '../lib/nativeServices';
+import {approximatePlace,fetchWeather,loadWeatherPlace,readWeatherCache,saveWeatherPlace,searchWeatherPlaces,weatherMascot,writeWeatherCache,WEATHER_TTL,type WeatherPlace,type WeatherSnapshot} from '../lib/miaoWeather';
+
+export function useMiaoWeather(){
+  const [place,setPlace]=useState(loadWeatherPlace);
+  const [snapshot,setSnapshot]=useState<WeatherSnapshot|null>(()=>place?readWeatherCache(place):null);
+  const [error,setError]=useState(false);
+  useEffect(()=>{
+    if(!place)return;
+    const controller=new AbortController();let busy=false,lastAttempt=0;let timeout:number|undefined;
+    const refresh=async()=>{
+      if(controller.signal.aborted||document.visibilityState!=='visible'||busy||Date.now()-lastAttempt<5*60_000)return;
+      const cached=readWeatherCache(place);
+      if(cached&&Date.now()-cached.at<WEATHER_TTL){setSnapshot(cached);return;}
+      if(navigator.onLine===false)return;
+      busy=true;lastAttempt=Date.now();
+      const request=new AbortController();const abort=()=>request.abort();controller.signal.addEventListener('abort',abort,{once:true});
+      timeout=window.setTimeout(abort,12000);
+      try{const fresh=await fetchWeather(place,request.signal);if(!controller.signal.aborted&&!request.signal.aborted){writeWeatherCache(place,fresh);setSnapshot(fresh);setError(false);}}catch{if(!controller.signal.aborted)setError(true);}finally{window.clearTimeout(timeout);controller.signal.removeEventListener('abort',abort);busy=false;}
+    };
+    void refresh();const timer=window.setInterval(refresh,WEATHER_TTL);
+    document.addEventListener('visibilitychange',refresh);window.addEventListener('online',refresh);
+    return()=>{controller.abort();window.clearTimeout(timeout);window.clearInterval(timer);document.removeEventListener('visibilitychange',refresh);window.removeEventListener('online',refresh);};
+  },[place]);
+  const choose=(next:WeatherPlace|null)=>{saveWeatherPlace(next);setPlace(next);setSnapshot(null);setError(false);};
+  return {place,snapshot,error,choose};
+}
+export function WeatherSettings({place,onChoose,onClose}:{place:WeatherPlace|null;onChoose:(place:WeatherPlace|null)=>void;onClose:()=>void}){
+  const [query,setQuery]=useState(''),[results,setResults]=useState<WeatherPlace[]>([]),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+  const request=useRef<AbortController|null>(null);
+  const alive=useRef(true);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;request.current?.abort();};},[]);
+  useBackHandler(true,125,()=>{onClose();return true;});
+  function choose(p:WeatherPlace|null){try{onChoose(p);onClose();}catch{setNotice('Impossibile salvare la preferenza.');}}
+  async function search(){
+    if(busy||query.trim().length<2)return;setBusy(true);setNotice('');setResults([]);
+    const controller=new AbortController();request.current=controller;const timer=window.setTimeout(()=>controller.abort(),12000);
+    try{const list=await searchWeatherPlaces(query,controller.signal);if(alive.current){setResults(list);if(!list.length)setNotice('Nessuna città trovata.');}}
+    catch{if(alive.current)setNotice('Ricerca non disponibile. Riprova.');}finally{window.clearTimeout(timer);if(alive.current)setBusy(false);}
+  }
+  async function locate(){
+    if(busy)return;setBusy(true);setNotice('');
+    try{
+      const plugin=nativeServices();let p:WeatherPlace;
+      if(isNativeAndroid()){if(!plugin)throw Error();const location=await plugin.weatherLocation();p=approximatePlace(location.city,location.latitude,location.longitude);}
+      else{const pos=await new Promise<GeolocationPosition>((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:false,timeout:10000,maximumAge:600000}));p=approximatePlace('Posizione attuale',pos.coords.latitude,pos.coords.longitude);}
+      if(alive.current)choose(p);
+    }catch{if(alive.current)setNotice('Posizione non disponibile. Cerca una città manualmente.');}finally{if(alive.current)setBusy(false);}
+  }
+  return <div className="fixed inset-0 z-[82] bg-black/45 flex items-center justify-center p-4" data-no-pull-refresh><section role="dialog" aria-modal="true" aria-label="MiaoMeteo" className="w-full max-w-[420px] max-h-[85dvh] overflow-y-auto rounded-3xl bg-white dark:bg-pal-dark-card p-5 space-y-4">
+    <header className="flex items-center gap-2"><CloudSun className="w-6 h-6 text-pal-royal dark:text-pal-amethyst"/><h2 className="font-editorial text-xl font-semibold flex-1">MiaoMeteo</h2><button aria-label="Chiudi" type="button" onClick={onClose} className="w-11 h-11 flex items-center justify-center"><X className="w-5 h-5"/></button></header>
+    <p className="text-sm text-pal-muted dark:text-pal-lilac">Il gattino di Oggi cambia con il tempo. Scegli una città o usa una volta la posizione approssimativa. La posizione non viene inviata a Firebase.</p>
+    {place&&<p className="text-sm font-semibold">Località: {place.name}</p>}
+    <form className="flex gap-2" onSubmit={e=>{e.preventDefault();void search();}}><input aria-label="Città" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Cerca città" maxLength={80} className="min-w-0 flex-1 rounded-xl border border-pal-lilac/70 bg-transparent px-3 min-h-11"/><button type="submit" disabled={busy||query.trim().length<2} aria-label="Cerca città" className="w-11 h-11 rounded-xl bg-pal-royal text-white flex items-center justify-center disabled:opacity-40"><Search className="w-5 h-5"/></button></form>
+    {results.map((p,i)=><button type="button" key={i} onClick={()=>choose(p)} className="block w-full text-left min-h-11 px-3 rounded-xl border border-pal-lilac/60 text-sm">{p.name}</button>)}
+    <button type="button" disabled={busy} onClick={()=>void locate()} className="w-full min-h-11 rounded-xl flex items-center justify-center gap-2 border border-pal-lilac/70 font-medium text-sm"><MapPin className="w-4 h-4"/> Usa posizione approssimativa</button>
+    {busy&&<p role="status" className="text-sm">Attendi…</p>}{notice&&<p role="status" className="text-sm">{notice}</p>}
+    {place&&<button type="button" onClick={()=>choose(null)} className="w-full min-h-11 rounded-xl border border-pal-lilac/70 text-sm">Disattiva meteo</button>}
+    <p className="text-xs text-pal-muted dark:text-pal-lilac">Dati meteo: <a className="underline" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>. Aggiornamento ogni 30 minuti mentre Oggi è aperto.</p>
+  </section></div>;
+}
+export function WeatherInfo({weather,onOpen}:{weather:ReturnType<typeof useMiaoWeather>;onOpen:()=>void}){
+  const s=weather.snapshot;const mascot=s?weatherMascot(s.code,s.day,s.wind):null;
+  return <button type="button" onClick={onOpen} className="min-h-11 flex min-w-0 items-center gap-1.5 text-left text-xs text-pal-muted dark:text-pal-lilac" aria-label="Impostazioni meteo">{!s&&<CloudSun className="w-4 h-4 shrink-0"/>}{s&&mascot?<><strong className="text-pal-deep dark:text-pal-mist text-sm whitespace-nowrap">{Math.round(s.temperature)}°</strong><span className="min-w-0 truncate">{weather.place?.name.split(',')[0]} · {mascot.label}{Date.now()-s.at>=WEATHER_TTL?' · Non aggiornato':''}</span></>:<span className="truncate">{weather.place?(weather.error?'Meteo non disponibile':weather.place.name.split(',')[0]+' · Meteo'):'Meteo'}</span>}</button>;
+}

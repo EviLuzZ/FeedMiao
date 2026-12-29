@@ -497,9 +497,9 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   },
   {
     id: 'about-diagnostics',
-    title: 'Diagnostica avanzata',
+    title: 'Diagnostica',
     categoryLabel: 'Supporto',
-    description: 'Report tecnico su rete, cache, RAM e servizi in background',
+    description: 'Consenso per errori e diagnostica periodica',
     target: 'diagnostics',
     keywords: ['diagnostica','report','ram','memoria','prestazioni','rete','cache','sincronizzazione','background','feedback','email','registro','log','tester'],
   },

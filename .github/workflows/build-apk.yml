@@ -192,7 +192,7 @@ jobs:
           APK_PATH: ${{ steps.apk_meta.outputs.apk_path }}
           TAG: ${{ steps.apk_meta.outputs.release_tag }}
           APP_VERSION: ${{ steps.apk_meta.outputs.app_version }}
-          PUBLISH_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+          PUBLISH_REQUESTED: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
           BASELINE_APPROVED: ${{ github.event_name == 'workflow_dispatch' && inputs.signing_transition }}
         run: |
           set -euo pipefail
@@ -292,11 +292,11 @@ jobs:
           retention-days: 30
 
       - name: Block publication if runtime dependency audit reports high vulnerabilities
-        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)) && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         run: npm audit --omit=dev --audit-level=high
 
       - name: Publish GitHub Release with APK (and AAB if signed)
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && steps.signing.outputs.has_signing == 'true' && steps.upgrade_compatibility.outcome == 'success' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)) && steps.signing.outputs.has_signing == 'true' && steps.upgrade_compatibility.outcome == 'success' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.apk_meta.outputs.release_tag }}

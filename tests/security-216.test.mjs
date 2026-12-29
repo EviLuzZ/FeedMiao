@@ -41,7 +41,7 @@ test('HTML budget rejects too-large, too-deep and too-wide trees before complex 
 test('publishing is gated, no debug signing fallback, release build and provider are restricted',()=>{
   const workflow=read('.github/workflows/build-apk.yml');
   assert.doesNotMatch(workflow,/debug\.keystore|assembleDebug|build_mode=debug/);
-  assert.match(workflow,/inputs\.publish && steps\.signing\.outputs\.has_signing == 'true' && steps\.upgrade_compatibility\.outcome == 'success'/);
+  assert.match(workflow,/\(github\.event_name == 'push' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.publish\)\) && steps\.signing\.outputs\.has_signing == 'true' && steps\.upgrade_compatibility\.outcome == 'success'/);
   assert.match(workflow,/application-debuggable/);
   assert.match(read('android/app/build.gradle'),/release \{\s*debuggable false/);
   const paths=read('android/app/src/main/res/xml/file_paths.xml');

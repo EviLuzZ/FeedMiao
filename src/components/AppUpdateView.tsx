@@ -6,10 +6,12 @@ import {
   Download,
   ExternalLink,
   GitBranch,
+  FlaskConical,
   RefreshCw,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import {getUpdateChannel,saveUpdateChannel,isBetaVersion,type UpdateChannel} from '../lib/updateChannel';
 import { APP_NAME } from '../lib/appInfo';
 import { AppIcon } from './FeedMiaoLogo';
 import {
@@ -33,17 +35,20 @@ import { formatRelativeTimeIt } from '../types/feed';
 
 interface AppUpdateViewProps {
   onBack: () => void;
+  onChannelChange?: (channel:UpdateChannel)=>void;
   onUpdateStatusChange?: (result: UpdateCheckResult | null) => void;
 }
 
 export function AppUpdateView({
   onBack,
   onUpdateStatusChange,
+  onChannelChange,
 }: AppUpdateViewProps) {
   const currentVersion = getEffectiveInstalledVersion();
   const isNativeAndroid = canInstallNativeUpdate();
   const isAutoConfigured = hasDefaultBuildGitHubRepo();
 
+  const [channel,setChannel]=useState(getUpdateChannel);
   const [savedRepo, setSavedRepo] = useState<string>(() => getSavedGitHubRepo());
   const [repoInput, setRepoInput] = useState<string>(() => getSavedGitHubRepo());
   const [repoMessage, setRepoMessage] = useState<{
@@ -66,7 +71,7 @@ export function AppUpdateView({
     text: string;
   } | null>(null);
 
-  const runCheck = async (targetRepo: string) => {
+  const runCheck = async (targetRepo: string, selectedChannel=channel) => {
     if (!targetRepo) {
       setCheckError(
         'Inserisci prima il tuo repository GitHub qui sotto (es. utente/FeedMiao).'
@@ -77,7 +82,8 @@ export function AppUpdateView({
     setCheckError(null);
     setInstallNotice(null);
     try {
-      const res = await checkGitHubUpdate(targetRepo);
+      const res = await checkGitHubUpdate(targetRepo,undefined,selectedChannel);
+      if(getUpdateChannel()!==selectedChannel)return;
       setCheckResult(res);
       onUpdateStatusChange?.(res);
     } catch (err) {
@@ -97,6 +103,20 @@ export function AppUpdateView({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const changeChannel=(next:UpdateChannel)=>{
+    if(next===channel||checking||downloading)return;
+    if(!saveUpdateChannel(next)){setCheckError('Impossibile salvare il canale. Riprova.');return;}
+    setChannel(next);
+    setPendingCachedApk(null);
+    setInstallNotice(null);
+    setCheckError(null);
+    const cached=getCachedUpdateCheck(savedRepo,next);
+    setCheckResult(cached);
+    onChannelChange?.(next);
+    onUpdateStatusChange?.(cached);
+    if(savedRepo)void runCheck(savedRepo,next);
+  };
 
   const handleSaveRepo = (event: FormEvent) => {
     event.preventDefault();
@@ -231,6 +251,7 @@ export function AppUpdateView({
   const release = checkResult?.release;
   const hasUpdate = checkResult?.status === 'update-available' && Boolean(release);
   const isUpToDate = checkResult?.status === 'up-to-date';
+  const awaitingStable=checkResult?.status==='awaiting-stable'||(channel==='stable'&&isBetaVersion(currentVersion)&&!hasUpdate);
   const noReleasesYet = checkResult?.status === 'no-releases';
 
   return (
@@ -248,6 +269,23 @@ export function AppUpdateView({
           Aggiornamenti app
         </h1>
       </header>
+
+      <div className="space-y-1.5">
+        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wide text-pal-muted dark:text-pal-lilac/75">Canale di aggiornamento</h2>
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
+          {(['stable','beta'] as const).map(item=>{
+            const Icon=item==='stable'?ShieldCheck:FlaskConical;
+            return <button type="button" key={item} aria-pressed={channel===item} disabled={checking||downloading} onClick={()=>changeChannel(item)}
+              className={'w-full flex items-center gap-3 text-left min-h-[56px] px-4 py-3 disabled:opacity-60 '+(channel===item?'bg-pal-lilac/25 dark:bg-pal-amethyst/10':'hover:bg-pal-mist/80')}>
+              <span className="flex items-center justify-center w-10 h-10 shrink-0 rounded-xl bg-pal-lilac/40 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-lilac"><Icon className="w-5 h-5" aria-hidden="true"/></span>
+              <span className="flex-1 min-w-0"><span className="block text-sm font-semibold">{item==='stable'?'Stabile':'Beta'}</span><span className="block text-xs text-pal-muted dark:text-pal-lilac/85">{item==='stable'?'Solo aggiornamenti ufficiali':'Anche versioni di prova, con possibili bug'}</span></span>
+              {channel===item&&<CheckCircle2 className="w-5 h-5 shrink-0 text-pal-royal dark:text-pal-amethyst" aria-label="Selezionato"/>}
+            </button>;
+          })}
+        </div>
+        <p className="px-1 text-xs text-pal-muted dark:text-pal-lilac/80">Il canale si può cambiare senza disinstallare l’app. Nessun aggiornamento viene installato automaticamente.</p>
+      </div>
+      {(channel==='beta'||awaitingStable)&&<p role="status" className="rounded-xl bg-pal-lilac/25 dark:bg-pal-amethyst/10 p-3 text-xs leading-relaxed">{awaitingStable?'Hai una Beta più recente della Stabile disponibile. Attendi una versione ufficiale compatibile: fonti e dati restano sul dispositivo.':'Programma beta tester attivo. Puoi inviare un report da Informazioni e assistenza → Diagnostica.'}</p>}
 
       {/* VERSIONE */}
       <div className="space-y-1.5">
@@ -421,38 +459,11 @@ export function AppUpdateView({
                     </div>
                   </div>
 
-                  {release?.apkUrl && (
+                  {release?.apkUrl && release.version===currentVersion && !isNativeAndroid && (
                     <div className="pl-6">
-                      {isNativeAndroid ? (
-                        <button
-                          type="button"
-                          disabled={downloading}
-                          onClick={() =>
-                            void handleStartNativeInstall(
-                              release.apkUrl!,
-                              release.apkName
-                            )
-                          }
-                          className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-semibold text-pal-royal dark:text-pal-amethyst hover:underline disabled:opacity-50"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                          <span>
-                            {downloading
-                              ? 'Scaricamento in corso…'
-                              : `Scarica di nuovo APK v${release.version}`}
-                          </span>
-                        </button>
-                      ) : (
-                        <a
-                          href={release.apkUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-semibold text-pal-royal dark:text-pal-amethyst hover:underline"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                          <span>Scarica APK v{release.version}</span>
-                        </a>
-                      )}
+                      <a href={release.apkUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-pal-royal dark:text-pal-amethyst hover:underline">
+                        <Download className="w-3.5 h-3.5"/> Scarica APK v{release.version}
+                      </a>
                     </div>
                   )}
 

@@ -99,7 +99,7 @@ public class MainActivity extends BridgeActivity {
     private static final int MAX_REDIRECTS = 3;
     private static final int MAX_UPDATE_REDIRECTS = 5;
     private final AtomicBoolean updateInProgress = new AtomicBoolean(false);
-    private static final Pattern RELEASE_APK_PATH = Pattern.compile("^/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/v?[0-9]+\\.[0-9]+\\.[0-9]+/[A-Za-z0-9_.-]+\\.apk$");
+    private static final Pattern RELEASE_APK_PATH = Pattern.compile("^/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/v?[0-9]+\\.[0-9]+\\.[0-9]+(?:-beta\\.[1-9][0-9]{0,5})?/[A-Za-z0-9_.-]+\\.apk$");
     private static final String USER_AGENT =
         "SfogliaRSSReader/1.0 (+https://sfoglia.app; RSS/Atom Feed Fetcher)";
     static final String NOTIFICATION_CHANNEL_ID = "feedmiao_tag_alerts";
@@ -2132,7 +2132,7 @@ public class MainActivity extends BridgeActivity {
             if (!"github.com".equalsIgnoreCase(currentUrl.getHost())
                 || !RELEASE_APK_PATH.matcher(currentUrl.getPath()).matches()
                 || currentUrl.getQuery() != null || currentUrl.getRef() != null) {
-                throw new IOException("Il download deve partire da un asset APK di una release stabile GitHub.");
+                throw new IOException("Il download deve partire da un asset APK ufficiale Stabile o Beta di GitHub.");
             }
             File finalFile = resolveConfinedApkFile(requestedFileName);
             File updatesDir = finalFile.getParentFile();
@@ -2491,6 +2491,63 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception ex) {
                 return false;
             }
+        }
+
+        /** Low-cardinality device information, read only when the tester opens the preview. */
+        @JavascriptInterface
+        public String getTesterDeviceInfo() {
+            JSONObject info = new JSONObject();
+            try {
+                info.put("manufacturer", Build.MANUFACTURER);
+                info.put("model", Build.MODEL);
+                info.put("androidVersion", Build.VERSION.RELEASE);
+            } catch (Exception ignored) {}
+            return info.toString();
+        }
+
+        /** Compose a draft using Android's chooser. No SMTP, upload, or silent sending. */
+        @JavascriptInterface
+        public boolean composeDiagnosticEmail(String filename, String content, String recipient, String subject, String body) {
+            if (!"feedmiao@gmail.com".equalsIgnoreCase(recipient) || subject == null || subject.length() > 200
+                || subject.contains("\r") || subject.contains("\n") || body == null || body.length() > 4000) return false;
+            if (content == null || content.length() > 256 * 1024) return false;
+            try {
+                Intent draft = new Intent(Intent.ACTION_SEND);
+                draft.setType(content.isEmpty() ? "message/rfc822" : "application/json");
+                draft.putExtra(Intent.EXTRA_EMAIL, new String[]{recipient});
+                draft.putExtra(Intent.EXTRA_SUBJECT, subject);
+                draft.putExtra(Intent.EXTRA_TEXT, body);
+                if (!content.isEmpty()) {
+                    if (filename == null || !filename.matches("^feedmiao-diagnostica-[0-9]{4}-[0-9]{2}-[0-9]{2}\\.json$")) return false;
+                    // Accept only a diagnostic JSON object, never arbitrary file paths or backup archives.
+                    JSONObject report = new JSONObject(content);
+                    if (report.optInt("schema", 0) != 3 || !report.has("counters") || !report.has("appVersion")) return false;
+                    File cacheDir = new File(getCacheDir(), "exports");
+                    if (!cacheDir.isDirectory() && !cacheDir.mkdirs()) return false;
+                    File outFile = File.createTempFile("feedmiao-diagnostica-", ".json", cacheDir);
+                    if (!outFile.getCanonicalPath().startsWith(cacheDir.getCanonicalPath() + File.separator)) return false;
+                    // Bound old preview files while retaining newly composed drafts.
+                    File[] expiredFiles = cacheDir.listFiles((dir, name) -> name.startsWith("feedmiao-diagnostica-") && name.endsWith(".json"));
+                    if (expiredFiles != null) for (File old : expiredFiles) {
+                        if (!old.equals(outFile) && System.currentTimeMillis() - old.lastModified() > 7L * 24L * 60L * 60L * 1000L) old.delete();
+                    }
+                    try (FileOutputStream stream = new FileOutputStream(outFile)) {
+                        stream.write(content.getBytes(StandardCharsets.UTF_8));
+                    }
+                    Uri uri = FileProvider.getUriForFile(getApplicationContext(), getPackageName() + ".fileprovider", outFile);
+                    draft.putExtra(Intent.EXTRA_STREAM, uri);
+                    draft.setClipData(ClipData.newRawUri("Diagnostica FeedMiao", uri));
+                    draft.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                }
+                Intent chooser = Intent.createChooser(draft, "Scegli l’app email");
+                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        try { startActivity(chooser); } catch (Exception ignored) {}
+                    }
+                });
+                return true;
+            } catch (Exception ex) { return false; }
         }
 
         @JavascriptInterface

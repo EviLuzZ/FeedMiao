@@ -1,5 +1,7 @@
 import { APP_VERSION, DEFAULT_GITHUB_REPO, IS_MIGRATION_PREVIEW } from './appInfo.ts';
 
+import { getUpdateChannel, isBetaVersion, isStableVersion, isChannelVersion, compareReleaseVersions, type UpdateChannel } from './updateChannel.ts';
+
 const STORAGE_REPO_KEY = 'feedmiao-github-repo-v1';
 const STORAGE_LAST_CHECK_KEY = 'feedmiao-update-check-v1';
 const AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
@@ -15,6 +17,7 @@ export interface GitHubReleaseInfo {
   title: string;
   notes: string;
   publishedAt: string;
+  prerelease: boolean;
   releaseUrl: string;
   apkUrl: string | null;
   apkName: string | null;
@@ -22,7 +25,8 @@ export interface GitHubReleaseInfo {
 }
 
 export interface UpdateCheckResult {
-  status: 'up-to-date' | 'update-available' | 'no-releases';
+  status: 'up-to-date' | 'update-available' | 'no-releases' | 'awaiting-stable';
+  channel: UpdateChannel;
   currentVersion: string;
   repo: string;
   release?: GitHubReleaseInfo;
@@ -205,14 +209,17 @@ export function isTrustedGitHubUrl(raw: string): boolean {
   }
 }
 
-export function isStableGitHubApkUrl(raw: string, repo?: string, tag?: string, name?: string): boolean {
+export function isChannelGitHubApkUrl(raw: string, channel: UpdateChannel, repo?: string, tag?: string, name?: string): boolean {
   if (!isTrustedGitHubUrl(raw)) return false;
   const url = new URL(raw);
   if (url.hostname !== 'github.com' || url.search || url.hash) return false;
-  const match = url.pathname.match(/^\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/releases\/download\/(v?[0-9]+\.[0-9]+\.[0-9]+)\/([A-Za-z0-9._-]{1,80}\.apk)$/);
-  if (!match || !normalizeGitHubRepo(match[1])) return false;
+  const match = url.pathname.match(/^\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/releases\/download\/(v?[0-9]+\.[0-9]+\.[0-9]+(?:-beta\.[1-9][0-9]{0,5})?)\/([A-Za-z0-9._-]{1,80}\.apk)$/);
+  if (!match || !normalizeGitHubRepo(match[1]) || !isChannelVersion(match[2],channel)) return false;
   return (!repo || match[1].toLowerCase() === repo.toLowerCase()) &&
     (!tag || match[2] === tag) && (!name || match[3] === name);
+}
+export function isStableGitHubApkUrl(raw: string, repo?: string, tag?: string, name?: string): boolean {
+  return isChannelGitHubApkUrl(raw,'stable',repo,tag,name);
 }
 
 export function buildGitHubReleasesPageUrl(repo: string): string | null {
@@ -247,6 +254,7 @@ export function saveGitHubRepo(raw: string): string | null {
     try {
       window.localStorage.removeItem(STORAGE_REPO_KEY);
       window.localStorage.removeItem(STORAGE_LAST_CHECK_KEY);
+      window.localStorage.removeItem(STORAGE_LAST_CHECK_KEY+'-beta');
     } catch {
       // Ignore
     }
@@ -264,33 +272,33 @@ export function saveGitHubRepo(raw: string): string | null {
   return normalized;
 }
 
-export function getCachedUpdateCheck(expectedRepo?: string): UpdateCheckResult | null {
+export function getCachedUpdateCheck(expectedRepo?: string, channel=getUpdateChannel()): UpdateCheckResult | null {
   if (IS_MIGRATION_PREVIEW) return null;
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(STORAGE_LAST_CHECK_KEY);
+    const raw = window.localStorage.getItem(channel==='beta'?STORAGE_LAST_CHECK_KEY+'-beta':STORAGE_LAST_CHECK_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as UpdateCheckResult;
     if (!parsed || typeof parsed.repo !== 'string' || typeof parsed.checkedAt !== 'string') {
       return null;
     }
+    if ((parsed.channel??'stable')!==channel) return null;
     if (expectedRepo && parsed.repo.toLowerCase() !== expectedRepo.toLowerCase()) {
       return null;
     }
     // Re-evaluate status against the currently installed version (in case user already updated!)
     const currentVersion = getEffectiveInstalledVersion();
     if (parsed.release) {
-      if (!isStableReleaseTag(parsed.release.tagName) || !parsed.release.apkUrl ||
-          !isStableGitHubApkUrl(parsed.release.apkUrl, parsed.repo, parsed.release.tagName, parsed.release.apkName ?? undefined) || !parsed.release.apkName ||
+      if (!isChannelVersion(parsed.release.tagName,channel) || parsed.release.version!==cleanVersionString(parsed.release.tagName) || (isBetaVersion(parsed.release.tagName)?parsed.release.prerelease!==true:parsed.release.prerelease===true) || !parsed.release.apkUrl ||
+          !isChannelGitHubApkUrl(parsed.release.apkUrl,channel,parsed.repo,parsed.release.tagName,parsed.release.apkName ?? undefined) || !parsed.release.apkName ||
           !SAFE_APK_NAME_REGEX.test(parsed.release.apkName)) return null;
-      const hasNewer = compareSemver(parsed.release.version, currentVersion) > 0;
+      const status=releaseStatus(parsed.release,currentVersion,channel);
       return {
-        ...parsed,
-        currentVersion,
-        status: hasNewer ? 'update-available' : 'up-to-date',
+        ...parsed, channel,
+        currentVersion, status,
       };
     }
-    return { ...parsed, currentVersion };
+    return { ...parsed, channel, currentVersion,status:releaseStatus(undefined,currentVersion,channel) };
   } catch {
     return null;
   }
@@ -299,16 +307,16 @@ export function getCachedUpdateCheck(expectedRepo?: string): UpdateCheckResult |
 export function saveCachedUpdateCheck(result: UpdateCheckResult): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(STORAGE_LAST_CHECK_KEY, JSON.stringify(result));
+    window.localStorage.setItem(result.channel==='beta'?STORAGE_LAST_CHECK_KEY+'-beta':STORAGE_LAST_CHECK_KEY, JSON.stringify(result));
   } catch {
     // Ignore storage quota errors
   }
 }
 
-export function shouldAutoCheckUpdates(repo: string): boolean {
+export function shouldAutoCheckUpdates(repo: string,channel=getUpdateChannel()): boolean {
   if (IS_MIGRATION_PREVIEW) return false;
   if (!normalizeGitHubRepo(repo)) return false;
-  const cached = getCachedUpdateCheck(repo);
+  const cached = getCachedUpdateCheck(repo,channel);
   if (!cached) return true;
   const lastMs = Date.parse(cached.checkedAt);
   if (Number.isNaN(lastMs)) return true;
@@ -335,37 +343,24 @@ export function getEffectiveInstalledVersion(): string {
 }
 
 export function cleanVersionString(raw: string): string {
-  return raw.trim().replace(/^[vV]/, '').split(/[+-]/)[0].trim();
+  return raw.trim().replace(/^[vV]/, '').split('+')[0].trim();
 }
 
-export function compareSemver(aRaw: string, bRaw: string): number {
-  const aParts = cleanVersionString(aRaw)
-    .split('.')
-    .map((p) => Number.parseInt(p, 10));
-  const bParts = cleanVersionString(bRaw)
-    .split('.')
-    .map((p) => Number.parseInt(p, 10));
-
-  const len = Math.max(aParts.length, bParts.length, 3);
-  for (let i = 0; i < len; i++) {
-    const aNum = Number.isFinite(aParts[i]) ? aParts[i] : 0;
-    const bNum = Number.isFinite(bParts[i]) ? bParts[i] : 0;
-    if (aNum !== bNum) {
-      return aNum > bNum ? 1 : -1;
-    }
-  }
-  return 0;
+export function compareSemver(aRaw: string,bRaw: string):number {
+  return compareReleaseVersions(aRaw,bRaw);
 }
-
-function isStableReleaseTag(tag: unknown): tag is string {
-  return typeof tag === 'string' && /^[vV]?\d+\.\d+\.\d+(?:\+[-A-Za-z0-9.]+)?$/.test(tag.trim());
+function releaseStatus(release:GitHubReleaseInfo|undefined,currentVersion:string,channel:UpdateChannel):UpdateCheckResult['status'] {
+  if(release && compareSemver(release.version,currentVersion)>0)return 'update-available';
+  if(channel==='stable' && isBetaVersion(currentVersion))return 'awaiting-stable';
+  return release?'up-to-date':'no-releases';
 }
-
-function parseReleasePayload(repo: string, raw: RawGitHubRelease): GitHubReleaseInfo | null {
-  if (!raw || raw.draft === true || raw.prerelease === true || !isStableReleaseTag(raw.tag_name)) return null;
-  const tagName = raw.tag_name.trim();
-
-  const version = cleanVersionString(tagName) || tagName;
+function parseReleasePayload(repo:string,raw:RawGitHubRelease,channel:UpdateChannel):GitHubReleaseInfo|null {
+  if(!raw||raw.draft===true||typeof raw.tag_name!=='string')return null;
+  const tagName=raw.tag_name.trim();
+  const beta=isBetaVersion(tagName);
+  if(!isChannelVersion(tagName,channel) || (beta?raw.prerelease!==true:raw.prerelease===true) ||
+      (!beta&&!isStableVersion(tagName)))return null;
+  const version=cleanVersionString(tagName);
   const title =
     typeof raw.name === 'string' && raw.name.trim()
       ? raw.name.trim().slice(0, 140)
@@ -392,7 +387,7 @@ function parseReleasePayload(repo: string, raw: RawGitHubRelease): GitHubRelease
     })
     .filter(
       (a) =>
-        SAFE_APK_NAME_REGEX.test(a.name) && isStableGitHubApkUrl(a.url, repo, tagName, a.name)
+        SAFE_APK_NAME_REGEX.test(a.name) && isChannelGitHubApkUrl(a.url,channel,repo,tagName,a.name)
     );
 
   const chosenApk =
@@ -408,6 +403,7 @@ function parseReleasePayload(repo: string, raw: RawGitHubRelease): GitHubRelease
     title,
     notes,
     publishedAt,
+    prerelease:beta,
     releaseUrl,
     apkUrl: chosenApk?.url ?? null,
     apkName: chosenApk?.name ?? null,
@@ -417,7 +413,8 @@ function parseReleasePayload(repo: string, raw: RawGitHubRelease): GitHubRelease
 
 export async function checkGitHubUpdate(
   rawRepo: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  channel:UpdateChannel=getUpdateChannel()
 ): Promise<UpdateCheckResult> {
   if (IS_MIGRATION_PREVIEW) throw new Error('Aggiornamenti disattivati nella copia di migrazione.');
   const repo = normalizeGitHubRepo(rawRepo);
@@ -437,12 +434,12 @@ export async function checkGitHubUpdate(
 
   let release: GitHubReleaseInfo | null = null;
 
-  const latestRes = await fetch(latestEndpoint, { headers, signal });
-  if (latestRes.ok) {
+  const latestRes = channel==='beta' ? null : await fetch(latestEndpoint, { headers, signal });
+  if (latestRes?.ok) {
     const data = (await latestRes.json()) as RawGitHubRelease;
-    release = parseReleasePayload(repo, data);
+    release = parseReleasePayload(repo,data,channel);
   }
-  if (!release && (latestRes.ok || latestRes.status === 404)) {
+  if (!release && (!latestRes || latestRes.ok || latestRes.status === 404)) {
     // Find a stable installable Android release if latest is Windows-only or absent.
     const listEndpoint = `https://api.github.com/repos/${encodeURIComponent(
       owner
@@ -464,16 +461,16 @@ export async function checkGitHubUpdate(
     const items = (await listRes.json()) as RawGitHubRelease[];
     if (Array.isArray(items)) {
       const installable = items
-        .map((item) => parseReleasePayload(repo, item))
+        .map((item) => parseReleasePayload(repo,item,channel))
         .filter((item): item is GitHubReleaseInfo => item !== null)
         .sort((a, b) => compareSemver(b.version, a.version));
       release = installable[0] ?? null;
     }
-  } else if (latestRes.status === 403) {
+  } else if (latestRes?.status === 403) {
     throw new Error(
       'Limite di richieste GitHub raggiunto temporaneamente. Riprova tra qualche minuto.'
     );
-  } else if (!latestRes.ok) {
+  } else if (latestRes && !latestRes.ok) {
     throw new Error(`GitHub ha risposto con errore HTTP ${latestRes.status}.`);
   }
 
@@ -482,8 +479,8 @@ export async function checkGitHubUpdate(
 
   if (!release) {
     const result: UpdateCheckResult = {
-      status: 'no-releases',
-      currentVersion,
+      status: releaseStatus(undefined,currentVersion,channel),
+      channel, currentVersion,
       repo,
       checkedAt,
     };
@@ -491,10 +488,9 @@ export async function checkGitHubUpdate(
     return result;
   }
 
-  const isNewer = compareSemver(release.version, currentVersion) > 0;
   const result: UpdateCheckResult = {
-    status: isNewer ? 'update-available' : 'up-to-date',
-    currentVersion,
+    status: releaseStatus(release,currentVersion,channel),
+    channel,currentVersion,
     repo,
     release,
     checkedAt,
@@ -529,7 +525,7 @@ export function downloadAndInstallNativeApk(
   if (IS_MIGRATION_PREVIEW) return Promise.resolve({ ok: false, error: 'Aggiornamenti disattivati nella copia di migrazione.' });
   if (typeof window === 'undefined') return Promise.resolve({ok:false,error:'Funzione non disponibile nel browser.'});
   return new Promise((resolve) => {
-    if (!isStableGitHubApkUrl(apkUrl, undefined, undefined, apkName ?? undefined)) {
+    if (!isChannelGitHubApkUrl(apkUrl,getUpdateChannel(),undefined,undefined,apkName??undefined)) {
       resolve({
         ok: false,
         error: 'Indirizzo di download non valido (sono consentiti solo file GitHub ufficiali).',
@@ -582,6 +578,7 @@ export function downloadAndInstallNativeApk(
 }
 
 export function installCachedNativeApk(fileName: string): NativeInstallResult {
+  if (getUpdateChannel()==='stable' && /-beta\.[1-9]\d{0,5}\.apk$/i.test(fileName)) return {ok:false,error:'Il pacchetto Beta non è compatibile con il canale Stabile selezionato.'};
   if (IS_MIGRATION_PREVIEW) return { ok: false, error: 'Aggiornamenti disattivati nella copia di migrazione.' };
   if (typeof window === 'undefined') {
     return { ok: false, error: 'Funzione non disponibile nel browser.' };

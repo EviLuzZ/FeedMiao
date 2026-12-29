@@ -9,6 +9,11 @@ on:
         description: "Pubblica solo dopo controlli automatici e autorizzazione del proprietario"
         type: boolean
         default: false
+      channel:
+        description: "Canale di distribuzione (Beta: ramo beta/* e versione X.Y.Z-beta.N)"
+        type: choice
+        options: [stable, beta]
+        default: stable
       signing_transition:
         description: "Solo v2.1.6: nuova firma definitiva, installazione nuova e ripristino da backup"
         type: boolean
@@ -17,6 +22,10 @@ on:
         description: 'URL pubblico dell’app pubblicata (es. https://...run.app) per il backend RSS'
         required: false
         default: ''
+
+concurrency:
+  group: feedmiao-android-release
+  cancel-in-progress: false
 
 jobs:
   build-apk:
@@ -38,6 +47,31 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+
+      - name: Validate release channel and version metadata
+        id: channel
+        env:
+          REQUESTED_CHANNEL: ${{ inputs.channel || 'stable' }}
+          PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          CODE=$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+).*/\1/p' android/app/build.gradle | head -n1)
+          NAME=$(sed -nE 's/^[[:space:]]*versionName "([^"]+)".*/\1/p' android/app/build.gradle | head -n1)
+          test "$VERSION" = "$NAME"
+          [[ "$CODE" =~ ^[0-9]+$ ]]
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]{0,5}$ ]]; then
+            [[ "$REQUESTED_CHANNEL" == beta && "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/beta/* ]] || { echo "::error::Una Beta richiede dispatch esplicita da beta/*."; exit 1; }
+            echo "release_channel=beta" >> "$GITHUB_OUTPUT"
+          elif [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            [[ "$REQUESTED_CHANNEL" == stable ]] || { echo "::error::Una versione Stabile non può essere pubblicata come Beta."; exit 1; }
+            if [[ "$PUBLISH" == true && "$GITHUB_REF" != refs/heads/main && "$GITHUB_REF" != refs/heads/master ]]; then
+              echo "::error::Le release ufficiali provengono solo da main/master."; exit 1
+            fi
+            echo "release_channel=stable" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Versione non valida"; exit 1
+          fi
 
       - name: Prepare Android SDK
         run: |
@@ -283,6 +317,40 @@ jobs:
             echo "Aggiornamento compatibile: ${OLD_ID}, versionCode ${OLD_CODE} → ${NEW_CODE}, stessa firma SHA-256."
           fi
 
+      - name: Verify global versionCode ordering across Stable and Beta
+        if: steps.signing.outputs.has_signing == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.apk_meta.outputs.release_tag }}
+          APK_PATH: ${{ steps.apk_meta.outputs.apk_path }}
+          CHANNEL: ${{ steps.channel.outputs.release_channel }}
+        run: |
+          set -euo pipefail
+          # Never replace an already published version with different bytes. Use the next version/code.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release già esistente. Incrementa versione e versionCode."; exit 1
+          fi
+          LIST=$(gh release list --exclude-drafts --limit 100 --json tagName,isPrerelease)
+          LAST_BETA=$(jq -r '[.[] | select(.isPrerelease and (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-beta\\.[1-9][0-9]{0,5}$")))][0].tagName // empty' <<< "$LIST")
+          STABLE_TAG=$(gh release view --json tagName --jq .tagName)
+          if [[ "$CHANNEL" == beta ]]; then
+            node --input-type=module -e 'import {compareReleaseVersions as cmp} from "./src/lib/updateChannel.ts"; const [target,stable,beta]=process.argv.slice(1); if(cmp(target,stable)<=0||(beta&&cmp(target,beta)<=0))process.exit(1)' "$TAG" "$STABLE_TAG" "$LAST_BETA"
+          fi
+          if [[ -n "$LAST_BETA" ]]; then
+            PREVIOUS_DIR="$RUNNER_TEMP/feedmiao-beta-previous"
+            mkdir -p "$PREVIOUS_DIR"
+            gh release download "$LAST_BETA" --pattern "FeedMiao-${LAST_BETA}.apk" --dir "$PREVIOUS_DIR"
+            OLD="$PREVIOUS_DIR/FeedMiao-${LAST_BETA}.apk"
+            APKSIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner | sort -V | tail -n 1)
+            AAPT="$(dirname "$APKSIGNER")/aapt"
+            java --class-path "$(dirname "$APKSIGNER")/lib/apksigner.jar" scripts/VerifyApkUpgrade.java "$OLD" "$APK_PATH"
+            get_code() { "$AAPT" dump badging "$1" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p"; }
+            OLD_CODE=$(get_code "$OLD")
+            NEW_CODE=$(get_code "$APK_PATH")
+            [[ "$OLD_CODE" =~ ^[0-9]+$ && "$NEW_CODE" =~ ^[0-9]+$ ]]
+            (( NEW_CODE > OLD_CODE )) || { echo "::error::versionCode deve superare anche l’ultima Beta."; exit 1; }
+          fi
+
       - name: Upload build artifacts
         if: success()
         uses: actions/upload-artifact@v6
@@ -292,11 +360,11 @@ jobs:
           retention-days: 30
 
       - name: Block publication if runtime dependency audit reports high vulnerabilities
-        if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)) && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)) && ((steps.channel.outputs.release_channel == 'stable' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')) || (steps.channel.outputs.release_channel == 'beta' && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/beta/')))
         run: npm audit --omit=dev --audit-level=high
 
       - name: Publish GitHub Release with APK (and AAB if signed)
-        if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)) && steps.signing.outputs.has_signing == 'true' && steps.upgrade_compatibility.outcome == 'success' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)) && steps.signing.outputs.has_signing == 'true' && steps.upgrade_compatibility.outcome == 'success' && ((steps.channel.outputs.release_channel == 'stable' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')) || (steps.channel.outputs.release_channel == 'beta' && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/beta/')))
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.apk_meta.outputs.release_tag }}
@@ -306,6 +374,7 @@ jobs:
           SIGN_LABEL: ${{ steps.apk_meta.outputs.sign_label }}
           CERT_FP: ${{ steps.upgrade_compatibility.outputs.cert_fp }}
           BASELINE: ${{ steps.upgrade_compatibility.outputs.baseline }}
+          CHANNEL: ${{ steps.channel.outputs.release_channel }}
         run: |
           set -euo pipefail
           ASSETS=("$APK_PATH")
@@ -326,16 +395,16 @@ jobs:
             NOTES="$NOTES"$'\n\n'"$(cat "release-notes/$TAG.md")"
           fi
 
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${ASSETS[@]}" --clobber
-            gh release edit "$TAG" --notes "$NOTES" --latest
-          else
-            gh release create "$TAG" "${ASSETS[@]}" \
-              --title "FeedMiao v${APP_VERSION}" \
-              --notes "$NOTES" \
-              --target "$GITHUB_SHA" \
-              --latest
+          FLAGS=(--latest)
+          if [[ "$CHANNEL" == beta ]]; then
+            FLAGS=(--prerelease --latest=false)
+            NOTES="**Versione Beta per tester: non è una release stabile.**"$'\n\n'"$NOTES"
           fi
+          gh release create "$TAG" "${ASSETS[@]}" \
+            --title "FeedMiao v${APP_VERSION}" \
+            --notes "$NOTES" \
+            --target "$GITHUB_SHA" \
+            "${FLAGS[@]}"
 
       - name: Refuse requested publication without signing credentials
         if: github.event_name == 'workflow_dispatch' && inputs.publish && steps.signing.outputs.has_signing != 'true'

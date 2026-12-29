@@ -1,3 +1,5 @@
+import {getUpdateChannel} from './updateChannel';
+import {diagnosticFilename} from './testerFeedback';
 import {getDiagnosticCounters,getRecentDiagnosticErrors,getScrollMetrics,classifyDiagnosticError,type RefreshPlatform} from './diagnosticCounters';
 import {getTemporaryNetworkCacheMetrics,shareNativeBackupFile} from './clientRss';
 import {readErrorLogs} from './errorLogger';
@@ -51,7 +53,7 @@ export function collectDiagnosticReport(context:DiagnosticContext){
   const power=readPowerDiagnostics();
   const storage=getCacheUsageSummary();
   return {
-    schema:2,appVersion:context.version,capturedAt:Date.now(),
+    schema:3,updateChannel:getUpdateChannel(),appVersion:context.version,capturedAt:Date.now(),
     platform:power.isAndroidNative?'android':'web-or-desktop',androidApi:power.androidSdkInt,
     sources:{rss:context.enabledSources.rss,telegram:context.enabledSources.telegram,youtube:context.enabledSources.youtube,amazon:context.enabledSources.amazon},
     counters:getDiagnosticCounters(),
@@ -72,7 +74,7 @@ export function collectDiagnosticReport(context:DiagnosticContext){
 }
 export type DiagnosticReport=ReturnType<typeof collectDiagnosticReport>;
 export function exportDiagnosticReport(report:DiagnosticReport):boolean{
-  const filename='feedmiao-diagnostica-'+new Date(report.capturedAt).toISOString().slice(0,10)+'.json';
+  const filename=diagnosticFilename(report.capturedAt);
   const content=JSON.stringify(report,null,2);
   if(shareNativeBackupFile(filename,content))return true;
   if(typeof document==='undefined')return false;

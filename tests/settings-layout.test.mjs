@@ -64,9 +64,12 @@ test('diagnostics and direct bug reports are available with legacy channel prefe
     storage.set('sfoglia_error_logs_v1',JSON.stringify([{id:'err_old',timestamp:'2026-12-01T10:00:00Z',source:'runtime',message:'Vecchio log privato'}]));
     for(const channel of ['stable','beta']){
       assert.equal(saveUpdateChannel(channel),channel==='stable');
-      const updates=renderToStaticMarkup(React.createElement(AppUpdateView,{onBack:nop,onOpenDiagnostics:nop}));
-      assert.match(updates,/Diagnostica avanzata/);
+      const updates=renderToStaticMarkup(React.createElement(AppUpdateView,{onBack:nop}));
+      assert.doesNotMatch(updates,/Diagnostica avanzata/);
       assert.doesNotMatch(updates,/Canale di aggiornamento|Strumenti Beta/);
+      const menu=renderToStaticMarkup(React.createElement(SettingsView,{initialSubView:'main',theme:'light',notificationHistory:[]}));
+      assert.equal((menu.match(/Diagnostica avanzata/g)||[]).length,1);
+      assert.match(menu,/Supporto[\s\S]*Diagnostica avanzata/);
       const report=renderToStaticMarkup(React.createElement(BugReportView,{onBack:nop,user:null,emailVerified:false}));
       assert.match(report,/Non serve un account FeedMiao/);
       assert.match(report,/Invia segnalazione/);

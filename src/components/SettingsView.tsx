@@ -809,7 +809,6 @@ export function SettingsView({
   if (subView === 'updates') {
     return (
       <AppUpdateView
-        onOpenDiagnostics={() => navigateTo('diagnostics', 'updates')}
         onBack={handleBackFromChild}
         onUpdateStatusChange={(res) => setUpdateCheck(res)}
       />

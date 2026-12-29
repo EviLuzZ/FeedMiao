@@ -1,8 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import {
-  Activity,
   AlertCircle,
-  ChevronRight,
   ArrowLeft,
   CheckCircle2,
   Download,
@@ -36,14 +34,12 @@ import { formatRelativeTimeIt } from '../types/feed';
 
 interface AppUpdateViewProps {
   onBack: () => void;
-  onOpenDiagnostics: () => void;
   onUpdateStatusChange?: (result: UpdateCheckResult | null) => void;
 }
 
 export function AppUpdateView({
   onBack,
   onUpdateStatusChange,
-  onOpenDiagnostics,
 }: AppUpdateViewProps) {
   const currentVersion = getEffectiveInstalledVersion();
   const isNativeAndroid = canInstallNativeUpdate();
@@ -259,7 +255,6 @@ export function AppUpdateView({
 
       <div className="space-y-1.5">
         <p className="px-1 text-xs text-pal-muted dark:text-pal-lilac/80">Aggiornamenti ufficiali. Nessun aggiornamento viene installato automaticamente.</p>
-        <button type="button" onClick={onOpenDiagnostics} disabled={downloading} className="w-full flex items-center gap-3 text-left min-h-[56px] px-4 py-3 rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] disabled:opacity-50"><Activity className="w-5 h-5 shrink-0 text-pal-royal dark:text-pal-amethyst"/><span className="flex-1 text-sm font-semibold">Diagnostica avanzata</span><ChevronRight className="w-4 h-4"/></button>
       </div>
       {awaitingStable&&<p role="status" className="rounded-xl bg-pal-lilac/25 dark:bg-pal-amethyst/10 p-3 text-xs leading-relaxed">Hai una Beta più recente della Stabile disponibile. Attendi una versione ufficiale compatibile: fonti e dati restano sul dispositivo.</p>}
 

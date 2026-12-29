@@ -1,3 +1,4 @@
+import { FollowedSearch } from './FollowedSearch';
 import React, { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
@@ -14,6 +15,7 @@ import {
   Play,
   Plus,
   Search,
+  RefreshCw,
   Trash2,
   X,
 } from 'lucide-react';
@@ -37,12 +39,14 @@ import { SourceFavicon } from './ArticleImage';
 import { SectionEmptyState, SectionErrorBanner } from './SectionState';
 
 interface SitesViewProps {
+  inHub?: boolean;
   addRequested?: boolean;
   onAddRequestHandled?: () => void;
   feeds: FeedSource[];
   feedStatuses: Record<string, FeedFetchStatus>;
   lastSuccessMap?: Record<string, string>;
   onRetryAll?: () => void;
+  refreshing?: boolean;
   allCategories: string[];
   customCategories: string[];
   onAddFeed: (
@@ -78,12 +82,14 @@ function extractHostSafe(rawUrl: string): string {
 }
 
 export function SitesView({
+  inHub = false,
   addRequested,
   onAddRequestHandled,
   feeds,
   feedStatuses,
   lastSuccessMap,
   onRetryAll,
+  refreshing = false,
   allCategories,
   customCategories,
   onAddFeed,
@@ -104,6 +110,7 @@ export function SitesView({
 
   // Inline site search engine state
   const [siteQuery, setSiteQuery] = useState('');
+  const [showDiscovery, setShowDiscovery] = useState(false);
   const [searchingWeb, setSearchingWeb] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [discovered, setDiscovered] = useState<DiscoveredFeed | null>(null);
@@ -413,7 +420,7 @@ export function SitesView({
     <section className="space-y-6 max-w-3xl mx-auto">
       {/* Header */}
       <div className="space-y-4">
-        {onBack && (
+        {onBack && !inHub && (
           <button
             type="button"
             onClick={onBack}
@@ -425,6 +432,7 @@ export function SitesView({
         )}
 
         <div className="flex flex-wrap items-end justify-between gap-4">
+          {!inHub && (
           <div>
             <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-pal-deep dark:text-pal-mist">
               I miei siti
@@ -433,8 +441,17 @@ export function SitesView({
               Divisi per categoria e salvati su questo dispositivo.
             </p>
           </div>
+          )}
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 w-full">
+            {feeds.length > 0 && <FollowedSearch value={listFilter} onChange={setListFilter}
+              label="Filtra tra i tuoi siti salvati" placeholder="Cerca tra i siti…" />}
+            {onRetryAll && feeds.some(f => f.enabled) && (
+              <button type="button" onClick={onRetryAll} disabled={refreshing} aria-label="Aggiorna feed RSS" title="Aggiorna feed RSS"
+                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac">
+                <RefreshCw className={'w-4 h-4 ' + (refreshing ? 'animate-spin' : '')} aria-hidden="true" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setAddModalOpen(true)}
@@ -453,6 +470,10 @@ export function SitesView({
               <FolderPlus className="w-3.5 h-3.5" />
               <span>Nuova categoria</span>
             </button>
+            {inHub && <button type="button" aria-expanded={showDiscovery} onClick={() => setShowDiscovery(v => !v)}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs font-semibold text-pal-royal dark:text-pal-lilac">
+              <Globe className="w-4 h-4" aria-hidden="true" /> Scopri siti
+            </button>}
           </div>
         </div>
       </div>
@@ -473,11 +494,12 @@ export function SitesView({
               : 'Tocca una riga con «Errore» per vedere i dettagli e l’ultimo aggiornamento riuscito.'
           }
           onRetry={onRetryAll}
+          retryLoading={refreshing}
         />
       )}
 
       {/* Inline Site Search & Quick-Add Engine */}
-      <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/85 dark:border-pal-amethyst/30 p-4 space-y-3">
+      {(!inHub || showDiscovery) && <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/85 dark:border-pal-amethyst/30 p-4 space-y-3">
         <form onSubmit={handleSearchSite} className="flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
             <Search
@@ -696,7 +718,7 @@ export function SitesView({
             </div>
           </div>
         )}
-      </div>
+      </div>}
 
       {/* Inline Custom Category Creation Bar */}
       {creatingCategory && (
@@ -808,43 +830,13 @@ export function SitesView({
         </div>
       )}
 
-      {/* Quick Filter & Collapse Controls for large site lists */}
-      {feeds.length > 8 && (
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 min-w-0">
-            <Search
-              className="w-3.5 h-3.5 text-pal-muted dark:text-pal-lilac absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={listFilter}
-              onChange={(e) => setListFilter(e.target.value)}
-              placeholder={`Filtra tra i tuoi ${feeds.length} siti…`}
-              aria-label="Filtra tra i tuoi siti salvati"
-              className="w-full h-9 pl-8 pr-8 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 text-xs text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
-            />
-            {listFilter && (
-              <button
-                type="button"
-                onClick={() => setListFilter('')}
-                aria-label="Cancella filtro"
-                className="inline-flex items-center justify-center h-6 w-6 rounded-md text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-white/[0.08] absolute right-1.5 top-1/2 -translate-y-1/2"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
-          </div>
-
-          {groupedFeeds.length > 1 && !normalizedListFilter && (
-            <button
-              type="button"
-              onClick={toggleCollapseAll}
-              className="h-9 px-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 text-[11px] font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-mist dark:hover:bg-white/[0.06] whitespace-nowrap shrink-0 transition-colors"
-            >
-              {allGroupsCollapsed ? 'Espandi tutte' : 'Comprimi tutte'}
-            </button>
-          )}
+      {/* Collapse controls */}
+      {feeds.length > 8 && groupedFeeds.length > 1 && !normalizedListFilter && (
+        <div className="flex justify-end">
+          <button type="button" onClick={toggleCollapseAll}
+            className="min-h-[44px] px-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/25 text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:bg-pal-mist dark:hover:bg-white/[0.06] whitespace-nowrap transition-colors">
+            {allGroupsCollapsed ? 'Espandi tutte' : 'Comprimi tutte'}
+          </button>
         </div>
       )}
 

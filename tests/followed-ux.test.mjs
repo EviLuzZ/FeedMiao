@@ -70,3 +70,37 @@ test('Amazon: azioni separate, prezzo obiettivo anche con storico, errore e paus
     assert.match(shared,/value="https:\/\/www.amazon.it\/dp\/B000000002"/);
   } finally {await server.close();}
 });
+
+test('Seguiti: ricerca compatta comune, nessun titolo duplicato e azioni conservate anche per una fonte',async()=>{
+  const server=await createServer({server:{middlewareMode:true},appType:'custom'});
+  try {
+    const {FollowedSearch}=await server.ssrLoadModule('/src/components/FollowedSearch.tsx');
+    const {SitesView}=await server.ssrLoadModule('/src/components/SitesView.tsx');
+    const {YouTubeView}=await server.ssrLoadModule('/src/components/YouTubeView.tsx');
+    const {AmazonView}=await server.ssrLoadModule('/src/components/AmazonView.tsx');
+    const {TelegramView}=await server.ssrLoadModule('/src/components/TelegramView.tsx');
+    const {DEFAULT_NOTIFICATION_SETTINGS}=await server.ssrLoadModule('/src/lib/notifications.ts');
+    const nop=()=>{};
+    const markup=(component,props)=>renderToStaticMarkup(React.createElement(component,props));
+    const search={label:'Cerca',placeholder:'Cerca…',onChange:nop};
+    assert.match(markup(FollowedSearch,{...search,value:''}),/aria-expanded="false"/);
+    assert.doesNotMatch(markup(FollowedSearch,{...search,value:''}),/<input/);
+    assert.match(markup(FollowedSearch,{...search,value:'prova'}),/aria-expanded="true"[\s\S]*?<input[^>]*value="prova"/);
+    const feed={id:'r',name:'Sito esempio',url:'https://example.com/feed',siteUrl:'https://example.com',category:'Notizie',enabled:true};
+    const rss=markup(SitesView,{inHub:true,feeds:[feed],feedStatuses:{},allCategories:['Notizie'],customCategories:[],onRetryAll:nop,onAddFeed:nop,onAddCustomCategory:nop,onRemoveCustomCategory:nop,onUpdateCategory:nop,onEditFeed:nop,onToggleFeed:nop,onRemoveFeed:nop});
+    const yt=markup(YouTubeView,{showAppIcon:false,youtubeFeeds:[{...feed,id:'yt_example',category:'YouTube'}],statuses:{},savedKeySet:new Set(),videos:[],loading:false,loadError:null,lastUpdated:null,onRefresh:nop,onAddManualChannel:nop,onAddSuggestedChannel:nop,onRemoveFeed:nop,onToggleFeed:nop,onRenameFeed:nop,onToggleSave:nop});
+    const amz=markup(AmazonView,{showAppIcon:false,products:[{id:'p',title:'Prodotto esempio',url:'https://www.amazon.it/dp/B000000001',domain:'amazon.it',currentPrice:80,currency:'EUR',priceHistory:[],enabled:true}],statuses:{},checkingAll:false,openedProductId:null,onSelectProduct:nop,onAddProduct:nop,onUpdateProduct:nop,onRecordManualPrice:nop,onDeletePricePoint:nop,onRemoveProduct:nop,onRefreshOne:nop,onApplyResolvedResult:nop,onRefreshAll:nop});
+    const tg=markup(TelegramView,{showAppIcon:false,channels:[{id:'t',username:'example',name:'Canale esempio',channelUrl:'https://t.me/example',tags:[],enabled:true}],statuses:{},postsByChannel:{},loading:false,globalTags:[],savedKeySet:new Set(),notificationSettings:DEFAULT_NOTIFICATION_SETTINGS,onUpdateNotificationSettings:nop,onAddChannel:nop,onUpdateChannel:nop,onRemoveChannel:nop,onToggleSave:nop,onSummarize:nop,onExternalRead:nop,onRefreshAll:nop,onOpenPost:nop});
+    for(const [html,label,action] of [[rss,'Filtra tra i tuoi siti salvati','Aggiungi sito'],[yt,'Cerca video o canali YouTube','Aggiungi canale'],[amz,'Cerca tra i prodotti Amazon','Aggiungi prodotto'],[tg,'Cerca tra i canali Telegram','Aggiungi canale']]){
+      assert.doesNotMatch(html,/<h1/);
+      assert.match(html,new RegExp('aria-label="'+label+'"[^>]*aria-expanded="false"'));
+      assert.match(html,new RegExp(action));
+      assert.doesNotMatch(html,/<input[^>]*type="search"/);
+    }
+    assert.match(rss,/Scopri siti/);
+    assert.doesNotMatch(rss,/Cerca un sito o incolla un indirizzo web/);
+    assert.match(yt,/Canali seguiti/);
+    assert.match(amz,/In calo/);
+    assert.match(tg,/Gestisci avvisi/);
+  } finally {await server.close();}
+});

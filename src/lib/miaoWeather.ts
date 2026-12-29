@@ -1,25 +1,69 @@
 export type WeatherPlace={name:string;latitude:number;longitude:number};
 export type WeatherSnapshot={temperature:number;code:number;day:boolean;wind:number;at:number};
 export const WEATHER_TTL=30*60*1000;
-const KEY='feedmiao-weather-place-v1',CACHE='feedmiao-weather-cache-v1';
+const KEY='feedmiao-weather-place-v1',CACHE='feedmiao-weather-cache-v1',SYNC='feedmiao-weather-sync-v1';
+export const WEATHER_CHANGED='feedmiao-weather-changed';
+export type WeatherAccountPrefs={sync:boolean;place:WeatherPlace|null};
+function weatherStorage():Storage{return typeof localStorage!=='undefined'?localStorage:window.localStorage;}
+function notifyWeather(){if(typeof window!=='undefined'&&typeof window.dispatchEvent==='function')window.dispatchEvent(new Event(WEATHER_CHANGED));}
 export function approximatePlace(name:string,latitude:number,longitude:number):WeatherPlace{
   if(!Number.isFinite(latitude)||Math.abs(latitude)>90||!Number.isFinite(longitude)||Math.abs(longitude)>180)throw Error('Posizione non valida');
   return {name:name.trim().slice(0,100)||'Posizione attuale',latitude:Math.round(latitude*10)/10,longitude:Math.round(longitude*10)/10};
 }
+/** Undefined means invalid or missing; null is an intentionally disabled weather preference. */
+export function decodeWeatherPlace(raw:unknown):WeatherPlace|null|undefined{
+  if(raw===null)return null;
+  if(!raw||typeof raw!=='object')return undefined;
+  const p=raw as Record<string,unknown>;
+  if(typeof p.name!=='string'||typeof p.latitude!=='number'||typeof p.longitude!=='number')return undefined;
+  try{return approximatePlace(p.name,p.latitude,p.longitude);}catch{return undefined;}
+}
 export function loadWeatherPlace():WeatherPlace|null{
-  try{const p=JSON.parse(localStorage.getItem(KEY)||'null');return p&&typeof p.name==='string'?approximatePlace(p.name,p.latitude,p.longitude):null;}catch{return null;}
+  try{return decodeWeatherPlace(JSON.parse(weatherStorage().getItem(KEY)||'null'))??null;}catch{return null;}
 }
 export function saveWeatherPlace(place:WeatherPlace|null){
-  if(place)localStorage.setItem(KEY,JSON.stringify(place));else localStorage.removeItem(KEY);
-  localStorage.removeItem(CACHE);
+  const next=decodeWeatherPlace(place);if(next===undefined)throw Error('Località non valida');
+  const current=loadWeatherPlace();
+  if(next)weatherStorage().setItem(KEY,JSON.stringify(next));else weatherStorage().removeItem(KEY);
+  if(JSON.stringify(current)!==JSON.stringify(next)||!next)weatherStorage().removeItem(CACHE);
+  notifyWeather();
+}
+/** The city is never sent with account sync unless explicitly enabled. */
+export function loadWeatherAccountPrefs():WeatherAccountPrefs|undefined{
+  try{
+    const flag=weatherStorage().getItem(SYNC);
+    if(flag==='1')return {sync:true,place:loadWeatherPlace()};
+    if(flag==='0')return {sync:false,place:null};
+  }catch{/* local storage unavailable */}
+  return undefined;
+}
+export function setWeatherAccountSync(enabled:boolean){
+  weatherStorage().setItem(SYNC,enabled?'1':'0');notifyWeather();
+}
+export function decodeWeatherAccountPrefs(raw:unknown):WeatherAccountPrefs|undefined{
+  if(!raw||typeof raw!=='object')return undefined;
+  const value=raw as Record<string,unknown>;
+  if(value.sync===false)return {sync:false,place:null};
+  if(value.sync!==true)return undefined;
+  const place=decodeWeatherPlace(value.place);
+  return place===undefined?undefined:{sync:true,place};
+}
+export function applyWeatherAccountPrefs(value:WeatherAccountPrefs){
+  const prefs=decodeWeatherAccountPrefs(value);if(!prefs)return;
+  try{
+    weatherStorage().setItem(SYNC,prefs.sync?'1':'0');
+    // Opt-out from cloud must not remove a device-local weather choice.
+    if(prefs.sync)saveWeatherPlace(prefs.place);
+    else notifyWeather();
+  }catch{/* local storage unavailable */}
 }
 export function readWeatherCache(place:WeatherPlace):WeatherSnapshot|null{
-  try{const item=JSON.parse(localStorage.getItem(CACHE)||'null');const d=item?.snapshot;
+  try{const item=JSON.parse(weatherStorage().getItem(CACHE)||'null');const d=item?.snapshot;
     return item?.key===JSON.stringify(place)&&Number.isFinite(d?.temperature)&&Number.isFinite(d?.code)&&Number.isFinite(d?.wind)&&typeof d?.day==='boolean'&&Number.isFinite(d?.at)&&d.at<=Date.now()?d:null;
   }catch{return null;}
 }
 export function writeWeatherCache(place:WeatherPlace,snapshot:WeatherSnapshot){
-  try{localStorage.setItem(CACHE,JSON.stringify({key:JSON.stringify(place),snapshot}));}catch{/* optional cache */}
+  try{weatherStorage().setItem(CACHE,JSON.stringify({key:JSON.stringify(place),snapshot}));}catch{/* optional cache */}
 }
 export function weatherMascot(code:number,day:boolean,wind:number):{id:string;label:string}{
   if(code>=95)return {id:'thunder',label:'Temporale'};

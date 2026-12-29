@@ -1,3 +1,5 @@
+import {sanitizeDashboardPrefs,type DashboardPreferences} from './dashboardPrefs.ts';
+import {decodeWeatherAccountPrefs,type WeatherAccountPrefs} from './miaoWeather.ts';
 import {sanitizePersonalPalette,sanitizePaletteStore,type PersonalPaletteStore} from './customPalettes.ts';
 import {sanitizeFeedView,type FeedViewPrefs} from './feedViewPrefs.ts';
 
@@ -7,6 +9,8 @@ export const MAX_CLOUD_PALETTE_JSON = 120000;
 export interface CloudPreferenceExtras {
   personalPalettes?: PersonalPaletteStore;
   feedView?: FeedViewPrefs;
+  dashboard?: DashboardPreferences;
+  weather?: WeatherAccountPrefs;
 }
 export function encodeCloudPalettes(value: PersonalPaletteStore): string | undefined {
   const json=JSON.stringify(sanitizePaletteStore(value));
@@ -32,7 +36,36 @@ export function decodeCloudFeedView(value:unknown): FeedViewPrefs | undefined {
   return sanitizeFeedView(v);
 }
 export function withLegacyPreferenceFallback<T extends CloudPreferenceExtras>(remote:T,local:CloudPreferenceExtras):T {
-  return {...remote,personalPalettes:remote.personalPalettes??local.personalPalettes,feedView:remote.feedView??local.feedView};
+  const dashboard=remote.dashboard??local.dashboard;
+  const weather=remote.weather??local.weather;
+  return {...remote,personalPalettes:remote.personalPalettes??local.personalPalettes,feedView:remote.feedView??local.feedView,...(dashboard?{dashboard}:{}),...(weather?{weather}:{})};
+}
+
+/**
+ * Extend the already deployed owner-only, size-bounded personalPalettesJson
+ * preference envelope without changing the Firestore security rules. The
+ * legacy palettes/activeId keys remain at the root for 2.9.4 clients. Old
+ * snapshots lacking today never reset the local dashboard or weather choice.
+ */
+export function encodeCloudPreferenceEnvelope(value:CloudPreferenceExtras):string|undefined{
+  if(!value.personalPalettes&&!value.dashboard&&!value.weather)return undefined;
+  const palettes=sanitizePaletteStore(value.personalPalettes??{palettes:[],activeId:null});
+  const today={schema:1,...(value.dashboard?{dashboard:sanitizeDashboardPrefs(value.dashboard)}:{}),
+    ...(value.weather?{weather:decodeWeatherAccountPrefs(value.weather)}:{})};
+  const json=JSON.stringify({...palettes,...(value.dashboard||value.weather?{today}:{})});
+  return new TextEncoder().encode(json).length<=MAX_CLOUD_PALETTE_JSON?json:undefined;
+}
+export function decodeCloudToday(value:unknown):Pick<CloudPreferenceExtras,'dashboard'|'weather'>{
+  if(typeof value!=='string'||new TextEncoder().encode(value).length>MAX_CLOUD_PALETTE_JSON)return {};
+  try{
+    const today=JSON.parse(value)?.today;
+    if(!today||today.schema!==1)return {};
+    const d=today.dashboard;
+    return {
+      dashboard:d&&Array.isArray(d.sectionOrder)&&d.visibleSections&&typeof d.visibleSections==='object'?sanitizeDashboardPrefs(d):undefined,
+      weather:decodeWeatherAccountPrefs(today.weather),
+    };
+  }catch{return {};}
 }
 
 // On first migration only, preserve palettes created independently before cloud

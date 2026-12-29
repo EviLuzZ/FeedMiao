@@ -1,13 +1,15 @@
 import {useEffect,useRef,useState} from 'react';
-import {CloudSun,MapPin,Search,X} from 'lucide-react';
+import {CloudSun,MapPin,Pencil,Search,X} from 'lucide-react';
 import {useBackHandler} from '../lib/backNavigation';
 import {nativeServices,isNativeAndroid} from '../lib/nativeServices';
-import {approximatePlace,fetchWeather,loadWeatherPlace,readWeatherCache,saveWeatherPlace,searchWeatherPlaces,weatherMascot,writeWeatherCache,WEATHER_TTL,type WeatherPlace,type WeatherSnapshot} from '../lib/miaoWeather';
+import {approximatePlace,fetchWeather,loadWeatherPlace,readWeatherCache,saveWeatherPlace,searchWeatherPlaces,weatherMascot,writeWeatherCache,loadWeatherAccountPrefs,setWeatherAccountSync,WEATHER_CHANGED,WEATHER_TTL,type WeatherPlace,type WeatherSnapshot} from '../lib/miaoWeather';
 
 export function useMiaoWeather(){
   const [place,setPlace]=useState(loadWeatherPlace);
   const [snapshot,setSnapshot]=useState<WeatherSnapshot|null>(()=>place?readWeatherCache(place):null);
   const [error,setError]=useState(false);
+  useEffect(()=>{const update=()=>{const next=loadWeatherPlace();setPlace(prev=>JSON.stringify(prev)===JSON.stringify(next)?prev:next);};window.addEventListener(WEATHER_CHANGED,update);return()=>window.removeEventListener(WEATHER_CHANGED,update);},[]);
+  useEffect(()=>{setSnapshot(place?readWeatherCache(place):null);setError(false);},[place]);
   useEffect(()=>{
     if(!place)return;
     const controller=new AbortController();let busy=false,lastAttempt=0;let timeout:number|undefined;
@@ -25,11 +27,13 @@ export function useMiaoWeather(){
     document.addEventListener('visibilitychange',refresh);window.addEventListener('online',refresh);
     return()=>{controller.abort();window.clearTimeout(timeout);window.clearInterval(timer);document.removeEventListener('visibilitychange',refresh);window.removeEventListener('online',refresh);};
   },[place]);
-  const choose=(next:WeatherPlace|null)=>{saveWeatherPlace(next);setPlace(next);setSnapshot(null);setError(false);};
+  const choose=(next:WeatherPlace|null)=>{saveWeatherPlace(next);};
   return {place,snapshot,error,choose};
 }
 export function WeatherSettings({place,onChoose,onClose}:{place:WeatherPlace|null;onChoose:(place:WeatherPlace|null)=>void;onClose:()=>void}){
   const [query,setQuery]=useState(''),[results,setResults]=useState<WeatherPlace[]>([]),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+  const [sync,setSync]=useState(()=>loadWeatherAccountPrefs()?.sync===true);
+  useEffect(()=>{const update=()=>setSync(loadWeatherAccountPrefs()?.sync===true);window.addEventListener(WEATHER_CHANGED,update);return()=>window.removeEventListener(WEATHER_CHANGED,update);},[]);
   const request=useRef<AbortController|null>(null);
   const alive=useRef(true);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;request.current?.abort();};},[]);
@@ -52,17 +56,22 @@ export function WeatherSettings({place,onChoose,onClose}:{place:WeatherPlace|nul
   }
   return <div className="fixed inset-0 z-[82] bg-black/45 flex items-center justify-center p-4" data-no-pull-refresh><section role="dialog" aria-modal="true" aria-label="MiaoMeteo" className="w-full max-w-[420px] max-h-[85dvh] overflow-y-auto rounded-3xl bg-white dark:bg-pal-dark-card p-5 space-y-4">
     <header className="flex items-center gap-2"><CloudSun className="w-6 h-6 text-pal-royal dark:text-pal-amethyst"/><h2 className="font-editorial text-xl font-semibold flex-1">MiaoMeteo</h2><button aria-label="Chiudi" type="button" onClick={onClose} className="w-11 h-11 flex items-center justify-center"><X className="w-5 h-5"/></button></header>
-    <p className="text-sm text-pal-muted dark:text-pal-lilac">Il gattino di Oggi cambia con il tempo. Scegli una città o usa una volta la posizione approssimativa. La posizione non viene inviata a Firebase.</p>
+    <p className="text-sm text-pal-muted dark:text-pal-lilac">Il gattino di Oggi cambia con il tempo. Scegli una città o usa una volta la posizione approssimativa. La posizione resta in questo dispositivo, salvo tua scelta di sincronizzare la località con l’account.</p>
     {place&&<p className="text-sm font-semibold">Località: {place.name}</p>}
     <form className="flex gap-2" onSubmit={e=>{e.preventDefault();void search();}}><input aria-label="Città" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Cerca città" maxLength={80} className="min-w-0 flex-1 rounded-xl border border-pal-lilac/70 bg-transparent px-3 min-h-11"/><button type="submit" disabled={busy||query.trim().length<2} aria-label="Cerca città" className="w-11 h-11 rounded-xl bg-pal-royal text-white flex items-center justify-center disabled:opacity-40"><Search className="w-5 h-5"/></button></form>
     {results.map((p,i)=><button type="button" key={i} onClick={()=>choose(p)} className="block w-full text-left min-h-11 px-3 rounded-xl border border-pal-lilac/60 text-sm">{p.name}</button>)}
     <button type="button" disabled={busy} onClick={()=>void locate()} className="w-full min-h-11 rounded-xl flex items-center justify-center gap-2 border border-pal-lilac/70 font-medium text-sm"><MapPin className="w-4 h-4"/> Usa posizione approssimativa</button>
     {busy&&<p role="status" className="text-sm">Attendi…</p>}{notice&&<p role="status" className="text-sm">{notice}</p>}
+    <label className="flex items-start gap-3 text-sm p-3 rounded-xl border border-pal-lilac/60"><input type="checkbox" checked={sync} onChange={e=>{try{setWeatherAccountSync(e.target.checked);}catch{setNotice('Impossibile salvare la preferenza.');}}}/><span><strong className="block">Sincronizza località con account</strong><span className="text-xs text-pal-muted dark:text-pal-lilac">Facoltativo. Se accedi a FeedMiao, salva la città e le coordinate arrotondate nel tuo account Firebase, non nei report diagnostici.</span></span></label>
     {place&&<button type="button" onClick={()=>choose(null)} className="w-full min-h-11 rounded-xl border border-pal-lilac/70 text-sm">Disattiva meteo</button>}
     <p className="text-xs text-pal-muted dark:text-pal-lilac">Dati meteo: <a className="underline" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>. Aggiornamento ogni 30 minuti mentre Oggi è aperto.</p>
   </section></div>;
 }
 export function WeatherInfo({weather,onOpen}:{weather:ReturnType<typeof useMiaoWeather>;onOpen:()=>void}){
   const s=weather.snapshot;const mascot=s?weatherMascot(s.code,s.day,s.wind):null;
-  return <button type="button" onClick={onOpen} className="min-h-11 flex min-w-0 items-center gap-1.5 text-left text-xs text-pal-muted dark:text-pal-lilac" aria-label="Impostazioni meteo">{!s&&<CloudSun className="w-4 h-4 shrink-0"/>}{s&&mascot?<><strong className="text-pal-deep dark:text-pal-mist text-sm whitespace-nowrap">{Math.round(s.temperature)}°</strong><span className="min-w-0 truncate">{weather.place?.name.split(',')[0]} · {mascot.label}{Date.now()-s.at>=WEATHER_TTL?' · Non aggiornato':''}</span></>:<span className="truncate">{weather.place?(weather.error?'Meteo non disponibile':weather.place.name.split(',')[0]+' · Meteo'):'Meteo'}</span>}</button>;
+  if(!weather.place)return <button type="button" onClick={onOpen} className="inline-flex items-center gap-2 min-h-11 px-3 rounded-xl bg-pal-lilac/30 dark:bg-pal-amethyst/10 text-pal-royal dark:text-pal-amethyst text-sm font-medium"><CloudSun className="w-4 h-4 shrink-0"/> Imposta meteo <Pencil className="w-3.5 h-3.5 shrink-0"/></button>;
+  return <div className="flex items-center gap-2 min-w-0">
+    {s&&mascot?<><strong className="font-editorial text-lg text-pal-deep dark:text-pal-mist whitespace-nowrap">{Math.round(s.temperature)}°</strong><span className="min-w-0 truncate text-sm text-pal-muted dark:text-pal-lilac">{weather.place.name.split(',')[0]} · {mascot.label}{Date.now()-s.at>=WEATHER_TTL?' · Non aggiornato':''}</span></>:<span className="min-w-0 truncate text-sm text-pal-muted dark:text-pal-lilac">{weather.place.name.split(',')[0]} · {weather.error?'Non disponibile':'Meteo'}</span>}
+    <button type="button" onClick={onOpen} className="w-11 h-11 shrink-0 rounded-xl bg-pal-lilac/30 dark:bg-pal-amethyst/10 flex items-center justify-center text-pal-royal dark:text-pal-amethyst" aria-label="Modifica meteo"><Pencil className="w-4 h-4"/></button>
+  </div>;
 }

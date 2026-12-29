@@ -201,7 +201,13 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
   const headBtn='w-11 h-11 rounded-xl flex items-center justify-center text-pal-royal dark:text-pal-amethyst hover:bg-pal-lilac/25 dark:hover:bg-white/[0.06]';
   return <div className="space-y-4 pb-2">
     <MainSectionHeader title="Oggi" leading={mascot?<button type="button" onClick={()=>setWeatherOpen(true)} aria-label="MiaoMeteo" className="w-11 h-11 shrink-0"><img src={'/miaometeo/'+mascot.id+'.webp'} alt="" className="w-full h-full rounded-full"/></button>:undefined} actions={<> <button type="button" onClick={p.onOpenSearch} aria-label="Cerca in FeedMiao" className={headBtn}><Search className="w-5 h-5"/></button><button type="button" onClick={p.onOpenReadingStats} aria-label="Statistiche di lettura" className={headBtn}><BarChart3 className="w-5 h-5"/></button><button type="button" onClick={p.onOpenSettings} aria-label="Impostazioni" className={headBtn}><Settings className="w-5 h-5"/></button> </>} />
-    <div className="-mt-2 flex items-center justify-between gap-2"><div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-3"><p className="text-sm text-pal-muted dark:text-pal-lilac">{formatItalianDateHeader(now)}</p><WeatherInfo weather={weather} onOpen={()=>setWeatherOpen(true)}/></div><button type="button" onClick={p.onCustomize} aria-label="Personalizza Oggi" className={`min-h-[44px] flex items-center gap-1.5 px-2 text-xs font-medium text-pal-muted dark:text-pal-lilac`}><SlidersHorizontal className="w-4 h-4"/> Personalizza</button></div>
+    <div className="-mt-2 space-y-0.5">
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <p className="text-sm text-pal-muted dark:text-pal-lilac min-w-0 break-words">{formatItalianDateHeader(now)}</p>
+        <button type="button" onClick={p.onCustomize} aria-label="Personalizza Oggi" className="min-h-11 shrink-0 flex items-center gap-1.5 px-2 text-xs font-medium text-pal-muted dark:text-pal-lilac"><SlidersHorizontal className="w-4 h-4 shrink-0"/> Personalizza</button>
+      </div>
+      <WeatherInfo weather={weather} onOpen={()=>setWeatherOpen(true)}/>
+    </div>
     {weatherOpen&&<WeatherSettings place={weather.place} onChoose={weather.choose} onClose={()=>setWeatherOpen(false)}/>}
     {health.failing.length>0&&<div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 p-3 flex items-center gap-2 text-xs text-amber-900 dark:text-amber-200"><AlertTriangle className="w-4 h-4 shrink-0"/><button type="button" onClick={()=>p.onOpenSources('rss')} className="flex-1 text-left font-medium">{health.failing.length===1?'1 fonte non risponde':`${health.failing.length} fonti non rispondono`}</button><button type="button" onClick={p.onRetryFeeds} className="min-h-[36px] px-2 font-semibold">Riprova</button></div>}
     <div className="grid grid-cols-2 gap-3 items-stretch">

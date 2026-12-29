@@ -66,8 +66,8 @@ test('all feed insertion and persistence paths normalize endpoints, not article 
   const src=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
   assert.match(src('src/components/AddSiteModal.tsx'),/feedUrl: stripFeedUrlFragment\(parsed.toString\(\)\)/);
   assert.match(src('src/components/AddSiteModal.tsx'),/url: stripFeedUrlFragment\(discovered.feedUrl\)/);
-  assert.match(src('src/hooks/useFeedLibrary.ts'),/const endpoint = stripFeedUrlFragment\(input.url\)/);
+  assert.match(src('src/hooks/useFeedLibrary.ts'),/const endpoint = canonicalFeedEndpoint\(input.url\)/);
   assert.match(src('src/hooks/useFeedLibrary.ts'),/feedEndpointKey\(f.url\) === feedEndpointKey\(nextItem.url\)/);
-  assert.match(src('src/lib/cloudSync.ts'),/stripFeedUrlFragment\(clampSafeUrl\(feed.url/);
-  assert.match(src('src/lib/cloudSync.ts'),/stripFeedUrlFragment\(clampSafeUrl\(raw.url/);
+  assert.match(src('src/lib/cloudSync.ts'),/canonicalFeedEndpoint\(clampSafeUrl\(feed.url/);
+  assert.match(src('src/lib/cloudSync.ts'),/canonicalFeedEndpoint\(clampSafeUrl\(raw.url/);
 });

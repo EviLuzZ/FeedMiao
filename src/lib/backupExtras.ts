@@ -1,3 +1,4 @@
+import {loadWeatherPlace,decodeWeatherPlace,saveWeatherPlace} from './miaoWeather.ts';
 import {loadPersonalPalettes,mergePersonalPalettes,savePersonalPalettes} from './customPalettes.ts';
 import {loadFeedView,sanitizeFeedView,saveFeedView} from './feedViewPrefs.ts';
 import { loadDashboardPrefs, saveDashboardPrefs, sanitizeDashboardPrefs } from './dashboardPrefs.ts';
@@ -20,6 +21,7 @@ export function exportBackupExtras() {
   const { lastSentDate: _lastSentDate, ...digest } = loadDigestSettings();
   return {
     dashboard: loadDashboardPrefs(),
+    weatherPlace:loadWeatherPlace(),
     personalPalettes:loadPersonalPalettes(),
     feedView:loadFeedView(),
     gestures: loadGesturePreferences(),
@@ -74,6 +76,10 @@ export function restoreBackupExtras(value: unknown): boolean {
   if (dashboard && Array.isArray(dashboard.sectionOrder) && object(dashboard.visibleSections)) {
     saveDashboardPrefs(sanitizeDashboardPrefs(dashboard));
     changed = true;
+  }
+  if('weatherPlace' in incoming){
+    const place=decodeWeatherPlace(incoming.weatherPlace);
+    if(place!==undefined){try{saveWeatherPlace(place);changed=true;}catch{/* invalid/unavailable storage */}}
   }
   const gestures = object(incoming.gestures);
   if (gestures) {

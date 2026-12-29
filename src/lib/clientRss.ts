@@ -1,4 +1,4 @@
-import {stripFeedUrlFragment,withoutFeedFragment} from './feedUrl';
+import {stripFeedUrlFragment,canonicalFeedEndpoint,withoutFeedFragment} from './feedUrl';
 import { assertNetworkOnline, isNetworkOnline } from './networkAvailability';
 import {collectCoverCandidates,jsonLdCoverValues,automaticCoverBudget,MAX_COVER_CANDIDATES} from './coverRecovery';
 import { CoverMetadataResolver, type CoverLookupResult } from './coverMetadata';
@@ -927,7 +927,7 @@ async function fetchFeedChunk(
 }
 
 export async function discoverFeed(rawUrl: string): Promise<DiscoveredFeed> {
-  const cleanUrl=stripFeedUrlFragment(rawUrl);
+  const cleanUrl=canonicalFeedEndpoint(rawUrl);
   if(!cleanUrl)throw new Error('Inserisci un indirizzo web valido.');
   if (hasNativeAndroidFetcher() && !API_BASE_URL) {
     return discoverFeedNatively(cleanUrl);

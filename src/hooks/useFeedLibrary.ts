@@ -1,4 +1,4 @@
-import {feedEndpointKey,stripFeedUrlFragment} from '../lib/feedUrl';
+import {feedEndpointKey,canonicalFeedEndpoint} from '../lib/feedUrl';
 import { usePersonalPalettes,activePersonalPalette,applyPersonalPalette,savePersonalPalettes,loadPersonalPalettes } from '../lib/customPalettes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { commitStateUpdate } from '../lib/committedState';
@@ -160,7 +160,7 @@ function writeDismissedSiteIds(ids: string[]) {
 function normalizeFeed(
   input: Omit<FeedSource, 'id' | 'enabled'> & { id?: string; enabled?: boolean }
 ): FeedSource {
-  const endpoint = stripFeedUrlFragment(input.url);
+  const endpoint = canonicalFeedEndpoint(input.url);
   const safeUrl = isSafeHttpUrl(endpoint)
     ? endpoint.slice(0, 1000)
     : 'https://example.com/feed';

@@ -1,4 +1,4 @@
-import {stripFeedUrlFragment} from './feedUrl.ts';
+import {stripFeedUrlFragment,canonicalFeedEndpoint} from './feedUrl.ts';
 import type { FeedFetchStatus, FeedSource } from '../types/feed.ts';
 import { isYouTubeFeed, isYouTubeUrl } from './youtube.ts';
 
@@ -22,7 +22,7 @@ export function normalizeEditableFeedUrl(raw: string): string {
   }
   url.hash = '';
   if (url.href.length > 1000) throw new Error('Indirizzo RSS troppo lungo.');
-  return url.href;
+  return canonicalFeedEndpoint(url.href);
 }
 
 function duplicateKey(raw: string): string {
@@ -38,7 +38,7 @@ export function prepareFeedEdit(feeds: readonly FeedSource[], original: FeedSour
   const name = input.name.trim();
   if (!name || name.length > 120) return { ok:false, error:'Inserisci un nome da 1 a 120 caratteri.' };
   if(input.url.trim()===current.url.trim()) {
-    const url=stripFeedUrlFragment(current.url);
+    const url=canonicalFeedEndpoint(current.url);
     const changed=name!==current.name||url!==current.url;
     return {ok:true,feed:changed?{...current,name,url}:current,urlChanged:false,changed};
   }
@@ -54,7 +54,7 @@ export function prepareFeedEdit(feeds: readonly FeedSource[], original: FeedSour
   if (urlChanged && isYouTubeFeed(current) !== isYouTubeUrl(normalized)) {
     return { ok:false, error:'Mantieni lo stesso tipo di fonte (RSS o YouTube).'};
   }
-  const savedUrl=urlChanged?normalized:stripFeedUrlFragment(current.url);
+  const savedUrl=urlChanged?normalized:canonicalFeedEndpoint(current.url);
   const changed = savedUrl!==current.url || name !== current.name;
   return { ok:true, feed:changed ? {...current, name, url:savedUrl} : current, urlChanged, changed };
 }

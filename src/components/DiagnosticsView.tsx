@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ArrowLeft, Download, RefreshCw, Mail, FlaskConical } from 'lucide-react';
 import {collectDiagnosticReport,exportDiagnosticReport,type DiagnosticContext,type DiagnosticReport} from '../lib/diagnostics';
 import {getUpdateChannel} from '../lib/updateChannel';
+import {LocalErrorLogView} from './LocalErrorLogView';
 import {buildFeedbackDraft,diagnosticFilename,FEEDBACK_EMAIL,FEEDBACK_KINDS,openFeedbackDraft,readTesterDeviceInfo,type FeedbackKind} from '../lib/testerFeedback';
 import {formatItalianDateTime} from '../lib/performancePrefs';
 import {formatBytesIt} from '../lib/appUpdater';
@@ -51,7 +52,7 @@ export function DiagnosticsView({context,onBack}:{context:DiagnosticContext;onBa
   const update=()=>{setReport(collectDiagnosticReport(context));setNotice('Rilevazione aggiornata.');};
   const exportNow=()=>{const fresh=collectDiagnosticReport(context);setReport(fresh);setNotice(exportDiagnosticReport(fresh)?'Report pronto per il salvataggio o la condivisione.':'Impossibile esportare il report. Riprova.');};
   return <section className="max-w-2xl mx-auto space-y-4 pb-6">
-    <header className="flex items-center gap-2"><button type="button" className="w-12 h-12 shrink-0 -ml-2.5 flex items-center justify-center rounded-xl" onClick={onBack} aria-label="Torna a Informazioni e assistenza"><ArrowLeft className="w-5 h-5"/></button><h1 className="font-editorial text-[26px] font-semibold tracking-tight flex-1">Diagnostica</h1><button type="button" onClick={update} aria-label="Aggiorna rilevazione" className="w-11 h-11 flex items-center justify-center rounded-xl text-pal-royal dark:text-pal-amethyst"><RefreshCw className="w-5 h-5"/></button></header>
+    <header className="flex items-center gap-2"><button type="button" className="w-12 h-12 shrink-0 -ml-2.5 flex items-center justify-center rounded-xl" onClick={onBack} aria-label="Torna agli aggiornamenti app"><ArrowLeft className="w-5 h-5"/></button><h1 className="font-editorial text-[26px] font-semibold tracking-tight flex-1">Diagnostica</h1><button type="button" onClick={update} aria-label="Aggiorna rilevazione" className="w-11 h-11 flex items-center justify-center rounded-xl text-pal-royal dark:text-pal-amethyst"><RefreshCw className="w-5 h-5"/></button></header>
     {isBeta&&<div className="rounded-xl bg-pal-lilac/30 dark:bg-pal-amethyst/15 p-3 flex items-center gap-2 text-sm"><FlaskConical className="w-5 h-5 shrink-0 text-pal-royal dark:text-pal-amethyst"/> Programma beta tester attivo</div>}
     <p className={MUTED}>Rilevazione locale · {formatItalianDateTime(report.capturedAt)} · v{report.appVersion}</p>
     <Group title="Aggiornamento delle fonti">
@@ -118,12 +119,13 @@ export function DiagnosticsView({context,onBack}:{context:DiagnosticContext;onBa
       <Metric label="Errori tecnici recenti" value={report.recentRequestErrors.length} detail={report.recentRequestErrors.slice(0,5).map(e=>e.kind+': '+(e.httpStatus?'HTTP '+e.httpStatus:e.category)).join(' · ')||'Nessuno in questa sessione'}/>
     </Group>
     <p className={MUTED}>I contatori di rete e i tempi si azzerano al riavvio del processo. Non misurano il traffico delle immagini, Firebase o il consumo effettivo della batteria.</p>
+    <LocalErrorLogView/>
     <Group title="Invia feedback">
       <button type="button" onClick={review} className="w-full px-4 py-3 min-h-[48px] flex items-center gap-3 text-left hover:bg-pal-mist dark:hover:bg-white/[0.05]"><Mail className="w-5 h-5 shrink-0 text-pal-royal dark:text-pal-amethyst"/><span className="flex-1"><span className="block text-sm font-semibold">Invia report via email</span><span className={MUTED}>Esamina i dati e scrivi un messaggio allo sviluppatore</span></span></button>
       {preview&&<div className="p-4 space-y-3">
         <p className={MUTED}>Destinatario: <strong>{FEEDBACK_EMAIL}</strong></p>
         <label className="block text-sm font-medium">Tipo di feedback
-          <select aria-label="Tipo di feedback" value={feedbackKind} onChange={e=>{setFeedbackKind(e.target.value as FeedbackKind);setApproved(false);}} className="block w-full mt-1 min-h-[44px] rounded-xl border border-pal-lilac/70 bg-transparent p-2 text-sm">{FEEDBACK_KINDS.map(k=><option key={k}>{k}</option>)}</select>
+          <select aria-label="Tipo di feedback" value={feedbackKind} onChange={e=>{setFeedbackKind(e.target.value as FeedbackKind);setApproved(false);}} className="block w-full mt-1 min-h-[44px] rounded-xl border border-pal-lilac/70 bg-transparent p-2 text-sm">{FEEDBACK_KINDS.filter(k=>k!=='Segnalazione bug').map(k=><option key={k}>{k}</option>)}</select>
         </label>
         <label className="block text-sm font-medium">Descrizione (facoltativa)
           <textarea maxLength={2000} rows={4} value={description} onChange={e=>{setDescription(e.target.value);setApproved(false);}} placeholder="Cosa è successo o cosa vorresti migliorare?" className="block w-full p-3 mt-1 rounded-xl border border-pal-lilac/70 bg-transparent text-sm"/>

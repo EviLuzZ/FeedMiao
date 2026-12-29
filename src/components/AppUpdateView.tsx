@@ -1,6 +1,8 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
+  ChevronRight,
   ArrowLeft,
   CheckCircle2,
   Download,
@@ -35,6 +37,7 @@ import { formatRelativeTimeIt } from '../types/feed';
 
 interface AppUpdateViewProps {
   onBack: () => void;
+  onOpenDiagnostics: () => void;
   onChannelChange?: (channel:UpdateChannel)=>void;
   onUpdateStatusChange?: (result: UpdateCheckResult | null) => void;
 }
@@ -43,6 +46,7 @@ export function AppUpdateView({
   onBack,
   onUpdateStatusChange,
   onChannelChange,
+  onOpenDiagnostics,
 }: AppUpdateViewProps) {
   const currentVersion = getEffectiveInstalledVersion();
   const isNativeAndroid = canInstallNativeUpdate();
@@ -285,7 +289,15 @@ export function AppUpdateView({
         </div>
         <p className="px-1 text-xs text-pal-muted dark:text-pal-lilac/80">Il canale si può cambiare senza disinstallare l’app. Nessun aggiornamento viene installato automaticamente.</p>
       </div>
-      {(channel==='beta'||awaitingStable)&&<p role="status" className="rounded-xl bg-pal-lilac/25 dark:bg-pal-amethyst/10 p-3 text-xs leading-relaxed">{awaitingStable?'Hai una Beta più recente della Stabile disponibile. Attendi una versione ufficiale compatibile: fonti e dati restano sul dispositivo.':'Programma beta tester attivo. Puoi inviare un report da Informazioni e assistenza → Diagnostica.'}</p>}
+      {channel==='beta'&&<div className="space-y-1.5">
+        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wide text-pal-muted dark:text-pal-lilac/75">Strumenti Beta</h2>
+        <button type="button" onClick={onOpenDiagnostics} disabled={downloading} className="w-full flex items-center gap-3 text-left min-h-[56px] px-4 py-3 rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] hover:bg-pal-mist/60 dark:hover:bg-white/[0.04] disabled:opacity-50">
+          <Activity className="w-5 h-5 shrink-0 text-pal-royal dark:text-pal-amethyst"/>
+          <span className="flex-1 min-w-0"><span className="block text-sm font-semibold">Diagnostica e feedback</span><span className="block text-xs text-pal-muted dark:text-pal-lilac/85">Analizza l’app e invia un report tecnico</span></span>
+          <ChevronRight className="w-4 h-4 shrink-0 text-pal-subtle dark:text-pal-lilac/65"/>
+        </button>
+      </div>}
+      {awaitingStable&&<p role="status" className="rounded-xl bg-pal-lilac/25 dark:bg-pal-amethyst/10 p-3 text-xs leading-relaxed">Hai una Beta più recente della Stabile disponibile. Attendi una versione ufficiale compatibile: fonti e dati restano sul dispositivo.</p>}
 
       {/* VERSIONE */}
       <div className="space-y-1.5">

@@ -10,10 +10,9 @@ import {
   Download,
   Inbox,
   Loader2,
-  LogIn,
   RefreshCw,
   RotateCcw,
-  Send,
+  Mail,
   Trash2,
 } from 'lucide-react';
 import {
@@ -21,22 +20,16 @@ import {
   getPlatformLabel,
   isBugReportAdmin,
   listCloudBugReports,
-  submitBugReportToCloud,
   updateCloudBugReportStatus,
   type CloudBugReport,
 } from '../lib/bugReportsCloud';
-import { getEffectiveInstalledVersion } from '../lib/appUpdater';
+import { buildBugReportDraft, copyToClipboard, FEEDBACK_EMAIL, openFeedbackDraft } from '../lib/testerFeedback';
 import {
   BUG_CATEGORIES,
-  clearErrorLogs,
   deleteBugReport,
-  formatErrorLogsAsText,
-  getErrorSourceLabel,
   readBugReports,
-  readErrorLogs,
   saveBugReport,
   subscribeErrorStore,
-  type AppErrorLog,
   type BugCategory,
   type BugReportEntry,
 } from '../lib/errorLogger';
@@ -44,16 +37,8 @@ import { formatRelativeTimeIt } from '../types/feed';
 
 interface BugReportViewProps {
   onBack: () => void;
-  onOpenAccount?: () => void;
   user?: User | null;
   emailVerified?: boolean;
-  context: {
-    theme: string;
-    palette: string;
-    font: string;
-    textSize: string;
-    feedCount: number;
-  };
 }
 
 function downloadTextFile(filename: string, content: string) {
@@ -68,56 +53,23 @@ function downloadTextFile(filename: string, content: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fallback below
-  }
-  try {
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.setAttribute('readonly', 'true');
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand('copy');
-    document.body.removeChild(area);
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
 export function BugReportView({
   onBack,
-  onOpenAccount,
   user = null,
   emailVerified = false,
-  context,
 }: BugReportViewProps) {
   const isAdmin = isBugReportAdmin(user, emailVerified);
-  const canSubmitOnline = Boolean(user && emailVerified);
 
-  const [errorLogs, setErrorLogs] = useState<AppErrorLog[]>(() => readErrorLogs());
   const [reports, setReports] = useState<BugReportEntry[]>(() => readBugReports());
 
   const [category, setCategory] = useState<BugCategory>('Feed RSS');
   const [description, setDescription] = useState('');
-  const [replyEmail, setReplyEmail] = useState(() => (user?.email ? user.email : ''));
-  const [includeErrors, setIncludeErrors] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
   const [submitNotice, setSubmitNotice] = useState<{
     tone: 'ok' | 'warn';
     text: string;
   } | null>(null);
   const [lastSavedReport, setLastSavedReport] = useState<BugReportEntry | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [confirmClearLogs, setConfirmClearLogs] = useState(false);
 
   // Admin-only cloud inbox state
   const [inboxItems, setInboxItems] = useState<CloudBugReport[]>([]);
@@ -130,16 +82,9 @@ export function BugReportView({
 
   useEffect(() => {
     return subscribeErrorStore(() => {
-      setErrorLogs(readErrorLogs());
       setReports(readBugReports());
     });
   }, []);
-
-  useEffect(() => {
-    if (user?.email && !replyEmail) {
-      setReplyEmail(user.email);
-    }
-  }, [user?.email, replyEmail]);
 
   const loadInbox = useCallback(async () => {
     if (!isAdmin) return;
@@ -173,72 +118,17 @@ export function BugReportView({
     }, 2000);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = description.trim();
-    if (!trimmed || submitting) return;
-
-    setSubmitting(true);
-    setSubmitNotice(null);
-
-    const saved = saveBugReport({
-      category,
-      description: trimmed,
-      includeErrors,
-      context,
-    });
+    if (!trimmed) return;
+    const draft = buildBugReportDraft(category, trimmed);
+    const saved = saveBugReport({ category, description: trimmed, draftText: draft.body });
     setLastSavedReport(saved);
-
-    if (!canSubmitOnline) {
-      setDescription('');
-      setSubmitNotice({
-        tone: 'warn',
-        text: user
-          ? 'Per inviare la segnalazione online verifica prima la tua email nella sezione Account. Il report è stato salvato in locale: puoi copiarlo o scaricarlo.'
-          : 'Per inviare la segnalazione online è richiesto l’accesso al tuo account. Il report è stato salvato in locale: puoi copiarlo o scaricarlo.',
-      });
-      setSubmitting(false);
-      return;
-    }
-
-    const deviceContext = `Tema: ${context.theme} · Palette: ${context.palette} · Font: ${context.font} (${context.textSize}) · Siti: ${context.feedCount} · Viewport: ${
-      typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : 'n/d'
-    }`;
-
-    try {
-      await submitBugReportToCloud({
-        category,
-        description: trimmed,
-        reporterEmail: replyEmail,
-        reporterUid: user?.uid ?? '',
-        deviceContext,
-        errorLogs,
-        includeErrors,
-        appVersion: getEffectiveInstalledVersion(),
-      });
-      setDescription('');
-      setSubmitNotice({
-        tone: 'ok',
-        text: 'Segnalazione inviata allo sviluppatore e salvata anche sul dispositivo.',
-      });
-      if (isAdmin) {
-        void loadInbox();
-      }
-    } catch (err) {
-      const raw = err instanceof Error ? err.message : '';
-      const isCooldown = raw.includes('Attendi') || raw.includes('limite di 5');
-      const isAuthError = raw.includes('account verificato') || raw.includes('PERMISSION_DENIED');
-      setSubmitNotice({
-        tone: 'warn',
-        text: isCooldown
-          ? `${raw} Il report è stato comunque salvato in locale.`
-          : isAuthError
-            ? 'Sessione non autorizzata: verifica di aver effettuato l’accesso con un’email confermata. Il report è salvato in locale.'
-            : 'Non è stato possibile inviare subito online (connessione assente o servizio non raggiungibile). Il report è salvato qui sotto: puoi copiarlo o scaricarlo.',
-      });
-    } finally {
-      setSubmitting(false);
-    }
+    const result = openFeedbackDraft(draft, '', '');
+    setSubmitNotice(result === 'unavailable'
+      ? { tone: 'warn', text: 'Impossibile aprire la bozza email. Copia il report e invialo a ' + FEEDBACK_EMAIL + '.' }
+      : { tone: 'ok', text: 'Conferma l’invio nella tua app email. Nessun messaggio è stato inviato automaticamente.' });
   };
 
   const handleCopyText = async (key: string, text: string) => {
@@ -303,7 +193,7 @@ export function BugReportView({
         <div className="space-y-1.5">
           <div className="px-1 flex items-center justify-between gap-2">
             <h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-              Segnalazioni ricevute ({openCount} aperte)
+              Storico segnalazioni cloud ({openCount} aperte)
             </h2>
             <button
               type="button"
@@ -319,7 +209,7 @@ export function BugReportView({
           <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-4 space-y-3">
             <div className="flex items-center gap-2 text-xs text-pal-muted dark:text-pal-lilac/80">
               <Inbox className="w-4 h-4 text-pal-royal dark:text-pal-amethyst shrink-0" />
-              <span>Area amministratore</span>
+              <span>Area amministratore · report ricevuti tramite le versioni precedenti</span>
             </div>
 
             <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-pal-mist/80 dark:bg-pal-dark-bg/75 border border-pal-lilac/65 dark:border-white/[0.08]">
@@ -504,28 +394,10 @@ export function BugReportView({
           Nuova segnalazione
         </h2>
         <form
-          onSubmit={(e) => void handleSubmit(e)}
+          onSubmit={handleSubmit}
           className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-4 space-y-4"
         >
-          {!canSubmitOnline && (
-            <div className="rounded-xl bg-pal-mist/75 dark:bg-pal-dark-bg border border-pal-lilac/65 dark:border-white/[0.08] p-3.5 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs leading-relaxed text-pal-deep dark:text-pal-mist flex-1 min-w-[200px]">
-                {user
-                  ? 'Verifica la tua email nella sezione Account per inviare segnalazioni online.'
-                  : 'Accedi al tuo account per inviare la segnalazione direttamente online.'}
-              </p>
-              {onOpenAccount && (
-                <button
-                  type="button"
-                  onClick={onOpenAccount}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-white dark:text-pal-dark-bg text-xs font-semibold transition-colors shrink-0"
-                >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span>{user ? 'Verifica email' : 'Accedi'}</span>
-                </button>
-              )}
-            </div>
-          )}
+          <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac/85">Destinatario: <strong>{FEEDBACK_EMAIL}</strong>. Non serve un account FeedMiao.</p>
 
           {/* Category selector */}
           <div className="space-y-2">
@@ -578,65 +450,14 @@ export function BugReportView({
             />
           </div>
 
-          {/* Optional reply email */}
-          <div className="space-y-1.5">
-            <label
-              htmlFor="bug-reply-email"
-              className="block text-xs font-semibold text-pal-deep dark:text-pal-mist"
-            >
-              Email per una risposta{' '}
-              <span className="font-normal text-pal-muted dark:text-pal-lilac/80">(facoltativa)</span>
-            </label>
-            <input
-              id="bug-reply-email"
-              type="email"
-              maxLength={160}
-              value={replyEmail}
-              onChange={(e) => setReplyEmail(e.target.value)}
-              placeholder="nome@esempio.it"
-              className="w-full min-h-[46px] rounded-xl bg-pal-mist/70 dark:bg-pal-dark-bg border border-pal-lilac/70 dark:border-white/[0.1] px-3.5 text-sm text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:border-pal-royal dark:focus:border-pal-amethyst"
-            />
-          </div>
-
-          {/* Attach recorded errors */}
-          <label className="flex items-center gap-2.5 min-h-[36px] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={includeErrors}
-              onChange={(e) => setIncludeErrors(e.target.checked)}
-              className="h-4 w-4 rounded accent-pal-royal dark:accent-pal-amethyst"
-            />
-            <span className="text-xs text-pal-muted dark:text-pal-lilac/85">
-              Allega gli errori registrati ({errorLogs.length}) e le impostazioni attive
-            </span>
-          </label>
-
-          <button
-            type="submit"
-            disabled={!description.trim() || submitting}
-            className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac disabled:opacity-45 text-white dark:text-pal-dark-bg text-sm font-semibold transition-colors"
-          >
-            {submitting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Invio in corso…</span>
-              </>
-            ) : canSubmitOnline ? (
-              <>
-                <Send className="w-4 h-4" />
-                <span>Invia segnalazione</span>
-              </>
-            ) : (
-              <>
-                <Download className="w-4 h-4" />
-                <span>Salva report in locale</span>
-              </>
-            )}
+          <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac/85">La bozza include versione, canale e, su Android, modello del dispositivo e versione del sistema. Puoi controllarli o modificarli prima dell’invio e aggiungere uno screenshot dalla tua app email. Non inserire password o altri dati sensibili.</p>
+          <button type="submit" disabled={!description.trim()} className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac disabled:opacity-45 text-white dark:text-pal-dark-bg text-sm font-semibold transition-colors">
+            <Mail className="w-4 h-4"/> Apri bozza email
           </button>
 
           {lastSavedReport && submitNotice && (
             <div className="rounded-xl bg-pal-mist/75 dark:bg-pal-dark-bg border border-pal-lilac/65 dark:border-white/[0.1] p-3.5 space-y-2.5">
-              <p
+              <p role="status"
                 className={`text-xs font-medium leading-relaxed ${
                   submitNotice.tone === 'ok'
                     ? 'text-pal-deep dark:text-pal-mist'
@@ -687,17 +508,15 @@ export function BugReportView({
         </form>
       </div>
 
-      {/* DIAGNOSTICA LOCALE */}
-      <div className="space-y-1.5">
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-          Diagnostica locale
-        </h2>
+      {/* STORICO LOCALE */}
+      {reports.length > 0 && <details className="space-y-1.5">
+        <summary className="px-1 py-2 text-sm font-semibold cursor-pointer">Segnalazioni salvate ({reports.length})</summary>
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden divide-y divide-pal-lilac/40 dark:divide-white/[0.07]">
           {reports.length > 0 && (
             <div className="p-4 space-y-2.5">
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="text-sm font-semibold text-pal-deep dark:text-pal-mist">
-                  Segnalazioni salvate
+                  Copie locali (non indicano l’avvenuto invio)
                 </h3>
                 <span className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac/80">
                   {reports.length}
@@ -705,7 +524,7 @@ export function BugReportView({
               </div>
 
               <div className="divide-y divide-pal-lilac/35 dark:divide-white/[0.06]">
-                {reports.slice(0, 5).map((rep) => (
+                {reports.map((rep) => (
                   <div key={rep.id} className="py-2.5 flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <p className="text-[11px] font-semibold text-pal-royal dark:text-pal-amethyst">
@@ -753,96 +572,8 @@ export function BugReportView({
             </div>
           )}
 
-          <div className="p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-pal-deep dark:text-pal-mist">
-                  Registro errori
-                </h3>
-                <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac/80">
-                  <span className="font-mono tabular-nums">{errorLogs.length}</span>{' '}
-                  {errorLogs.length === 1 ? 'errore registrato' : 'errori registrati'} in locale
-                </p>
-              </div>
-
-              {errorLogs.length > 0 && (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleCopyText('all_logs', formatErrorLogsAsText(errorLogs))
-                    }
-                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl bg-pal-mist/80 dark:bg-pal-dark-bg border border-pal-lilac/70 dark:border-white/[0.1] text-xs font-semibold text-pal-deep dark:text-pal-mist transition-colors"
-                  >
-                    {copiedId === 'all_logs' ? (
-                      <>
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Copiati</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Copia log</span>
-                      </>
-                    )}
-                  </button>
-
-                  {confirmClearLogs ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        clearErrorLogs();
-                        setConfirmClearLogs(false);
-                      }}
-                      className="min-h-[38px] px-3 rounded-xl bg-rose-600 text-white text-xs font-semibold transition-colors"
-                    >
-                      Conferma
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmClearLogs(true)}
-                      className="inline-flex items-center gap-1 min-h-[38px] px-2.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Pulisci</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {errorLogs.length === 0 ? (
-              <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac/80">
-                Nessun errore registrato sul dispositivo.
-              </p>
-            ) : (
-              <div className="divide-y divide-pal-lilac/35 dark:divide-white/[0.06] max-h-80 overflow-y-auto pr-1">
-                {errorLogs.map((log) => (
-                  <div key={log.id} className="py-2.5 space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-pal-muted dark:text-pal-lilac/80">
-                      <span className="font-semibold text-pal-royal dark:text-pal-amethyst">
-                        {getErrorSourceLabel(log.source)}
-                      </span>
-                      <span className="font-mono tabular-nums shrink-0">
-                        {formatRelativeTimeIt(log.timestamp)}
-                      </span>
-                    </div>
-                    <p className="text-xs font-medium text-pal-deep dark:text-pal-mist leading-relaxed break-words">
-                      {log.message}
-                    </p>
-                    {log.details && (
-                      <p className="text-[11px] font-mono text-pal-muted dark:text-pal-lilac/75 truncate">
-                        {log.details}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
-      </div>
+      </details>}
     </section>
   );
 }

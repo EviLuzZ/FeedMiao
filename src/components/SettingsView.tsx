@@ -27,8 +27,6 @@ import type { CloudSyncStatus } from '../hooks/useCloudSync';
 import type { ReadingSession } from '../hooks/useReadingStats';
 import {
   COLOR_PALETTE_OPTIONS,
-  FONT_PRESET_OPTIONS,
-  TEXT_SIZE_OPTIONS,
   type Article,
   type ColorPalette,
   type FeedSource,
@@ -322,8 +320,8 @@ export function SettingsView({
     setAccountInitialSection(options?.accountSection ?? 'menu');
     setNotificationInitialSection(options?.notificationSection ?? 'menu');
     setAnchorId(options?.anchorId ?? null);
-    setReturnTarget(parent);
-    setSubView(next);
+    setReturnTarget(next === 'diagnostics' ? (updateChannel === 'beta' ? 'updates' : 'main') : parent);
+    setSubView(next === 'diagnostics' && updateChannel !== 'beta' ? 'updates' : next);
   };
 
   const handleBackFromChild = () => {
@@ -333,10 +331,12 @@ export function SettingsView({
       setSubView('reading');
       return;
     }
-    if (
-      subView === 'updates' ||
-      subView === 'bugReport' || subView === 'diagnostics'
-    ) {
+    if (subView === 'diagnostics') {
+      setReturnTarget('main');
+      setSubView('updates');
+      return;
+    }
+    if (subView === 'updates' || subView === 'bugReport') {
       setSubView(returnTarget);
       setReturnTarget('main');
       return;
@@ -362,6 +362,13 @@ export function SettingsView({
     }
   }, [navigationNonce, initialSubView]);
 
+  useEffect(() => {
+    if (subView === 'diagnostics' && updateChannel !== 'beta') {
+      setSubView('updates');
+      setReturnTarget('main');
+    }
+  }, [subView, updateChannel]);
+
   useBackHandler(subView !== 'main', 60, () => {
     handleBackFromChild();
     return true;
@@ -384,10 +391,6 @@ export function SettingsView({
     return () => controller.abort();
   }, [savedGitHubRepo,updateChannel,subView]);
 
-  const currentSizeOption =
-    TEXT_SIZE_OPTIONS.find((opt) => opt.id === textSize) ?? TEXT_SIZE_OPTIONS[1];
-  const currentFontOption =
-    FONT_PRESET_OPTIONS.find((opt) => opt.id === fontPreset) ?? FONT_PRESET_OPTIONS[0];
   const personalPalette = activePersonalPalette(usePersonalPalettes());
   const currentPaletteOption =
     COLOR_PALETTE_OPTIONS.find((opt) => opt.id === colorPalette) ??
@@ -404,7 +407,7 @@ export function SettingsView({
           : 'Automatico'
         : 'Chiaro';
 
-  const searchResults = useMemo(() => searchSettingsCatalog(searchQuery), [searchQuery]);
+  const searchResults = useMemo(() => searchSettingsCatalog(searchQuery, updateChannel), [searchQuery, updateChannel]);
 
   /* -------------------------------------------------------------------------- */
   /* SUBVIEWS                                                                   */
@@ -795,15 +798,13 @@ export function SettingsView({
       <SettingsAboutView
         privacySection={<SettingsPrivacySection trackingEnabled={trackingEnabled} onToggleTracking={onToggleTracking} readingSessionsCount={sessions.length} onClearStats={onClearStats}/>}
         installedVersion={installedVersion}
-        recordedErrorCount={recordedErrorCount}
         onOpenBugReport={() => navigateTo('bugReport', 'about')}
-        onOpenDiagnostics={() => navigateTo('diagnostics', 'about')}
         onBack={() => setSubView('main')}
       />
     );
   }
 
-  if (subView === 'diagnostics') {
+  if (subView === 'diagnostics' && updateChannel === 'beta') {
     return <DiagnosticsView onBack={handleBackFromChild} context={{
       version:installedVersion,enabledSources:diagnosticSourceCounts,foregroundMinutes:notificationSettings.autoRefreshMinutes||0,
       backgroundEnabled:notificationSettings.backgroundEnabled!==false,lastRssSync:lastUpdated,
@@ -811,9 +812,10 @@ export function SettingsView({
     }}/>;
   }
 
-  if (subView === 'updates') {
+  if (subView === 'updates' || subView === 'diagnostics') {
     return (
       <AppUpdateView
+        onOpenDiagnostics={() => navigateTo('diagnostics', 'updates')}
         onBack={handleBackFromChild}
         onUpdateStatusChange={(res) => setUpdateCheck(res)}
         onChannelChange={setUpdateChannel}
@@ -825,16 +827,8 @@ export function SettingsView({
     return (
       <BugReportView
         onBack={handleBackFromChild}
-        onOpenAccount={cloudSync ? () => setSubView('cloud') : undefined}
         user={cloudSync?.user ?? null}
         emailVerified={cloudSync?.emailVerified ?? false}
-        context={{
-          theme: themeLabel,
-          palette: personalPalette ? `${personalPalette.name} (personale)` : currentPaletteOption.name,
-          font: currentFontOption.name,
-          textSize: currentSizeOption.label,
-          feedCount: feeds.length,
-        }}
       />
     );
   }
@@ -903,7 +897,7 @@ export function SettingsView({
                     setSearchQuery('');
                     if (entry.target === 'sources') { onOpenSources(entry.sourceTab ?? 'rss'); return; }
                     if (entry.target === 'stats') { onOpenReadingStats(); return; }
-                    navigateTo(entry.target, entry.target==='diagnostics'?'about':'main', {
+                    navigateTo(entry.target, entry.target==='diagnostics'?'updates':entry.target==='bugReport'?'about':'main', {
                       accountSection: entry.accountSection,
                       notificationSection: entry.notificationSection,
                       anchorId: entry.anchorId,

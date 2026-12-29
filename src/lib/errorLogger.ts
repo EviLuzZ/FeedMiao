@@ -1,4 +1,4 @@
-import { APP_NAME, APP_VERSION } from './appInfo';
+import { APP_NAME } from './appInfo';
 
 export type ErrorSource = 'runtime' | 'promise' | 'ui' | 'rss' | 'drive' | 'network';
 
@@ -204,52 +204,18 @@ export function readBugReports(): BugReportEntry[] {
 export function saveBugReport(input: {
   category: BugCategory;
   description: string;
-  includeErrors: boolean;
-  context: {
-    theme: string;
-    palette: string;
-    font: string;
-    textSize: string;
-    feedCount: number;
-  };
+  draftText: string;
 }): BugReportEntry {
   const cleanDescription = input.description.trim().slice(0, 1500);
-  const logs = input.includeErrors ? readErrorLogs().slice(0, 15) : [];
   const createdAt = new Date().toISOString();
-
-  const lines: string[] = [
-    `=== Segnalazione bug · ${APP_NAME} v${APP_VERSION} ===`,
-    `Data: ${new Date(createdAt).toLocaleString('it-IT')}`,
-    `Categoria: ${input.category}`,
-    `Tema: ${input.context.theme} · Palette: ${input.context.palette} · Font: ${input.context.font} (${input.context.textSize})`,
-    `Siti salvati: ${input.context.feedCount}`,
-    `Viewport: ${typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : 'n/d'}`,
-    '',
-    'Descrizione:',
-    cleanDescription,
-  ];
-
-  if (logs.length > 0) {
-    lines.push('', `Errori registrati (${logs.length}):`);
-    for (const log of logs) {
-      const time = new Date(log.timestamp).toLocaleString('it-IT');
-      lines.push(
-        `- [${time}] (${getErrorSourceLabel(log.source)}) ${log.message}${
-          log.details ? ` — ${log.details}` : ''
-        }`
-      );
-    }
-  } else if (input.includeErrors) {
-    lines.push('', 'Errori registrati: nessuno');
-  }
 
   const entry: BugReportEntry = {
     id: `bug_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
     createdAt,
     category: input.category,
     description: cleanDescription,
-    attachedErrorsCount: logs.length,
-    diagnosticText: lines.join('\n').slice(0, 8000),
+    attachedErrorsCount: 0,
+    diagnosticText: input.draftText.slice(0, 8000),
   };
 
   const existing = readBugReports();

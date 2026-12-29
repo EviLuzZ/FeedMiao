@@ -3060,12 +3060,10 @@ export default function App() {
             activeTab={sourcesHubTab}
             onChangeTab={(tab) => { setSharedFollowDraft(null); setSourcesHubTab(tab); }}
             feeds={rssFollowedFeeds}
-            feedStatuses={feedStatuses}
             telegramCount={telegramChannels.length}
             youtubeCount={youtubeFeeds.length}
             amazonCount={amazonProducts.length}
             unreadDropsCount={unreadAmazonDropsCount}
-            onRetryFeeds={handleRefreshFeeds}
             renderRss={() => (
               <Suspense
                 fallback={
@@ -3074,7 +3072,7 @@ export default function App() {
                   </div>
                 }
               >
-                <div className="space-y-5">
+                <div className="space-y-3">
                   {rssFollowedFeeds.length === 0 && (
                     <WelcomeOnboarding
                       onAddStarterFeeds={handleAddStarterFeeds}

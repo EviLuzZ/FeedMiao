@@ -4,7 +4,7 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createServer} from 'vite';
 
-test('Seguiti: quattro schede visibili, scelta attiva, visibilità indipendente dalla vecchia preferenza e salute non verificata',async()=>{
+test('Seguiti: quattro schede visibili, scelta attiva, visibilità indipendente dalla vecchia preferenza',async()=>{
   const server=await createServer({server:{middlewareMode:true},appType:'custom'});
   try {
     const {SourcesHubView}=await server.ssrLoadModule('/src/components/SourcesHubView.tsx');
@@ -14,7 +14,7 @@ test('Seguiti: quattro schede visibili, scelta attiva, visibilità indipendente 
     const html=render({});
     for (const label of ['Seguiti','RSS','Telegram','YouTube','Amazon']) assert.match(html,new RegExp(label));
     assert.match(html,/fm-source-tabs grid grid-cols-4/);
-    assert.match(html,/0 su 1 fonti attive verificate/);
+    assert.doesNotMatch(html,/fonti attive verificate/);
     assert.match(html,/RSS CONTENT/);
     assert.doesNotMatch(html,/TG CONTENT/);
     const amazon=render({activeTab:'amazon',navVisibility:{telegram:false,youtube:false,amazon:false}});
@@ -98,9 +98,40 @@ test('Seguiti: ricerca compatta comune, nessun titolo duplicato e azioni conserv
       assert.doesNotMatch(html,/<input[^>]*type="search"/);
     }
     assert.match(rss,/Scopri siti/);
+    assert.match(rss,/0\/1 fonti verificate/);
+    assert.match(rss,/Altre azioni/);
+    assert.doesNotMatch(amz,/Altre azioni/);
+    for(const html of [rss,yt,amz,tg]) assert.equal((html.match(/data-followed-toolbar/g)||[]).length,1);
     assert.doesNotMatch(rss,/Cerca un sito o incolla un indirizzo web/);
-    assert.match(yt,/Canali seguiti/);
+    assert.match(yt,/Gestisci canali/);
     assert.match(amz,/In calo/);
     assert.match(tg,/Gestisci avvisi/);
+  } finally {await server.close();}
+});
+
+test('RSS: salute non verificata distinta dagli errori, refresh disabilitato durante il caricamento e menu senza duplicazioni',async()=>{
+  const server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
+  try {
+    const {SitesView}=await server.ssrLoadModule('/src/components/SitesView.tsx');
+    const nop=()=>{};
+    const feeds=[
+      {id:'a',name:'Fonte A',url:'https://example.com/a',siteUrl:'https://example.com',category:'Notizie',enabled:true},
+      {id:'b',name:'Fonte B',url:'https://example.com/b',siteUrl:'https://example.com',category:'Sport',enabled:true},
+      {id:'p',name:'Fonte in pausa',url:'https://example.com/p',siteUrl:'https://example.com',category:'Sport',enabled:false},
+    ];
+    const render=extra=>renderToStaticMarkup(React.createElement(SitesView,{inHub:true,feeds,feedStatuses:{},allCategories:['Notizie','Sport'],customCategories:[],onRetryAll:nop,onAddFeed:nop,onAddCustomCategory:nop,onRemoveCustomCategory:nop,onUpdateCategory:nop,onEditFeed:nop,onToggleFeed:nop,onRemoveFeed:nop,...extra}));
+    const pending=render({});
+    assert.match(pending,/0\/2 fonti verificate/);
+    assert.match(pending,/Comprimi tutte/); // available even with fewer than nine sources
+    assert.match(pending,/hidden="" role="group" aria-label="Altre azioni"/);
+    const ok=render({feedStatuses:{a:{ok:true},b:{ok:true},p:{ok:false}}});
+    assert.match(ok,/2\/2 fonti verificate/);
+    assert.doesNotMatch(ok,/non ha risposto/);
+    const failed=render({feedStatuses:{a:{ok:false,error:'HTTP 503'},b:{ok:true}}});
+    assert.match(failed,/Fonte A» non ha risposto/);
+    assert.doesNotMatch(failed,/fonti verificate/);
+    assert.match(failed,/Riprova/);
+    const busy=render({refreshing:true});
+    assert.match(busy,/<button[^>]*disabled=""[^>]*aria-label="Aggiorna feed RSS"/);
   } finally {await server.close();}
 });

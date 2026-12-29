@@ -1,11 +1,5 @@
 import type { ReactNode } from 'react';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-} from 'lucide-react';
-import { summarizeFeedHealth } from '../lib/dashboardPrefs';
-import type { FeedFetchStatus, FeedSource } from '../types/feed';
+import type { FeedSource } from '../types/feed';
 import { MainSectionHeader } from './MainSectionHeader';
 
 export type SourcesHubTab = 'rss' | 'telegram' | 'youtube' | 'amazon';
@@ -14,12 +8,10 @@ interface SourcesHubViewProps {
   activeTab: SourcesHubTab;
   onChangeTab: (tab: SourcesHubTab) => void;
   feeds: readonly FeedSource[];
-  feedStatuses: Record<string, FeedFetchStatus>;
   telegramCount: number;
   youtubeCount: number;
   amazonCount: number;
   unreadDropsCount: number;
-  onRetryFeeds: () => void;
   renderRss: () => ReactNode;
   renderTelegram: () => ReactNode;
   renderYouTube: () => ReactNode;
@@ -40,19 +32,15 @@ export function SourcesHubView({
   activeTab,
   onChangeTab,
   feeds,
-  feedStatuses,
   telegramCount,
   youtubeCount,
   amazonCount,
   unreadDropsCount,
-  onRetryFeeds,
   renderRss,
   renderTelegram,
   renderYouTube,
   renderAmazon,
 }: SourcesHubViewProps) {
-  const health = summarizeFeedHealth(feeds, feedStatuses);
-
   const visibleTabs = TAB_ITEMS;
 
   const resolvedTab: SourcesHubTab = visibleTabs.some((t) => t.id === activeTab)
@@ -67,7 +55,7 @@ export function SourcesHubView({
   };
 
   return (
-    <div className="space-y-4 pb-2">
+    <div className="space-y-3 pb-2">
       <div className="space-y-3">
         <MainSectionHeader title="Seguiti" />
 
@@ -102,40 +90,7 @@ export function SourcesHubView({
           })}
         </div>
 
-        {/* Feed Health Summary on RSS tab */}
-        {resolvedTab === 'rss' && health.totalEnabled > 0 && (
-          <div
-            className={`rounded-2xl px-4 py-3 flex items-center justify-between gap-3 flex-wrap border ${
-              health.failing.length > 0
-                ? 'bg-amber-50 dark:bg-amber-950/35 border-amber-200/80 dark:border-amber-500/25 text-amber-900 dark:text-amber-100'
-                : 'bg-white dark:bg-[#1F1926] border-black/[0.06] dark:border-white/[0.06] text-pal-deep dark:text-[#ECE6F6]'
-            }`}
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              {health.failing.length > 0 ? (
-                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              ) : health.healthy === health.totalEnabled ? (
-                <CheckCircle2 className="w-4 h-4 text-[#22A853] dark:text-[#6AD985] shrink-0" />
-              ) : (
-                <Clock className="w-4 h-4 shrink-0" />
-              )}
-              <span className="text-[13px] font-medium break-words">
-                {health.failing.length > 0
-                  ? `${health.failing.length} ${health.failing.length === 1 ? 'feed non raggiungibile' : 'feed non raggiungibili'} su ${health.totalEnabled}`
-                  : `${health.healthy} su ${health.totalEnabled} fonti attive verificate`}
-              </span>
-            </div>
-            {health.failing.length > 0 && (
-              <button
-                type="button"
-                onClick={onRetryFeeds}
-                className="min-h-[44px] px-2 text-xs font-semibold hover:underline whitespace-nowrap shrink-0"
-              >
-                Riprova
-              </button>
-            )}
-          </div>
-        )}
+
       </div>
 
       <div>

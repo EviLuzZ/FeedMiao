@@ -37,19 +37,31 @@ try {
     import {createRoot} from 'react-dom/client';
     import {flushSync} from 'react-dom';
     import {FollowedSearch} from './src/components/FollowedSearch';
+    import {FollowedToolbar} from './src/components/FollowedToolbar';
+    import {dispatchAppBack} from './src/lib/backNavigation';
+    import {Globe,FolderPlus,ChevronsDownUp} from 'lucide-react';
     function Toolbar(){
       const [query,setQuery]=useState('');
-      return <><div id="followed-toolbar" className="flex flex-wrap items-center gap-2 min-w-0">
-        <FollowedSearch value={query} onChange={setQuery} label="Cerca prodotti" placeholder="Cerca…"/>
-        <button className="min-h-[44px] min-w-[44px]" aria-label="Aggiorna">↻</button>
-        <button className="min-h-[44px] px-3" aria-label="Aggiungi">Aggiungi prodotto</button>
-      </div><output id="query-value">{query}</output></>;
+      const [action,setAction]=useState('');
+      return <><div id="followed-toolbar">
+        <FollowedToolbar
+          search={<FollowedSearch value={query} onChange={setQuery} label="Cerca prodotti" placeholder="Cerca…"/>}
+          refresh={{label:'Aggiorna',onClick:()=>setAction('refresh')}}
+          add={{label:'Aggiungi prodotto',onClick:()=>setAction('add')}}
+          actions={[
+            {label:'Nuova categoria',icon:FolderPlus,onClick:()=>setAction('category')},
+            {label:'Scopri siti',icon:Globe,onClick:()=>setAction('discover')},
+            {label:'Comprimi tutte',icon:ChevronsDownUp,onClick:()=>setAction('collapse')},
+          ]}/>
+      </div><output id="query-value">{query}</output><output id="action-value">{action}</output></>;
     }
     const root=createRoot(document.getElementById('search-fixture'));
     flushSync(()=>root.render(<Toolbar/>));
     window.checkFollowedSearch=()=>{
       const bar=document.getElementById('followed-toolbar');
       const toggle=bar.querySelector('[aria-expanded]');
+      const menu=bar.querySelector('button[aria-label="Altre azioni"]');
+      const popup=()=>document.getElementById(menu.getAttribute('aria-controls'));
       const check=(condition,message)=>{if(!condition)throw Error(message);};
       const current=()=>bar.querySelector('input');
       const click=()=>flushSync(()=>toggle.click());
@@ -64,6 +76,7 @@ try {
         bar.style.width=width+'px';
         const rect=bar.getBoundingClientRect();
         for(const control of bar.querySelectorAll('button,input')){
+          if(!control.getClientRects().length)continue;
           const r=control.getBoundingClientRect();
           check(r.left>=rect.left-1&&r.right<=rect.right+1&&r.height>=44,'Search toolbar overflow at '+width);
         }
@@ -71,6 +84,40 @@ try {
       flushSync(()=>input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
       check(!current()&&document.getElementById('query-value').textContent===''&&document.activeElement===toggle,'Escape did not clear/restore focus');
       click();click();check(!current(),'Search toggle did not close');
+      click();flushSync(()=>{check(dispatchAppBack(),'Search did not consume Android back');});check(!current(),'Android back did not close search');
+      for(const width of [240,280,320,384,480,720]){
+        bar.style.width=width+'px';
+        for(const font of ['space','playfair','sora','instrument','outfit','jakarta','manrope','lora']){
+          document.documentElement.dataset.font=font;
+          for(const size of ['sm','md','lg','xl']){
+            document.documentElement.dataset.textSize=size;
+            const controls=[toggle,bar.querySelector('[aria-label="Aggiorna"]'),bar.querySelector('[aria-label="Aggiungi prodotto"]'),menu];
+            const boxes=controls.map(c=>c.getBoundingClientRect());
+            const rect=bar.getBoundingClientRect();
+            check(boxes.every(b=>b.left>=rect.left-1&&b.right<=rect.right+1&&b.height>=44&&Math.abs(b.top-boxes[0].top)<1),'Toolbar wrapping/overflow '+width+' '+font+' '+size);
+            check(Math.max(...boxes.map(b=>b.height))-Math.min(...boxes.map(b=>b.height))<1,'Toolbar height mismatch');
+          }
+        }
+        flushSync(()=>menu.click());
+        check(menu.getAttribute('aria-expanded')==='true'&&!popup().hidden,'Menu failed to open');
+        const p=popup().getBoundingClientRect(),r=bar.getBoundingClientRect();
+        check(p.left>=r.left-1&&p.right<=r.right+1,'Menu overflow '+width);
+        flushSync(()=>menu.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
+        check(popup().hidden&&document.activeElement===menu,'Menu Escape failed');
+      }
+      flushSync(()=>menu.click());
+      flushSync(()=>Array.from(popup().querySelectorAll('button')).find(b=>b.textContent.includes('Scopri siti')).click());
+      check(popup().hidden&&document.getElementById('action-value').textContent==='discover','Menu item callback/close failed');
+      flushSync(()=>menu.click());
+      flushSync(()=>document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})));
+      check(popup().hidden,'Outside pointer did not dismiss menu');
+      flushSync(()=>menu.click());
+      flushSync(()=>{check(dispatchAppBack(),'Menu did not consume Android back');});
+      check(popup().hidden,'Android back did not close menu');
+      flushSync(()=>bar.querySelector('[aria-label="Aggiorna"]').click());
+      check(document.getElementById('action-value').textContent==='refresh','Refresh callback failed');
+      flushSync(()=>bar.querySelector('[aria-label="Aggiungi prodotto"]').click());
+      check(document.getElementById('action-value').textContent==='add','Add callback failed');
     };
   `,loader:'tsx',resolveDir:process.cwd()},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
   writeFileSync(join(temp,'search.js'),interactionBundle.outputFiles[0].text);
@@ -133,7 +180,7 @@ try {
   assert.equal(result.status,0,result.error?.message||result.stderr?.slice(-2000));
   const report=result.stdout.match(/<pre id="result">([^<]+)<\/pre>/)?.[1];
   assert.equal(report,'PASS 2304',report||'Chromium did not complete the layout checks');
-  console.log('Chromium header geometry:',report,'(6 headers × 6 widths × 8 font preferences × 4 text sizes × 2 themes; local fonts/fallbacks); hub tabs at six widths, custom palette CSS, and interactive search open/filter/close/focus and geometry checked');
+  console.log('Chromium header geometry:',report,'(6 headers × 6 widths × 8 font preferences × 4 text sizes × 2 themes; local fonts/fallbacks); hub tabs at six widths, custom palette CSS, interactive search, toolbar geometry, menu actions, focus, outside dismissal and Android back checked');
 } finally {
   await server.close();
   rmSync(temp,{recursive:true,force:true});

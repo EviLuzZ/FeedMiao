@@ -1,3 +1,5 @@
+import { useBackHandler } from '../lib/backNavigation';
+import { FollowedToolbar } from './FollowedToolbar';
 import { FollowedSearch } from './FollowedSearch';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -10,7 +12,7 @@ import {
   Plus,
   Pencil,
   Pause,
-  RefreshCw,
+  Settings2,
   Trash2,
   Video,
   X,
@@ -106,6 +108,13 @@ export function YouTubeView({
   const managed=youtubeFeeds.filter(f=>f.name.toLowerCase().includes(manageSearch.trim().toLowerCase())&&(manageFilter==='all'||(manageFilter==='active'&&f.enabled)||(manageFilter==='paused'&&!f.enabled)||(manageFilter==='error'&&f.enabled&&statuses[f.id]?.ok===false)));
   const [showDiscover, setShowDiscover] = useState(false);
   const [selectedGroup, setSelectedGroup] = useState<'Tutti' | SuggestedYouTubeGroup>('Tutti');
+  useBackHandler((youtubeFeeds.length > 0) && (showManageChannels || showDiscover), 50, () => {
+    if (confirmId) { setConfirmId(null); return true; }
+    if (editing) { setEditing(null); setManageError(''); return true; }
+    if (showManageChannels) { setShowManageChannels(false); return true; }
+    if (showDiscover) { setShowDiscover(false); return true; }
+    return false;
+  });
 
   const followedFeedUrlSet = useMemo(() => {
     const set = new Set<string>();
@@ -272,7 +281,7 @@ export function YouTubeView({
   );
 
   return (
-    <section className="max-w-3xl mx-auto space-y-5">
+    <section className="max-w-3xl mx-auto space-y-3">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         {showAppIcon && (
@@ -303,50 +312,17 @@ export function YouTubeView({
           </div>
         )}
 
-        <div className="flex items-center gap-2 min-w-0 flex-wrap w-full">
-          {youtubeFeeds.length > 0 && (
-            <FollowedSearch value={searchQuery} onChange={setSearchQuery}
-              label="Cerca video o canali YouTube" placeholder="Cerca video o canali…" />
-          )}
-          <button
-            type="button"
-            onClick={() => void loadChannels(true)}
-            disabled={loading || activeCount === 0}
-            aria-label="Aggiorna video YouTube"
-            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/35 disabled:opacity-50 transition-colors"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-
-          {youtubeFeeds.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowDiscover((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border text-xs font-semibold transition-colors ${
-                showDiscover
-                  ? 'bg-pal-lilac/45 dark:bg-pal-amethyst/25 border-pal-royal/40 text-pal-royal dark:text-pal-mist'
-                  : 'bg-white dark:bg-pal-dark-card border-pal-lilac/80 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/25'
-              }`}
-            >
-              <Compass className="w-4 h-4 text-pal-royal dark:text-pal-lilac" />
-              <span>Scopri</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onAddManualChannel}
-            className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs font-semibold transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Aggiungi canale</span>
-          </button>
-
-          {!showAppIcon && lastUpdated && (
-            <span className="text-[11px] text-pal-muted dark:text-pal-lilac">Aggiornato {formatRelativeTimeIt(lastUpdated)}</span>
-          )}
-        </div>
+        <FollowedToolbar
+          search={youtubeFeeds.length > 0 && <FollowedSearch value={searchQuery} onChange={setSearchQuery} label="Cerca video o canali YouTube" placeholder="Cerca video o canali…" />}
+          refresh={{ label: 'Aggiorna video YouTube', onClick: () => void loadChannels(true), disabled: activeCount === 0, loading }}
+          add={{ label: 'Aggiungi canale', onClick: onAddManualChannel }}
+          actions={youtubeFeeds.length > 0 ? [
+            { label: showDiscover ? 'Chiudi scoperta' : 'Scopri canali', icon: Compass, onClick: () => setShowDiscover(v => !v) },
+            { label: showManageChannels ? 'Chiudi gestione canali' : 'Gestisci canali', icon: Settings2, onClick: () => setShowManageChannels(v => !v) },
+          ] : []}
+        />
       </div>
+      {!showAppIcon && lastUpdated && <p className="text-xs text-pal-muted dark:text-pal-lilac">Aggiornato {formatRelativeTimeIt(lastUpdated)}</p>}
 
       {/* Discovery Screen: always shown when empty, toggleable otherwise */}
       {(youtubeFeeds.length === 0 || showDiscover) && discoverPanel}
@@ -361,7 +337,7 @@ export function YouTubeView({
       )}
 
       {/* Manage followed channels without losing subscriptions or saved videos. */}
-      {youtubeFeeds.length > 0 && (
+      {youtubeFeeds.length > 0 && showManageChannels && (
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 overflow-hidden">
           <button type="button" aria-expanded={showManageChannels} onClick={()=>setShowManageChannels(v=>!v)} className="w-full px-4 py-3 min-h-[48px] flex items-center justify-between gap-2 text-sm font-semibold text-left">
             <span>Canali seguiti · {activeCount} attivi</span><span className="text-pal-royal dark:text-pal-lilac">{showManageChannels?'Chiudi':'Gestisci'}</span>

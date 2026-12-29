@@ -159,6 +159,13 @@ public class MainActivity extends BridgeActivity {
             // Native canvas remains visible until the web document paints.
             webView.setBackgroundColor(Color.TRANSPARENT);
             WebSettings appSettings = webView.getSettings();
+            // The application layout follows the device-width viewport, not manual page magnification.
+            // Keep accessibility font scaling, native keyboard insets and all scroll gestures intact.
+            appSettings.setSupportZoom(false);
+            appSettings.setBuiltInZoomControls(false);
+            appSettings.setDisplayZoomControls(false);
+            appSettings.setUseWideViewPort(true);
+            appSettings.setLoadWithOverviewMode(false);
             appSettings.setAllowFileAccess(false);
             appSettings.setAllowContentAccess(false);
             appSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);

@@ -1,3 +1,4 @@
+import {saveContribution,DEFAULT_CONTRIBUTION} from './contributionPrefs';
 import {decodeCloudPalettes,decodeCloudFeedView,encodeCloudPalettes,type CloudPreferenceExtras} from './cloudPreferenceExtras';
 import {DEFAULT_FEED_VIEW} from './feedViewPrefs';
 import type { User } from 'firebase/auth';
@@ -1335,6 +1336,7 @@ export async function deleteAllUserCloudData(uid: string): Promise<void> {
 
 export function clearAllLocalAppData(): void {
   if (typeof window === 'undefined') return;
+  void saveContribution({...DEFAULT_CONTRIBUTION,decided:true});
   try {
     const keysToRemove: string[] = [];
     for (let i = 0; i < window.localStorage.length; i += 1) {

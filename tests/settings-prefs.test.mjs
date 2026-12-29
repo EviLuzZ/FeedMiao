@@ -18,9 +18,11 @@ test('feed density exposes all 3 editorial density options and safe SSR defaults
   assert.equal(loadAmoledEnabled(), false);
 });
 
-test('settings search covers all 11 categories and submenu items with accent-insensitive queries', () => {
+test('settings search covers all current categories and submenu items with accent-insensitive queries', () => {
   const categories = new Set(SETTINGS_SEARCH_CATALOG.map((item) => item.categoryLabel));
-  assert.equal(categories.size, 11);
+  assert.deepEqual([...categories].sort(),['Aspetto e lettura','Feed e notifiche','Widget','Fonti','Account e sincronizzazione','Prestazioni e spazio','Oggi','Informazioni e privacy','Aggiornamento app','Supporto'].sort());
+  assert.equal(searchSettingsCatalog('diagnostica')[0].target,'diagnostics');
+  assert.equal(searchSettingsCatalog('diagnostica')[0].categoryLabel,'Supporto');
 
   assert.deepEqual(searchSettingsCatalog('   '), []);
 

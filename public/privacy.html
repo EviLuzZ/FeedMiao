@@ -190,17 +190,17 @@
         <p class="updated">Ultimo aggiornamento: 29 dicembre 2026</p>
 
         <p>
-          FeedMiao è un lettore di notizie RSS/Atom, canali Telegram pubblici, feed YouTube e monitoraggio prezzi Amazon, privo di pubblicità e senza SDK di tracciamento o profilazione di terze parti. Questa informativa descrive quali dati vengono trattati realmente dall'applicazione e come puoi gestirli o eliminarli.
+          FeedMiao è un lettore di notizie RSS/Atom, canali Telegram pubblici, feed YouTube e monitoraggio prezzi Amazon, privo di pubblicità e senza analisi pubblicitarie o profilazione; include Firebase Crashlytics per la segnalazione facoltativa degli errori. Questa informativa descrive quali dati vengono trattati realmente dall'applicazione e come puoi gestirli o eliminarli.
         </p>
 
         <div class="note">
-          <strong>Contatto titolare del trattamento:</strong> <code>[INSERIRE_EMAIL_CONTATTO_PRIVACY]</code>
-          (placeholder da sostituire con l'indirizzo email dedicato prima della pubblicazione su Google Play).
+          <strong>Contatto titolare del trattamento:</strong> <code>feedmiao@gmail.com</code>
+          
         </div>
 
         <h2>1. Dati salvati solo in locale sul dispositivo</h2>
         <p>
-          Senza creare un account, FeedMiao funziona interamente in locale. Sul dispositivo vengono memorizzati (tramite <code>localStorage</code> e, su Android, tramite <code>SharedPreferences</code> private dell'app per il widget e i controlli in background):
+          Senza creare un account, FeedMiao conserva localmente le fonti e le preferenze; contatta le fonti dei contenuti e, se scegli di contribuire, Firebase per le segnalazioni. Sul dispositivo vengono memorizzati (tramite <code>localStorage</code> e, su Android, tramite <code>SharedPreferences</code> private dell'app per il widget e i controlli in background):
         </p>
         <ul>
           <li>Elenco dei feed RSS/Atom e canali YouTube configurati, categorie personalizzate e siti suggeriti nascosti.</li>
@@ -229,7 +229,7 @@
 
         <h2>3. Segnalazioni bug (invio volontario)</h2>
         <p>
-          Le nuove segnalazioni bug sono volontarie e non richiedono un account FeedMiao. L'app prepara una bozza indirizzata a feedmiao@gmail.com nella tua app di posta: contiene categoria, descrizione, versione e canale di FeedMiao e, quando disponibili su Android, marca/modello e versione del sistema operativo. Puoi controllare e modificare la bozza, aggiungere uno screenshot e decidere se inviarla. I log tecnici non vengono allegati automaticamente. Nel canale Beta puoi esaminare ed esportare un report diagnostico e scegliere se allegarlo alla bozza (su web l'allegato è manuale). FeedMiao non invia automaticamente messaggi né trasmette le nuove segnalazioni a Firestore. Le email inviate sono ricevute dallo sviluppatore per l'assistenza; puoi contattare lo stesso indirizzo per richiederne la cancellazione. Le segnalazioni cloud delle versioni precedenti rimangono accessibili all'amministratore per risolvere i problemi tecnici e sono incluse nella procedura di cancellazione dell'account.
+          È possibile inviare senza account una segnalazione manuale (categoria, descrizione, piattaforma, versione) o un report diagnostico (contatori di rete, memoria, cache, errori e fluidità). I report cloud usano un identificativo pseudonimo Firebase Authentication anonimo, separato dall'account di sincronizzazione. Sono ricevuti da Cloud Firestore nel progetto MyFeedMiao; solo l'amministratore può leggerli. Non inserire dati personali nelle descrizioni. Puoi scegliere separatamente l'invio periodico, circa ogni sette giorni quando l'app è in uso, e l'invio degli arresti anomali tramite Crashlytics su Android. Entrambi sono disattivati inizialmente; puoi revocare il consenso in Diagnostica avanzata. I report Crashlytics comprendono dati tecnici e identificatori di installazione del servizio, tracce degli arresti anomali e dettagli di sistema; non vengono impostati email o identificativi dell'account FeedMiao. I report già trasmessi non vengono richiamati quando revochi il consenso. Puoi richiedere la cancellazione dei report a feedmiao@gmail.com, indicando il riferimento della segnalazione se disponibile. Le segnalazioni cloud associate all'account delle versioni precedenti rimangono incluse nella procedura di cancellazione dell'account.
         </p>
 
         <h2>4. Servizi di terze parti e comunicazioni di rete</h2>
@@ -263,7 +263,7 @@
 
         <h2>8. Diritti dell'utente (GDPR)</h2>
         <p>
-          In conformità alla normativa applicabile (incluso il Regolamento UE 2016/679 — GDPR), puoi accedere ai tuoi dati, esportarli (funzione Backup e ripristino in JSON dentro l'app), rettificarli, revocare il consenso alla sincronizzazione cloud e richiederne la cancellazione scrivendo a <code>[INSERIRE_EMAIL_CONTATTO_PRIVACY]</code>.
+          In conformità alla normativa applicabile (incluso il Regolamento UE 2016/679 — GDPR), puoi accedere ai tuoi dati, esportarli (funzione Backup e ripristino in JSON dentro l'app), rettificarli, revocare il consenso alla sincronizzazione cloud e richiederne la cancellazione scrivendo a <code>feedmiao@gmail.com</code>.
         </p>
 
         <div class="actions">
@@ -277,12 +277,12 @@
         <p class="updated">Last updated: December 29, 2026</p>
 
         <p>
-          FeedMiao is an RSS/Atom news reader, public Telegram channel viewer, YouTube RSS reader, and Amazon price tracker with no ads and no third-party analytics or tracking SDKs. This policy explains what data the app actually processes and how you can manage or delete it.
+          FeedMiao is an RSS/Atom news reader, public Telegram channel viewer, YouTube RSS reader, and Amazon price tracker with no ads or advertising analytics or profiling; it includes Firebase Crashlytics for optional error reporting. This policy explains what data the app actually processes and how you can manage or delete it.
         </p>
 
         <div class="note">
-          <strong>Data controller contact:</strong> <code>[INSERT_PRIVACY_CONTACT_EMAIL]</code>
-          (placeholder to be replaced with a dedicated contact email before Google Play submission).
+          <strong>Data controller contact:</strong> <code>feedmiao@gmail.com</code>
+          
         </div>
 
         <h2>1. Data stored locally on your device</h2>
@@ -316,7 +316,7 @@
 
         <h2>3. Bug reports (voluntary submission)</h2>
         <p>
-          New bug reports are voluntary and do not require a FeedMiao account. The app prepares a draft addressed to feedmiao@gmail.com in your email app: it includes the category, description, FeedMiao version and channel, and, when available on Android, manufacturer/model and operating system version. You can review and edit the draft, add a screenshot and decide whether to send it. Technical error logs are not attached automatically. In the Beta channel you can review and export a diagnostic report and choose whether to attach it (web attachments are manual). FeedMiao does not automatically send messages or upload new reports to Firestore. Sent emails are received by the developer for support; you may request their deletion at the same address. Cloud reports from previous versions remain available to the administrator for troubleshooting and are included in the account deletion procedure.
+          You can voluntarily send a manual bug report (category, description, platform and version) or a diagnostic report (aggregate network, memory, cache, error and rendering counters) without a FeedMiao account. Cloud reports use a separate pseudonymous Firebase anonymous authentication ID and are received in the MyFeedMiao Cloud Firestore project; only the administrator can read them. Do not enter personal information in descriptions. You may separately opt in to periodic diagnostics, approximately every seven days while using the app, and Android Crashlytics reports. Both are off by default and can be revoked in Advanced diagnostics. Crashlytics reports contain technical device details, service installation identifiers and crash traces; FeedMiao account IDs and email addresses are not set. Revocation does not recall previously submitted reports. Request deletion at feedmiao@gmail.com with the report reference when available. Legacy cloud reports associated with an account remain included in the account deletion procedure.
         </p>
 
         <h2>4. Third-party services and network requests</h2>
@@ -350,7 +350,7 @@
 
         <h2>8. Your privacy rights (GDPR)</h2>
         <p>
-          Under applicable privacy law (including EU Regulation 2016/679 — GDPR), you may access, export (via in-app JSON backup), rectify, stop cloud sync, or request deletion of your data by contacting <code>[INSERT_PRIVACY_CONTACT_EMAIL]</code>.
+          Under applicable privacy law (including EU Regulation 2016/679 — GDPR), you may access, export (via in-app JSON backup), rectify, stop cloud sync, or request deletion of your data by contacting <code>feedmiao@gmail.com</code>.
         </p>
 
         <div class="actions">

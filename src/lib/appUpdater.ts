@@ -417,6 +417,7 @@ export async function checkGitHubUpdate(
   channel:UpdateChannel=getUpdateChannel()
 ): Promise<UpdateCheckResult> {
   if (IS_MIGRATION_PREVIEW) throw new Error('Aggiornamenti disattivati nella copia di migrazione.');
+  if(channel!=='stable')throw new Error('Il canale Beta non è più disponibile.');
   const repo = normalizeGitHubRepo(rawRepo);
   if (!repo) {
     throw new Error('Inserisci un repository GitHub valido nel formato utente/repository.');
@@ -434,7 +435,7 @@ export async function checkGitHubUpdate(
 
   let release: GitHubReleaseInfo | null = null;
 
-  const latestRes = channel==='beta' ? null : await fetch(latestEndpoint, { headers, signal });
+  const latestRes = await fetch(latestEndpoint, { headers, signal });
   if (latestRes?.ok) {
     const data = (await latestRes.json()) as RawGitHubRelease;
     release = parseReleasePayload(repo,data,channel);

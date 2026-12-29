@@ -53,7 +53,8 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug assembleRelease -PfeedmiaoValidation --no-daemon
+          ./gradlew testDebugUnitTest assembleDebug -PfeedmiaoValidation --no-daemon
+          ./gradlew assembleRelease --no-daemon
       - name: Check release manifest is not debuggable
         run: |
           set -euo pipefail

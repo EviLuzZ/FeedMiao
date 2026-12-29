@@ -9,6 +9,8 @@ export type SettingsSubViewId =
   | 'appearance'
   | 'reading'
   | 'gestures'
+  | 'newsMenu'
+  | 'deviceMenu'
   | 'feedPreferences'
   | 'sources'
   | 'notifications'
@@ -226,7 +228,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'reading-duplicates',
     title: 'Organizzazione feed e notizie duplicate',
-    categoryLabel: 'Preferenze feed',
+    categoryLabel: 'Feed e notifiche',
     description: 'Raggruppa la stessa notizia pubblicata da più fonti',
     target: 'feedPreferences',
     keywords: ['organizzazione feed', 'duplicati', 'raggruppa', 'simili', 'confronto', 'fonti', 'feed'],
@@ -235,7 +237,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     id: 'reading-muted',
     anchorId: 'feed-filters',
     title: 'Parole da escludere',
-    categoryLabel: 'Preferenze feed',
+    categoryLabel: 'Feed e notifiche',
     description: 'Filtra articoli contenenti parole indesiderate in titoli e anteprime',
     target: 'feedPreferences',
     keywords: ['escludi', 'escludere', 'nascondi', 'parole', 'filtri di esclusione', 'filtro', 'silenziate', 'spoiler', 'muted'],
@@ -303,7 +305,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'notifications-system',
     title: 'Notifiche di sistema',
-    categoryLabel: 'Notifiche',
+    categoryLabel: 'Feed e notifiche',
     description: 'Stato dei permessi di notifica del dispositivo e avvisi in-app',
     target: 'notifications',
     notificationSection: 'menu',
@@ -312,7 +314,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'notifications-tags',
     title: 'Argomenti seguiti e notifiche per tag',
-    categoryLabel: 'Notifiche',
+    categoryLabel: 'Feed e notifiche',
     description: 'Gestisci le parole chiave seguite per ricevere avvisi mirati',
     target: 'notifications',
     notificationSection: 'tags',
@@ -321,7 +323,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'notifications-digest',
     title: 'Digest giornaliero',
-    categoryLabel: 'Notifiche',
+    categoryLabel: 'Feed e notifiche',
     description: 'Configura orario, numero di notizie e anteprima del riepilogo quotidiano',
     target: 'notifications',
     notificationSection: 'digest',
@@ -330,7 +332,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'notifications-quiet-hours',
     title: 'Orari di silenzio',
-    categoryLabel: 'Notifiche',
+    categoryLabel: 'Feed e notifiche',
     description: 'Sospendi le notifiche di sistema nelle fasce orarie scelte',
     target: 'notifications',
     notificationSection: 'quietHours',
@@ -339,7 +341,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'account-profile',
     title: 'Profilo e sincronizzazione cloud',
-    categoryLabel: 'Account e dati',
+    categoryLabel: 'Account e sincronizzazione',
     description: 'Informazioni personali, accesso, sincronizzazione automatica ed elementi sincronizzati',
     target: 'cloud',
     accountSection: 'profile',
@@ -362,7 +364,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'account-devices',
     title: 'Dispositivi associati',
-    categoryLabel: 'Account e dati',
+    categoryLabel: 'Account e sincronizzazione',
     description: 'Stato sessione del dispositivo attuale e sincronizzazione multi-dispositivo',
     target: 'cloud',
     accountSection: 'devices',
@@ -371,7 +373,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'account-signout',
     title: 'Disconnetti account',
-    categoryLabel: 'Account e dati',
+    categoryLabel: 'Account e sincronizzazione',
     description: 'Esci dall’account su questo dispositivo',
     target: 'cloud',
     accountSection: 'menu',
@@ -380,7 +382,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'account-delete',
     title: 'Elimina account',
-    categoryLabel: 'Account e dati',
+    categoryLabel: 'Account e sincronizzazione',
     description: 'Cancellazione definitiva dell’account e dei dati sincronizzati',
     target: 'cloud',
     accountSection: 'delete',
@@ -390,7 +392,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     id: 'feed-refresh',
     anchorId: 'feed-refresh',
     title: 'Aggiornamento automatico delle notizie',
-    categoryLabel: 'Preferenze feed',
+    categoryLabel: 'Feed e notifiche',
     description: 'Frequenza ad app aperta e aggiornamento manuale',
     target: 'feedPreferences',
     keywords: ['aggiornamento automatico', 'frequenza', 'notizie', 'feed', 'manuale'],
@@ -398,7 +400,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'performance-updates',
     title: 'Attività in background e app chiusa',
-    categoryLabel: 'Prestazioni e batteria',
+    categoryLabel: 'Prestazioni e spazio',
     description: 'Controllo in background, solo sotto Wi-Fi e prezzi Amazon',
     target: 'performance',
     performanceSection: 'updates',
@@ -407,7 +409,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'performance-battery',
     title: 'Profili batteria e immagini su rete',
-    categoryLabel: 'Prestazioni e batteria',
+    categoryLabel: 'Prestazioni e spazio',
     description: 'Risparmio, Bilanciato, Reattivo, immagini su rete e diagnostica Android',
     target: 'performance',
     performanceSection: 'menu',
@@ -425,7 +427,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     id: 'data-reading-tracking',
     anchorId: 'reading-tracking',
     title: 'Registrazione e azzeramento statistiche',
-    categoryLabel: 'Informazioni e assistenza',
+    categoryLabel: 'Informazioni e privacy',
     description: 'Attiva la registrazione locale o azzera statistiche di lettura',
     target: 'about',
     keywords: ['statistiche', 'azzera', 'reset', 'tracking', 'privacy', 'lettura'],
@@ -433,7 +435,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'data-backup-json',
     title: 'Backup JSON',
-    categoryLabel: 'Account e dati',
+    categoryLabel: 'Account e sincronizzazione',
     description: 'Esporta una copia completa dei dati in formato JSON',
     target: 'cloud',
     accountSection: 'menu',
@@ -443,7 +445,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'data-export-opml',
     title: 'Esporta OPML',
-    categoryLabel: 'Account e dati',
+    categoryLabel: 'Account e sincronizzazione',
     description: 'Esporta l’elenco dei siti RSS in formato standard OPML',
     target: 'cloud',
     accountSection: 'menu',
@@ -453,7 +455,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'data-import',
     title: 'Importa JSON / OPML',
-    categoryLabel: 'Account e dati',
+    categoryLabel: 'Account e sincronizzazione',
     description: 'Ripristina un backup JSON o importa feed da un file OPML',
     target: 'cloud',
     accountSection: 'menu',
@@ -463,7 +465,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'data-cache',
     title: 'Cache temporanea e pulizia cache',
-    categoryLabel: 'Archiviazione e cache',
+    categoryLabel: 'Prestazioni e spazio',
     description: 'Spazio occupato dalla cache e pulizia sicura senza toccare preferiti o offline',
     target: 'dataPrivacy',
     keywords: ['cache', 'pulisci', 'pulizia', 'temporanea', 'spazio', 'memoria', 'archiviazione'],
@@ -471,7 +473,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'data-offline',
     title: 'Articoli offline e svuota archivio',
-    categoryLabel: 'Archiviazione e cache',
+    categoryLabel: 'Prestazioni e spazio',
     description: 'Numero di articoli memorizzati offline e svuotamento archivio',
     target: 'dataPrivacy',
     keywords: ['offline', 'articoli', 'archivio', 'svuota', 'memoria', 'archiviazione'],
@@ -479,7 +481,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'data-privacy',
     title: 'Informativa privacy',
-    categoryLabel: 'Informazioni e assistenza',
+    categoryLabel: 'Informazioni e privacy',
     description: 'Consulta l’informativa sulla privacy di FeedMiao',
     target: 'about',
     anchorId: 'privacy-policy',
@@ -495,24 +497,24 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   },
   {
     id: 'about-diagnostics',
-    title: 'Diagnostica',
-    categoryLabel: 'Aggiornamento app',
-    description: 'Canale Beta: report locale su rete, cache, RAM e servizi in background',
+    title: 'Diagnostica avanzata',
+    categoryLabel: 'Supporto',
+    description: 'Report tecnico su rete, cache, RAM e servizi in background',
     target: 'diagnostics',
     keywords: ['diagnostica','report','ram','memoria','prestazioni','rete','cache','sincronizzazione','background','feedback','email','registro','log','tester'],
   },
   {
     id: 'about-bugs',
-    title: 'Segnalazione bug e assistenza',
-    categoryLabel: 'Informazioni e assistenza',
-    description: 'Invia una segnalazione via email, senza account',
+    title: 'Segnala un bug',
+    categoryLabel: 'Supporto',
+    description: 'Invia una segnalazione senza account',
     target: 'bugReport',
     keywords: ['bug', 'errore', 'segnala', 'assistenza', 'supporto', 'email'],
   },
   {
     id: 'about-info',
     title: 'Informazioni su FeedMiao',
-    categoryLabel: 'Informazioni e assistenza',
+    categoryLabel: 'Informazioni e privacy',
     description: 'Identità, versione installata e filosofia senza pubblicità',
     target: 'about',
     keywords: ['info', 'informazioni', 'feedmiao', 'versione', 'chi siamo', 'supporto'],
@@ -527,15 +529,20 @@ function normalizeSearchToken(value: string): string {
     .trim();
 }
 
-export function searchSettingsCatalog(rawQuery: string, channel: UpdateChannel = 'stable'): SettingsSearchEntry[] {
+export function searchSettingsCatalog(rawQuery: string, _channel: UpdateChannel = 'stable'): SettingsSearchEntry[] {
   const q = normalizeSearchToken(rawQuery);
   if (!q) return [];
   const tokens = q.split(/\s+/).filter(Boolean);
   return SETTINGS_SEARCH_CATALOG.filter((item) => {
-    if (item.target === 'diagnostics' && channel !== 'beta') return false;
     const haystack = normalizeSearchToken(
       `${item.title} ${item.categoryLabel} ${item.description} ${item.keywords.join(' ')}`
     );
     return tokens.every((tok) => haystack.includes(tok));
-  }).sort((a,b)=>Number(normalizeSearchToken(b.title)===q)-Number(normalizeSearchToken(a.title)===q));
+  }).sort((a,b)=>{
+    const score=(item:SettingsSearchEntry)=>{
+      const title=normalizeSearchToken(item.title);
+      return title===q?3:title.startsWith(q)?2:title.includes(q)?1:0;
+    };
+    return score(b)-score(a);
+  });
 }

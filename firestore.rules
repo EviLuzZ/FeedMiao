@@ -25,7 +25,7 @@ service cloud.firestore {
 
     function isAdmin() {
       return isVerifiedUser()
-        && request.auth.token.email == 'eviluzz@gmail.com';
+        && request.auth.token.email == 'feedmiao@gmail.com';
     }
 
     function isOwner(userId) {
@@ -521,6 +521,53 @@ service cloud.firestore {
 
       allow delete: if isValidId(reportId)
         && (isAdmin() || (isVerifiedUser() && existing().reporterUid == request.auth.uid));
+    }
+    // 2.9: a separate anonymous Firebase account submits support reports, never cloud sync data.
+    function feedbackUser(uid) {
+      return isSignedIn() && request.auth.uid == uid && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+    function feedbackKind(kind) { return kind in ['manualBug', 'manualDiagnostic', 'weekly']; }
+    function validFeedbackGate(data, gateId) {
+      return data.keys().hasOnly(['reporterUid', 'kind', 'lastReportId', 'submittedAt'])
+        && feedbackUser(data.reporterUid) && feedbackKind(data.kind)
+        && gateId == data.reporterUid + '_' + data.kind && isValidId(data.lastReportId)
+        && data.submittedAt == request.time
+        && existsAfter(/databases/$(database)/documents/feedbackReports/$(data.lastReportId))
+        && getAfter(/databases/$(database)/documents/feedbackReports/$(data.lastReportId)).data.reporterUid == data.reporterUid
+        && getAfter(/databases/$(database)/documents/feedbackReports/$(data.lastReportId)).data.kind == data.kind
+        && getAfter(/databases/$(database)/documents/feedbackReports/$(data.lastReportId)).data.submittedAt == request.time;
+    }
+    function safeMetric(v) { return v == null || (v is number && v >= 0 && v <= 1000000000000); }
+    function validMetrics(m, kind) {
+      return m is map && (kind == 'manualBug' ? m.size() == 0 : (
+        m.keys().hasOnly(['schema','androidApi','rss','telegram','youtube','amazon','requests','failures','memoryPss','cacheBytes','errors','slowFrames','backgroundErrors','backgroundDuration'])
+        && m.schema == 1 && safeMetric(m.androidApi) && safeMetric(m.rss) && safeMetric(m.telegram)
+        && safeMetric(m.youtube) && safeMetric(m.amazon) && safeMetric(m.requests) && safeMetric(m.failures)
+        && safeMetric(m.memoryPss) && safeMetric(m.cacheBytes) && safeMetric(m.errors) && safeMetric(m.slowFrames)
+        && safeMetric(m.backgroundErrors) && safeMetric(m.backgroundDuration)));
+    }
+    function matchesFeedbackGate(data) {
+      let gateId = data.reporterUid + '_' + data.kind;
+      let gate = getAfter(/databases/$(database)/documents/feedbackLimits/$(gateId)).data;
+      return gate.lastReportId == data.reportId && gate.submittedAt == request.time;
+    }
+    match /feedbackLimits/{gateId} {
+      allow get: if feedbackUser(request.auth.uid) && gateId in [request.auth.uid + '_manualBug',request.auth.uid + '_manualDiagnostic',request.auth.uid + '_weekly'];
+      allow create: if validFeedbackGate(incoming(), gateId);
+      allow update: if validFeedbackGate(incoming(), gateId) && existing().reporterUid == request.auth.uid
+        && incoming().kind == existing().kind
+        && request.time >= existing().submittedAt + (incoming().kind == 'weekly' ? duration.value(7, 'd') : duration.value(60, 's'));
+      allow delete: if isAdmin();
+    }
+    match /feedbackReports/{reportId} {
+      allow create: if feedbackUser(incoming().reporterUid) && feedbackKind(incoming().kind)
+        && isValidId(reportId) && incoming().reportId == reportId
+        && incoming().keys().hasOnly(['reportId','reporterUid','kind','appVersion','platform','category','description','metrics','submittedAt'])
+        && isStringBounded(incoming().appVersion,1,40) && incoming().platform in ['android','web']
+        && (incoming().kind == 'manualBug' ? (incoming().category in ['Feed RSS','Grafica e tema','Sincronizzazione','Statistiche','Altro'] && isStringBounded(incoming().description,1,1500)) : (incoming().category == '' && incoming().description == ''))
+        && validMetrics(incoming().metrics, incoming().kind) && incoming().submittedAt == request.time && matchesFeedbackGate(incoming());
+      allow get, list: if isAdmin();
+      allow delete: if isAdmin();
     }
   }
 }

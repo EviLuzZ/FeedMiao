@@ -1,3 +1,7 @@
+import { useContribution } from './hooks/useContribution';
+import { ContributionConsent } from './components/ContributionConsent';
+import { readErrorLogs } from './lib/errorLogger';
+import { APP_VERSION } from './lib/appInfo';
 import { nextDigestDelay } from './lib/digestSchedule';
 import { isNetworkOnline, OfflineError, createForegroundRefreshScheduler } from './lib/networkAvailability';
 import { advanceVerifiedTimestamp } from './lib/statusFormatting';
@@ -571,6 +575,8 @@ export default function App() {
     () => telegramChannels.filter((c) => c.enabled),
     [telegramChannels]
   );
+
+  const contribution=useContribution({version:APP_VERSION,enabledSources:{rss:enabledFeeds.length,telegram:enabledTelegramChannels.length,youtube:enabledYouTubeCount,amazon:amazonProducts.filter(p=>p.enabled).length},foregroundMinutes:notificationSettings.autoRefreshMinutes||0,backgroundEnabled:notificationSettings.backgroundEnabled!==false,lastRssSync:lastUpdated,cloudStatus:cloudSync.status,lastCloudSync:cloudSync.lastSyncedAt,recordedErrors:readErrorLogs().length},!gestureTutorialBlocked&&!gestureTutorialMode&&(gestureTutorialSeen||!gesturePrefs.enabled||!isTouchGestureDevice())&&(activeView==='today'||activeView==='feed'));
 
   const enabledTelegramSignature = useMemo(
     () =>
@@ -3463,6 +3469,7 @@ export default function App() {
       <Suspense fallback={null}>
         {/* Modals */}
         {gestureTutorialMode && <GestureTutorial preferences={gesturePrefs} onClose={closeGestureTutorial}/>}
+        {contribution.show && <ContributionConsent onClose={contribution.close}/>}
         {actionArticle && <ArticleActionsDialog key={actionArticle.articleKey} article={actionArticle}
           read={readKeySet.has(actionArticle.articleKey)} saved={savedKeySet.has(actionArticle.articleKey)}
           onClose={() => setActionArticle(null)}

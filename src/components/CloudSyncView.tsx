@@ -1,3 +1,4 @@
+import { canUseGoogleSignIn } from '../lib/googleSignIn';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
   AlertCircle,
@@ -74,7 +75,7 @@ function AccountHeader({
       >
         <ArrowLeft className="w-5 h-5" strokeWidth={2} />
       </button>
-      <h1 className="font-editorial text-[24px] sm:text-[28px] font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
+      <h1 className="font-editorial text-[24px] sm:text-[28px] font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist min-w-0 break-words">
         {title}
       </h1>
     </header>
@@ -381,6 +382,7 @@ export function CloudSyncView({
         </button>
       </div>
 
+      <p className="text-xs text-pal-muted dark:text-pal-lilac">FeedMiao usa un nuovo servizio cloud. Se avevi un account precedente, potrebbe essere necessario registrarti di nuovo. Accedi con il tuo account per sincronizzare i dati attualmente presenti sul dispositivo.</p>
       <form onSubmit={(e) => void handleSubmitAuth(e)} className="space-y-3">
         <div className="space-y-1">
           <label
@@ -464,7 +466,7 @@ export function CloudSyncView({
         </button>
       </form>
 
-      {!isAndroidWebView ? (
+      {canUseGoogleSignIn() ? (
         <>
           <div className="flex items-center gap-3">
             <div className="h-px flex-1 bg-pal-lilac/50 dark:bg-white/[0.08]" />
@@ -924,7 +926,7 @@ export function CloudSyncView({
               <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac/85">
                 Premendo conferma ti verrà richiesto di riautenticarti con Google.
                 {isAndroidWebView
-                  ? ' Se la finestra Google non si apre nell’app Android, usa il link di eliminazione via web qui sotto.'
+                  ? ' Se l’accesso Google nativo non è disponibile, usa il link di eliminazione via web qui sotto.'
                   : ''}
               </p>
             )}
@@ -999,7 +1001,7 @@ export function CloudSyncView({
   return (
     <section className="max-w-2xl mx-auto space-y-5 pb-6">
       <AccountHeader
-        title="Account e dati"
+        title="Account e sincronizzazione"
         backLabel="Torna alle opzioni"
         onBack={onBack}
       />

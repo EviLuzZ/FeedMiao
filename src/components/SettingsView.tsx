@@ -1,3 +1,4 @@
+import {getUpdateChannel} from '../lib/updateChannel';
 import {PersonalPaletteEditor} from './PersonalPaletteEditor';
 import {activePersonalPalette,usePersonalPalettes} from '../lib/customPalettes';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
@@ -305,6 +306,7 @@ export function SettingsView({
     return repo ? getCachedUpdateCheck(repo) : null;
   });
 
+  const [updateChannel,setUpdateChannel]=useState(getUpdateChannel);
   const installedVersion = getEffectiveInstalledVersion();
   const savedGitHubRepo = getSavedGitHubRepo();
 
@@ -372,15 +374,15 @@ export function SettingsView({
   }, []);
 
   useEffect(() => {
-    if (!savedGitHubRepo || !shouldAutoCheckUpdates(savedGitHubRepo)) return;
+    if (subView==='updates'||!savedGitHubRepo || !shouldAutoCheckUpdates(savedGitHubRepo,updateChannel)) return;
     const controller = new AbortController();
-    void checkGitHubUpdate(savedGitHubRepo, controller.signal)
-      .then((res) => setUpdateCheck(res))
+    void checkGitHubUpdate(savedGitHubRepo, controller.signal,updateChannel)
+      .then((res) => {if(!controller.signal.aborted&&getUpdateChannel()===res.channel)setUpdateCheck(res);})
       .catch(() => {
         // Silent background check
       });
     return () => controller.abort();
-  }, [savedGitHubRepo]);
+  }, [savedGitHubRepo,updateChannel,subView]);
 
   const currentSizeOption =
     TEXT_SIZE_OPTIONS.find((opt) => opt.id === textSize) ?? TEXT_SIZE_OPTIONS[1];
@@ -814,6 +816,7 @@ export function SettingsView({
       <AppUpdateView
         onBack={handleBackFromChild}
         onUpdateStatusChange={(res) => setUpdateCheck(res)}
+        onChannelChange={setUpdateChannel}
       />
     );
   }
@@ -842,7 +845,7 @@ export function SettingsView({
 
   const unreadNotifCount = notificationHistory.filter((n) => !n.read).length;
   const hasUpdateAvailable =
-    updateCheck?.status === 'update-available' && Boolean(updateCheck.release);
+    updateCheck?.channel===updateChannel && updateCheck?.status === 'update-available' && Boolean(updateCheck.release);
   const hasAccountAttention = Boolean(
     cloudSync &&
       (cloudSync.status === 'error' ||
@@ -1009,7 +1012,7 @@ export function SettingsView({
               ) : <SettingsMenuRow
                 icon={<RefreshCw className="w-[19px] h-[19px]" strokeWidth={1.8} />}
                 title="Aggiornamento app"
-                rightText={hasUpdateAvailable ? updateCheck?.release?.version : undefined}
+                rightText={hasUpdateAvailable ? updateCheck?.release?.version : updateChannel==='beta'?'Beta':undefined}
                 showDot={hasUpdateAvailable}
                 onClick={() => navigateTo('updates')}
               />}

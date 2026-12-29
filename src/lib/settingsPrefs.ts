@@ -490,7 +490,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     categoryLabel: 'Aggiornamento app',
     description: 'Verifica nuove versioni e stato dell’installazione',
     target: 'updates',
-    keywords: ['aggiornamenti', 'versione', 'apk', 'github', 'release', 'update'],
+    keywords: ['aggiornamenti', 'versione', 'apk', 'github', 'release', 'update', 'beta', 'tester', 'canale', 'stabile'],
   },
   {
     id: 'about-diagnostics',
@@ -498,7 +498,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     categoryLabel: 'Informazioni e assistenza',
     description: 'Report locale su rete, cache, RAM, aggiornamenti e servizi in background',
     target: 'diagnostics',
-    keywords: ['diagnostica','report','ram','memoria','prestazioni','rete','cache','sincronizzazione','background'],
+    keywords: ['diagnostica','report','ram','memoria','prestazioni','rete','cache','sincronizzazione','background','feedback','email','segnala','tester'],
   },
   {
     id: 'about-bugs',

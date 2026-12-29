@@ -1,4 +1,5 @@
 import { formatRetryAt } from '../lib/statusFormatting';
+import { FollowedFilter } from './FollowedFilter';
 import { FollowedToolbar } from './FollowedToolbar';
 import { FollowedSearch } from './FollowedSearch';
 import { useImageLoadingPolicy } from '../lib/performancePrefs';
@@ -313,18 +314,19 @@ export function AmazonView({
     return false;
   });
 
+  const priceStatsById=useMemo(()=>new Map(products.map(p=>[p.id,computePriceStats(p)])),[products]);
   const droppedCount = useMemo(
     () =>
       products.filter((p) => {
-        const s = computePriceStats(p);
+        const s = priceStatsById.get(p.id)!;
         return p.hasUnreadDrop || (s.deltaFromPrev !== null && s.deltaFromPrev < 0);
       }).length,
-    [products]
+    [products,priceStatsById]
   );
 
   const targetCount = useMemo(
-    () => products.filter((p) => computePriceStats(p).hitTarget).length,
-    [products]
+    () => products.filter((p) => priceStatsById.get(p.id)!.hitTarget).length,
+    [products,priceStatsById]
   );
 
   const failedProducts = useMemo(
@@ -335,7 +337,7 @@ export function AmazonView({
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return products.filter((p) => {
-      const s = computePriceStats(p);
+      const s = priceStatsById.get(p.id)!;
       if (filterMode === 'dropped') {
         const dropped = p.hasUnreadDrop || (s.deltaFromPrev !== null && s.deltaFromPrev < 0);
         if (!dropped) return false;
@@ -349,7 +351,7 @@ export function AmazonView({
       }
       return true;
     });
-  }, [products, searchQuery, filterMode]);
+  }, [products, searchQuery, filterMode,priceStatsById]);
 
   const resetAddState = () => {
     setUrlInput('');
@@ -1027,7 +1029,7 @@ export function AmazonView({
 
   // --- Detail View with Interactive Price Chart ---
   if (openedProduct) {
-    const stats = computePriceStats(openedProduct);
+    const stats = priceStatsById.get(openedProduct.id)??computePriceStats(openedProduct);
     const st = statuses[openedProduct.id];
     const safeUrl = isSafeHttpUrl(openedProduct.url) ? openedProduct.url : '';
     const historyDesc = [...openedProduct.priceHistory].sort(
@@ -1746,11 +1748,11 @@ export function AmazonView({
           </div>
         )}
 
-        {products.length > 0 && <FollowedToolbar
-          search={<FollowedSearch value={searchQuery} onChange={setSearchQuery} label="Cerca tra i prodotti Amazon" placeholder="Cerca prodotto…" />}
-          refresh={{ label: 'Controlla tutti i prezzi Amazon', onClick: () => void onRefreshAll(), loading: checkingAll }}
-          add={{ label: 'Aggiungi prodotto', onClick: () => { setShowAddForm(v => !v); setAddError(null); } }}
-        />}
+        <FollowedToolbar
+          search={products.length>0 && <FollowedSearch value={searchQuery} onChange={setSearchQuery} label="Cerca tra i prodotti Amazon" placeholder="Cerca prodotto…" />}
+          refresh={{ label: 'Controlla tutti i prezzi Amazon', onClick: () => void onRefreshAll(), loading: checkingAll, disabled:!products.some(p=>p.enabled) }}
+          add={{ label: 'Aggiungi prodotto', onClick: () => { if(products.length===0) document.getElementById("amazon-url-input")?.focus(); else setShowAddForm(v => !v); setAddError(null); } }}
+        />
       </div>
 
       {/* Add form (always open on empty state, toggleable otherwise) */}
@@ -1783,55 +1785,9 @@ export function AmazonView({
         />
       )}
 
-      {/* Filter Tabs */}
-      {products.length > 0 && (
-        <div
-          role="tablist"
-          aria-label="Filtra prodotti Amazon"
-          className={`flex flex-wrap items-center ${
-            minimal
-              ? 'gap-3 border-b border-black/[0.08] dark:border-white/[0.09]'
-              : 'gap-2 pb-0.5'
-          }`}
-        >
-          {(
-            [
-              { id: 'all', label: 'Tutti', count: products.length },
-              { id: 'dropped', label: 'In calo', count: droppedCount },
-              { id: 'target', label: 'Obiettivo', count: targetCount },
-              { id: 'error', label: 'Errori', count: failedProducts.length },
-              { id: 'paused', label: 'In pausa', count: products.filter(p => !p.enabled).length },
-            ] as const
-          ).map((tab) => {
-            const active = filterMode === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setFilterMode(tab.id)}
-                className={
-                  minimal
-                    ? `inline-flex items-center gap-1.5 min-h-[44px] pb-2.5 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                        active
-                          ? 'border-pal-royal text-pal-deep dark:border-pal-amethyst dark:text-pal-mist'
-                          : 'border-transparent text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
-                      }`
-                    : `inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                        active
-                          ? 'bg-pal-royal text-pal-mist border border-pal-royal dark:bg-pal-amethyst dark:text-pal-dark-bg dark:border-pal-amethyst'
-                          : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
-                      }`
-                }
-              >
-                <span>{tab.label}</span>
-                <span className="font-mono tabular-nums opacity-75">{tab.count}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {products.length>0 && <FollowedFilter label="Filtra prodotti Amazon" value={filterMode} onChange={setFilterMode}
+        summary={`${products.length} ${products.length===1?'prodotto':'prodotti'}`}
+        options={[{id:'all',label:'Tutti i prodotti'},{id:'dropped',label:`In calo (${droppedCount})`},{id:'target',label:`Obiettivo (${targetCount})`},{id:'error',label:`Errori (${failedProducts.length})`},{id:'paused',label:'In pausa'}] as const} />}
 
       {/* Product List */}
       {products.length > 0 && filteredProducts.length === 0 ? (
@@ -1847,7 +1803,7 @@ export function AmazonView({
       ) : (
         <div className="grid grid-cols-1 gap-3.5">
           {filteredProducts.map((product) => {
-            const stats = computePriceStats(product);
+            const stats = priceStatsById.get(product.id)!;
             const st = statuses[product.id];
             const dropped =
               stats.deltaFromPrev !== null && stats.deltaFromPrev < 0;

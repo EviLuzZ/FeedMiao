@@ -787,6 +787,9 @@
 :root[data-personal-palette="true"][data-palette][data-design] .fm-nav-selected {background:var(--fm-soft);color:var(--fm-text);}
 :root[data-personal-palette="true"][data-palette][data-design][data-personal-ribbon="true"] .pastel-ribbon {height:4px;opacity:1;background:var(--fm-ribbon);}
 
+/* Category cues follow a custom palette instead of overriding its chosen colors. */
+:root[data-personal-palette="true"] .fm-category-icon {background:var(--fm-soft);color:var(--fm-text);}
+
 /* Keyboard focus, narrow displays and a readable ink color on solid palette buttons. */
 :where(button,a,input,select,textarea,[tabindex]):focus-visible {
   outline: 2px solid var(--pal-royal);

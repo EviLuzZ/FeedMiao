@@ -1,3 +1,4 @@
+import { nextDigestDelay } from './lib/digestSchedule';
 import { isNetworkOnline, OfflineError, createForegroundRefreshScheduler } from './lib/networkAvailability';
 import { advanceVerifiedTimestamp } from './lib/statusFormatting';
 import {usePersonalPalettes,savePersonalPalettes} from './lib/customPalettes';
@@ -6,7 +7,7 @@ import { isAmazonObservationCurrent, isAmazonRefreshTargetCurrent } from './lib/
 import {loadFeedView,saveFeedView,orderFeedClusters,type FeedOrder} from './lib/feedViewPrefs';
 import { useAmazonProductsState } from './hooks/useAmazonProductsState';
 import { BackoffError, retryAtForError } from './lib/requestBackoff';
-import { beginMeasuredRefresh, recordDiagnosticError } from './lib/diagnosticCounters';
+import { beginMeasuredRefresh, recordDiagnosticError, countBackgroundWake } from './lib/diagnosticCounters';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
@@ -412,6 +413,7 @@ export default function App() {
   const telegramPostsRef = useRef<Record<string, Article[]>>(telegramPostsByChannel);
   telegramPostsRef.current = telegramPostsByChannel;
   const lastAmazonRefreshMsRef = useRef<number>(0);
+  const firstAmazonScheduleRef = useRef<number>(0);
   const notifSettingsRef = useRef<NotificationSettings>(notificationSettings);
   notifSettingsRef.current = notificationSettings;
   const notifiedKeysRef = useRef<string[]>(readNotifiedArticleKeys());
@@ -1246,7 +1248,7 @@ export default function App() {
       lastForegroundRefreshRef.current = Date.now();
       if (enabledFeeds.length) void fetchAllFeeds(false, true);
       if (telegramChannelsRef.current.some((c) => c.enabled)) {
-        void fetchTelegramChannels(true);
+        void fetchTelegramChannels(false);
       }
       if (enabledYouTubeCount) void refreshYouTube(false);
     };
@@ -1256,9 +1258,15 @@ export default function App() {
         (!lastAmazonRefreshMsRef.current||now-lastAmazonRefreshMsRef.current>=Math.max(intervalMs,30*60_000)))
         void refreshAllAmazonProducts(true);
     };
+    const amazonInterval=Math.max(intervalMs,30*60_000);
+    if (!hasEnabledAmazonProducts) firstAmazonScheduleRef.current=0;
+    else if (!firstAmazonScheduleRef.current) firstAmazonScheduleRef.current=Date.now()+intervalMs;
     const scheduler=createForegroundRefreshScheduler({
       intervalMs,now:Date.now,lastAttempt:()=>lastForegroundRefreshRef.current,
       visible:()=>document.visibilityState==='visible',online:isNetworkOnline,
+      hasNewsWork:()=>Boolean(enabledFeeds.length||enabledTelegramChannels.length||enabledYouTubeCount),
+      nextAmazonAt:()=>!amazonProductsRef.current.some(p=>p.enabled)?null:amazonCheckingRef.current?Date.now()+30_000:(lastAmazonRefreshMsRef.current?lastAmazonRefreshMsRef.current+amazonInterval:firstAmazonScheduleRef.current),
+      onWake:countBackgroundWake,
       refresh:refreshNews,checkAmazon,setTimer:(callback,delay)=>setTimeout(callback,delay),clearTimer:clearTimeout,
     });
     scheduler.start();
@@ -1304,7 +1312,8 @@ export default function App() {
   // Keep Android home screen widget updated without wiping cached items during cold-start loading
   useEffect(() => {
     if (articles.length > 0 || enabledFeeds.length === 0) {
-      syncNativeWidget(articles.filter(a=>enabledFeeds.some(f=>f.id===a.feedId)), rssFollowedFeeds);
+      const enabledIds=new Set(enabledFeeds.map(f=>f.id));
+      syncNativeWidget(articles.filter(a=>enabledIds.has(a.feedId)), rssFollowedFeeds);
     }
   }, [articles, enabledFeeds, rssFollowedFeeds]);
 
@@ -1848,14 +1857,21 @@ export default function App() {
     if (enabledYouTubeCount) void refreshYouTube(true);
   }, [fetchAllFeeds, fetchTelegramChannels, refreshYouTube, enabledFeeds.length, enabledYouTubeCount]);
 
+  const sourceRefreshing=sourcesHubTab==='rss'?loadingFeeds:sourcesHubTab==='telegram'?loadingTelegram:sourcesHubTab==='youtube'?loadingYouTube:checkingAmazonAll;
+  const sourceRefreshEnabled=sourcesHubTab==='rss'?enabledFeeds.length>0:sourcesHubTab==='telegram'?enabledTelegramChannels.length>0:sourcesHubTab==='youtube'?enabledYouTubeCount>0:hasEnabledAmazonProducts&&!openedAmazonProductId;
+  const refreshActiveSource=()=>{
+    if(!isNetworkOnline())return;
+    if(sourcesHubTab==='rss')void fetchAllFeeds(true);
+    else if(sourcesHubTab==='telegram')void fetchTelegramChannels(true);
+    else if(sourcesHubTab==='youtube')void refreshYouTube(true);
+    else void refreshAllAmazonProducts(true);
+  };
+  const refreshingVisibleView=activeView==='sources'?sourceRefreshing:loadingFeeds||loadingTelegram||loadingYouTube;
   const pullToRefresh = usePullToRefresh({
-    enabled:
-      (activeView === 'feed' || activeView === 'today') &&
-      !gestureTutorialMode &&
-      !readerArticle &&
-      (enabledFeeds.length > 0 || enabledTelegramChannels.length > 0 || enabledYouTubeCount > 0),
-    isRefreshing: loadingFeeds || loadingTelegram || loadingYouTube,
-    onRefresh: handleRefreshFeeds,
+    enabled: !gestureTutorialMode && !gestureTutorialBlocked &&
+      (activeView==='sources'?sourceRefreshEnabled:(activeView==='feed'||activeView==='today')&&(enabledFeeds.length>0||enabledTelegramChannels.length>0||enabledYouTubeCount>0)),
+    isRefreshing:refreshingVisibleView,
+    onRefresh:activeView==='sources'?refreshActiveSource:handleRefreshFeeds,
   });
 
   const readKeySet = useMemo(() => new Set(readArticleKeys), [readArticleKeys]);
@@ -1938,12 +1954,13 @@ export default function App() {
   useEffect(() => {
     if (!digestSettings.enabled || digestPool.length === 0) return;
     const nativeOwnsBackground=notificationSettings.backgroundEnabled!==false&&typeof (window as unknown as {SfogliaNative?:{showDigestNotification?:unknown}}).SfogliaNative?.showDigestNotification==='function';
-    const checkDigest = () => {
-      if (document.visibilityState!=='visible' && nativeOwnsBackground) return;
-      if (!shouldTriggerDailyDigest(digestSettings)) return;
+    const checkDigest = ():boolean => {
+      if (document.visibilityState!=='visible' && nativeOwnsBackground) return false;
+      if (!shouldTriggerDailyDigest(digestSettings)) return false;
+      countBackgroundWake('digest');
       if (notifSettingsRef.current.quietHoursEnabled && isWithinQuietHours(
         notifSettingsRef.current.quietHoursStart, notifSettingsRef.current.quietHoursEnd
-      )) return;
+      )) return false;
       const pool = selectDigestArticles(digestPool, readKeySet);
       const sent = dispatchDailyDigestNotification(pool, digestSettings.maxItems, true);
       if (sent) {
@@ -1951,18 +1968,19 @@ export default function App() {
         setDigestSettings(updated);
         saveDigestSettings(updated);
       }
+      return sent;
     };
     let timer:number|undefined;
     const schedule=()=>{
-      if(timer!==undefined)window.clearInterval(timer);
+      if(timer!==undefined)window.clearTimeout(timer);
       timer=undefined;
       if(document.visibilityState!=='visible'&&nativeOwnsBackground)return;
-      checkDigest();
-      timer=window.setInterval(checkDigest,60_000);
+      const delivered=checkDigest();
+      timer=window.setTimeout(schedule,nextDigestDelay(digestSettings,new Date(),delivered));
     };
     schedule();
     document.addEventListener('visibilitychange',schedule);
-    return()=>{if(timer!==undefined)window.clearInterval(timer);document.removeEventListener('visibilitychange',schedule);};
+    return()=>{if(timer!==undefined)window.clearTimeout(timer);document.removeEventListener('visibilitychange',schedule);};
   }, [digestSettings, digestPool, readKeySet, notificationSettings.backgroundEnabled]);
 
   // Listen for incoming shared URLs (Android ACTION_SEND + web ?share= params)
@@ -2849,11 +2867,11 @@ export default function App() {
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 shadow-xs text-xs font-semibold text-pal-royal dark:text-pal-lilac">
               <RefreshCw
                 className={`w-3.5 h-3.5 ${
-                  loadingFeeds || pullToRefresh.isTriggered ? 'animate-spin' : ''
+                  refreshingVisibleView || pullToRefresh.isTriggered ? 'animate-spin' : ''
                 }`}
               />
               <span>
-                {loadingFeeds
+                {refreshingVisibleView
                   ? 'Aggiornamento…'
                   : pullToRefresh.isTriggered
                     ? 'Rilascia per aggiornare'

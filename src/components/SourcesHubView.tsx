@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Rss, Send, Youtube, ShoppingBag, type LucideIcon } from 'lucide-react';
+import { FollowedHubContext } from './FollowedHubContext';
 import type { FeedSource } from '../types/feed';
 import { MainSectionHeader } from './MainSectionHeader';
 
@@ -21,11 +23,12 @@ interface SourcesHubViewProps {
 const TAB_ITEMS: ReadonlyArray<{
   id: SourcesHubTab;
   label: string;
+  icon: LucideIcon;
 }> = [
-  { id: 'rss', label: 'RSS' },
-  { id: 'telegram', label: 'Telegram' },
-  { id: 'youtube', label: 'YouTube' },
-  { id: 'amazon', label: 'Amazon' },
+  { id: 'rss', icon: Rss, label: 'RSS' },
+  { id: 'telegram', icon: Send, label: 'Telegram' },
+  { id: 'youtube', icon: Youtube, label: 'YouTube' },
+  { id: 'amazon', icon: ShoppingBag, label: 'Amazon' },
 ];
 
 export function SourcesHubView({
@@ -42,6 +45,9 @@ export function SourcesHubView({
   renderAmazon,
 }: SourcesHubViewProps) {
   const visibleTabs = TAB_ITEMS;
+  const [actions,setActions] = useState<HTMLDivElement|null>(null);
+  const [search,setSearch] = useState<HTMLDivElement|null>(null);
+  const slots = useMemo(()=>({actions,search}),[actions,search]);
 
   const resolvedTab: SourcesHubTab = visibleTabs.some((t) => t.id === activeTab)
     ? activeTab
@@ -55,13 +61,14 @@ export function SourcesHubView({
   };
 
   return (
-    <div className="space-y-3 pb-2">
-      <div className="space-y-3">
-        <MainSectionHeader title="Seguiti" />
+    <FollowedHubContext.Provider value={slots}>
+    <div data-followed-hub className="space-y-2.5 pb-2 max-w-3xl mx-auto">
+      <div className="space-y-2.5">
+        <MainSectionHeader title="Seguiti" compact actions={<div ref={setActions} data-followed-header-actions className="flex items-center" />} />
 
         {/* Segmented Hub Tabs */}
-        <div role="group" aria-label="Tipo di fonte seguita" className="fm-source-tabs grid grid-cols-4 gap-1.5 pb-0.5">
-          {visibleTabs.map(({ id, label }) => {
+        <div role="group" data-no-pull-refresh aria-label="Tipo di fonte seguita" className="fm-source-tabs grid grid-cols-4 gap-1 p-1 rounded-2xl bg-pal-lilac/25 dark:bg-pal-dark-card">
+          {visibleTabs.map(({ id, label, icon: Icon }) => {
             const isActive = resolvedTab === id;
             const count = countFor(id);
             return (
@@ -70,15 +77,15 @@ export function SourcesHubView({
                 type="button"
                 onClick={() => onChangeTab(id)}
                 aria-pressed={isActive}
-                aria-label={label+', '+count+' seguiti'}
-                className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] px-1 rounded-xl text-xs font-semibold min-w-0 transition-colors ${
+                aria-label={label+', '+count+' seguiti'+(id==='amazon'&&unreadDropsCount>0?', '+unreadDropsCount+' cali di prezzo':'')}
+                className={`relative flex flex-col items-center justify-center gap-1 min-h-[52px] px-1 py-1.5 rounded-xl text-xs font-semibold min-w-0 transition-colors ${
                   isActive
-                    ? 'fm-nav-selected bg-[#E9DDFB] dark:bg-[#D2B2F8] text-[#28124D] dark:text-[#1A1026]'
-                    : 'bg-white dark:bg-[#1F1926] border border-black/[0.08] dark:border-white/[0.1] text-pal-deep dark:text-[#ECE6F6] hover:border-pal-amethyst/45'
+                    ? 'fm-nav-selected bg-pal-lilac/70 dark:bg-pal-amethyst/25 text-pal-royal dark:text-pal-mist'
+                    : 'text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/10'
                 }`}
               >
-                <span className="break-words max-w-full">{label}</span>
-                <span className="text-[11.5px] opacity-75 tabular-nums">{count}</span>
+                <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+                <span className="wrap-anywhere max-w-full">{label}</span>
                 {id === 'amazon' && unreadDropsCount > 0 && (
                   <span
                     aria-label={`${unreadDropsCount} cali di prezzo`}
@@ -93,6 +100,7 @@ export function SourcesHubView({
 
       </div>
 
+      <div ref={setSearch} data-followed-search-slot className="empty:hidden" />
       <div>
         {resolvedTab === 'rss' && renderRss()}
         {resolvedTab === 'telegram' && renderTelegram()}
@@ -100,5 +108,6 @@ export function SourcesHubView({
         {resolvedTab === 'amazon' && renderAmazon()}
       </div>
     </div>
+    </FollowedHubContext.Provider>
   );
 }

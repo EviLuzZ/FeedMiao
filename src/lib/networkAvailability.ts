@@ -19,6 +19,10 @@ export function createForegroundRefreshScheduler(options: {
   online: () => boolean;
   refresh: () => void;
   checkAmazon: () => void;
+  /** Optional independent deadlines: no news timer if only Amazon is enabled. */
+  hasNewsWork?: () => boolean;
+  nextAmazonAt?: () => number | null;
+  onWake?: (kind: "news"|"amazon"|"reconnect") => void;
   setTimer: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>;
   clearTimer: (id: ReturnType<typeof setTimeout>) => void;
 }) {
@@ -27,17 +31,35 @@ export function createForegroundRefreshScheduler(options: {
   let stopped = false;
   const cancel = () => { if (timer !== undefined) options.clearTimer(timer); timer = undefined; };
   const eligible = () => !stopped && options.visible() && options.online();
-  const due = () => options.now() - options.lastAttempt() >= options.intervalMs;
+  const hasNews = () => options.hasNewsWork?.() ?? true;
+  const due = () => hasNews() && options.now() - options.lastAttempt() >= options.intervalMs;
+  const amazonDue = () => {
+    if (!options.nextAmazonAt) return true;
+    const at = options.nextAmazonAt();
+    return at !== null && at <= options.now();
+  };
+  const runNews = () => { options.onWake?.('news'); options.refresh(); };
+  const runAmazon = () => { if(amazonDue()){options.onWake?.('amazon');options.checkAmazon();} };
   const schedule = () => {
     cancel();
     if (!eligible()) return;
-    timer = options.setTimer(tick, reconnectPending ? 1500 : Math.max(500, options.intervalMs - (options.now() - options.lastAttempt())));
+    const delays:number[]=[];
+    if(hasNews())delays.push(options.intervalMs-(options.now()-options.lastAttempt()));
+    const nextAmazon=options.nextAmazonAt?.();
+    if(nextAmazon!==null&&nextAmazon!==undefined)delays.push(nextAmazon-options.now());
+    if(reconnectPending&&(hasNews()||nextAmazon!==null&&nextAmazon!==undefined))delays.push(1500);
+    if(!delays.length)return;
+    const delay=reconnectPending?1500:Math.max(500,Math.min(...delays));
+    timer=options.setTimer(tick,delay);
   };
   function tick() {
-    timer = undefined;
-    if (!eligible()) { if (!options.online()) reconnectPending = true; return; }
-    if (reconnectPending || due()) { reconnectPending = false; options.refresh(); }
-    options.checkAmazon();
+    timer=undefined;
+    if(!eligible()){if(!options.online())reconnectPending=true;return;}
+    const reconnect=reconnectPending;
+    reconnectPending=false;
+    if(reconnect)options.onWake?.('reconnect');
+    if(hasNews()&&(reconnect||due()))runNews();
+    runAmazon();
     schedule();
   }
   return {
@@ -47,8 +69,8 @@ export function createForegroundRefreshScheduler(options: {
     visibility() {
       if (!options.online()) reconnectPending = true;
       if (eligible() && !reconnectPending) {
-        if (due()) options.refresh();
-        options.checkAmazon();
+        if (due()) runNews();
+        runAmazon();
       }
       schedule();
     },

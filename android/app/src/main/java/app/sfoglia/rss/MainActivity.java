@@ -2387,8 +2387,9 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void setWidgetTextSize(String sizeId) {
             android.content.Context appCtx = getApplicationContext();
-            FeedWidgetStore.saveTextSize(appCtx, sizeId);
-            FeedWidgetProvider.updateAllWidgets(appCtx);
+            if (FeedWidgetStore.saveTextSize(appCtx, sizeId)) {
+                FeedWidgetProvider.updateAllWidgets(appCtx);
+            }
         }
 
         @JavascriptInterface
@@ -2402,15 +2403,17 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void syncWidgetConfig(String configJson) {
             android.content.Context appCtx = getApplicationContext();
-            FeedWidgetStore.saveGlobalConfig(appCtx, configJson);
-            FeedWidgetProvider.updateAllWidgets(appCtx);
+            if (FeedWidgetStore.saveGlobalConfig(appCtx, configJson)) {
+                FeedWidgetProvider.updateAllWidgets(appCtx);
+            }
         }
 
         @JavascriptInterface
         public void syncWidgetArticleState(String readLinksJson, String savedLinksJson) {
             android.content.Context appCtx = getApplicationContext();
-            FeedWidgetStore.saveArticleStateFromWeb(appCtx, readLinksJson, savedLinksJson);
-            FeedWidgetProvider.updateAllWidgets(appCtx);
+            if (FeedWidgetStore.saveArticleStateFromWeb(appCtx, readLinksJson, savedLinksJson)) {
+                FeedWidgetProvider.updateAllWidgets(appCtx);
+            }
         }
 
         @JavascriptInterface

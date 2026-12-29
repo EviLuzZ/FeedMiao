@@ -38,6 +38,8 @@ try {
     import {flushSync} from 'react-dom';
     import {FollowedSearch} from './src/components/FollowedSearch';
     import {FollowedToolbar} from './src/components/FollowedToolbar';
+    import {SourcesHubView} from './src/components/SourcesHubView';
+    import {FollowedFilter} from './src/components/FollowedFilter';
     import {dispatchAppBack} from './src/lib/backNavigation';
     import {Globe,FolderPlus,ChevronsDownUp} from 'lucide-react';
     function Toolbar(){
@@ -55,6 +57,65 @@ try {
           ]}/>
       </div><output id="query-value">{query}</output><output id="action-value">{action}</output></>;
     }
+    function HubContent({id,onAction}){
+      const [query,setQuery]=useState('');
+      const [filter,setFilter]=useState('all');
+      return <><FollowedToolbar search={<FollowedSearch value={query} onChange={setQuery} label={'Cerca '+id} placeholder="Cerca…"/>}
+        refresh={{label:'Aggiorna '+id,onClick:()=>onAction('refresh '+id)}}
+        add={{label:'Aggiungi '+id,onClick:()=>onAction('add '+id)}}/>
+        <FollowedFilter label="Filtra fonti" value={filter} onChange={setFilter} options={[{id:'all',label:'Tutte'},{id:'active',label:'Attive'}]} summary="3 fonti"/>
+        <output data-hub-query>{query}</output><output data-hub-filter>{filter}</output></>;
+    }
+    function HubFixture(){
+      const [tab,setTab]=useState('rss');
+      const [action,setAction]=useState('');
+      const render=id=><HubContent key={id} id={id} onAction={setAction}/>;
+      return <><SourcesHubView activeTab={tab} onChangeTab={setTab} feeds={[]} telegramCount={5} youtubeCount={5} amazonCount={3} unreadDropsCount={1}
+        renderRss={()=>render('rss')} renderTelegram={()=>render('telegram')} renderYouTube={()=>render('youtube')} renderAmazon={()=>render('amazon')}/>
+        <output data-hub-action>{action}</output></>;
+    }
+    const hubRoot=createRoot(document.getElementById('hub-live-fixture'));
+    flushSync(()=>hubRoot.render(<HubFixture/>));
+    window.checkHub270=()=>{
+      const host=document.getElementById('hub-live-fixture');
+      const header=host.querySelector('[data-main-section-header]');
+      const tabs=host.querySelectorAll('.fm-source-tabs button');
+      const check=(condition,message)=>{if(!condition)throw Error(message);};
+      const search=()=>host.querySelector('[data-followed-search-slot] input');
+      const click=button=>flushSync(()=>button.click());
+      check(host.querySelectorAll('[data-followed-toolbar]').length===1&&header.querySelector('[data-followed-toolbar]'),'Hub actions not in shared header');
+      check(tabs.length===4&&Array.from(tabs).every(t=>t.querySelector('svg')),'Hub icons missing');
+      click(header.querySelector('[aria-label="Cerca rss"]'));
+      check(search()&&document.activeElement===search(),'Hub search did not open or focus');
+      const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+      flushSync(()=>{setter.call(search(),'prova');search().dispatchEvent(new Event('input',{bubbles:true}));});
+      check(host.querySelector('[data-hub-query]').textContent==='prova','Hub search did not filter');
+      click(tabs[1]);
+      check(!search()&&header.querySelector('[aria-label="Cerca telegram"]')&&host.querySelectorAll('[data-followed-toolbar]').length===1,'Hub platform switch left old search or actions');
+      const menu=header.querySelector('[aria-label="Altre azioni"]');
+      for(const width of [240,280,320,384,480,720]){
+        host.style.width=width+'px';
+        const bounds=header.getBoundingClientRect();
+        for(const button of header.querySelectorAll('button')){
+          if(!button.getClientRects().length)continue;
+          const b=button.getBoundingClientRect();
+          check(b.left>=bounds.left-1&&b.right<=bounds.right+1&&b.height>=44,'Hub header overflow '+width);
+        }
+        click(menu);
+        const popup=document.getElementById(menu.getAttribute('aria-controls'));
+        const box=popup.getBoundingClientRect();
+        check(!popup.hidden&&box.left>=bounds.left-1&&box.right<=bounds.right+1,'Hub menu overflow '+width);
+        click(menu);
+      }
+      click(menu);
+      click(header.querySelector('[aria-label="Aggiorna telegram"]'));
+      check(host.querySelector('[data-hub-action]').textContent==='refresh telegram','Hub refresh targeted wrong platform');
+      click(header.querySelector('[aria-label="Aggiungi telegram"]'));
+      check(host.querySelector('[data-hub-action]').textContent==='add telegram','Hub add targeted wrong platform');
+      const select=host.querySelector('select');
+      flushSync(()=>{select.value='active';select.dispatchEvent(new Event('change',{bubbles:true}));});
+      check(host.querySelector('[data-hub-filter]').textContent==='active','Hub filter not applied');
+    };
     const root=createRoot(document.getElementById('search-fixture'));
     flushSync(()=>root.render(<Toolbar/>));
     window.checkFollowedSearch=()=>{
@@ -123,7 +184,7 @@ try {
   writeFileSync(join(temp,'search.js'),interactionBundle.outputFiles[0].text);
   const fixture=join(temp,'headers.html');
   writeFileSync(fixture,`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style>
-    <main id="fixture">${header}</main><div id="hub">${hub}</div><div id="palette-test" class="bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist"><button id="palette-button" class="bg-pal-royal text-pal-mist">Test</button><span id="palette-muted" class="dark:text-pal-lilac">Metadati</span></div><div id="search-fixture"></div><pre id="result">PENDING</pre><script src="search.js"></script>
+    <main id="fixture">${header}</main><div id="hub">${hub}</div><div id="palette-test" class="bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist"><button id="palette-button" class="bg-pal-royal text-pal-mist">Test</button><span id="palette-muted" class="dark:text-pal-lilac">Metadati</span></div><div id="search-fixture"></div><div id="hub-live-fixture"></div><pre id="result">PENDING</pre><script src="search.js"></script>
     <script>
     try {
       let checks=0; const root=document.documentElement, fixture=document.getElementById('fixture');
@@ -172,6 +233,7 @@ try {
       if(getComputedStyle(surface).backgroundColor!=='rgb(227, 228, 229)')throw Error('Custom dark palette style not applied');
       if(getComputedStyle(document.getElementById('palette-muted')).color!=='rgb(68, 85, 102)')throw Error('Custom dark secondary text is not muted');
       window.checkFollowedSearch();
+      window.checkHub270();
       document.getElementById('result').textContent='PASS '+checks;
     } catch(e) { document.getElementById('result').textContent='FAIL '+e.message; }
     </script>`);

@@ -1,10 +1,12 @@
 import { useBackHandler } from '../lib/backNavigation';
+import { FollowedFilter } from './FollowedFilter';
 import { FollowedToolbar } from './FollowedToolbar';
 import { summarizeFeedHealth } from '../lib/dashboardPrefs';
 import { FollowedSearch } from './FollowedSearch';
 import React, { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Cpu, Trophy, BookOpen, Folder, Newspaper,
   ArrowLeft,
   Check,
   ChevronDown,
@@ -112,6 +114,7 @@ export function SitesView({
   const [addModalOpen, setAddModalOpen] = useState(false);
   useEffect(() => { if (addRequested) { setAddModalOpen(true); onAddRequestHandled?.(); } }, [addRequested, onAddRequestHandled]);
   const [creatingCategory, setCreatingCategory] = useState(false);
+  const [showHealth,setShowHealth] = useState(false);
   const [newCategoryInput, setNewCategoryInput] = useState('');
 
   // Inline site search engine state
@@ -449,6 +452,7 @@ export function SitesView({
             add={{ label: 'Aggiungi sito', onClick: () => setAddModalOpen(true) }}
             actions={[
               { label: 'Nuova categoria', icon: FolderPlus, onClick: () => setCreatingCategory(v => !v) },
+              ...(feeds.length ? [{label:showHealth?'Nascondi stato fonti':'Stato fonti',icon:CheckCircle2,onClick:()=>setShowHealth(v=>!v)}] : []),
               ...(inHub ? [{ label: showDiscovery ? 'Chiudi scoperta siti' : 'Scopri siti', icon: Globe, onClick: () => setShowDiscovery(v => !v) }] : []),
               ...(!normalizedListFilter && groupedFeeds.length > 1 && !allGroupsCollapsed ? [{ label: 'Comprimi tutte', icon: ChevronsDownUp, onClick: () => setAllGroupsCollapsed(true) }] : []),
               ...(!normalizedListFilter && anyGroupsCollapsed ? [{ label: 'Espandi tutte', icon: ChevronsUpDown, onClick: () => setAllGroupsCollapsed(false) }] : []),
@@ -457,7 +461,7 @@ export function SitesView({
         </div>
       </div>
 
-      {health.totalEnabled > 0 && failedEnabledFeeds.length === 0 && (
+      {health.totalEnabled > 0 && failedEnabledFeeds.length === 0 && (!inHub || showHealth) && (
         <p role="status" className={'flex items-center gap-1.5 text-xs ' + (health.healthy === health.totalEnabled ? 'text-emerald-700 dark:text-emerald-400' : 'text-pal-muted dark:text-pal-lilac')}>
           {health.healthy === health.totalEnabled ? <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" /> : <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />}
           {health.healthy}/{health.totalEnabled} fonti verificate
@@ -745,75 +749,16 @@ export function SitesView({
         </form>
       )}
 
-      {/* Category Filter Tabs */}
+      {/* One compact category filter; empty custom categories remain removable. */}
       {tabCategories.length > 0 && (
-        <div
-          role="tablist"
-          aria-label="Filtra i tuoi siti per categoria"
-          className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={effectiveCategory === 'Tutte'}
-            onClick={() => setActiveCategory('Tutte')}
-            className={`inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-              effectiveCategory === 'Tutte'
-                ? 'bg-pal-royal text-pal-mist border border-pal-royal dark:bg-pal-amethyst dark:text-pal-dark-bg dark:border-pal-amethyst'
-                : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
-            }`}
-          >
-            <span>Tutte</span>
-            <span className="font-mono tabular-nums opacity-80">{feeds.length}</span>
-          </button>
-
-          {tabCategories.map((cat) => {
-            const active =
-              effectiveCategory.toLowerCase() === cat.toLowerCase();
-            const count = countByCategory.get(cat) || 0;
-            const isCustom = !DEFAULT_CATEGORY_SET.has(cat.toLowerCase());
-            const swatch = getSwatchForCategory(cat);
-
-            return (
-              <div
-                key={cat}
-                className={`inline-flex items-center rounded-xl border shrink-0 transition-colors ${
-                  active
-                    ? swatch.activeTabClass
-                    : 'bg-white dark:bg-pal-dark-card border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
-                }`}
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveCategory(cat)}
-                  className="inline-flex items-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold whitespace-nowrap"
-                >
-                  <span>{cat}</span>
-                  <span className="font-mono tabular-nums opacity-80">
-                    {count}
-                  </span>
-                </button>
-
-                {isCustom && count === 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onRemoveCustomCategory(cat);
-                      if (active) setActiveCategory('Tutte');
-                    }}
-                    aria-label={`Elimina categoria ${cat}`}
-                    title="Elimina categoria vuota"
-                    className="min-h-[42px] min-w-[36px] flex items-center justify-center opacity-75 hover:opacity-100 transition-opacity"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <FollowedFilter label="Filtra i tuoi siti per categoria" value={effectiveCategory}
+          onChange={setActiveCategory}
+          summary={normalizedListFilter ? `${groupedFeeds.reduce((n,g)=>n+g.items.length,0)} risultati` : `${feeds.length} ${feeds.length===1?'fonte':'fonti'}`}
+          options={[{id:'Tutte',label:'Tutte le categorie'},...tabCategories.map(cat=>({id:cat,label:cat}))]}
+          extra={effectiveCategory!=='Tutte'&&!DEFAULT_CATEGORY_SET.has(effectiveCategory.toLowerCase())&&!(countByCategory.get(effectiveCategory)||0) ?
+            <button type="button" aria-label={`Elimina categoria ${effectiveCategory}`} title="Elimina categoria vuota"
+              className="min-h-[44px] w-[44px] shrink-0 rounded-xl text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/35"
+              onClick={()=>{onRemoveCustomCategory(effectiveCategory);setActiveCategory('Tutte');}}><X className="w-4 h-4 mx-auto" aria-hidden="true"/></button> : undefined}/>
       )}
 
       {/* Sites Grouped by Category (Compact Rows) */}
@@ -850,6 +795,8 @@ export function SitesView({
           {groupedFeeds.map((group) => {
             const isCollapsed =
               !normalizedListFilter && Boolean(collapsedCategories[group.category]);
+            const categoryName=group.category.toLowerCase();
+            const CategoryIcon=categoryName==="tecnologia"?Cpu:categoryName==="sport"?Trophy:categoryName==="manga"||categoryName==="cultura"?BookOpen:categoryName==="notizie"?Newspaper:Folder;
             const activeInGroup = group.items.filter((f) => f.enabled).length;
             const errorInGroup = group.items.filter(
               (f) => f.enabled && feedStatuses[f.id] && !feedStatuses[f.id].ok
@@ -866,15 +813,11 @@ export function SitesView({
                   onClick={() => toggleGroupCollapsed(group.category)}
                   aria-expanded={!isCollapsed}
                   disabled={Boolean(normalizedListFilter)}
-                  className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 bg-pal-mist/55 dark:bg-white/[0.03] hover:bg-pal-mist dark:hover:bg-white/[0.06] text-left transition-colors"
+                  className="w-full flex items-center justify-between gap-2 min-h-[48px] px-3 py-2 bg-white dark:bg-pal-dark-card hover:bg-pal-mist dark:hover:bg-white/[0.06] text-left transition-colors"
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    {isCollapsed ? (
-                      <ChevronRight className="w-4 h-4 text-pal-muted dark:text-pal-lilac shrink-0" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4 text-pal-muted dark:text-pal-lilac shrink-0" />
-                    )}
-                    <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
+                    <span className={`fm-category-icon flex items-center justify-center w-9 h-9 shrink-0 rounded-xl ${categoryName==="sport"?"bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300":categoryName==="manga"?"bg-rose-100 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300":"text-pal-royal dark:text-pal-mist "+getSwatchForCategory(group.category).softSurfaceClass}`}><CategoryIcon className="w-[18px] h-[18px]" aria-hidden="true"/></span>
+                    <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist break-words min-w-0">
                       {group.category}
                     </h2>
                     {errorInGroup > 0 && (
@@ -892,6 +835,7 @@ export function SitesView({
                       ? `${group.items.length}`
                       : `${activeInGroup}/${group.items.length}`}
                   </span>
+                  {isCollapsed ? <ChevronRight className="w-4 h-4 shrink-0 text-pal-muted" aria-hidden="true" /> : <ChevronDown className="w-4 h-4 shrink-0 text-pal-muted" aria-hidden="true" />}
                 </button>
 
                 {!isCollapsed && (

@@ -1,4 +1,5 @@
 import { useBackHandler } from '../lib/backNavigation';
+import { FollowedFilter } from './FollowedFilter';
 import { FollowedToolbar } from './FollowedToolbar';
 import { FollowedSearch } from './FollowedSearch';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -322,7 +323,6 @@ export function YouTubeView({
           ] : []}
         />
       </div>
-      {!showAppIcon && lastUpdated && <p className="text-xs text-pal-muted dark:text-pal-lilac">Aggiornato {formatRelativeTimeIt(lastUpdated)}</p>}
 
       {/* Discovery Screen: always shown when empty, toggleable otherwise */}
       {(youtubeFeeds.length === 0 || showDiscover) && discoverPanel}
@@ -365,43 +365,10 @@ export function YouTubeView({
         </div>
       )}
 
-      {/* Search & Channel Chips */}
-      {youtubeFeeds.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-            <button
-              type="button"
-              aria-pressed={selectedChannelId==='all'}
-              onClick={() => setSelectedChannelId('all')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap shrink-0 transition-colors ${
-                selectedChannelId === 'all'
-                  ? 'bg-pal-royal border-pal-royal text-pal-mist dark:bg-pal-amethyst dark:border-pal-amethyst dark:text-pal-dark-bg'
-                  : 'bg-white dark:bg-pal-dark-card border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:text-pal-deep'
-              }`}
-            >
-              Tutti
-            </button>
-            {youtubeFeeds.filter(f=>f.enabled).map((feed) => {
-              const active = selectedChannelId === feed.id;
-              return (
-                <button
-                  key={feed.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setSelectedChannelId(feed.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap shrink-0 transition-colors ${
-                    active
-                      ? 'bg-pal-royal border-pal-royal text-pal-mist dark:bg-pal-amethyst dark:border-pal-amethyst dark:text-pal-dark-bg'
-                      : 'bg-white dark:bg-pal-dark-card border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:text-pal-deep'
-                  }`}
-                >
-                  {feed.name}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {youtubeFeeds.length > 0 && <FollowedFilter label="Filtra video per canale" value={selectedChannelId}
+        onChange={setSelectedChannelId}
+        summary={`${youtubeFeeds.length} ${youtubeFeeds.length===1?'canale':'canali'}`}
+        options={[{id:'all',label:'Tutti i canali'},...youtubeFeeds.filter(f=>f.enabled).map(f=>({id:f.id,label:f.name}))]} />}
 
       {/* Loading Skeletons */}
       {loading && videos.length === 0 ? (

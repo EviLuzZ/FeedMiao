@@ -10,6 +10,8 @@ const refresh:Record<RefreshPlatform,{active:number;seq:number;last:RefreshResul
   rss:{active:0,seq:0,last:null},telegram:{active:0,seq:0,last:null},youtube:{active:0,seq:0,last:null},amazon:{active:0,seq:0,last:null},
 };
 const sessionStartedAt=Date.now();
+const scheduledWork={news:0,amazon:0,reconnect:0,digest:0};
+export function countBackgroundWake(kind:keyof typeof scheduledWork){scheduledWork[kind]++;}
 let sharedJoins=0, backoffSkips=0, forcedCacheBypasses=0, conditionalReuses=0;
 export function countConditionalReuse(){conditionalReuses++;}
 export function countBackoffSkip(){backoffSkips++;}
@@ -94,6 +96,6 @@ export function imageDiagnosticCounters(){
 }
 export function getDiagnosticCounters(){
   const platform=(id:RefreshPlatform)=>({active:refresh[id].active,last:refresh[id].last?{...refresh[id].last}:null});
-  return {images:imageDiagnosticCounters(),sessionStartedAt,sharedJoins,backoffSkips,forcedCacheBypasses,conditionalReuses,network:{native:{...network.native},http:{...network.http}},
+  return {scheduledWork:{...scheduledWork},images:imageDiagnosticCounters(),sessionStartedAt,sharedJoins,backoffSkips,forcedCacheBypasses,conditionalReuses,network:{native:{...network.native},http:{...network.http}},
     refresh:{rss:platform('rss'),telegram:platform('telegram'),youtube:platform('youtube'),amazon:platform('amazon')}};
 }

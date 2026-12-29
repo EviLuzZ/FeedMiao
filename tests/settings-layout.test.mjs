@@ -65,11 +65,11 @@ test('diagnostics and direct bug reports are available with legacy channel prefe
     for(const channel of ['stable','beta']){
       assert.equal(saveUpdateChannel(channel),channel==='stable');
       const updates=renderToStaticMarkup(React.createElement(AppUpdateView,{onBack:nop}));
-      assert.doesNotMatch(updates,/Diagnostica avanzata/);
+      assert.doesNotMatch(updates,/Diagnostica/);
       assert.doesNotMatch(updates,/Canale di aggiornamento|Strumenti Beta/);
       const menu=renderToStaticMarkup(React.createElement(SettingsView,{initialSubView:'main',theme:'light',notificationHistory:[]}));
-      assert.equal((menu.match(/Diagnostica avanzata/g)||[]).length,1);
-      assert.match(menu,/Account e sincronizzazione[\s\S]*Preferenze[\s\S]*App e dispositivo[\s\S]*Supporto[\s\S]*Diagnostica avanzata/);
+      assert.equal((menu.match(/Diagnostica/g)||[]).length,1);
+      assert.match(menu,/Account e sincronizzazione[\s\S]*Preferenze[\s\S]*App e dispositivo[\s\S]*Supporto[\s\S]*Diagnostica/);
       assert.equal((menu.match(/Segnala un bug/g)||[]).length,1);
       assert.match(menu,/aria-label="Cerca impostazioni" aria-expanded="false"/);
       assert.doesNotMatch(menu,/type="search"/);
@@ -92,17 +92,9 @@ test('diagnostics and direct bug reports are available with legacy channel prefe
     assert.equal(saved.diagnosticText,'Testo della bozza');
     assert.deepEqual(readBugReports().find(r=>r.id==='old'),legacy);
     saveUpdateChannel('stable');
-    const stale=renderToStaticMarkup(React.createElement(SettingsView,{initialSubView:'diagnostics',theme:'light',diagnosticSourceCounts:{rss:0,telegram:0,youtube:0,amazon:0},notificationSettings:{autoRefreshMinutes:0,backgroundEnabled:false}}));
-    assert.match(stale,/Esporta report diagnostico/);
-    assert.match(stale,/Esamina e invia report/);
-    const panels=stale.match(/<details[^>]*data-diagnostic-panel[^>]*>/g)||[];
-    assert.equal(panels.length,9);
-    for(const panel of panels){
-      assert.match(panel,/name="feedmiao-diagnostic-panels"/);
-      assert.doesNotMatch(panel,/\bopen(?:=|\s|>)/);
-    }
-    for(const title of ['Invio automatico','Fonti e aggiornamenti','Rete','Memoria e cache','Immagini','Fluidità e avvio','Background e batteria','Sincronizzazione','Registro errori','RAM processo Android','Richieste di contenuti','Errori tecnici recenti']){
-      assert.ok(stale.includes(title),title);
-    }
+    const stale=renderToStaticMarkup(React.createElement(SettingsView,{initialSubView:'diagnostics',theme:'light',notificationSettings:{autoRefreshMinutes:0,backgroundEnabled:false}}));
+    assert.match(stale,/Invia diagnostica periodica/);
+    assert.match(stale,/Solo su Wi-Fi/);
+    assert.doesNotMatch(stale,/Esporta report diagnostico|Esamina e invia report|data-diagnostic-panel|RAM processo Android|Registro errori/);
   }finally{delete globalThis.localStorage;delete globalThis.window;await server.close();}
 });

@@ -1,3 +1,4 @@
+import {MiaoAvatar} from './MiaoAvatar';
 import {getUpdateChannel} from '../lib/updateChannel';
 import {PersonalPaletteEditor} from './PersonalPaletteEditor';
 import {activePersonalPalette,usePersonalPalettes} from '../lib/customPalettes';
@@ -23,7 +24,6 @@ import {
   Search,
   Smartphone,
   Sun,
-  UserCircle2,
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
@@ -48,7 +48,6 @@ import {
   type UpdateCheckResult,
 } from '../lib/appUpdater';
 import { useBackHandler } from '../lib/backNavigation';
-import { readErrorLogs, subscribeErrorStore } from '../lib/errorLogger';
 import type {
   NotificationSettings,
   TagNotificationItem,
@@ -71,7 +70,6 @@ import { MainSectionHeader } from './MainSectionHeader';
 import { NotificationsView } from './NotificationsView';
 import { PerformanceBatteryView } from './PerformanceBatteryView';
 import { DiagnosticsView } from './DiagnosticsView';
-import type { RefreshPlatform } from '../lib/diagnosticCounters';
 import { SettingsBackupSection } from './SettingsBackupSection';
 import { SettingsPrivacySection } from './SettingsPrivacySection';
 import { SettingsAboutView } from './SettingsAboutView';
@@ -113,7 +111,6 @@ interface SettingsViewProps {
   onOpenNotificationItem: (item: TagNotificationItem) => void;
   availableCategories: string[];
   lastUpdated: string | null;
-  diagnosticSourceCounts: Record<RefreshPlatform,number>;
   onExportBackup: () => { ok: boolean; message: string };
   onImportBackupText: (rawText: string) => { ok: boolean; message: string };
   onClearArchive: () => void;
@@ -134,6 +131,7 @@ interface SettingsViewProps {
   gesturePreferences: GesturePreferences;
   onUpdateGesturePreferences: (next: GesturePreferences) => void;
   onOpenGestureTutorial: () => void;
+  onOpenSetup: () => void;
   initialSubView?: 'main' | 'notifications' | 'cloud';
   navigationNonce?: number;
   cloudSync?: {
@@ -270,7 +268,6 @@ export function SettingsView({
   onOpenNotificationItem,
   availableCategories,
   lastUpdated,
-  diagnosticSourceCounts,
   onExportBackup,
   onImportBackupText,
   onClearArchive,
@@ -288,7 +285,7 @@ export function SettingsView({
   onToggleGroupDuplicates,
   onOpenSources,
   onOpenReadingStats,
-  gesturePreferences, onUpdateGesturePreferences, onOpenGestureTutorial,
+  gesturePreferences, onUpdateGesturePreferences, onOpenGestureTutorial, onOpenSetup,
   initialSubView = 'main',
   navigationNonce = 0,
   cloudSync,
@@ -311,9 +308,7 @@ export function SettingsView({
   const [anchorId, setAnchorId] = useState<string | null>(null);
   const amoledEnabled = useAmoledEnabled();
 
-  const [recordedErrorCount, setRecordedErrorCount] = useState<number>(
-    () => readErrorLogs().length
-  );
+
   const [updateCheck, setUpdateCheck] = useState<UpdateCheckResult | null>(() => {
     const repo = getSavedGitHubRepo();
     return repo ? getCachedUpdateCheck(repo) : null;
@@ -380,11 +375,6 @@ export function SettingsView({
     return true;
   });
 
-  useEffect(() => {
-    return subscribeErrorStore(() => {
-      setRecordedErrorCount(readErrorLogs().length);
-    });
-  }, []);
 
   useEffect(() => {
     if (subView==='updates'||!savedGitHubRepo || !shouldAutoCheckUpdates(savedGitHubRepo,updateChannel)) return;
@@ -827,11 +817,7 @@ export function SettingsView({
   }
 
   if (subView === 'diagnostics') {
-    return <DiagnosticsView onBack={handleBackFromChild} context={{
-      version:installedVersion,enabledSources:diagnosticSourceCounts,foregroundMinutes:notificationSettings.autoRefreshMinutes||0,
-      backgroundEnabled:notificationSettings.backgroundEnabled!==false,lastRssSync:lastUpdated,
-      cloudStatus:cloudSync?.status??'unavailable',lastCloudSync:cloudSync?.lastSyncedAt??null,recordedErrors:recordedErrorCount,
-    }}/>;
+    return <DiagnosticsView onBack={handleBackFromChild}/>;
   }
 
   if (subView === 'updates') {
@@ -967,7 +953,7 @@ export function SettingsView({
       ) : (
         <div className="space-y-4">
           <button type="button" data-settings-account onClick={() => navigateTo('cloud', 'main', {accountSection:'menu'})} className="w-full flex items-center gap-3 text-left rounded-2xl border border-pal-lilac/70 bg-pal-lilac/30 dark:bg-pal-amethyst/10 dark:border-white/[0.08] px-3 py-3.5 min-h-[76px] focus-visible:outline-2 focus-visible:outline-pal-royal">
-            <span className="w-11 h-11 flex items-center justify-center rounded-full bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg shrink-0"><UserCircle2 className="w-6 h-6" strokeWidth={1.8}/></span>
+            <MiaoAvatar user={cloudSync?.user}/>
             <span className="flex-1 min-w-0"><span className="block font-semibold text-[15px] leading-snug text-pal-deep dark:text-pal-mist break-words">Account e sincronizzazione</span><span className={`mt-1 flex items-center gap-1 text-xs leading-snug ${accountConnected?'text-emerald-700 dark:text-emerald-300':'text-pal-muted dark:text-pal-lilac'}`}>{accountConnected&&<CheckCircle2 className="w-3.5 h-3.5 shrink-0"/>}{accountStatus}</span></span>
             {hasAccountAttention&&<span className="w-2 h-2 rounded-full bg-pal-royal dark:bg-pal-amethyst shrink-0" aria-hidden="true"/>}<ChevronRight className="w-4 h-4 shrink-0 text-pal-muted dark:text-pal-lilac"/>
           </button>
@@ -976,6 +962,7 @@ export function SettingsView({
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
               <SettingsMenuRow icon={<Palette className="w-5 h-5" strokeWidth={1.8}/>} title="Aspetto e lettura" subtitle="Temi, testo e gesture" onClick={() => navigateTo('appearance')}/>
               <SettingsMenuRow icon={<Bell className="w-5 h-5" strokeWidth={1.8}/>} title="Feed e notifiche" subtitle="Contenuti e avvisi" rightText={unreadNotifCount>0?String(unreadNotifCount):undefined} showDot={unreadNotifCount>0} onClick={() => navigateTo('newsMenu')}/>
+              <SettingsMenuRow icon={<LayoutGrid className="w-5 h-5" strokeWidth={1.8}/>} title="Configurazione guidata" subtitle="Personalizza FeedMiao" onClick={onOpenSetup}/>
               <SettingsMenuRow icon={<LayoutGrid className="w-5 h-5" strokeWidth={1.8}/>} title="Widget" subtitle="Schermata Home" onClick={() => navigateTo('widget')}/>
             </div>
           </div>
@@ -989,7 +976,7 @@ export function SettingsView({
           <div className="space-y-1.5" data-settings-group="support">
             <h2 className="px-1 text-xs font-semibold text-pal-muted dark:text-pal-lilac/85">Supporto</h2>
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-              <SettingsMenuRow icon={<Activity className="w-5 h-5" strokeWidth={1.8}/>} title="Diagnostica avanzata" subtitle="Dati tecnici e contributo" onClick={() => navigateTo('diagnostics')}/>
+              <SettingsMenuRow icon={<Activity className="w-5 h-5" strokeWidth={1.8}/>} title="Diagnostica" subtitle="Contributo volontario" onClick={() => navigateTo('diagnostics')}/>
               <SettingsMenuRow icon={<Bug className="w-5 h-5" strokeWidth={1.8}/>} title="Segnala un bug" onClick={() => navigateTo('bugReport')}/>
               <SettingsMenuRow icon={<Info className="w-5 h-5" strokeWidth={1.8}/>} title="Informazioni e privacy" onClick={() => navigateTo('about')}/>
             </div>

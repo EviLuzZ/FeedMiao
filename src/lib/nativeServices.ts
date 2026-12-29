@@ -1,4 +1,5 @@
 interface NativeServices {
+  weatherLocation(): Promise<{latitude:number;longitude:number;city:string}>;
   googleCredential(): Promise<{idToken:string}>;
   setCrashConsent(options:{enabled:boolean}): Promise<void>;
   recordTechnicalError(options:{category:string}): Promise<void>;

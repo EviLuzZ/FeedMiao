@@ -1,7 +1,9 @@
+import {ChangelogDialog,SetupWizard} from './components/LaunchExperience';
+import {initialLaunchExperience,completeLaunchExperience,markSetupPending} from './lib/launchExperience';
 import { useContribution } from './hooks/useContribution';
 import { ContributionConsent } from './components/ContributionConsent';
 import { readErrorLogs } from './lib/errorLogger';
-import { APP_VERSION } from './lib/appInfo';
+import { APP_VERSION, IS_MIGRATION_PREVIEW } from './lib/appInfo';
 import { nextDigestDelay } from './lib/digestSchedule';
 import { isNetworkOnline, OfflineError, createForegroundRefreshScheduler } from './lib/networkAvailability';
 import { advanceVerifiedTimestamp } from './lib/statusFormatting';
@@ -231,6 +233,8 @@ import {
 const INFINITE_PAGE_SIZE = 24;
 
 export default function App() {
+  const [launchExperience,setLaunchExperience]=useState(()=>IS_MIGRATION_PREVIEW?null:initialLaunchExperience(APP_VERSION));
+  useEffect(()=>{if(launchExperience==='setup')markSetupPending();},[launchExperience]);
   const library = useFeedLibrary();
   const readingStats = useReadingStats();
   const keyboardVisible = useKeyboardViewport();
@@ -371,7 +375,7 @@ export default function App() {
   } | null>(null);
 
   const [readerArticle, setReaderArticle] = useState<Article | null>(null);
-  const gestureTutorialBlocked = Boolean(readerArticle || actionArticle || globalSearchOpen || incomingShare ||
+  const gestureTutorialBlocked = Boolean(launchExperience || readerArticle || actionArticle || globalSearchOpen || incomingShare ||
     sharedAddFeedUrl || youtubeAddChannelOpen || shortcutsOpen || keyboardVisible);
   useEffect(() => {
     if (gestureTutorialMode || !shouldOfferGestureTutorial({
@@ -3370,7 +3374,6 @@ export default function App() {
             onOpenNotificationItem={handleOpenNotificationItem}
             availableCategories={availableCategories}
             lastUpdated={lastUpdated}
-            diagnosticSourceCounts={{rss:enabledFeeds.length,telegram:enabledTelegramChannels.length,youtube:enabledYouTubeCount,amazon:amazonProducts.filter(p=>p.enabled).length}}
             onExportBackup={handleExportBackup}
             onImportBackupText={handleImportBackupText}
             onClearArchive={handleClearArchive}
@@ -3398,6 +3401,7 @@ export default function App() {
             gesturePreferences={gesturePrefs}
             onUpdateGesturePreferences={handleUpdateGesturePrefs}
             onOpenGestureTutorial={() => openGestureTutorial('manual')}
+            onOpenSetup={()=>setLaunchExperience('setup')}
             initialSubView={settingsNav.subView}
             navigationNonce={settingsNav.nonce}
             showAppIcon
@@ -3467,6 +3471,8 @@ export default function App() {
 
       <Suspense fallback={null}>
         {/* Modals */}
+        {launchExperience==='changelog'&&<ChangelogDialog onClose={()=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);}}/>}
+        {launchExperience==='setup'&&<SetupWizard user={cloudSync.user} theme={library.theme} onTheme={library.setTheme} onAddFeeds={handleAddStarterFeeds} onClose={skip=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);if(skip){markGestureTutorialSeen();setGestureTutorialSeen(true);}}}/>}
         {gestureTutorialMode && <GestureTutorial preferences={gesturePrefs} onClose={closeGestureTutorial}/>}
         {contribution.show && <ContributionConsent onClose={contribution.close}/>}
         {actionArticle && <ArticleActionsDialog key={actionArticle.articleKey} article={actionArticle}

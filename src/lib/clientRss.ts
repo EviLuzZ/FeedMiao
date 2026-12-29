@@ -1,3 +1,4 @@
+import {stripFeedUrlFragment,canonicalFeedEndpoint,withoutFeedFragment} from './feedUrl';
 import { assertNetworkOnline, isNetworkOnline } from './networkAvailability';
 import {collectCoverCandidates,jsonLdCoverValues,automaticCoverBudget,MAX_COVER_CANDIDATES} from './coverRecovery';
 import { CoverMetadataResolver, type CoverLookupResult } from './coverMetadata';
@@ -762,16 +763,16 @@ async function fetchBatchFeedsNatively(
 }
 
 async function discoverFeedNatively(rawUrl: string): Promise<DiscoveredFeed> {
-  const normalized = /^https?:\/\//i.test(rawUrl.trim())
-    ? rawUrl.trim()
-    : `https://${rawUrl.trim()}`;
+  const clean = stripFeedUrlFragment(rawUrl);
+  const normalized = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
 
   const { text, finalUrl, contentType } = await nativeFetchText(
     normalized,
     'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.9, */*;q=0.5'
   );
 
-  const buildResult = (feedUrl: string, xmlText: string): DiscoveredFeed => {
+  const buildResult = (rawFeedUrl: string, xmlText: string): DiscoveredFeed => {
+    const feedUrl = stripFeedUrlFragment(rawFeedUrl);
     const parsed = parseFeedXml(xmlText, feedUrl, {
       feedId: 'discover',
       sourceName: '',
@@ -803,7 +804,7 @@ async function discoverFeedNatively(rawUrl: string): Promise<DiscoveredFeed> {
     )
     .forEach((el) => {
       const href = el.getAttribute('href');
-      const safe = sanitizeHttpUrl(href, finalUrl);
+      const safe = stripFeedUrlFragment(sanitizeHttpUrl(href, finalUrl));
       if (safe && !candidates.includes(safe)) {
         candidates.push(safe);
       }
@@ -850,8 +851,9 @@ export function fetchBatchFeeds(
   forceRefresh: boolean,
   signal?: AbortSignal
 ): Promise<BatchFeedResponse> {
-  const key = JSON.stringify([forceRefresh, feeds.map(f=>[f.id,f.url,f.name,f.siteUrl,f.category,f.faviconUrl]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
-  return batchRequests.run(key, sharedSignal=>fetchBatchFeedsUnshared(feeds,forceRefresh,sharedSignal),signal);
+  const cleanFeeds=feeds.map(withoutFeedFragment);
+  const key = JSON.stringify([forceRefresh, cleanFeeds.map(f=>[f.id,f.url,f.name,f.siteUrl,f.category,f.faviconUrl]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
+  return batchRequests.run(key, sharedSignal=>fetchBatchFeedsUnshared(cleanFeeds,forceRefresh,sharedSignal),signal);
 }
 async function fetchBatchFeedsUnshared(
   feeds:Array<Pick<FeedSource,'id'|'url'|'name'|'siteUrl'|'category'|'faviconUrl'>>, forceRefresh:boolean, signal:AbortSignal
@@ -925,25 +927,27 @@ async function fetchFeedChunk(
 }
 
 export async function discoverFeed(rawUrl: string): Promise<DiscoveredFeed> {
+  const cleanUrl=canonicalFeedEndpoint(rawUrl);
+  if(!cleanUrl)throw new Error('Inserisci un indirizzo web valido.');
   if (hasNativeAndroidFetcher() && !API_BASE_URL) {
-    return discoverFeedNatively(rawUrl);
+    return discoverFeedNatively(cleanUrl);
   }
 
   try {
     const res = await diagnosticFetch(apiUrl('/api/rss/discover'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: rawUrl }),
+      body: JSON.stringify({ url: cleanUrl }),
     });
     const data = await parseJsonOrThrow<DiscoveredFeed & { error?: string }>(res);
     if (!res.ok) {
       throw new Error(data.error || 'Impossibile trovare un feed RSS su questo sito.');
     }
-    return data;
+    return {...data,feedUrl:stripFeedUrlFragment(data.feedUrl)};
   } catch (err) {
     if (err instanceof Error && err.message === 'NON_JSON_RESPONSE') {
       if (hasNativeAndroidFetcher()) {
-        return discoverFeedNatively(rawUrl);
+        return discoverFeedNatively(cleanUrl);
       }
       throw new Error(
         'Impossibile analizzare automaticamente il sito. Puoi comunque aggiungerlo manualmente qui sotto.'

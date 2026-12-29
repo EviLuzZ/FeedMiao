@@ -1,3 +1,4 @@
+import {loadWeatherAccountPrefs,applyWeatherAccountPrefs,WEATHER_CHANGED} from './lib/miaoWeather';
 import {ChangelogDialog,SetupWizard} from './components/LaunchExperience';
 import {initialLaunchExperience,completeLaunchExperience,markSetupPending} from './lib/launchExperience';
 import { useContribution } from './hooks/useContribution';
@@ -429,9 +430,13 @@ export default function App() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const personalPalettes = usePersonalPalettes();
+  const [weatherAccountPrefs,setWeatherAccountPrefs]=useState(loadWeatherAccountPrefs);
+  useEffect(()=>{const update=()=>setWeatherAccountPrefs(prev=>{const next=loadWeatherAccountPrefs();return JSON.stringify(prev)===JSON.stringify(next)?prev:next;});window.addEventListener(WEATHER_CHANGED,update);return()=>window.removeEventListener(WEATHER_CHANGED,update);},[]);
   const cloudPreferences = useMemo<CloudPreferencesPayload>(
     () => ({
       personalPalettes,
+      dashboard:dashboardPrefs,
+      weather:weatherAccountPrefs,
       feedView: {platform:unifiedPlatformFilter,category:selectedCategory,unreadOnly,order:feedOrder},
       theme: library.theme,
       designStyle: library.designStyle,
@@ -448,7 +453,7 @@ export default function App() {
       trackingEnabled: readingStats.trackingEnabled,
     }),
     [
-      personalPalettes, unifiedPlatformFilter, selectedCategory, unreadOnly, feedOrder,
+      personalPalettes, dashboardPrefs, weatherAccountPrefs, unifiedPlatformFilter, selectedCategory, unreadOnly, feedOrder,
       library.theme,
       library.designStyle,
       library.colorPalette,
@@ -479,6 +484,8 @@ export default function App() {
     () => ({
       applyPreferences: (prefs: CloudPreferencesPayload) => {
         if(prefs.personalPalettes) savePersonalPalettes(prefs.personalPalettes);
+        if(prefs.dashboard){setDashboardPrefs(prefs.dashboard);saveDashboardPrefs(prefs.dashboard);}
+        if(prefs.weather)applyWeatherAccountPrefs(prefs.weather);
         if(prefs.feedView) {
           setUnifiedPlatformFilter(prefs.feedView.platform);
           setSelectedCategory(prefs.feedView.category);

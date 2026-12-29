@@ -1,4 +1,4 @@
-import {withLegacyPreferenceFallback,mergeFirstCloudPalettes,hasMigratedCloudPalettes,markCloudPalettesMigrated,encodeCloudPalettes} from '../lib/cloudPreferenceExtras';
+import {withLegacyPreferenceFallback,mergeFirstCloudPalettes,hasMigratedCloudPalettes,markCloudPalettesMigrated,encodeCloudPalettes,encodeCloudPreferenceEnvelope} from '../lib/cloudPreferenceExtras';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   EmailAuthProvider,
@@ -454,7 +454,7 @@ export function useCloudSync(
       if (prefsSerialized !== lastPrefsSigRef.current && prefsSerialized !== rejectedExtrasSigRef.current) {
         const extrasSynced = await writePreferencesToCloud(uid, current.preferences, prefsExistRemoteRef.current);
         if (extrasSynced && current.preferences.personalPalettes) markCloudPalettesMigrated(uid);
-        const extrasWarning='Palette o vista Feed non sincronizzate: conservate in locale. Verifica le regole cloud o la dimensione delle palette.';
+        const extrasWarning='Alcune preferenze (palette, Feed o Oggi) restano in locale. Verifica le regole cloud o la dimensione delle palette.';
         if (!extrasSynced) setInfoMessage(extrasWarning);
         else setInfoMessage(previous=>previous===extrasWarning?null:previous);
         prefsExistRemoteRef.current = true;
@@ -701,7 +701,7 @@ export function useCloudSync(
           ? withLegacyPreferenceFallback(remote.preferences, localPreferencesForFallback)
           : localPreferencesForFallback;
         if(remote.preferences?.personalPalettes && localPreferencesForFallback.personalPalettes &&
-          (!hasMigratedCloudPalettes(uid)||encodeCloudPalettes(localPreferencesForFallback.personalPalettes)===undefined)) {
+          (!hasMigratedCloudPalettes(uid)||encodeCloudPreferenceEnvelope(localPreferencesForFallback)===undefined)) {
           initialPreferences.personalPalettes=mergeFirstCloudPalettes(remote.preferences.personalPalettes,localPreferencesForFallback.personalPalettes);
           if(JSON.stringify(initialPreferences.personalPalettes)===JSON.stringify(remote.preferences.personalPalettes))
             markCloudPalettesMigrated(uid);
@@ -851,7 +851,7 @@ export function useCloudSync(
             const localPalettes=localStateRef.current.preferences.personalPalettes;
             // Do not replace a larger local collection with an older cloud copy
             // while cloud size limits prevent uploading it.
-            handlersRef.current.applyPreferences(localPalettes && encodeCloudPalettes(localPalettes)===undefined
+            handlersRef.current.applyPreferences(localPalettes && (encodeCloudPalettes(localPalettes)===undefined||encodeCloudPreferenceEnvelope(localStateRef.current.preferences)===undefined)
               ? {...prefs,personalPalettes:undefined} : prefs);
             setLastSyncedAt(new Date().toISOString());
           },

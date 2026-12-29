@@ -1,5 +1,7 @@
+import {sanitizeDashboardPrefs} from './dashboardPrefs';
+import {canonicalFeedEndpoint} from './feedUrl';
 import {saveContribution,DEFAULT_CONTRIBUTION} from './contributionPrefs';
-import {decodeCloudPalettes,decodeCloudFeedView,encodeCloudPalettes,type CloudPreferenceExtras} from './cloudPreferenceExtras';
+import {decodeCloudPalettes,decodeCloudFeedView,decodeCloudToday,encodeCloudPreferenceEnvelope,type CloudPreferenceExtras} from './cloudPreferenceExtras';
 import {DEFAULT_FEED_VIEW} from './feedViewPrefs';
 import type { User } from 'firebase/auth';
 import {
@@ -375,6 +377,8 @@ export function createDefaultCloudPreferences(): CloudPreferencesPayload {
   return {
     personalPalettes: {palettes:[],activeId:null},
     feedView: {...DEFAULT_FEED_VIEW},
+    dashboard:sanitizeDashboardPrefs(null),
+    weather:{sync:false,place:null},
     theme: 'light',
     designStyle: 'minimal',
     colorPalette: 'violet',
@@ -507,7 +511,7 @@ export function serializePreferences(uid: string, prefs: CloudPreferencesPayload
     ? (ns.backgroundIntervalMinutes as BackgroundIntervalMinutes)
     : 30;
 
-  const paletteJson = includeExtras && prefs.personalPalettes ? encodeCloudPalettes(prefs.personalPalettes) : undefined;
+  const paletteJson = includeExtras ? encodeCloudPreferenceEnvelope(prefs) : undefined;
   const feedView = includeExtras ? decodeCloudFeedView(prefs.feedView) : undefined;
   return {
     ...(paletteJson !== undefined ? {personalPalettesJson:paletteJson} : {}),
@@ -578,6 +582,7 @@ export function deserializePreferences(raw: Record<string, unknown>): CloudPrefe
     : 30;
 
   return {
+    ...decodeCloudToday(raw.personalPalettesJson),
     personalPalettes: decodeCloudPalettes(raw.personalPalettesJson),
     feedView: decodeCloudFeedView(raw.feedView),
     theme,
@@ -612,7 +617,7 @@ export function deserializePreferences(raw: Record<string, unknown>): CloudPrefe
 
 export function serializeFeed(uid: string, feed: FeedSource) {
   const safeId = feedDocId(feed);
-  const safeUrl = clampSafeUrl(feed.url, 1000, 'https://example.com/feed');
+  const safeUrl = canonicalFeedEndpoint(clampSafeUrl(feed.url, 1000, 'https://example.com/feed'));
   const safeSiteUrl = clampSafeUrl(feed.siteUrl, 1000, safeUrl);
   const safeAddedAt = clampStr(feed.addedAt, 64, '');
   return {
@@ -632,7 +637,7 @@ export function serializeFeed(uid: string, feed: FeedSource) {
 }
 
 export function deserializeFeed(raw: Record<string, unknown>, fallbackId: string): FeedSource | null {
-  const url = clampSafeUrl(raw.url, 1000, '');
+  const url = canonicalFeedEndpoint(clampSafeUrl(raw.url, 1000, ''));
   if (!url) return null;
   const addedAt = clampStr(raw.addedAt, 64, '');
   return {
@@ -995,12 +1000,12 @@ export async function writePreferencesToCloud(
   try {
     try {
       await write(true);
-      return !prefs.personalPalettes || encodeCloudPalettes(prefs.personalPalettes)!==undefined;
+      return !(prefs.personalPalettes||prefs.dashboard||prefs.weather) || encodeCloudPreferenceEnvelope(prefs)!==undefined;
     } catch (error) {
       // Older deployed rules reject the additional fields. Preserve basic sync
       // and the local extras until the updated rules are deployed.
       if (!(error && typeof error==='object' && 'code' in error && error.code==='permission-denied') ||
-          (!prefs.personalPalettes && !prefs.feedView)) throw error;
+          (!prefs.personalPalettes && !prefs.feedView && !prefs.dashboard && !prefs.weather)) throw error;
       await write(false);
       return false;
     }

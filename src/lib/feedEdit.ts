@@ -1,3 +1,4 @@
+import {stripFeedUrlFragment,canonicalFeedEndpoint} from './feedUrl.ts';
 import type { FeedFetchStatus, FeedSource } from '../types/feed.ts';
 import { isYouTubeFeed, isYouTubeUrl } from './youtube.ts';
 
@@ -9,7 +10,7 @@ export type FeedEditResult = EditError | { ok: true; urlChanged: boolean; change
 /** Validate the same HTTP(S) URL shape accepted by the native fetcher. A real feed
  * lookup still enforces the transport's DNS, redirect and response safety limits. */
 export function normalizeEditableFeedUrl(raw: string): string {
-  const trimmed = raw.trim();
+  const trimmed = stripFeedUrlFragment(raw);
   if (!trimmed || trimmed.length > 1000 || /[\s\\]/.test(trimmed)) throw new Error('Inserisci un indirizzo RSS valido (massimo 1000 caratteri).');
   const hasScheme = /^[a-z][a-z\d+.-]*:/i.test(trimmed);
   if (hasScheme && !/^https?:\/\//i.test(trimmed)) throw new Error('Usa un indirizzo HTTP o HTTPS valido.');
@@ -21,7 +22,7 @@ export function normalizeEditableFeedUrl(raw: string): string {
   }
   url.hash = '';
   if (url.href.length > 1000) throw new Error('Indirizzo RSS troppo lungo.');
-  return url.href;
+  return canonicalFeedEndpoint(url.href);
 }
 
 function duplicateKey(raw: string): string {
@@ -36,7 +37,11 @@ export function prepareFeedEdit(feeds: readonly FeedSource[], original: FeedSour
   if (current.url !== original.url || current.name !== original.name) return { ok:false, error:'La fonte è stata modificata nel frattempo. Chiudi e riapri la modifica.' };
   const name = input.name.trim();
   if (!name || name.length > 120) return { ok:false, error:'Inserisci un nome da 1 a 120 caratteri.' };
-  if(input.url.trim()===current.url.trim()) return {ok:true,feed:name===current.name?current:{...current,name},urlChanged:false,changed:name!==current.name};
+  if(input.url.trim()===current.url.trim()) {
+    const url=canonicalFeedEndpoint(current.url);
+    const changed=name!==current.name||url!==current.url;
+    return {ok:true,feed:changed?{...current,name,url}:current,urlChanged:false,changed};
+  }
   let normalized: string;
   try { normalized = normalizeEditableFeedUrl(input.url); }
   catch (error) { return { ok:false, error:error instanceof Error && error.message !== 'Invalid URL' ? error.message : 'Indirizzo RSS non valido.' }; }
@@ -49,8 +54,9 @@ export function prepareFeedEdit(feeds: readonly FeedSource[], original: FeedSour
   if (urlChanged && isYouTubeFeed(current) !== isYouTubeUrl(normalized)) {
     return { ok:false, error:'Mantieni lo stesso tipo di fonte (RSS o YouTube).'};
   }
-  const changed = urlChanged || name !== current.name;
-  return { ok:true, feed:changed ? {...current, name, url:urlChanged ? normalized : current.url} : current, urlChanged, changed };
+  const savedUrl=urlChanged?normalized:canonicalFeedEndpoint(current.url);
+  const changed = savedUrl!==current.url || name !== current.name;
+  return { ok:true, feed:changed ? {...current, name, url:savedUrl} : current, urlChanged, changed };
 }
 
 export function applyFeedEdit(feeds: FeedSource[], original: FeedSource, input: FeedEdit): FeedEditResult & { feeds: FeedSource[] } {

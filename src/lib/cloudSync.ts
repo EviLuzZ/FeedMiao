@@ -1,3 +1,4 @@
+import {stripFeedUrlFragment} from './feedUrl';
 import {saveContribution,DEFAULT_CONTRIBUTION} from './contributionPrefs';
 import {decodeCloudPalettes,decodeCloudFeedView,encodeCloudPalettes,type CloudPreferenceExtras} from './cloudPreferenceExtras';
 import {DEFAULT_FEED_VIEW} from './feedViewPrefs';
@@ -612,7 +613,7 @@ export function deserializePreferences(raw: Record<string, unknown>): CloudPrefe
 
 export function serializeFeed(uid: string, feed: FeedSource) {
   const safeId = feedDocId(feed);
-  const safeUrl = clampSafeUrl(feed.url, 1000, 'https://example.com/feed');
+  const safeUrl = stripFeedUrlFragment(clampSafeUrl(feed.url, 1000, 'https://example.com/feed'));
   const safeSiteUrl = clampSafeUrl(feed.siteUrl, 1000, safeUrl);
   const safeAddedAt = clampStr(feed.addedAt, 64, '');
   return {
@@ -632,7 +633,7 @@ export function serializeFeed(uid: string, feed: FeedSource) {
 }
 
 export function deserializeFeed(raw: Record<string, unknown>, fallbackId: string): FeedSource | null {
-  const url = clampSafeUrl(raw.url, 1000, '');
+  const url = stripFeedUrlFragment(clampSafeUrl(raw.url, 1000, ''));
   if (!url) return null;
   const addedAt = clampStr(raw.addedAt, 64, '');
   return {

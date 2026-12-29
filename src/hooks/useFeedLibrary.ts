@@ -1,3 +1,4 @@
+import {feedEndpointKey,stripFeedUrlFragment} from '../lib/feedUrl';
 import { usePersonalPalettes,activePersonalPalette,applyPersonalPalette,savePersonalPalettes,loadPersonalPalettes } from '../lib/customPalettes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { commitStateUpdate } from '../lib/committedState';
@@ -159,8 +160,9 @@ function writeDismissedSiteIds(ids: string[]) {
 function normalizeFeed(
   input: Omit<FeedSource, 'id' | 'enabled'> & { id?: string; enabled?: boolean }
 ): FeedSource {
-  const safeUrl = isSafeHttpUrl(input.url)
-    ? input.url.trim().slice(0, 1000)
+  const endpoint = stripFeedUrlFragment(input.url);
+  const safeUrl = isSafeHttpUrl(endpoint)
+    ? endpoint.slice(0, 1000)
     : 'https://example.com/feed';
   const safeSiteUrl = isSafeHttpUrl(input.siteUrl)
     ? input.siteUrl.trim().slice(0, 1000)
@@ -524,7 +526,7 @@ export function useFeedLibrary() {
         addedAt: input.addedAt || new Date().toISOString(),
       });
       setFeeds((prev) => {
-        if (prev.some((f) => f.url.toLowerCase() === nextItem.url.toLowerCase())) {
+        if (prev.some((f) => feedEndpointKey(f.url) === feedEndpointKey(nextItem.url))) {
           return prev;
         }
         return [nextItem, ...prev].slice(0, 100);
@@ -953,10 +955,10 @@ export function useFeedLibrary() {
         };
       }
 
-      const existingUrls = new Set(feeds.map((f) => f.url.toLowerCase()));
+      const existingUrls = new Set(feeds.map((f) => feedEndpointKey(f.url)));
       const uniqueToAdd: FeedSource[] = [];
       for (const candidate of parsedFeeds) {
-        const key = candidate.url.toLowerCase();
+        const key = feedEndpointKey(candidate.url);
         if (existingUrls.has(key)) continue;
         if (feeds.length + uniqueToAdd.length >= 100) break;
         existingUrls.add(key);

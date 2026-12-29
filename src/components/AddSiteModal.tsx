@@ -1,3 +1,4 @@
+import {feedEndpointKey,stripFeedUrlFragment} from '../lib/feedUrl';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Globe, Loader2, Podcast, Plus, Search, Video, X } from 'lucide-react';
 import {
@@ -62,7 +63,7 @@ export function AddSiteModal({
   }, [open, initialUrl, mode]);
 
   const existingUrls = useMemo(
-    () => new Set(existingFeeds.map((f) => f.url.toLowerCase())),
+    () => new Set(existingFeeds.map((f) => feedEndpointKey(f.url))),
     [existingFeeds]
   );
 
@@ -84,8 +85,9 @@ export function AddSiteModal({
 
   const handleDiscover = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = urlInput.trim();
-    if (!trimmed) return;
+    const trimmed = stripFeedUrlFragment(urlInput);
+    if (!trimmed) { setDiscoverError('Inserisci un indirizzo web valido.'); return; }
+    setUrlInput(trimmed);
 
     const smart = resolveSmartFeedUrl(trimmed);
     const targetUrl = smart.normalizedUrl || trimmed;
@@ -118,8 +120,9 @@ export function AddSiteModal({
   };
 
   const handleManualFallback = () => {
-    const trimmed = urlInput.trim();
-    if (!trimmed) return;
+    const trimmed = stripFeedUrlFragment(urlInput);
+    if (!trimmed) { setDiscoverError('Inserisci un indirizzo web valido.'); return; }
+    setUrlInput(trimmed);
     const normalizedUrl = /^https?:\/\//i.test(trimmed)
       ? trimmed
       : `https://${trimmed}`;
@@ -127,7 +130,7 @@ export function AddSiteModal({
       const parsed = new URL(normalizedUrl);
       const cleanHost = parsed.hostname.replace(/^www\./, '');
       setDiscovered({
-        feedUrl: parsed.toString(),
+        feedUrl: stripFeedUrlFragment(parsed.toString()),
         siteUrl: parsed.origin,
         name: cleanHost,
         description: '',
@@ -147,7 +150,7 @@ export function AddSiteModal({
     onRequestAddFeed(
       {
         name: customName.trim() || discovered.name,
-        url: discovered.feedUrl,
+        url: stripFeedUrlFragment(discovered.feedUrl),
         siteUrl: discovered.siteUrl,
         category: selectedCategory,
         faviconUrl: discovered.faviconUrl,
@@ -162,7 +165,7 @@ export function AddSiteModal({
   };
 
   const handleQuickAdd = (suggested: (typeof SUGGESTED_FEEDS)[number]) => {
-    if (existingUrls.has(suggested.url.toLowerCase())) return;
+    if (existingUrls.has(feedEndpointKey(suggested.url))) return;
     onRequestAddFeed(suggested);
   };
 
@@ -409,7 +412,7 @@ export function AddSiteModal({
             </p>
             <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {SUGGESTED_FEEDS.map((site, idx) => {
-                const added = existingUrls.has(site.url.toLowerCase());
+                const added = existingUrls.has(feedEndpointKey(site.url));
                 return (
                   <button
                     key={site.id}

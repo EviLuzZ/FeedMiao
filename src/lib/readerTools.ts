@@ -1,3 +1,4 @@
+import {stripFeedUrlFragment} from './feedUrl.ts';
 import { buildDigestSnapshot, DIGEST_OPEN_EVENT, rememberLatestDigest } from './digestNotification.ts';
 import { APP_NAME } from './appInfo.ts';
 import { isSafeHttpUrl, type Article, type FeedSource } from '../types/feed.ts';
@@ -518,7 +519,7 @@ export interface SmartSourceResolution {
 }
 
 export function resolveSmartFeedUrl(rawInput: string): SmartSourceResolution {
-  const trimmed = rawInput.trim();
+  const trimmed = stripFeedUrlFragment(rawInput);
   if (!trimmed) {
     return { kind: 'web', normalizedUrl: '', label: '', hint: '' };
   }

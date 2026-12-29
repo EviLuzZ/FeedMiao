@@ -497,7 +497,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     id: 'about-diagnostics',
     title: 'Diagnostica',
     categoryLabel: 'Aggiornamento app',
-    description: 'Canale Beta: report locale su rete, cache, RAM e servizi in background',
+    description: 'Report tecnico su rete, cache, RAM e servizi in background',
     target: 'diagnostics',
     keywords: ['diagnostica','report','ram','memoria','prestazioni','rete','cache','sincronizzazione','background','feedback','email','registro','log','tester'],
   },
@@ -505,7 +505,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     id: 'about-bugs',
     title: 'Segnalazione bug e assistenza',
     categoryLabel: 'Informazioni e assistenza',
-    description: 'Invia una segnalazione via email, senza account',
+    description: 'Invia una segnalazione senza account',
     target: 'bugReport',
     keywords: ['bug', 'errore', 'segnala', 'assistenza', 'supporto', 'email'],
   },
@@ -527,12 +527,11 @@ function normalizeSearchToken(value: string): string {
     .trim();
 }
 
-export function searchSettingsCatalog(rawQuery: string, channel: UpdateChannel = 'stable'): SettingsSearchEntry[] {
+export function searchSettingsCatalog(rawQuery: string, _channel: UpdateChannel = 'stable'): SettingsSearchEntry[] {
   const q = normalizeSearchToken(rawQuery);
   if (!q) return [];
   const tokens = q.split(/\s+/).filter(Boolean);
   return SETTINGS_SEARCH_CATALOG.filter((item) => {
-    if (item.target === 'diagnostics' && channel !== 'beta') return false;
     const haystack = normalizeSearchToken(
       `${item.title} ${item.categoryLabel} ${item.description} ${item.keywords.join(' ')}`
     );

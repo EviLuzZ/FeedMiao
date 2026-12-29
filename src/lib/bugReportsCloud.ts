@@ -16,7 +16,7 @@ import { APP_VERSION } from './appInfo';
 import { BUG_CATEGORIES, getErrorSourceLabel, type AppErrorLog, type BugCategory } from './errorLogger';
 import { OperationType, db, handleFirestoreError } from './firebase';
 
-export const BUG_REPORT_ADMIN_EMAIL = 'eviluzz@gmail.com';
+export const BUG_REPORT_ADMIN_EMAIL = 'feedmiao@gmail.com';
 export type BugReportPlatform = 'android' | 'desktop' | 'web';
 export type BugReportStatus = 'open' | 'resolved';
 

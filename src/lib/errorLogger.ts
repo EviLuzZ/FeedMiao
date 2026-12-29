@@ -1,4 +1,5 @@
 import { APP_NAME } from './appInfo';
+import { reportTechnicalError } from './contributionPrefs';
 
 export type ErrorSource = 'runtime' | 'promise' | 'ui' | 'rss' | 'drive' | 'network';
 
@@ -151,6 +152,7 @@ export function logAppError(input: {
   };
 
   writeErrorLogs([entry, ...existing].slice(0, MAX_ERROR_LOGS));
+  reportTechnicalError(input.source,cleanMessage);
   notifyListeners();
 }
 

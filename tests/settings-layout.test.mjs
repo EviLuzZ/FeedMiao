@@ -46,7 +46,7 @@ test('appearance renders palette and theme but not legacy navigation controls',a
   }finally{await server.close();}
 });
 
-test('beta-only diagnostics and email-only bug report render correctly for both channels',async()=>{
+test('diagnostics and direct bug reports are available with legacy channel preference',async()=>{
   const server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
   const storage=new Map();
   const nop=()=>{};
@@ -63,13 +63,13 @@ test('beta-only diagnostics and email-only bug report render correctly for both 
     storage.set('sfoglia_bug_reports_v1',JSON.stringify([legacy]));
     storage.set('sfoglia_error_logs_v1',JSON.stringify([{id:'err_old',timestamp:'2026-12-01T10:00:00Z',source:'runtime',message:'Vecchio log privato'}]));
     for(const channel of ['stable','beta']){
-      assert.equal(saveUpdateChannel(channel),true);
+      assert.equal(saveUpdateChannel(channel),channel==='stable');
       const updates=renderToStaticMarkup(React.createElement(AppUpdateView,{onBack:nop,onOpenDiagnostics:nop}));
-      if(channel==='beta')assert.match(updates,/Diagnostica e feedback/);
-      else assert.doesNotMatch(updates,/Diagnostica e feedback/);
+      assert.match(updates,/Diagnostica avanzata/);
+      assert.doesNotMatch(updates,/Canale di aggiornamento|Strumenti Beta/);
       const report=renderToStaticMarkup(React.createElement(BugReportView,{onBack:nop,user:null,emailVerified:false}));
-      assert.match(report,/feedmiao@gmail\.com/);
-      assert.match(report,/Apri bozza email/);
+      assert.match(report,/Non serve un account FeedMiao/);
+      assert.match(report,/Invia segnalazione/);
       assert.match(report,/Report precedente/);
       assert.doesNotMatch(report,/Accedi al tuo account|Verifica email|Registro errori|Vecchio log privato|Allega gli errori|Segnalazioni ricevute/);
     }
@@ -78,8 +78,7 @@ test('beta-only diagnostics and email-only bug report render correctly for both 
     assert.equal(saved.diagnosticText,'Testo della bozza');
     assert.deepEqual(readBugReports().find(r=>r.id==='old'),legacy);
     saveUpdateChannel('stable');
-    const stale=renderToStaticMarkup(React.createElement(SettingsView,{initialSubView:'diagnostics',theme:'light'}));
-    assert.match(stale,/Aggiornamenti app/);
-    assert.doesNotMatch(stale,/Esporta report diagnostico|Diagnostica e feedback/);
+    const stale=renderToStaticMarkup(React.createElement(SettingsView,{initialSubView:'diagnostics',theme:'light',diagnosticSourceCounts:{rss:0,telegram:0,youtube:0,amazon:0},notificationSettings:{autoRefreshMinutes:0,backgroundEnabled:false}}));
+    assert.match(stale,/Esporta report diagnostico/);
   }finally{delete globalThis.localStorage;delete globalThis.window;await server.close();}
 });

@@ -99,7 +99,7 @@ public class MainActivity extends BridgeActivity {
     private static final int MAX_REDIRECTS = 3;
     private static final int MAX_UPDATE_REDIRECTS = 5;
     private final AtomicBoolean updateInProgress = new AtomicBoolean(false);
-    private static final Pattern RELEASE_APK_PATH = Pattern.compile("^/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/v?[0-9]+\\.[0-9]+\\.[0-9]+(?:-beta\\.[1-9][0-9]{0,5})?/[A-Za-z0-9_.-]+\\.apk$");
+    private static final Pattern RELEASE_APK_PATH = Pattern.compile("^/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/v?[0-9]+\\.[0-9]+\\.[0-9]+/[A-Za-z0-9_.-]+\\.apk$");
     private static final String USER_AGENT =
         "SfogliaRSSReader/1.0 (+https://sfoglia.app; RSS/Atom Feed Fetcher)";
     static final String NOTIFICATION_CHANNEL_ID = "feedmiao_tag_alerts";
@@ -143,6 +143,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(FeedMiaoServicesPlugin.class);
         SplashScreen.installSplashScreen(this);
         super.onCreate(savedInstanceState);
 

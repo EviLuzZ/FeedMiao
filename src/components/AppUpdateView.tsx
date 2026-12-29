@@ -8,12 +8,11 @@ import {
   Download,
   ExternalLink,
   GitBranch,
-  FlaskConical,
   RefreshCw,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import {getUpdateChannel,saveUpdateChannel,isBetaVersion,type UpdateChannel} from '../lib/updateChannel';
+import {getUpdateChannel,isBetaVersion} from '../lib/updateChannel';
 import { APP_NAME } from '../lib/appInfo';
 import { AppIcon } from './FeedMiaoLogo';
 import {
@@ -38,21 +37,19 @@ import { formatRelativeTimeIt } from '../types/feed';
 interface AppUpdateViewProps {
   onBack: () => void;
   onOpenDiagnostics: () => void;
-  onChannelChange?: (channel:UpdateChannel)=>void;
   onUpdateStatusChange?: (result: UpdateCheckResult | null) => void;
 }
 
 export function AppUpdateView({
   onBack,
   onUpdateStatusChange,
-  onChannelChange,
   onOpenDiagnostics,
 }: AppUpdateViewProps) {
   const currentVersion = getEffectiveInstalledVersion();
   const isNativeAndroid = canInstallNativeUpdate();
   const isAutoConfigured = hasDefaultBuildGitHubRepo();
 
-  const [channel,setChannel]=useState(getUpdateChannel);
+  const channel=getUpdateChannel();
   const [savedRepo, setSavedRepo] = useState<string>(() => getSavedGitHubRepo());
   const [repoInput, setRepoInput] = useState<string>(() => getSavedGitHubRepo());
   const [repoMessage, setRepoMessage] = useState<{
@@ -107,20 +104,6 @@ export function AppUpdateView({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const changeChannel=(next:UpdateChannel)=>{
-    if(next===channel||checking||downloading)return;
-    if(!saveUpdateChannel(next)){setCheckError('Impossibile salvare il canale. Riprova.');return;}
-    setChannel(next);
-    setPendingCachedApk(null);
-    setInstallNotice(null);
-    setCheckError(null);
-    const cached=getCachedUpdateCheck(savedRepo,next);
-    setCheckResult(cached);
-    onChannelChange?.(next);
-    onUpdateStatusChange?.(cached);
-    if(savedRepo)void runCheck(savedRepo,next);
-  };
 
   const handleSaveRepo = (event: FormEvent) => {
     event.preventDefault();
@@ -275,28 +258,9 @@ export function AppUpdateView({
       </header>
 
       <div className="space-y-1.5">
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wide text-pal-muted dark:text-pal-lilac/75">Canale di aggiornamento</h2>
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-          {(['stable','beta'] as const).map(item=>{
-            const Icon=item==='stable'?ShieldCheck:FlaskConical;
-            return <button type="button" key={item} aria-pressed={channel===item} disabled={checking||downloading} onClick={()=>changeChannel(item)}
-              className={'w-full flex items-center gap-3 text-left min-h-[56px] px-4 py-3 disabled:opacity-60 '+(channel===item?'bg-pal-lilac/25 dark:bg-pal-amethyst/10':'hover:bg-pal-mist/80')}>
-              <span className="flex items-center justify-center w-10 h-10 shrink-0 rounded-xl bg-pal-lilac/40 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-lilac"><Icon className="w-5 h-5" aria-hidden="true"/></span>
-              <span className="flex-1 min-w-0"><span className="block text-sm font-semibold">{item==='stable'?'Stabile':'Beta'}</span><span className="block text-xs text-pal-muted dark:text-pal-lilac/85">{item==='stable'?'Solo aggiornamenti ufficiali':'Anche versioni di prova, con possibili bug'}</span></span>
-              {channel===item&&<CheckCircle2 className="w-5 h-5 shrink-0 text-pal-royal dark:text-pal-amethyst" aria-label="Selezionato"/>}
-            </button>;
-          })}
-        </div>
-        <p className="px-1 text-xs text-pal-muted dark:text-pal-lilac/80">Il canale si può cambiare senza disinstallare l’app. Nessun aggiornamento viene installato automaticamente.</p>
+        <p className="px-1 text-xs text-pal-muted dark:text-pal-lilac/80">Aggiornamenti ufficiali. Nessun aggiornamento viene installato automaticamente.</p>
+        <button type="button" onClick={onOpenDiagnostics} disabled={downloading} className="w-full flex items-center gap-3 text-left min-h-[56px] px-4 py-3 rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] disabled:opacity-50"><Activity className="w-5 h-5 shrink-0 text-pal-royal dark:text-pal-amethyst"/><span className="flex-1 text-sm font-semibold">Diagnostica avanzata</span><ChevronRight className="w-4 h-4"/></button>
       </div>
-      {channel==='beta'&&<div className="space-y-1.5">
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wide text-pal-muted dark:text-pal-lilac/75">Strumenti Beta</h2>
-        <button type="button" onClick={onOpenDiagnostics} disabled={downloading} className="w-full flex items-center gap-3 text-left min-h-[56px] px-4 py-3 rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] hover:bg-pal-mist/60 dark:hover:bg-white/[0.04] disabled:opacity-50">
-          <Activity className="w-5 h-5 shrink-0 text-pal-royal dark:text-pal-amethyst"/>
-          <span className="flex-1 min-w-0"><span className="block text-sm font-semibold">Diagnostica e feedback</span><span className="block text-xs text-pal-muted dark:text-pal-lilac/85">Analizza l’app e invia un report tecnico</span></span>
-          <ChevronRight className="w-4 h-4 shrink-0 text-pal-subtle dark:text-pal-lilac/65"/>
-        </button>
-      </div>}
       {awaitingStable&&<p role="status" className="rounded-xl bg-pal-lilac/25 dark:bg-pal-amethyst/10 p-3 text-xs leading-relaxed">Hai una Beta più recente della Stabile disponibile. Attendi una versione ufficiale compatibile: fonti e dati restano sul dispositivo.</p>}
 
       {/* VERSIONE */}

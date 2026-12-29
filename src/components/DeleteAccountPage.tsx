@@ -1,13 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   EmailAuthProvider,
-  browserPopupRedirectResolver,
   deleteUser,
   onAuthStateChanged,
   reauthenticateWithCredential,
-  reauthenticateWithPopup,
   signInWithEmailAndPassword,
-  signInWithPopup,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -15,7 +12,8 @@ import { AlertCircle, CheckCircle2, Loader2, LogOut, ShieldCheck, Trash2 } from 
 import { APP_NAME } from '../lib/appInfo';
 import { AppIcon } from './FeedMiaoLogo';
 import { clearAllLocalAppData, deleteAllUserCloudData } from '../lib/cloudSync';
-import { auth, googleProvider } from '../lib/firebase';
+import { auth } from '../lib/firebase';
+import { signInGoogleAccount, reauthenticateGoogleAccount } from '../lib/googleSignIn';
 
 type Lang = 'it' | 'en';
 
@@ -61,7 +59,7 @@ const COPY = {
     errPopup: 'Finestra Google chiusa o bloccata dal browser. Consenti i popup e riprova.',
     errRecent: 'Per sicurezza effettua di nuovo l’accesso prima di eliminare l’account.',
     errGeneric: 'Si è verificato un errore durante l’operazione. Riprova tra poco.',
-    emailPlaceholder: '[INSERIRE_EMAIL_CONTATTO_PRIVACY]',
+    emailPlaceholder: 'feedmiao@gmail.com',
     or: 'oppure',
   },
   en: {
@@ -105,7 +103,7 @@ const COPY = {
     errPopup: 'Google popup was closed or blocked by the browser. Allow popups and try again.',
     errRecent: 'For security, please sign in again before deleting your account.',
     errGeneric: 'An error occurred while processing your request. Please try again.',
-    emailPlaceholder: '[INSERT_PRIVACY_CONTACT_EMAIL]',
+    emailPlaceholder: 'feedmiao@gmail.com',
     or: 'or',
   },
 } as const;
@@ -192,7 +190,7 @@ export function DeleteAccountPage() {
     setError(null);
     setBusy(true);
     try {
-      await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
+      await signInGoogleAccount();
     } catch (err) {
       setError(mapError(err));
     } finally {
@@ -211,7 +209,7 @@ export function DeleteAccountPage() {
         const cred = EmailAuthProvider.credential(current.email, deletePassword);
         await reauthenticateWithCredential(current, cred);
       } else if (hasGoogleProvider) {
-        await reauthenticateWithPopup(current, googleProvider, browserPopupRedirectResolver);
+        await reauthenticateGoogleAccount(current);
       } else {
         setError(t.errWrongPass);
         return;

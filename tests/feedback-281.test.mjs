@@ -16,14 +16,14 @@ test('bug email works without auth, has fixed recipient and minimal metadata, no
   };
   try {
     for (const channel of ['stable','beta']) {
-      assert.equal(saveUpdateChannel(channel), true);
+      assert.equal(saveUpdateChannel(channel), channel==='stable');
       const draft = buildBugReportDraft('Grafica e tema','  Test & schermata  ');
       assert.equal(draft.recipient,FEEDBACK_EMAIL);
       assert.match(draft.subject,/Segnalazione bug · v2\.8\.1/);
       assert.match(draft.body,/Categoria: Grafica e tema/);
       assert.match(draft.body,/Dispositivo: Samsung SM-S928B/);
       assert.match(draft.body,/Android: 16/);
-      assert.match(draft.body,new RegExp('Canale: '+(channel==='beta'?'Beta':'Stabile')));
+      assert.match(draft.body,/Canale: Stabile/);
       assert.match(draft.body,/Test & schermata$/);
       assert.doesNotMatch(draft.body,/secret|private@example|report tecnico|log/);
       assert.equal(openFeedbackDraft(draft,'',''),'native');

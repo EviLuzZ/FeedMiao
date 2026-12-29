@@ -1,0 +1,17 @@
+interface NativeServices {
+  googleCredential(): Promise<{idToken:string}>;
+  setCrashConsent(options:{enabled:boolean}): Promise<void>;
+  recordTechnicalError(options:{category:string}): Promise<void>;
+}
+type NativeWindow = Window & {SfogliaNative?:unknown;Capacitor?:{getPlatform?:()=>string;isPluginAvailable?:(name:string)=>boolean;Plugins?:{FeedMiaoServices?:NativeServices}}};
+export function isNativeAndroid():boolean {
+  if(typeof window==='undefined')return false;
+  const w=window as NativeWindow;
+  return w.Capacitor?.getPlatform?.()==='android'||!!w.SfogliaNative;
+}
+export function nativeServices():NativeServices|undefined {
+  if(!isNativeAndroid()||typeof window==='undefined')return undefined;
+  const c=(window as NativeWindow).Capacitor;
+  if (!c?.isPluginAvailable?.('FeedMiaoServices')) return undefined;
+  return c.Plugins?.FeedMiaoServices;
+}

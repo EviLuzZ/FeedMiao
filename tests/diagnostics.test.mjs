@@ -49,7 +49,7 @@ test('refresh measurement tracks the latest attempt, overlapping requests, parti
   assert.equal(getDiagnosticCounters().refresh.youtube.last.cancelled,true);
 });
 test('diagnostic report is searchable, reads native estimates on demand, and only exports whitelisted fields',async()=>{
-  assert.ok(!searchSettingsCatalog('diagnostica').some(item=>item.target==='diagnostics'));
+  assert.ok(searchSettingsCatalog('diagnostica').some(item=>item.target==='diagnostics'));
   assert.equal(searchSettingsCatalog('diagnostica','beta')[0].target,'diagnostics');
   const server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
   const captured=[];

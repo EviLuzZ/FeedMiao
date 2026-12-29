@@ -3,6 +3,7 @@ import {PersonalPaletteEditor} from './PersonalPaletteEditor';
 import {activePersonalPalette,usePersonalPalettes} from '../lib/customPalettes';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   ArrowLeft,
   RefreshCw,
   BatteryCharging,
@@ -304,7 +305,7 @@ export function SettingsView({
     return repo ? getCachedUpdateCheck(repo) : null;
   });
 
-  const [updateChannel,setUpdateChannel]=useState(getUpdateChannel);
+  const updateChannel=getUpdateChannel();
   const installedVersion = getEffectiveInstalledVersion();
   const savedGitHubRepo = getSavedGitHubRepo();
 
@@ -320,8 +321,8 @@ export function SettingsView({
     setAccountInitialSection(options?.accountSection ?? 'menu');
     setNotificationInitialSection(options?.notificationSection ?? 'menu');
     setAnchorId(options?.anchorId ?? null);
-    setReturnTarget(next === 'diagnostics' ? (updateChannel === 'beta' ? 'updates' : 'main') : parent);
-    setSubView(next === 'diagnostics' && updateChannel !== 'beta' ? 'updates' : next);
+    setReturnTarget(parent);
+    setSubView(next);
   };
 
   const handleBackFromChild = () => {
@@ -332,8 +333,8 @@ export function SettingsView({
       return;
     }
     if (subView === 'diagnostics') {
+      setSubView(returnTarget);
       setReturnTarget('main');
-      setSubView('updates');
       return;
     }
     if (subView === 'updates' || subView === 'bugReport') {
@@ -361,13 +362,6 @@ export function SettingsView({
       setSubView(initialSubView);
     }
   }, [navigationNonce, initialSubView]);
-
-  useEffect(() => {
-    if (subView === 'diagnostics' && updateChannel !== 'beta') {
-      setSubView('updates');
-      setReturnTarget('main');
-    }
-  }, [subView, updateChannel]);
 
   useBackHandler(subView !== 'main', 60, () => {
     handleBackFromChild();
@@ -804,7 +798,7 @@ export function SettingsView({
     );
   }
 
-  if (subView === 'diagnostics' && updateChannel === 'beta') {
+  if (subView === 'diagnostics') {
     return <DiagnosticsView onBack={handleBackFromChild} context={{
       version:installedVersion,enabledSources:diagnosticSourceCounts,foregroundMinutes:notificationSettings.autoRefreshMinutes||0,
       backgroundEnabled:notificationSettings.backgroundEnabled!==false,lastRssSync:lastUpdated,
@@ -812,13 +806,12 @@ export function SettingsView({
     }}/>;
   }
 
-  if (subView === 'updates' || subView === 'diagnostics') {
+  if (subView === 'updates') {
     return (
       <AppUpdateView
         onOpenDiagnostics={() => navigateTo('diagnostics', 'updates')}
         onBack={handleBackFromChild}
         onUpdateStatusChange={(res) => setUpdateCheck(res)}
-        onChannelChange={setUpdateChannel}
       />
     );
   }
@@ -897,7 +890,7 @@ export function SettingsView({
                     setSearchQuery('');
                     if (entry.target === 'sources') { onOpenSources(entry.sourceTab ?? 'rss'); return; }
                     if (entry.target === 'stats') { onOpenReadingStats(); return; }
-                    navigateTo(entry.target, entry.target==='diagnostics'?'updates':entry.target==='bugReport'?'about':'main', {
+                    navigateTo(entry.target, entry.target==='bugReport'?'about':'main', {
                       accountSection: entry.accountSection,
                       notificationSection: entry.notificationSection,
                       anchorId: entry.anchorId,
@@ -1006,10 +999,11 @@ export function SettingsView({
               ) : <SettingsMenuRow
                 icon={<RefreshCw className="w-[19px] h-[19px]" strokeWidth={1.8} />}
                 title="Aggiornamento app"
-                rightText={hasUpdateAvailable ? updateCheck?.release?.version : updateChannel==='beta'?'Beta':undefined}
+                rightText={hasUpdateAvailable ? updateCheck?.release?.version : undefined}
                 showDot={hasUpdateAvailable}
                 onClick={() => navigateTo('updates')}
               />}
+              <SettingsMenuRow icon={<Activity className="w-[19px] h-[19px]" strokeWidth={1.8}/>} title="Diagnostica avanzata" onClick={()=>navigateTo('diagnostics')}/>
               <SettingsMenuRow
                 icon={<Info className="w-[19px] h-[19px]" strokeWidth={1.8} />}
                 title="Informazioni e assistenza"

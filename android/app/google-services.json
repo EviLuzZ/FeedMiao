@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "407620955288",
+    "project_id": "myfeedmiao",
+    "storage_bucket": "myfeedmiao.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:407620955288:android:aefd55ac9edba7c51d34ed",
+        "android_client_info": {
+          "package_name": "app.sfoglia.rss"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "407620955288-qbcdjiqj29lttfpq977u98l8ino41jpr.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.sfoglia.rss",
+            "certificate_hash": "59d11380df351a6afd1843d6ae98e6c967d7046e"
+          }
+        },
+        {
+          "client_id": "407620955288-c6qjm90k3qtqahlpvacne34tr08596vu.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDZaXKRpan6xjZ8reinUuqAjOo1iGqlxSY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "407620955288-c6qjm90k3qtqahlpvacne34tr08596vu.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

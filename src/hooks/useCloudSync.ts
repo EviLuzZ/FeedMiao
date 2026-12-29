@@ -2,16 +2,13 @@ import {withLegacyPreferenceFallback,mergeFirstCloudPalettes,hasMigratedCloudPal
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   EmailAuthProvider,
-  browserPopupRedirectResolver,
   createUserWithEmailAndPassword,
   deleteUser,
   onAuthStateChanged,
   reauthenticateWithCredential,
-  reauthenticateWithPopup,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
-  signInWithPopup,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -51,7 +48,8 @@ import {
   type CloudTombstones,
   type SyncCollectionName,
 } from '../lib/cloudSync';
-import { auth, googleProvider } from '../lib/firebase';
+import { auth } from '../lib/firebase';
+import { signInGoogleAccount, reauthenticateGoogleAccount } from '../lib/googleSignIn';
 import type { SavedArticle } from '../lib/savedArticles';
 import type { TelegramChannel } from '../lib/telegram';
 
@@ -81,7 +79,8 @@ export interface CloudSyncApplyHandlers {
 
 const DEBOUNCE_MS = 1300;
 const LS_CLOUD_ENABLED_KEY = 'feedmiao_cloud_sync_enabled_v1';
-const LS_LAST_SYNCED_UID_KEY = 'feedmiao_last_synced_uid_v1';
+// New Firebase project: previous cloud UID is not an account switch here. Keep prior marker and local data intact.
+const LS_LAST_SYNCED_UID_KEY = 'feedmiao_last_synced_uid_myfeedmiao_v1';
 
 function readLastSyncedUid(): string | null {
   if (typeof window === 'undefined') return null;
@@ -379,6 +378,7 @@ export function useCloudSync(
     if (code === 'auth/cancelled-popup-request' || raw.includes('cancelled-popup-request')) {
       return 'Un’altra finestra di accesso è già aperta. Chiudila e riprova.';
     }
+    if (code === 'auth/native-unavailable') return 'Accesso Google non disponibile. Riprova oppure usa email e password.';
     if (code === 'auth/popup-blocked' || raw.includes('popup-blocked')) {
       return 'Il browser ha bloccato la finestra di accesso Google. Consenti i popup e riprova.';
     }
@@ -1054,7 +1054,7 @@ export function useCloudSync(
     setInfoMessage(null);
     setStatus('connecting');
     try {
-      await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
+      await signInGoogleAccount();
     } catch (err) {
       const code =
         err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
@@ -1251,7 +1251,7 @@ export function useCloudSync(
           const cred = EmailAuthProvider.credential(current.email, trimmedPassword);
           await reauthenticateWithCredential(current, cred);
         } else if (hasGoogle) {
-          await reauthenticateWithPopup(current, googleProvider, browserPopupRedirectResolver);
+          await reauthenticateGoogleAccount(current);
         } else if (hasPassword) {
           setErrorMessage('Inserisci la tua password attuale per confermare l’eliminazione.');
           setStatus(current.emailVerified ? 'synced' : 'unverified_email');

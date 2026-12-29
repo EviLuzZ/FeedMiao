@@ -23,48 +23,25 @@ test('channel defaults to Stable and preferences are local; beta.N ordering is n
   assert.equal(compareReleaseVersions('2.8.9','2.9.0-beta.1'),-1);
   assert.equal(isBetaVersion('2.9.0-beta.0'),false);
 });
-test('Stable never sees beta, and Beta discovers newest eligible package ignoring drafts and Windows',async()=>{
-  await withEnv('2.8.0',async ({set,requests})=>{
-    set(response(release('2.8.1')));
-    const stable=await checkGitHubUpdate(repo);
-    assert.equal(stable.channel,'stable');assert.equal(stable.release.version,'2.8.1');
-    assert.equal(saveUpdateChannel('beta'),true);
-    assert.equal(getCachedUpdateCheck(repo),null);
-    set(response([release('2.9.0-beta.10'),release('2.9.0-beta.2'),release('2.9.0-beta.11',{draft:true}),release('3.0.0-beta.1',{assets:[asset('3.0.0-beta.1','exe')]}),release('9.0.0-beta.1',{prerelease:false}),release('8.0.0',{prerelease:true}),release('2.8.1')]));
-    const beta=await checkGitHubUpdate(repo);
-    assert.equal(beta.release.version,'2.9.0-beta.10');assert.equal(beta.status,'update-available');assert.equal(beta.channel,'beta');
-    assert.match(requests.at(-1),/releases\?per_page=30$/);
-    saveUpdateChannel('stable');
-    assert.equal(getCachedUpdateCheck(repo).release.version,'2.8.1');
-    saveUpdateChannel('beta');
-    assert.equal(getCachedUpdateCheck(repo).release.version,'2.9.0-beta.10');
+test('legacy Beta preference cannot opt into prereleases; official updates only',async()=>{
+  await withEnv('2.8.0',async ({set,requests,storage})=>{
+    storage.set('feedmiao-update-channel-v1','beta');assert.equal(getUpdateChannel(),'stable');
+    assert.equal(saveUpdateChannel('beta'),false);
+    set(response(release('2.9.0-beta.1')),response([release('2.9.0-beta.1'),release('2.8.2')]));
+    const current=await checkGitHubUpdate(repo);assert.equal(current.release.version,'2.8.2');assert.equal(current.channel,'stable');
+    await assert.rejects(checkGitHubUpdate(repo,undefined,'beta'),/non è più disponibile/);
+    assert.equal(getCachedUpdateCheck(repo).release.version,'2.8.2');
   });
 });
-test('return to Stable must wait for compatible final, no downgrade offered',async()=>{
+test('legacy beta installations can upgrade to compatible stable',async()=>{
   await withEnv('2.9.0-beta.4',async ({set})=>{
-    set(response(release('2.8.1')));
-    assert.equal((await checkGitHubUpdate(repo)).status,'awaiting-stable');
-    set(response(release('2.9.0')));
-    assert.equal((await checkGitHubUpdate(repo)).status,'update-available');
-    saveUpdateChannel('beta');
-    set(response([release('2.9.0'),release('2.9.0-beta.5')]));
-    assert.equal((await checkGitHubUpdate(repo)).release.version,'2.9.0');
+    set(response(release('2.8.1')));assert.equal((await checkGitHubUpdate(repo)).status,'awaiting-stable');
+    set(response(release('2.9.0')));assert.equal((await checkGitHubUpdate(repo)).status,'update-available');
   });
 });
-test('Beta APK validation permits only exact trusted paths when opted in',async()=>{
-  const beta=asset('2.9.0-beta.1');
-  assert.equal(isStableGitHubApkUrl(beta.browser_download_url),false);
-  assert.equal(isChannelGitHubApkUrl(beta.browser_download_url,'beta',repo,'v2.9.0-beta.1',beta.name),true);
-  for(const url of [beta.browser_download_url+'?x=1',beta.browser_download_url.replace('github.com','evil.example'),beta.browser_download_url.replace('beta.1','beta.0'),beta.browser_download_url.replace('releases/download','blob')])assert.equal(isChannelGitHubApkUrl(url,'beta'),false);
-  await withEnv('2.8.0',async()=>{
-    let called=0;
-    window.SfogliaNative.downloadAndInstallApk=(id)=>{called++;window.__sfogliaUpdateCallback(id,JSON.stringify({ok:true,launched:true}));};
-    assert.equal((await downloadAndInstallNativeApk(beta.browser_download_url,beta.name)).ok,false);
-    assert.equal(called,0);
-    saveUpdateChannel('beta');
-    assert.equal((await downloadAndInstallNativeApk(beta.browser_download_url,beta.name)).ok,true);
-    assert.equal(called,1);
-  });
+test('beta APK is rejected even with legacy channel value',async()=>{
+  const beta=asset('2.9.0-beta.1');assert.equal(isStableGitHubApkUrl(beta.browser_download_url),false);assert.equal(isChannelGitHubApkUrl(beta.browser_download_url,'beta'),false);
+  await withEnv('2.8.0',async()=>{let called=0;window.SfogliaNative.downloadAndInstallApk=()=>{called++;};assert.equal((await downloadAndInstallNativeApk(beta.browser_download_url,beta.name)).ok,false);assert.equal(called,0);});
 });
 test('email draft only opens on request, recipient fixed, metadata allowlisted, report forwarded exactly',async()=>{
   await withEnv('2.8.0',async()=>{

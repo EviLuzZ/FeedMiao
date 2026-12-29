@@ -12,7 +12,7 @@ import {
   Loader2,
   RefreshCw,
   RotateCcw,
-  Mail,
+  Send,
   Trash2,
 } from 'lucide-react';
 import {
@@ -23,7 +23,8 @@ import {
   updateCloudBugReportStatus,
   type CloudBugReport,
 } from '../lib/bugReportsCloud';
-import { buildBugReportDraft, copyToClipboard, FEEDBACK_EMAIL, openFeedbackDraft } from '../lib/testerFeedback';
+import { buildBugReportDraft, copyToClipboard } from '../lib/testerFeedback';
+import {sendContribution} from '../lib/contributionReports';
 import {
   BUG_CATEGORIES,
   deleteBugReport,
@@ -64,6 +65,7 @@ export function BugReportView({
 
   const [category, setCategory] = useState<BugCategory>('Feed RSS');
   const [description, setDescription] = useState('');
+  const [sending,setSending]=useState(false);
   const [submitNotice, setSubmitNotice] = useState<{
     tone: 'ok' | 'warn';
     text: string;
@@ -118,17 +120,13 @@ export function BugReportView({
     }, 2000);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = description.trim();
-    if (!trimmed) return;
-    const draft = buildBugReportDraft(category, trimmed);
-    const saved = saveBugReport({ category, description: trimmed, draftText: draft.body });
-    setLastSavedReport(saved);
-    const result = openFeedbackDraft(draft, '', '');
-    setSubmitNotice(result === 'unavailable'
-      ? { tone: 'warn', text: 'Impossibile aprire la bozza email. Copia il report e invialo a ' + FEEDBACK_EMAIL + '.' }
-      : { tone: 'ok', text: 'Conferma l’invio nella tua app email. Nessun messaggio è stato inviato automaticamente.' });
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();const trimmed=description.trim();if(!trimmed||sending)return;
+    setSending(true);setSubmitNotice(null);
+    const draft=buildBugReportDraft(category,trimmed);
+    setLastSavedReport(saveBugReport({category,description:trimmed,draftText:draft.body}));
+    try{const id=await sendContribution('manualBug',{category,description:trimmed});setSubmitNotice({tone:'ok',text:'Segnalazione ricevuta. Riferimento: '+id});setDescription('');}
+    catch{setSubmitNotice({tone:'warn',text:'Invio non riuscito. Il report è salvato sul dispositivo. Riprova tra un minuto.'});}finally{setSending(false);}
   };
 
   const handleCopyText = async (key: string, text: string) => {
@@ -209,7 +207,7 @@ export function BugReportView({
           <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-4 space-y-3">
             <div className="flex items-center gap-2 text-xs text-pal-muted dark:text-pal-lilac/80">
               <Inbox className="w-4 h-4 text-pal-royal dark:text-pal-amethyst shrink-0" />
-              <span>Area amministratore · report ricevuti tramite le versioni precedenti</span>
+              <span>Area amministratore · report delle versioni precedenti</span>
             </div>
 
             <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-pal-mist/80 dark:bg-pal-dark-bg/75 border border-pal-lilac/65 dark:border-white/[0.08]">
@@ -397,7 +395,7 @@ export function BugReportView({
           onSubmit={handleSubmit}
           className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-4 space-y-4"
         >
-          <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac/85">Destinatario: <strong>{FEEDBACK_EMAIL}</strong>. Non serve un account FeedMiao.</p>
+          <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac/85">La segnalazione verrà inviata direttamente allo sviluppatore. Non serve un account FeedMiao.</p>
 
           {/* Category selector */}
           <div className="space-y-2">
@@ -450,9 +448,9 @@ export function BugReportView({
             />
           </div>
 
-          <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac/85">La bozza include versione, canale e, su Android, modello del dispositivo e versione del sistema. Puoi controllarli o modificarli prima dell’invio e aggiungere uno screenshot dalla tua app email. Non inserire password o altri dati sensibili.</p>
-          <button type="submit" disabled={!description.trim()} className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac disabled:opacity-45 text-white dark:text-pal-dark-bg text-sm font-semibold transition-colors">
-            <Mail className="w-4 h-4"/> Apri bozza email
+          <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac/85">Vengono inviati solo categoria, descrizione, versione e piattaforma. Non inserire password o altri dati sensibili.</p>
+          <button type="submit" disabled={!description.trim()||sending} className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac disabled:opacity-45 text-white dark:text-pal-dark-bg text-sm font-semibold transition-colors">
+            <Send className="w-4 h-4"/> {sending?'Invio…':'Invia segnalazione'}
           </button>
 
           {lastSavedReport && submitNotice && (

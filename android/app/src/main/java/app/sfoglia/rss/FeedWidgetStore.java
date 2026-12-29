@@ -329,16 +329,19 @@ public final class FeedWidgetStore {
         return "md";
     }
 
-    public static void saveTextSize(Context context, String sizeId) {
-        if (context == null) return;
+    public static boolean saveTextSize(Context context, String sizeId) {
+        if (context == null) return false;
         String safe = normalizeTextSize(sizeId);
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         WidgetConfig global = loadGlobalConfig(context);
         global.textSize = safe;
+        String config = global.toJson().toString();
+        if (safe.equals(prefs.getString(KEY_TEXT_SIZE, "")) && config.equals(prefs.getString(KEY_GLOBAL_CONFIG, ""))) return false;
         prefs.edit()
             .putString(KEY_TEXT_SIZE, safe)
-            .putString(KEY_GLOBAL_CONFIG, global.toJson().toString())
+            .putString(KEY_GLOBAL_CONFIG, config)
             .apply();
+        return true;
     }
 
     public static String loadTextSize(Context context) {
@@ -347,14 +350,17 @@ public final class FeedWidgetStore {
         return normalizeTextSize(prefs.getString(KEY_TEXT_SIZE, "md"));
     }
 
-    public static void saveGlobalConfig(Context context, String configJson) {
-        if (context == null || configJson == null) return;
+    public static boolean saveGlobalConfig(Context context, String configJson) {
+        if (context == null || configJson == null) return false;
         WidgetConfig parsed = WidgetConfig.fromJson(configJson, loadTextSize(context));
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String config = parsed.toJson().toString();
+        if (config.equals(prefs.getString(KEY_GLOBAL_CONFIG, "")) && parsed.textSize.equals(prefs.getString(KEY_TEXT_SIZE, ""))) return false;
         prefs.edit()
-            .putString(KEY_GLOBAL_CONFIG, parsed.toJson().toString())
+            .putString(KEY_GLOBAL_CONFIG, config)
             .putString(KEY_TEXT_SIZE, parsed.textSize)
             .apply();
+        return true;
     }
 
     public static WidgetConfig loadGlobalConfig(Context context) {
@@ -399,20 +405,25 @@ public final class FeedWidgetStore {
         prefs.edit().remove(KEY_WIDGET_CONFIG_PREFIX + appWidgetId).apply();
     }
 
-    public static void saveArticleStateFromWeb(
+    public static boolean saveArticleStateFromWeb(
         Context context,
         String readLinksJson,
         String savedLinksJson
     ) {
-        if (context == null) return;
+        if (context == null) return false;
         synchronized (STATE_LOCK) {
             SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             SharedPreferences.Editor editor = prefs.edit();
+            boolean changed = false;
             if (readLinksJson != null && !readLinksJson.trim().isEmpty()) {
                 Set<String> readSet = parseLinkSet(readLinksJson);
                 // Preserve any pending local widget read marks not yet drained by web
                 readSet.addAll(parseLinkSet(prefs.getString(KEY_PENDING_READ, "[]")));
-                editor.putString(KEY_READ_LINKS, serializeLinkSet(readSet));
+                String serialized = serializeLinkSet(readSet);
+                if (!serialized.equals(prefs.getString(KEY_READ_LINKS, "[]"))) {
+                    editor.putString(KEY_READ_LINKS, serialized);
+                    changed = true;
+                }
             }
             if (savedLinksJson != null && !savedLinksJson.trim().isEmpty()) {
                 Set<String> savedSet = parseLinkSet(savedLinksJson);
@@ -433,9 +444,14 @@ public final class FeedWidgetStore {
                 } catch (Exception ignored) {
                     // Ignore malformed pending saved JSON
                 }
-                editor.putString(KEY_SAVED_LINKS, serializeLinkSet(savedSet));
+                String serialized = serializeLinkSet(savedSet);
+                if (!serialized.equals(prefs.getString(KEY_SAVED_LINKS, "[]"))) {
+                    editor.putString(KEY_SAVED_LINKS, serialized);
+                    changed = true;
+                }
             }
-            editor.apply();
+            if (changed) editor.apply();
+            return changed;
         }
     }
 

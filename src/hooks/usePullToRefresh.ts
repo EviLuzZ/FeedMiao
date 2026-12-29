@@ -17,7 +17,7 @@ interface PullToRefreshState {
 
 function isInteractiveScrollTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
-  if (target.closest('input, textarea, select, [data-no-pull-refresh]')) {
+  if (target.closest('input, textarea, select, [role=dialog], [data-no-pull-refresh]')) {
     return true;
   }
   // Ignore gestures starting inside a scrollable horizontal container (e.g. category filter bar)
@@ -55,11 +55,14 @@ export function usePullToRefresh({
   const distanceRef = useRef(0);
   const lockedRef = useRef(false);
   const initiatedRefreshRef = useRef(false);
+  const releaseTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const frameRef=useRef<number|null>(null);
 
   // Release hold once the refresh finishes
   useEffect(() => {
     if (!isRefreshing && initiatedRefreshRef.current) {
       initiatedRefreshRef.current = false;
+      if(releaseTimerRef.current!==null){clearTimeout(releaseTimerRef.current);releaseTimerRef.current=null;}
       distanceRef.current = 0;
       setPullDistance(0);
       setIsPulling(false);
@@ -68,6 +71,7 @@ export function usePullToRefresh({
 
   useEffect(() => {
     if (!enabled || typeof window === 'undefined') {
+      initiatedRefreshRef.current=false;
       startYRef.current = null;
       startXRef.current = null;
       lockedRef.current = false;
@@ -77,7 +81,10 @@ export function usePullToRefresh({
       return;
     }
 
+    const cancelFrame=()=>{if(frameRef.current!==null){window.cancelAnimationFrame(frameRef.current);frameRef.current=null;}};
+    const updateDistance=(value:number)=>{distanceRef.current=value; if(frameRef.current===null)frameRef.current=window.requestAnimationFrame(()=>{frameRef.current=null;setPullDistance(distanceRef.current);});};
     const resetGesture = () => {
+      cancelFrame();
       startYRef.current = null;
       startXRef.current = null;
       lockedRef.current = false;
@@ -128,8 +135,7 @@ export function usePullToRefresh({
       }
 
       if (dy <= 0) {
-        distanceRef.current = 0;
-        setPullDistance(0);
+        updateDistance(0);
         return;
       }
 
@@ -138,12 +144,12 @@ export function usePullToRefresh({
       }
 
       const dampened = Math.min(maxPull, dy * 0.48);
-      distanceRef.current = dampened;
-      setPullDistance(dampened);
+      updateDistance(dampened);
     };
 
     const handleTouchEnd = () => {
       if (startYRef.current === null) return;
+      cancelFrame();
       const pulled = distanceRef.current;
       const wasLocked = lockedRef.current;
 
@@ -157,6 +163,9 @@ export function usePullToRefresh({
         distanceRef.current = 52;
         setPullDistance(52);
         onRefreshRef.current();
+        // A no-op/coalesced refresh may never flip isRefreshing. Do not leave a stuck indicator.
+        if(releaseTimerRef.current!==null)clearTimeout(releaseTimerRef.current);
+        releaseTimerRef.current=setTimeout(()=>{releaseTimerRef.current=null;if(!isRefreshingRef.current){initiatedRefreshRef.current=false;distanceRef.current=0;setPullDistance(0);}},250);
       } else {
         distanceRef.current = 0;
         setPullDistance(0);
@@ -169,6 +178,8 @@ export function usePullToRefresh({
     window.addEventListener('touchcancel', resetGesture, { passive: true });
 
     return () => {
+      cancelFrame();
+      if(releaseTimerRef.current!==null){clearTimeout(releaseTimerRef.current);releaseTimerRef.current=null;}
       window.removeEventListener('touchstart', handleTouchStart);
       window.removeEventListener('touchmove', handleTouchMove);
       window.removeEventListener('touchend', handleTouchEnd);

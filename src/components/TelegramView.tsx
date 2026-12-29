@@ -1,3 +1,4 @@
+import { FollowedFilter } from './FollowedFilter';
 import { FollowedToolbar } from './FollowedToolbar';
 import { FollowedSearch } from './FollowedSearch';
 import { useEffect, useMemo, useState } from 'react';
@@ -643,7 +644,6 @@ export function TelegramView({
           ]}
         />
       </div>
-      {!showAppIcon && lastUpdated && <p className="text-xs text-pal-muted dark:text-pal-lilac">Aggiornato {formatRelativeTimeIt(lastUpdated)}</p>}
 
       {failedActiveChannels.length > 0 && (
         <SectionErrorBanner
@@ -665,72 +665,14 @@ export function TelegramView({
         />
       )}
 
-      {/* Section Tabs: Canali vs Risultati tag */}
-      <div
-        role="tablist"
-        aria-label="Sezioni Telegram"
-        className={`flex items-center overflow-x-auto no-scrollbar ${
-          minimal
-            ? 'gap-6 border-b border-black/[0.08] dark:border-white/[0.09]'
-            : 'gap-2 pb-0.5'
-        }`}
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={section === 'channels'}
-          onClick={() => setSection('channels')}
-          className={
-            minimal
-              ? `inline-flex items-center gap-1.5 pb-2.5 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                  section === 'channels'
-                    ? 'border-pal-royal text-pal-deep dark:border-pal-amethyst dark:text-pal-mist'
-                    : 'border-transparent text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
-                }`
-              : `inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                  section === 'channels'
-                    ? 'bg-pal-royal text-pal-mist border border-pal-royal dark:bg-pal-amethyst dark:text-pal-dark-bg dark:border-pal-amethyst'
-                    : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
-                }`
-          }
-        >
-          <List className="w-3.5 h-3.5" />
-          <span>Canali</span>
-          <span className="font-mono tabular-nums opacity-75">
-            {channels.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={section === 'tags'}
-          onClick={() => setSection('tags')}
-          className={
-            minimal
-              ? `inline-flex items-center gap-1.5 pb-2.5 -mb-px border-b-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                  section === 'tags'
-                    ? 'border-pal-royal text-pal-deep dark:border-pal-amethyst dark:text-pal-mist'
-                    : 'border-transparent text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist'
-                }`
-              : `inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                  section === 'tags'
-                    ? 'bg-pal-royal text-pal-mist border border-pal-royal dark:bg-pal-amethyst dark:text-pal-dark-bg dark:border-pal-amethyst'
-                    : 'bg-white dark:bg-pal-dark-card border border-pal-lilac/75 dark:border-pal-amethyst/25 text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40'
-                }`
-          }
-        >
-          <Tag className="w-3.5 h-3.5" />
-          <span>Risultati tag</span>
-          {tagMatchedEntries.length > 0 && (
-            <span className="font-mono tabular-nums opacity-75">
-              {tagMatchedEntries.length}
-            </span>
-          )}
-        </button>
+      {/* A single subtle section switch + compact filter for channel status. */}
+      <div role="group" aria-label="Sezioni Telegram" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-pal-lilac/20 dark:bg-pal-dark-card">
+        <button type="button" aria-pressed={section==='channels'} onClick={()=>setSection('channels')} className={`flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg text-xs font-semibold ${section==='channels'?'fm-nav-selected bg-pal-lilac/60 dark:bg-pal-amethyst/25 text-pal-royal dark:text-pal-mist':'text-pal-muted dark:text-pal-lilac'}`}><List className="w-4 h-4" aria-hidden="true"/>Canali</button>
+        <button type="button" aria-pressed={section==='tags'} onClick={()=>setSection('tags')} className={`flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg text-xs font-semibold ${section==='tags'?'fm-nav-selected bg-pal-lilac/60 dark:bg-pal-amethyst/25 text-pal-royal dark:text-pal-mist':'text-pal-muted dark:text-pal-lilac'}`}><Tag className="w-4 h-4" aria-hidden="true"/>Risultati tag{tagMatchedEntries.length>0&&<span className="tabular-nums">{tagMatchedEntries.length}</span>}</button>
       </div>
-
-      {section === 'channels' && <div className="grid grid-cols-4 gap-1.5">{([['all','Tutti'],['active','Attivi'],['paused','In pausa'],['error','Errori']] as const).map(([id,label]) => <button key={id} type="button" aria-pressed={channelFilter === id} onClick={() => setChannelFilter(id)} className={'min-h-[44px] rounded-xl text-xs font-semibold px-1 break-words ' + (channelFilter === id ? 'bg-pal-royal dark:bg-pal-amethyst text-pal-mist dark:text-pal-dark-bg' : 'bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist border border-pal-lilac/70')}>{label}</button>)}</div>}
+      {section==='channels'&&<FollowedFilter label="Filtra canali Telegram" value={channelFilter} onChange={setChannelFilter}
+        summary={`${channels.length} ${channels.length===1?'canale':'canali'}`}
+        options={[{id:'all',label:'Tutti i canali'},{id:'active',label:'Attivi'},{id:'paused',label:'In pausa'},{id:'error',label:'Errori'}] as const}/>}
       {section === 'channels' ? (
         loading && Object.keys(postsByChannel).length === 0 ? (
           <SectionLoadingState

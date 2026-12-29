@@ -98,7 +98,9 @@ test('Seguiti: ricerca compatta comune, nessun titolo duplicato e azioni conserv
       assert.doesNotMatch(html,/<input[^>]*type="search"/);
     }
     assert.match(rss,/Scopri siti/);
-    assert.match(rss,/0\/1 fonti verificate/);
+    assert.doesNotMatch(rss,/fonti verificate/);
+    assert.match(rss,/Stato fonti/);
+    assert.match(rss,/aria-label="Filtra i tuoi siti per categoria"/);
     assert.match(rss,/Altre azioni/);
     assert.doesNotMatch(amz,/Altre azioni/);
     for(const html of [rss,yt,amz,tg]) assert.equal((html.match(/data-followed-toolbar/g)||[]).length,1);
@@ -121,11 +123,14 @@ test('RSS: salute non verificata distinta dagli errori, refresh disabilitato dur
     ];
     const render=extra=>renderToStaticMarkup(React.createElement(SitesView,{inHub:true,feeds,feedStatuses:{},allCategories:['Notizie','Sport'],customCategories:[],onRetryAll:nop,onAddFeed:nop,onAddCustomCategory:nop,onRemoveCustomCategory:nop,onUpdateCategory:nop,onEditFeed:nop,onToggleFeed:nop,onRemoveFeed:nop,...extra}));
     const pending=render({});
-    assert.match(pending,/0\/2 fonti verificate/);
+    assert.doesNotMatch(pending,/fonti verificate/);
+    assert.match(pending,/Stato fonti/);
+    assert.match(render({inHub:false}),/0\/2 fonti verificate/);
     assert.match(pending,/Comprimi tutte/); // available even with fewer than nine sources
     assert.match(pending,/hidden="" role="group" aria-label="Altre azioni"/);
     const ok=render({feedStatuses:{a:{ok:true},b:{ok:true},p:{ok:false}}});
-    assert.match(ok,/2\/2 fonti verificate/);
+    assert.doesNotMatch(ok,/fonti verificate/);
+    assert.match(render({inHub:false,feedStatuses:{a:{ok:true},b:{ok:true},p:{ok:false}}}),/2\/2 fonti verificate/);
     assert.doesNotMatch(ok,/non ha risposto/);
     const failed=render({feedStatuses:{a:{ok:false,error:'HTTP 503'},b:{ok:true}}});
     assert.match(failed,/Fonte A» non ha risposto/);

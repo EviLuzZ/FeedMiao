@@ -74,6 +74,10 @@ export function DiagnosticsView({context,onBack}:{context:DiagnosticContext;onBa
       <Metric label="Primo contenuto WebView" value={formatDuration(report.rendering.firstContentfulPaintMs)} detail="Non equivale al tempo totale di avvio Android"/>
     </Group>
     <Group title="Servizi in background">
+      <Metric label="Cicli automatici in primo piano" value={report.counters.scheduledWork.news} detail="Eventi della sessione, non consumo batteria"/>
+      <Metric label="Controlli Amazon pianificati" value={report.counters.scheduledWork.amazon}/>
+      <Metric label="Riprese dopo riconnessione" value={report.counters.scheduledWork.reconnect}/>
+      <Metric label="Tentativi digest programmato" value={report.counters.scheduledWork.digest}/>
       <Metric label="Controllo ad app chiusa" value={report.refresh.backgroundEnabled===false?'Disattivo':!report.background.available?'Non disponibile':report.background.scheduled?'Pianificato':'Non pianificato'}/>
       <Metric label="Ultimo ciclo" value={report.background.available?bgLabels[report.background.status]:'Non disponibile'} detail={report.background.available?formatItalianDateTime(report.background.lastRunAt):undefined}/>
       {report.background.reason&&<Metric label="Motivo interruzione" value={report.background.reason==='foreground_resumed'?'App tornata in primo piano':report.background.reason==='process_ended'?'Processo terminato':report.background.reason.replace('android_stop','Stop Android')}/>}

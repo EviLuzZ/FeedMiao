@@ -47,6 +47,8 @@ import {
   type FullArticleContent,
 } from '../types/feed';
 import {useImageLoadingPolicy} from '../lib/performancePrefs';
+import { imageFailureCache } from '../lib/imageFailureCache';
+import { isNetworkOnline } from '../lib/networkAvailability';
 import { ArticleImage, SourceFavicon } from './ArticleImage';
 
 interface ReaderDrawerProps {
@@ -93,20 +95,25 @@ function InlineArticleImage({
   alt: string;
   caption?: string;
 }) {
-  const {autoLoad}=useImageLoadingPolicy();
+  const {autoLoad,network}=useImageLoadingPolicy();
   const [manual,setManual]=useState(false);
   const [failed, setFailed] = useState(false);
-  if (failed || !isSafeHttpUrl(src)) return null;
+  const failedOffline=useRef(false);
+  useEffect(()=>{setFailed(false);setManual(false);failedOffline.current=false;},[src]);
+  useEffect(()=>{if(network.online&&failedOffline.current){failedOffline.current=false;setFailed(false);}},[network.online]);
+  if (!isSafeHttpUrl(src) || (autoLoad&&!manual&&(failed||imageFailureCache.isBlocked(src)))) return null;
+  const retry=()=>{imageFailureCache.retry(src);setManual(true);setFailed(false);};
 
   return (
     <figure className="my-5 space-y-2">
-      {!autoLoad&&!manual?<button type="button" onClick={()=>setManual(true)} className="w-full min-h-[72px] rounded-xl bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-sm font-medium text-pal-royal dark:text-pal-amethyst">Carica immagine</button>:<img
+      {(!autoLoad&&!manual)||failed?<button type="button" onClick={retry} className="w-full min-h-[72px] rounded-xl bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-sm font-medium text-pal-royal dark:text-pal-amethyst">Carica immagine</button>:<img
         src={src}
         alt={alt}
-        loading="lazy"
+        loading={manual?'eager':'lazy'}
         decoding="async"
         referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
+        onLoad={()=>imageFailureCache.retry(src)}
+        onError={() => {const online=network.online&&isNetworkOnline();failedOffline.current=!online;imageFailureCache.failed(src,online);setFailed(true);}}
         className="w-full rounded-xl object-cover max-h-[420px] bg-pal-lilac/25 dark:bg-pal-deep"
       />}
       {caption && (

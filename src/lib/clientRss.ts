@@ -1,6 +1,8 @@
-import { assertNetworkOnline } from './networkAvailability';
-import {collectCoverCandidates,jsonLdCoverValues,selectAlternativeCover,MAX_COVER_CANDIDATES} from './coverRecovery';
-import { diagnosticFetch, measureNativeRequest, countForcedCacheBypass, countConditionalReuse } from './diagnosticCounters';
+import { assertNetworkOnline, isNetworkOnline } from './networkAvailability';
+import {collectCoverCandidates,jsonLdCoverValues,automaticCoverBudget,MAX_COVER_CANDIDATES} from './coverRecovery';
+import { CoverMetadataResolver, type CoverLookupResult } from './coverMetadata';
+import { imageFailureCache } from './imageFailureCache';
+import { diagnosticFetch, measureNativeRequest, countForcedCacheBypass, countConditionalReuse, recordCoverOutcome } from './diagnosticCounters';
 import {
   isSafeHttpUrl,
   parseFeedDateToIso,
@@ -90,7 +92,6 @@ const webBatchBackoff = new RequestBackoff();
 const nativeRequests = new SharedRequests<NativeText>(3, false, true);
 const batchRequests = new SharedRequests<BatchFeedResponse>(2, true, true);
 const articleRequests = new SharedRequests<FullArticleContent>(2, true, true);
-const ogRequests = new SharedRequests<string[]>(2, true, true);
 const localFeedCache = new ResourceCache<FeedCacheEntry>(40, 3 * 1024 * 1024);
 const localArticleCache = new ResourceCache<FullArticleContent>(24, 2 * 1024 * 1024);
 const LOCAL_CACHE_TTL_MS = 3 * 60 * 1000;
@@ -1694,38 +1695,35 @@ export async function shareArticle(
   }
 }
 
-const OG_IMAGE_CACHE_HIT_TTL_MS = 24 * 60 * 60 * 1000;
-const OG_IMAGE_CACHE_MISS_TTL_MS = 15 * 60 * 1000;
-const ogImageMemoryCache = new ResourceCache<string[]>(240,256*1024);
-function setOgCache(key:string,urls:string[],generation:number,transient=false) {
-  if (generation !== cacheGeneration) return;
-  ogImageMemoryCache.set(key,urls,transient?30_000:urls.length?OG_IMAGE_CACHE_HIT_TTL_MS:OG_IMAGE_CACHE_MISS_TTL_MS,128+2*(key.length+urls.reduce((sum,url)=>sum+url.length,0)));
-}
+const coverMetadata = new CoverMetadataResolver(automaticCoverBudget);
 /** Only temporary network data; never touches saved articles or offline archive. */
 export function clearTemporaryNetworkCaches() {
   cacheGeneration++;
   localFeedCache.clear();
   localArticleCache.clear();
-  ogImageMemoryCache.clear();
+  coverMetadata.clear();
+  imageFailureCache.clear();
 }
 /** Release disposable reader assets under OS memory pressure; keep feeds and saved content. */
 export function trimReaderCaches(){
   cacheGeneration++;
   localArticleCache.clear();
-  ogImageMemoryCache.clear();
+  coverMetadata.clear();
+  imageFailureCache.clear();
   localFeedCache.prune();
 }
 export function pruneTemporaryNetworkCaches() {
   localFeedCache.prune();
   localArticleCache.prune();
-  ogImageMemoryCache.prune();
+  coverMetadata.prune();
+  imageFailureCache.prune();
 }
 
 /** Bounded cache sizes are estimates, not actual process RAM. */
 export function getTemporaryNetworkCacheMetrics(){
   pruneTemporaryNetworkCaches();
   return {feeds:{entries:localFeedCache.size,estimatedBytes:localFeedCache.weight,...localFeedCache.metrics},articles:{entries:localArticleCache.size,estimatedBytes:localArticleCache.weight,...localArticleCache.metrics},
-    covers:{entries:ogImageMemoryCache.size,estimatedBytes:ogImageMemoryCache.weight,...ogImageMemoryCache.metrics}};
+    covers:coverMetadata.metrics,imageFailures:imageFailureCache.metrics};
 }
 
 function extractOgImagesFromHtml(html:string,finalUrl:string):string[] {
@@ -1747,34 +1745,21 @@ function extractOgImagesFromHtml(html:string,finalUrl:string):string[] {
   return collectCoverCandidates(raw,finalUrl);
 }
 
-export async function fetchArticleOgImage(articleUrl:string,signal?:AbortSignal,excluded:readonly string[]=[]):Promise<string> {
-  if(typeof window==='undefined'||!isSafeHttpUrl(articleUrl)||articleUrl.length>1000||signal?.aborted)return '';
+export async function fetchArticleOgImage(articleUrl:string,signal?:AbortSignal,excluded:readonly string[]=[],automatic=false):Promise<CoverLookupResult> {
+  if(typeof window==='undefined'||!isSafeHttpUrl(articleUrl)||articleUrl.length>1000||signal?.aborted)return {url:'',status:'deferred'};
   const key=articleUrl.trim();
-  const cached=ogImageMemoryCache.get(key);
-  const candidates=cached??await ogRequests.run(key,sharedSignal=>fetchArticleOgImagesUnshared(key,sharedSignal),signal);
-  return signal?.aborted?'':selectAlternativeCover(candidates,excluded);
-}
-async function fetchArticleOgImagesUnshared(key:string,signal:AbortSignal):Promise<string[]> {
-  const generation=cacheGeneration;
-  try {
-    let found:string[];
-    if(hasNativeAndroidFetcher()&&!API_BASE_URL){
-      const {text,finalUrl}=await nativeFetchText(key,HTML_ACCEPT,signal);
-      if(signal.aborted)return [];
-      found=extractOgImagesFromHtml(text,finalUrl);
-    }else{
-      const res=await diagnosticFetch(apiUrl(`/api/rss/og-image?url=${encodeURIComponent(key)}`),{signal});
-      if(!res.ok){
-        if(!signal.aborted)setOgCache(key,[],generation,true);
-        return [];
+  return coverMetadata.lookup({key,automatic,signal,online:isNetworkOnline,
+    allowed:url=>!excluded.includes(url)&&!imageFailureCache.isBlocked(url),
+    record:event=>recordCoverOutcome(key,event),
+    fetch:async(sharedSignal,refresh)=>{
+      if(hasNativeAndroidFetcher()&&!API_BASE_URL){
+        const {text,finalUrl}=await nativeFetchText(key,HTML_ACCEPT,sharedSignal);
+        return {urls:sharedSignal.aborted?[]:extractOgImagesFromHtml(text,finalUrl)};
       }
+      const res=await diagnosticFetch(apiUrl(`/api/rss/og-image?url=${encodeURIComponent(key)}${refresh?'&refresh=1':''}`),{signal:sharedSignal});
+      if(!res.ok)return {urls:[],transient:true};
       const data=await parseJsonOrThrow<{imageUrl?:string;imageCandidates?:unknown[]}>(res);
-      found=collectCoverCandidates((Array.isArray(data.imageCandidates)?data.imageCandidates.slice(0,MAX_COVER_CANDIDATES):[data.imageUrl]),key);
-    }
-    if(!signal.aborted)setOgCache(key,found,generation);
-    return found;
-  }catch{
-    if(!signal.aborted)setOgCache(key,[],generation,true);
-    return [];
-  }
+      return {urls:collectCoverCandidates((Array.isArray(data.imageCandidates)?data.imageCandidates.slice(0,MAX_COVER_CANDIDATES):[data.imageUrl]),key)};
+    },
+  });
 }

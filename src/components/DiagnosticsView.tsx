@@ -59,6 +59,15 @@ export function DiagnosticsView({context,onBack}:{context:DiagnosticContext;onBa
       <Metric label="Archivio offline" value={size(report.cache.offlineArchiveEstimateBytes)}/>
       <Metric label="Salvati e annotazioni" value={size(report.cache.savedEstimateBytes)}/>
     </Group>
+    <Group title="Immagini · sessione corrente">
+      <Metric label="Copertine caricate" value={report.counters.images.totals.loaded}/>
+      <Metric label="Metadati richiesti" value={report.counters.images.totals.metadataRequest} detail="Ricerche effettivamente avviate da FeedMiao (API o bridge)"/>
+      <Metric label="Metadati riutilizzati dalla cache" value={report.counters.images.totals.metadataCacheHit}/>
+      <Metric label="Ricerche condivise" value={report.counters.images.totals.metadataShared}/>
+      <Metric label="Tentativi immagine rinviati" value={report.counters.images.totals.imageCooldown} detail="Decisioni del client dopo un errore; non una stima del traffico"/>
+      <Metric label="Ricerche rinviate" value={report.counters.images.totals.budgetSkipped+report.counters.images.totals.offlineSkipped} detail="Limite di richieste automatiche o connessione assente"/>
+      <Metric label="Copertine recuperate" value={report.counters.images.totals.recovered}/>
+    </Group>
     <Group title="Fluidità e avvio">
       <Metric label="Frame Oggi (media)" value={formatDuration(report.rendering.todayScroll.meanFrameMs)} detail={report.rendering.todayScroll.sampledFrames+' frame campionati durante lo scroll'}/>
       <Metric label="Frame oltre 32 ms" value={report.rendering.todayScroll.slowFrames}/>

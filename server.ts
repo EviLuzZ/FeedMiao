@@ -1,5 +1,5 @@
 import { RequestBackoff, RequestFailure, BackoffError, annotateRetry, retryAtForError } from './src/lib/requestBackoff.ts';
-import { SharedRequests } from './src/lib/resourceBudget.ts';
+import { ResourceCache, SharedRequests } from './src/lib/resourceBudget.ts';
 import { AMAZON_PRICE_SELECTORS, AMAZON_SPLIT_PRICE_SELECTORS, parseAmazonOfferPrice, parseAmazonSplitPrice } from './src/lib/amazonOfferPrice.ts';
 import {collectCoverCandidates,jsonLdCoverValues} from './src/lib/coverRecovery.ts';
 import express from 'express';
@@ -211,7 +211,8 @@ const inFlightFeeds = new Map<string, Promise<FeedCacheEntry>>();
 const sourceRequests = new SharedRequests<{text:string;finalUrl:string;contentType:string}>(4,false);
 const sourceBackoff = new RequestBackoff();
 const feedParseBackoff = new RequestBackoff();
-const ogImageCache = new Map<string, { urls: string[]; fetchedAt: number }>();
+const ogImageCache = new ResourceCache<{urls:string[];fetchedAt:number}>(MAX_OG_CACHE_ENTRIES,512*1024);
+const ogImageRequests = new SharedRequests<string[]>(2,false);
 const articleCache = new Map<string, { data: ServerFullArticle; fetchedAt: number }>();
 
 interface ServerTelegramChannelResult {
@@ -2896,25 +2897,30 @@ async function startServer() {
     if (!rawUrl || rawUrl.length > 1000) {
       res.status(400).json({imageUrl:'',imageCandidates:[]});return;
     }
-    const cached=ogImageCache.get(rawUrl);
-    if(cached&&Date.now()-cached.fetchedAt<(cached.urls.length?OG_CACHE_TTL_MS:15*60*1000)){
+    // A deliberate retry may revalidate stale metadata, but never repeatedly bypass a fresh response.
+    const refresh=req.query.refresh==='1';
+    const cached=ogImageCache.get(rawUrl,entry=>!refresh||Date.now()-entry.fetchedAt<60_000);
+    if(cached){
       res.json({imageUrl:cached.urls[0]||'',imageCandidates:cached.urls});return;
     }
     try{
-      const {text,finalUrl}=await safeFetchText(rawUrl,'text/html,*/*;q=0.5');
-      const $=loadHtmlSafe(text.slice(0,140_000));
-      const raw:unknown[]=[];
-      const selectors=['meta[property="og:image:secure_url"]','meta[property="og:image"]','meta[property="og:image:url"]','meta[name="twitter:image"]','meta[property="twitter:image"]','meta[name="twitter:image:src"]','meta[itemprop="image"]'];
-      for(const selector of selectors)for(const el of $(selector).toArray().slice(0,6))raw.push($(el).attr('content'));
-      raw.push($('link[rel="image_src"]').attr('href'));
-      for(const el of $('script[type="application/ld+json"]').toArray().slice(0,12))raw.push(...jsonLdCoverValues($(el).text()));
-      for(const el of $('article img, main img, .entry-content img, .post-content img').toArray().slice(0,12)){
-        const img=$(el),w=Number(img.attr('width')||0),h=Number(img.attr('height')||0);
-        if((w>0&&w<60)||(h>0&&h<60))continue;
-        raw.push(img.attr('data-src'),img.attr('data-lazy-src'),img.attr('data-original'),pickBestServerSrcset(img.attr('data-srcset')||img.attr('srcset'),finalUrl),img.attr('src'));
-      }
-      const urls=collectCoverCandidates(raw,finalUrl);
-      setBoundedCache(ogImageCache,rawUrl,{urls,fetchedAt:Date.now()},MAX_OG_CACHE_ENTRIES,OG_CACHE_TTL_MS);
+      const urls=await ogImageRequests.run(rawUrl,async()=>{
+        const {text,finalUrl}=await safeFetchText(rawUrl,'text/html,*/*;q=0.5');
+        const $=loadHtmlSafe(text.slice(0,140_000));
+        const raw:unknown[]=[];
+        const selectors=['meta[property="og:image:secure_url"]','meta[property="og:image"]','meta[property="og:image:url"]','meta[name="twitter:image"]','meta[property="twitter:image"]','meta[name="twitter:image:src"]','meta[itemprop="image"]'];
+        for(const selector of selectors)for(const el of $(selector).toArray().slice(0,6))raw.push($(el).attr('content'));
+        raw.push($('link[rel="image_src"]').attr('href'));
+        for(const el of $('script[type="application/ld+json"]').toArray().slice(0,12))raw.push(...jsonLdCoverValues($(el).text()));
+        for(const el of $('article img, main img, .entry-content img, .post-content img').toArray().slice(0,12)){
+          const img=$(el),w=Number(img.attr('width')||0),h=Number(img.attr('height')||0);
+          if((w>0&&w<60)||(h>0&&h<60))continue;
+          raw.push(img.attr('data-src'),img.attr('data-lazy-src'),img.attr('data-original'),pickBestServerSrcset(img.attr('data-srcset')||img.attr('srcset'),finalUrl),img.attr('src'));
+        }
+        const urls=collectCoverCandidates(raw,finalUrl);
+        ogImageCache.set(rawUrl,{urls,fetchedAt:Date.now()},urls.length?OG_CACHE_TTL_MS:15*60_000,128+2*(rawUrl.length+urls.reduce((sum,url)=>sum+url.length,0)));
+        return urls;
+      });
       res.json({imageUrl:urls[0]||'',imageCandidates:urls});
     }catch{
       res.status(502).json({imageUrl:'',imageCandidates:[]});

@@ -58,3 +58,37 @@ test('replayed older Amazon readings do not duplicate price history or throw on 
     assert.doesNotThrow(()=>appendPricePoint(original,80,'manual',1e20));
   } finally {await server.close();}
 });
+
+test('unified RSS feed displays a site favicon or its fallback alongside the RSS badge only for RSS',async()=>{
+  const server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
+  try {
+    const {UnifiedFeedView}=await server.ssrLoadModule('/src/components/UnifiedFeedView.tsx');
+    const article=(kind,name)=>({id:kind,articleKey:kind,feedId:kind,title:'Article '+kind,
+      link:'https://example.com/'+kind,sourceName:name,sourceUrl:'https://example.com',
+      faviconUrl:'https://example.com/favicon.png',category:'News',author:'',publishedAt:'2026-12-29T10:00:00Z',
+      excerpt:'Text',paragraphs:['Text'],imageUrl:'',readMinutes:1});
+    const names={rss:'DDay.it',telegram:'Telegram Test',youtube:'YouTube Test'};
+    const clusters=Object.entries(names).map(([platform,name])=>({platform,primary:article(platform,name),related:[]}));
+    const no=()=>{};
+    const props={model:{clusters,unreadKeys:[]},visibleCount:3,onLoadMore:no,focusedIndex:-1,
+      availableCategories:['News'],selectedCategory:'Tutti',onSelectCategory:no,selectedSource:null,onClearSelectedSource:no,
+      unreadOnly:false,onToggleUnreadOnly:no,groupDuplicates:false,onToggleGroupDuplicates:no,platformFilter:'all',
+      onChangePlatformFilter:no,order:'recent',onChangeOrder:no,onHideArticle:no,savedKeySet:new Set(),readKeySet:new Set(),
+      loading:false,onRefresh:no,onOpenSearch:no,onOpenArticle:no,onToggleSave:no,onMarkAllRead:no,onToggleRead:no,
+      onArticleActions:no,hiddenCount:0,onRestoreHidden:no};
+    const cards=renderToStaticMarkup(React.createElement(UnifiedFeedView,props)).match(/<article\b[\s\S]*?<\/article>/g);
+    assert.equal(cards?.length,3);
+    assert.match(cards[0],/aria-label="RSS"/);
+    assert.match(cards[0],/lucide-rss/);
+    assert.match(cards[0],/DDay\.it/);
+    assert.match(cards[0],/favicon\.png|>D<\/span>/);
+    assert.doesNotMatch(cards[1],/aria-label="RSS"/);
+    assert.match(cards[1],/lucide-send/);
+    assert.doesNotMatch(cards[2],/aria-label="RSS"/);
+    assert.match(cards[2],/lucide-play/);
+    const missing={...props,model:{clusters:[{...clusters[0],primary:{...clusters[0].primary,faviconUrl:''}}],unreadKeys:[]}};
+    const missingHtml=renderToStaticMarkup(React.createElement(UnifiedFeedView,missing));
+    assert.match(missingHtml,/>D<\/span>/);
+    assert.match(missingHtml,/aria-label="RSS"/);
+  } finally {await server.close();}
+});

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useImageLoadingPolicy } from '../lib/performancePrefs';
 import { ArticleCover } from './ArticleCover';
+import { SourceFavicon } from './ArticleImage';
 import { WindowedGrid } from './WindowedGrid';
 import type {UnifiedFeedModel,UnifiedPlatformFilter} from '../lib/unifiedFeed';
 export type {UnifiedPlatformFilter} from '../lib/unifiedFeed';
@@ -258,8 +259,16 @@ export function UnifiedFeedView({
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0 mb-2">
-                  <span className="w-8 h-8 rounded-lg shrink-0 bg-pal-lilac/40 dark:bg-pal-dark-bg flex items-center justify-center"><PlatformBadgeIcon platform={platform} className="w-4 h-4"/></span>
-                  <div className="min-w-0 flex-1"><p className="text-xs font-semibold truncate">{primary.sourceName}</p><p className="text-[11px] text-pal-muted dark:text-pal-lilac">{formatRelativeTimeIt(primary.publishedAt)}</p></div>
+                  <span className="w-8 h-8 rounded-lg shrink-0 bg-pal-lilac/40 dark:bg-pal-dark-bg flex items-center justify-center">
+                    {platform==='rss' ? <SourceFavicon src={primary.faviconUrl} name={primary.sourceName} size="md"/> : <PlatformBadgeIcon platform={platform} className="w-4 h-4"/>}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1 min-w-0">
+                      {platform==='rss'&&<span role="img" aria-label="RSS" className="inline-flex shrink-0"><PlatformBadgeIcon platform="rss" className="w-3 h-3"/></span>}
+                      <p className="text-xs font-semibold truncate">{primary.sourceName}</p>
+                    </div>
+                    <p className="text-[11px] text-pal-muted dark:text-pal-lilac">{formatRelativeTimeIt(primary.publishedAt)}</p>
+                  </div>
                   {!isRead&&<span className="w-2 h-2 rounded-full bg-pal-amethyst shrink-0" aria-label="Non letto"/>}
                 </div>
                 <div className={isLarge?'flex flex-col gap-2':'flex items-center gap-3'}>

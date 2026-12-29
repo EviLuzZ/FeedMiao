@@ -80,3 +80,28 @@ test('web API rate limit is not converted into an empty success or repeated fall
     const second=await fetchBatchFeeds([feed],true);assert.equal(calls,1);assert.equal(second.feedStatuses[0].ok,false);
   }finally{globalThis.fetch=original;await server.close();}
 });
+
+test('foreground timer callbacks have no accidental receiver on source mutations or lifecycle changes',()=>{
+  let id=0,online=true,visible=true;
+  const timers=new Set();
+  function setTimer(_fn,_delay){
+    assert.equal(this,undefined,'native timer must not receive scheduler options as this');
+    timers.add(++id);return id;
+  }
+  function clearTimer(timer){
+    assert.equal(this,undefined,'native timer must not receive scheduler options as this');
+    assert.ok(timers.delete(timer),'must cancel a live timer exactly once');
+  }
+  const create=()=>createForegroundRefreshScheduler({intervalMs:60000,now:()=>0,lastAttempt:()=>0,
+    online:()=>online,visible:()=>visible,refresh(){},checkAmazon(){},setTimer,clearTimer});
+  let scheduler=create();scheduler.start();assert.equal(timers.size,1);
+  scheduler.stop();assert.equal(timers.size,0);
+  scheduler=create();scheduler.start();assert.equal(timers.size,1);
+  scheduler.stop();assert.equal(timers.size,0);
+  scheduler=create();scheduler.start();
+  visible=false;scheduler.visibility();assert.equal(timers.size,0);
+  visible=true;scheduler.visibility();assert.equal(timers.size,1);
+  online=false;scheduler.offline();assert.equal(timers.size,0);
+  online=true;scheduler.online();assert.equal(timers.size,1);
+  scheduler.stop();scheduler.stop();assert.equal(timers.size,0);
+});

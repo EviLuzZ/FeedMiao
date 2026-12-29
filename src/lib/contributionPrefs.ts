@@ -5,12 +5,15 @@ export const CONTRIBUTION_EVENT='feedmiao-contribution-changed';
 export const DEFAULT_CONTRIBUTION:ContributionPrefs={decided:false,crashes:false,weekly:false,wifiOnly:true};
 export function readContribution():ContributionPrefs {
   try {const d=JSON.parse(window.localStorage.getItem(KEY)||'null');
-    if(d?.decided===true)return {decided:true,crashes:d.crashes===true,weekly:d.weekly===true,wifiOnly:d.wifiOnly!==false};
+    if(d?.decided===true){
+      const reconfirm=d.weekly===true&&d.diagnosticScope!==3;
+      return {decided:!reconfirm,crashes:d.crashes===true,weekly:d.weekly===true&&!reconfirm,wifiOnly:d.wifiOnly!==false};
+    }
   }catch{/* No access to storage = no consent. */}
   return {...DEFAULT_CONTRIBUTION};
 }
 export async function saveContribution(next:ContributionPrefs):Promise<boolean>{
-  const prefs={decided:true,crashes:next.crashes===true,weekly:next.weekly===true,wifiOnly:next.wifiOnly!==false};
+  const prefs={diagnosticScope:3,decided:true,crashes:next.crashes===true,weekly:next.weekly===true,wifiOnly:next.wifiOnly!==false};
   const plugin=nativeServices();
   // Persist the disabled state first; failed native enable never opts in.
   try {

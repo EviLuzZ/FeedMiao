@@ -3024,7 +3024,6 @@ export default function App() {
             onChangePlatformFilter={(platform)=>{setUnifiedPlatformFilter(platform);setSelectedSourceId(null);}}
             order={feedOrder}
             onChangeOrder={setFeedOrder}
-            onHideArticle={hideArticle}
             savedKeySet={savedKeySet}
             readKeySet={readKeySet}
             loading={loadingFeeds && articles.length === 0}

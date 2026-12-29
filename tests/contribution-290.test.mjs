@@ -35,3 +35,16 @@ test('native OAuth uses credential manager with original ID and isolated builds 
 test('reports use separate anonymous session and atomic server-side rate gates; no public reads',()=>{
   const rules=read('firestore.rules'),client=read('src/lib/contributionReports.ts');assert.match(rules,/firebase.sign_in_provider == 'anonymous'/);assert.match(rules,/allow get, list: if isAdmin\(\)/);assert.match(rules,/duration.value\(7, 'd'\)/);assert.match(rules,/duration.value\(60, 's'\)/);assert.match(client,/initializeApp\(firebaseConfig,APP\)/);assert.match(client,/runTransaction/);assert.match(client,/if\(!allowed\(\)\)/);assert.doesNotMatch(client,/setDoc\(/);
 });
+
+test('existing weekly consent requires reconfirmation for the expanded report, existing crash consent is preserved',async()=>{
+  const storage=new Map([['feedmiao-contribution-v1',JSON.stringify({decided:true,crashes:true,weekly:true,wifiOnly:false})]]);
+  globalThis.window={localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},dispatchEvent:()=>true};
+  try{
+    assert.deepEqual(readContribution(),{decided:false,crashes:true,weekly:false,wifiOnly:false});
+    assert.equal(await saveContribution({decided:true,crashes:true,weekly:true,wifiOnly:false}),true);
+    assert.deepEqual(readContribution(),{decided:true,crashes:true,weekly:true,wifiOnly:false});
+    storage.set('feedmiao-contribution-v1',JSON.stringify({decided:true,crashes:false,weekly:false,wifiOnly:true}));
+    assert.equal(readContribution().decided,true);
+    assert.equal(readContribution().weekly,false);
+  }finally{delete globalThis.window;}
+});

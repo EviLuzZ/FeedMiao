@@ -6,7 +6,6 @@ import {
   ChevronUp,
   Layers,
   MoreHorizontal,
-  EyeOff,
   ImageOff,
   Folder,
   SlidersHorizontal,
@@ -54,7 +53,6 @@ interface UnifiedFeedViewProps {
   onChangePlatformFilter: (filter: UnifiedPlatformFilter) => void;
   order:FeedOrder;
   onChangeOrder:(order:FeedOrder)=>void;
-  onHideArticle:(article:Article)=>void;
   savedKeySet: Set<string>;
   readKeySet: Set<string>;
   loading: boolean;
@@ -108,7 +106,7 @@ export function UnifiedFeedView({
   onToggleGroupDuplicates,
   platformFilter,
   onChangePlatformFilter,
-  order,onChangeOrder,onHideArticle,
+  order,onChangeOrder,
   savedKeySet,
   readKeySet,
   loading,
@@ -242,7 +240,7 @@ export function UnifiedFeedView({
         <WindowedGrid items={visibleClusters} itemKey={item=>item.primary.articleKey}
           gridClassName={`grid grid-cols-1 lg:grid-cols-2 ${feedDensity==='compact'?'gap-2.5':'gap-3.5'}`}
           gapClassName={feedDensity==='compact'?'gap-2.5':'gap-3.5'}
-          estimatedRowHeight={feedDensity==='large'?350:feedDensity==='compact'?145:180} focusIndex={focusedIndex}
+          estimatedRowHeight={feedDensity==='large'?350:feedDensity==='compact'?108:138} focusIndex={focusedIndex}
           renderItem={({primary,platform,related},index)=>{
             const isSaved = savedKeySet.has(primary.articleKey);
             const isRead = readKeySet.has(primary.articleKey);
@@ -254,41 +252,41 @@ export function UnifiedFeedView({
               <SwipeArticleCard key={primary.articleKey} read={isRead} saved={isSaved} onToggleRead={() => onToggleRead(primary)} onToggleSave={() => onToggleSave(primary)} onLongPress={() => onArticleActions(primary)}>
               <article data-feed-index={index}
                 className={`${
-                  isCompact ? 'rounded-2xl p-2.5 sm:p-3' : 'rounded-3xl p-3.5 sm:p-4'
+                  isCompact ? 'rounded-2xl p-2.5 sm:p-3' : isLarge ? 'rounded-3xl p-3.5 sm:p-4' : 'rounded-2xl p-3 sm:p-3.5'
                 } bg-white dark:bg-pal-dark-card border border-black/[0.06] dark:border-white/[0.06] transition-colors hover:border-pal-amethyst/35 ${
                   (isRead ? 'opacity-78 ' : '')+(focusedIndex===index?' ring-2 ring-pal-amethyst':'')
                 }`}
               >
-                <div className="flex items-center gap-2 min-w-0 mb-2">
-                  <span className="w-8 h-8 rounded-lg shrink-0 bg-pal-lilac/40 dark:bg-pal-dark-bg flex items-center justify-center">
+                <div className="flex items-center gap-1 min-w-0 mb-1">
+                  <span className="w-7 h-7 rounded-lg shrink-0 bg-pal-lilac/40 dark:bg-pal-dark-bg flex items-center justify-center">
                     {platform==='rss' ? <SourceFavicon src={primary.faviconUrl} name={primary.sourceName} size="md"/> : <PlatformBadgeIcon platform={platform} className="w-4 h-4"/>}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold truncate">{primary.sourceName}</p>
-                    <p className="text-[11px] text-pal-muted dark:text-pal-lilac">{formatRelativeTimeIt(primary.publishedAt)}</p>
+                    <p className="text-xs font-semibold truncate" title={primary.sourceName}>{primary.sourceName}</p>
+                    <div className="flex gap-1 items-center text-[10px] leading-tight text-pal-muted dark:text-pal-lilac min-w-0">
+                      {!isRead&&<span className="w-1.5 h-1.5 rounded-full bg-pal-amethyst shrink-0" aria-label="Non letto"/>}
+                      {primary.category&&<><span className="truncate min-w-0" title={primary.category}>{primary.category}</span><span className="shrink-0" aria-hidden="true">·</span></>}
+                      <span className="shrink-0 whitespace-nowrap">{formatRelativeTimeIt(primary.publishedAt)}</span>
+                    </div>
                   </div>
-                  {!isRead&&<span className="w-2 h-2 rounded-full bg-pal-amethyst shrink-0" aria-label="Non letto"/>}
+                  <div className="flex items-center shrink-0 -mr-1" data-no-article-gesture>
+                    <button type="button" aria-label={isRead?'Segna come non letto':'Segna come letto'} aria-pressed={isRead} onClick={()=>onToggleRead(primary)} className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center ${isRead?'bg-pal-lilac/40 text-pal-royal dark:text-pal-amethyst':'text-pal-muted dark:text-pal-lilac'}`}><Check className="w-4 h-4"/></button>
+                    <button type="button" aria-label={isSaved?'Rimuovi dai salvati':'Salva articolo'} aria-pressed={isSaved} onClick={()=>onToggleSave(primary)} className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center ${isSaved?'text-pal-royal dark:text-pal-amethyst':'text-pal-muted dark:text-pal-lilac'}`}><Bookmark className={`w-[18px] h-[18px] ${isSaved?'fill-current':''}`}/></button>
+                    <button type="button" aria-label="Altre azioni articolo" onClick={()=>onArticleActions(primary)} className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-pal-muted dark:text-pal-lilac"><MoreHorizontal className="w-[18px] h-[18px]"/></button>
+                  </div>
                 </div>
-                <div className={isLarge?'flex flex-col gap-2':'flex items-center gap-3'}>
+                <div className={isLarge?'flex flex-col gap-2':'flex items-center gap-2.5'}>
                   <button type="button" onClick={()=>onOpenArticle(primary)} className="min-w-0 flex-1 text-left group focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst rounded-lg">
-                    <h2 className={`${isCompact?'text-[14px] line-clamp-2':isLarge?'text-[18px] line-clamp-3':'text-[16px] line-clamp-3'} font-semibold leading-snug break-words text-pal-deep dark:text-pal-mist group-hover:text-pal-royal dark:group-hover:text-pal-amethyst`}>{primary.title}</h2>
+                    <h2 className={`${isCompact?'text-[14px] line-clamp-2':isLarge?'text-[18px] line-clamp-3':'text-[15px] line-clamp-3'} font-semibold leading-snug break-words text-pal-deep dark:text-pal-mist group-hover:text-pal-royal dark:group-hover:text-pal-amethyst`}>{primary.title}</h2>
                     {isLarge&&primary.excerpt&&<p className="mt-1 text-sm leading-relaxed text-pal-muted dark:text-pal-lilac line-clamp-2">{primary.excerpt}</p>}
                   </button>
                   <ArticleCover key={primary.link} src={primary.imageUrl} link={primary.link} title={primary.title}
                     autoLoad={autoLoad} allowDiscovery={platform==='rss'} onOpen={()=>onOpenArticle(primary)} onResolved={url=>onImageResolved?.(primary.articleKey,url)}
-                    className={`shrink-0 overflow-hidden ${isLarge?'order-first w-full h-[184px] sm:h-[204px] rounded-2xl':isCompact?'w-[58px] h-[48px] rounded-lg':'w-[86px] sm:w-[112px] h-[70px] sm:h-[88px] rounded-xl'}`}
+                    className={`shrink-0 overflow-hidden ${isLarge?'order-first w-full h-[184px] sm:h-[204px] rounded-2xl':isCompact?'w-[58px] h-[48px] rounded-lg':'w-[84px] sm:w-[104px] h-[68px] sm:h-[84px] rounded-xl'}`}
                     fallback={platform==='rss'?<ImageOff aria-hidden="true" className="w-6 h-6 text-pal-muted dark:text-pal-lilac"/>:<PlatformBadgeIcon platform={platform} className="w-6 h-6"/>}
                     overlay={platform==='youtube'?<span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-black/20"><Play className="w-5 h-5 fill-current text-white"/></span>:undefined}/>
                 </div>
-                <div className="mt-1 flex flex-wrap items-center justify-between gap-x-1">
-                  <span className="min-w-0 text-[11px] truncate text-pal-muted dark:text-pal-lilac">{primary.category}</span>
-                  <div className="flex items-center shrink-0 ml-auto" data-no-article-gesture>
-                    <button type="button" aria-label={isRead?'Segna come non letto':'Segna come letto'} aria-pressed={isRead} onClick={()=>onToggleRead(primary)} className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center ${isRead?'bg-pal-lilac/40 text-pal-royal dark:text-pal-amethyst':'text-pal-muted dark:text-pal-lilac'}`}><Check className="w-4 h-4"/></button>
-                    <button type="button" aria-label={isSaved?'Rimuovi dai salvati':'Salva articolo'} aria-pressed={isSaved} onClick={()=>onToggleSave(primary)} className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center ${isSaved?'text-pal-royal dark:text-pal-amethyst':'text-pal-muted dark:text-pal-lilac'}`}><Bookmark className={`w-[18px] h-[18px] ${isSaved?'fill-current':''}`}/></button>
-                    <button type="button" aria-label="Nascondi articolo" onClick={()=>onHideArticle(primary)} className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-pal-muted dark:text-pal-lilac"><EyeOff className="w-[18px] h-[18px]"/></button>
-                    <button type="button" aria-label="Altre azioni articolo" onClick={()=>onArticleActions(primary)} className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-pal-muted dark:text-pal-lilac"><MoreHorizontal className="w-[18px] h-[18px]"/></button>
-                  </div>
-                </div>
+
 
                 {/* Expandable multi-source comparison */}
                 {related.length > 0 && (

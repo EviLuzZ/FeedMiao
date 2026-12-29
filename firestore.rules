@@ -538,13 +538,21 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/feedbackReports/$(data.lastReportId)).data.submittedAt == request.time;
     }
     function safeMetric(v) { return v == null || (v is number && v >= 0 && v <= 1000000000000); }
+    // Schema 3 preserves the same complete JSON as the diagnostic export.
+    // The string token allowlist rejects free text, URLs, arbitrary keys and identifiers.
+    // Size and anonymous rate gate apply; the old schema remains valid for older apps.
+    function validFullMetrics(m) {
+      return m.keys().hasOnly(['schema','reportJson']) && m.schema == 3
+        && m.reportJson is string && m.reportJson.size() <= 24000
+        && m.reportJson.matches('^\\{"schema":3,([0-9eE+.,:{}\\[\\] -]|true|false|null|"(offlineArchiveEstimateBytes|temporaryLocalEstimateBytes|nativeHeapAllocatedBytes|unmeasuredNativeWebCache|firstContentfulPaintMs|skipped_battery_saver|skipped_notifications|telegramEstimateBytes|notificationsAllowed|youtubeEstimateBytes|forcedCacheBypasses|recentRequestErrors|appProcessPssBytes|foreground_resumed|recordedErrorCount|savedEstimateBytes|backgroundEnabled|conditionalReuses|foregroundMinutes|javaHeapUsedBytes|miscEstimateBytes|price_unavailable|recentLocalErrors|metadataCacheHit|sessionStartedAt|successfulChecks|unverified_email|jsHeapUsedBytes|metadataRequest|skipped_network|source_cooldown|estimatedBytes|memoryEstimate|metadataShared|offlineSkipped|web-or-desktop|budgetSkipped|imageCooldown|imageFailures|lastSuccessAt|process_ended|sampledFrames|scheduledWork|updateChannel|backoffSkips|failedChecks|invalid_feed|interrupted|lastRssSync|meanFrameMs|sharedJoins|todayScroll|unavailable|androidApi|appVersion|background|capturedAt|connecting|connection|durationMs|httpStatus|lastSyncAt|powerSaver|restricted|signed_out|slowFrames|available|cancelled|lastRunAt|reconnect|recovered|rendering|scheduled|transport|articles|category|cellular|counters|ethernet|overflow|platform|telegram|android|backoff|blocked|entries|metered|missing|network|no_work|offline|partial|promise|refresh|running|runtime|samples|sources|started|syncing|timeout|totalMs|unknown|youtube|active|amazon|covers|digest|failed|images|loaded|lookup|memory|misses|native|online|reason|schema|source|stable|status|synced|totals|cache|cloud|count|drive|error|feeds|never|other|beta|hits|http|kind|last|mean|news|peak|slot|wifi|max|min|rss|at|ok|ui|[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}(-beta\\.[0-9]{1,6})?|android_stop(_[0-9]{1,3})?)")+\\}$');
+    }
     function validMetrics(m, kind) {
-      return m is map && (kind == 'manualBug' ? m.size() == 0 : (
+      return m is map && (kind == 'manualBug' ? m.size() == 0 : (validFullMetrics(m) || (
         m.keys().hasOnly(['schema','androidApi','rss','telegram','youtube','amazon','requests','failures','memoryPss','cacheBytes','errors','slowFrames','backgroundErrors','backgroundDuration'])
         && m.schema == 1 && safeMetric(m.androidApi) && safeMetric(m.rss) && safeMetric(m.telegram)
         && safeMetric(m.youtube) && safeMetric(m.amazon) && safeMetric(m.requests) && safeMetric(m.failures)
         && safeMetric(m.memoryPss) && safeMetric(m.cacheBytes) && safeMetric(m.errors) && safeMetric(m.slowFrames)
-        && safeMetric(m.backgroundErrors) && safeMetric(m.backgroundDuration)));
+        && safeMetric(m.backgroundErrors) && safeMetric(m.backgroundDuration))));
     }
     function matchesFeedbackGate(data) {
       let gateId = data.reporterUid + '_' + data.kind;

@@ -59,7 +59,7 @@ test('replayed older Amazon readings do not duplicate price history or throw on 
   } finally {await server.close();}
 });
 
-test('unified RSS feed displays a site favicon or its fallback alongside the RSS badge only for RSS',async()=>{
+test('unified RSS feed identifies its source by the site favicon or initial, without an RSS glyph in the card',async()=>{
   const server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
   try {
     const {UnifiedFeedView}=await server.ssrLoadModule('/src/components/UnifiedFeedView.tsx');
@@ -78,8 +78,7 @@ test('unified RSS feed displays a site favicon or its fallback alongside the RSS
       onArticleActions:no,hiddenCount:0,onRestoreHidden:no};
     const cards=renderToStaticMarkup(React.createElement(UnifiedFeedView,props)).match(/<article\b[\s\S]*?<\/article>/g);
     assert.equal(cards?.length,3);
-    assert.match(cards[0],/aria-label="RSS"/);
-    assert.match(cards[0],/lucide-rss/);
+    assert.doesNotMatch(cards[0],/aria-label="RSS"|lucide-rss/);
     assert.match(cards[0],/DDay\.it/);
     assert.match(cards[0],/favicon\.png|>D<\/span>/);
     assert.doesNotMatch(cards[1],/aria-label="RSS"/);
@@ -88,7 +87,13 @@ test('unified RSS feed displays a site favicon or its fallback alongside the RSS
     assert.match(cards[2],/lucide-play/);
     const missing={...props,model:{clusters:[{...clusters[0],primary:{...clusters[0].primary,faviconUrl:''}}],unreadKeys:[]}};
     const missingHtml=renderToStaticMarkup(React.createElement(UnifiedFeedView,missing));
-    assert.match(missingHtml,/>D<\/span>/);
-    assert.match(missingHtml,/aria-label="RSS"/);
+    const missingCard=missingHtml.match(/<article\b[\s\S]*?<\/article>/)?.[0];
+    assert.match(missingCard,/>D<\/span>/);
+    assert.doesNotMatch(missingCard,/aria-label="RSS"|lucide-rss/);
+    const noCover={...missing,model:{clusters:[{...clusters[0],primary:{...clusters[0].primary,link:'',imageUrl:''}}],unreadKeys:[]}};
+    const noCoverCard=renderToStaticMarkup(React.createElement(UnifiedFeedView,noCover)).match(/<article\b[\s\S]*?<\/article>/)?.[0];
+    assert.match(noCoverCard,/lucide-image-off/);
+    assert.doesNotMatch(noCoverCard,/aria-label="RSS"|lucide-rss/);
+    assert.match(missingHtml,/<button[^>]*>[^]*?lucide-rss/); // RSS filter remains available.
   } finally {await server.close();}
 });

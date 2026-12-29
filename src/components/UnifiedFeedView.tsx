@@ -7,6 +7,7 @@ import {
   Layers,
   MoreHorizontal,
   EyeOff,
+  ImageOff,
   Folder,
   SlidersHorizontal,
   Play,
@@ -263,10 +264,7 @@ export function UnifiedFeedView({
                     {platform==='rss' ? <SourceFavicon src={primary.faviconUrl} name={primary.sourceName} size="md"/> : <PlatformBadgeIcon platform={platform} className="w-4 h-4"/>}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1 min-w-0">
-                      {platform==='rss'&&<span role="img" aria-label="RSS" className="inline-flex shrink-0"><PlatformBadgeIcon platform="rss" className="w-3 h-3"/></span>}
-                      <p className="text-xs font-semibold truncate">{primary.sourceName}</p>
-                    </div>
+                    <p className="text-xs font-semibold truncate">{primary.sourceName}</p>
                     <p className="text-[11px] text-pal-muted dark:text-pal-lilac">{formatRelativeTimeIt(primary.publishedAt)}</p>
                   </div>
                   {!isRead&&<span className="w-2 h-2 rounded-full bg-pal-amethyst shrink-0" aria-label="Non letto"/>}
@@ -279,7 +277,7 @@ export function UnifiedFeedView({
                   <ArticleCover key={primary.link} src={primary.imageUrl} link={primary.link} title={primary.title}
                     autoLoad={autoLoad} allowDiscovery={platform==='rss'} onOpen={()=>onOpenArticle(primary)} onResolved={url=>onImageResolved?.(primary.articleKey,url)}
                     className={`shrink-0 overflow-hidden ${isLarge?'order-first w-full h-[184px] sm:h-[204px] rounded-2xl':isCompact?'w-[58px] h-[48px] rounded-lg':'w-[86px] sm:w-[112px] h-[70px] sm:h-[88px] rounded-xl'}`}
-                    fallback={<PlatformBadgeIcon platform={platform} className="w-6 h-6"/>}
+                    fallback={platform==='rss'?<ImageOff aria-hidden="true" className="w-6 h-6 text-pal-muted dark:text-pal-lilac"/>:<PlatformBadgeIcon platform={platform} className="w-6 h-6"/>}
                     overlay={platform==='youtube'?<span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-black/20"><Play className="w-5 h-5 fill-current text-white"/></span>:undefined}/>
                 </div>
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-x-1">

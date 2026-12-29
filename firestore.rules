@@ -99,6 +99,16 @@ service cloud.firestore {
         && data.notifBgEnabled is bool
         && data.notifBgIntervalMinutes is number && data.notifBgIntervalMinutes in [15, 30, 60]
         && data.notifBgWifiOnly is bool
+        && (!('personalPalettesJson' in data) || isStringBounded(data.personalPalettesJson, 1, 120000))
+        && (!('feedView' in data) || (
+          data.feedView is map
+          && data.feedView.keys().hasAll(['platform', 'category', 'unreadOnly', 'order'])
+          && data.feedView.keys().hasOnly(['platform', 'category', 'unreadOnly', 'order'])
+          && data.feedView.platform in ['all', 'rss', 'telegram', 'youtube']
+          && isStringBounded(data.feedView.category, 1, 100)
+          && data.feedView.unreadOnly is bool
+          && data.feedView.order in ['recent', 'unread', 'source']
+        ))
         && isBoundedStringList(data.notifTags, 30)
         && isBoundedStringList(data.notifTelegramGlobalTags, 30)
         && data.trackingEnabled is bool
@@ -272,7 +282,7 @@ service cloud.firestore {
                 'customCategories', 'dismissedSiteIds',
                 'notifEnabled', 'notifTelegramPush', 'notifAutoRefreshMinutes',
                 'notifBgEnabled', 'notifBgIntervalMinutes', 'notifBgWifiOnly',
-                'notifTags', 'notifTelegramGlobalTags', 'trackingEnabled', 'updatedAt'
+                'notifTags', 'notifTelegramGlobalTags', 'trackingEnabled', 'updatedAt', 'personalPalettesJson', 'feedView'
               ])
             )
             || (
@@ -300,7 +310,7 @@ service cloud.firestore {
                 'customCategories', 'dismissedSiteIds',
                 'notifEnabled', 'notifTelegramPush', 'notifAutoRefreshMinutes',
                 'notifBgEnabled', 'notifBgIntervalMinutes', 'notifBgWifiOnly',
-                'notifTags', 'notifTelegramGlobalTags', 'trackingEnabled', 'updatedAt'
+                'notifTags', 'notifTelegramGlobalTags', 'trackingEnabled', 'updatedAt', 'personalPalettesJson', 'feedView'
               ])
             )
             || (

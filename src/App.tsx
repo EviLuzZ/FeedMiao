@@ -1,3 +1,5 @@
+import {usePersonalPalettes,savePersonalPalettes} from './lib/customPalettes';
+import type {CloudPreferencesPayload} from './lib/cloudSync';
 import { isAmazonObservationCurrent, isAmazonRefreshTargetCurrent } from './lib/amazonRefreshGuard';
 import {loadFeedView,saveFeedView,orderFeedClusters,type FeedOrder} from './lib/feedViewPrefs';
 import { useAmazonProductsState } from './hooks/useAmazonProductsState';
@@ -414,8 +416,11 @@ export default function App() {
   const hasSeededKeysRef = useRef<boolean>(notifiedKeysRef.current.length > 0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const cloudPreferences = useMemo(
+  const personalPalettes = usePersonalPalettes();
+  const cloudPreferences = useMemo<CloudPreferencesPayload>(
     () => ({
+      personalPalettes,
+      feedView: {platform:unifiedPlatformFilter,category:selectedCategory,unreadOnly,order:feedOrder},
       theme: library.theme,
       designStyle: library.designStyle,
       colorPalette: library.colorPalette,
@@ -431,6 +436,7 @@ export default function App() {
       trackingEnabled: readingStats.trackingEnabled,
     }),
     [
+      personalPalettes, unifiedPlatformFilter, selectedCategory, unreadOnly, feedOrder,
       library.theme,
       library.designStyle,
       library.colorPalette,
@@ -459,7 +465,14 @@ export default function App() {
 
   const cloudSyncHandlers = useMemo(
     () => ({
-      applyPreferences: (prefs: typeof cloudPreferences) => {
+      applyPreferences: (prefs: CloudPreferencesPayload) => {
+        if(prefs.personalPalettes) savePersonalPalettes(prefs.personalPalettes);
+        if(prefs.feedView) {
+          setUnifiedPlatformFilter(prefs.feedView.platform);
+          setSelectedCategory(prefs.feedView.category);
+          setUnreadOnly(prefs.feedView.unreadOnly);
+          setFeedOrder(prefs.feedView.order);
+        }
         library.setTheme(prefs.theme);
         library.setDesignStyle(prefs.designStyle);
         library.setColorPalette(prefs.colorPalette);
@@ -472,8 +485,10 @@ export default function App() {
         syncNativeWidgetTextSize(prefs.widgetTextSize);
         library.replaceCustomCategories(prefs.customCategories);
         library.replaceDismissedSiteIds(prefs.dismissedSiteIds);
-        setNotificationSettings(prefs.notificationSettings);
-        writeNotificationSettings(prefs.notificationSettings);
+        // Battery-saver policy is device-local, not a cloud preference.
+        const nextNotifications={...prefs.notificationSettings,respectBatterySaver:readNotificationSettings().respectBatterySaver!==false};
+        setNotificationSettings(nextNotifications);
+        writeNotificationSettings(nextNotifications);
         readingStats.setTrackingEnabled(prefs.trackingEnabled);
       },
       applyFeeds: (feeds: FeedSource[]) => {
@@ -1432,7 +1447,7 @@ export default function App() {
         backgroundEnabled: notificationSettings.backgroundEnabled !== false,
         backgroundIntervalMinutes: bgInterval,
         backgroundWifiOnly: notificationSettings.backgroundWifiOnly === true,
-        respectBatterySaver: true,
+        respectBatterySaver: notificationSettings.respectBatterySaver !== false,
         tagsEnabled: notificationSettings.enabled,
         telegramPushEnabled: notificationSettings.telegramPushEnabled !== false,
         quietHoursEnabled: notificationSettings.quietHoursEnabled === true,

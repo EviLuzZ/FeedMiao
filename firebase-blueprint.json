@@ -128,6 +128,22 @@
         "notifBgWifiOnly": {
           "type": "boolean"
         },
+        "personalPalettesJson": {
+          "type": "string",
+          "maxLength": 120000,
+          "description": "Opzionale: palette personali validate dal client, inclusa selezione attiva; nessuna eliminazione locale per documenti legacy."
+        },
+        "feedView": {
+          "type": "object",
+          "properties": {
+            "platform": {"type": "string", "enum": ["all", "rss", "telegram", "youtube"]},
+            "category": {"type": "string", "minLength": 1, "maxLength": 100},
+            "unreadOnly": {"type": "boolean"},
+            "order": {"type": "string", "enum": ["recent", "unread", "source"]}
+          },
+          "required": ["platform", "category", "unreadOnly", "order"],
+          "additionalProperties": false
+        },
         "notifTags": {
           "type": "array",
           "description": "Massimo 30 tag notifiche feed."

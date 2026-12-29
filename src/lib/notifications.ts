@@ -10,6 +10,7 @@ export interface NotificationSettings {
   backgroundEnabled?: boolean;
   backgroundIntervalMinutes?: BackgroundIntervalMinutes;
   backgroundWifiOnly?: boolean;
+  respectBatterySaver?: boolean;
   tags: string[];
   telegramGlobalTags: string[];
   quietHoursEnabled?: boolean;
@@ -123,6 +124,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   backgroundEnabled: true,
   backgroundIntervalMinutes: 30,
   backgroundWifiOnly: false,
+  respectBatterySaver: true,
   tags: [],
   telegramGlobalTags: [],
   quietHoursEnabled: false,
@@ -257,6 +259,7 @@ export function readNotificationSettings(): NotificationSettings {
       backgroundEnabled: parsed.backgroundEnabled !== false,
       backgroundIntervalMinutes: bgInterval,
       backgroundWifiOnly: parsed.backgroundWifiOnly === true,
+      respectBatterySaver: parsed.respectBatterySaver !== false,
       tags,
       telegramGlobalTags,
       quietHoursEnabled: parsed.quietHoursEnabled === true,
@@ -292,6 +295,7 @@ export function writeNotificationSettings(settings: NotificationSettings): void 
           ? settings.backgroundIntervalMinutes
           : 30,
         backgroundWifiOnly: settings.backgroundWifiOnly === true,
+        respectBatterySaver: settings.respectBatterySaver !== false,
         tags: settings.tags.slice(0, MAX_TAGS),
         telegramGlobalTags: (settings.telegramGlobalTags ?? []).slice(0, MAX_TAGS),
         quietHoursEnabled: settings.quietHoursEnabled === true,
@@ -427,6 +431,7 @@ export function sanitizeNotificationSettingsInput(raw: unknown): NotificationSet
       typeof rec.backgroundEnabled === 'boolean' ? rec.backgroundEnabled : true,
     backgroundIntervalMinutes: bgInterval,
     backgroundWifiOnly: rec.backgroundWifiOnly === true,
+    respectBatterySaver: rec.respectBatterySaver !== false,
     tags,
     telegramGlobalTags,
     quietHoursEnabled: rec.quietHoursEnabled === true,

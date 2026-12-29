@@ -772,7 +772,7 @@
   --pal-dark-card:var(--fm-surface);
   --pal-dark-body:var(--fm-text);
   --pal-mist:var(--fm-text);
-  --pal-lilac:var(--fm-text);
+  --pal-lilac:var(--fm-muted);
 }
 :root.dark[data-personal-palette="true"][data-palette][data-design][data-amoled="true"] {
   --pal-dark-bg:#000000;

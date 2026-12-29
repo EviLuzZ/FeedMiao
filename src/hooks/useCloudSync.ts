@@ -1,3 +1,4 @@
+import {withLegacyPreferenceFallback,mergeFirstCloudPalettes,hasMigratedCloudPalettes,markCloudPalettesMigrated,encodeCloudPalettes} from '../lib/cloudPreferenceExtras';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   EmailAuthProvider,
@@ -343,6 +344,7 @@ export function useCloudSync(
   const tombstonesRef = useRef<CloudTombstones>(loadLocalTombstones(readLastSyncedUid()));
   const lastTombstonesSigRef = useRef('');
   const lastPrefsSigRef = useRef('');
+  const rejectedExtrasSigRef = useRef('');
   const lastFeedSigsRef = useRef<Map<string, string>>(new Map());
   const lastSavedSigsRef = useRef<Map<string, string>>(new Map());
   const lastTelegramSigsRef = useRef<Map<string, string>>(new Map());
@@ -449,10 +451,15 @@ export function useCloudSync(
 
     try {
       const prefsSerialized = JSON.stringify(serializePreferences(uid, current.preferences));
-      if (prefsSerialized !== lastPrefsSigRef.current) {
-        await writePreferencesToCloud(uid, current.preferences, prefsExistRemoteRef.current);
+      if (prefsSerialized !== lastPrefsSigRef.current && prefsSerialized !== rejectedExtrasSigRef.current) {
+        const extrasSynced = await writePreferencesToCloud(uid, current.preferences, prefsExistRemoteRef.current);
+        if (extrasSynced && current.preferences.personalPalettes) markCloudPalettesMigrated(uid);
+        const extrasWarning='Palette o vista Feed non sincronizzate: conservate in locale. Verifica le regole cloud o la dimensione delle palette.';
+        if (!extrasSynced) setInfoMessage(extrasWarning);
+        else setInfoMessage(previous=>previous===extrasWarning?null:previous);
         prefsExistRemoteRef.current = true;
-        lastPrefsSigRef.current = prefsSerialized;
+        rejectedExtrasSigRef.current = extrasSynced ? '' : prefsSerialized;
+        lastPrefsSigRef.current = extrasSynced ? prefsSerialized : JSON.stringify(serializePreferences(uid,current.preferences,false));
       }
 
       const feedMap = buildFeedMap(uid, current.feeds);
@@ -606,6 +613,7 @@ export function useCloudSync(
     let cancelled = false;
     let unsubSnapshots: (() => void) | null = null;
     readyToPushRef.current = false;
+    rejectedExtrasSigRef.current = '';
     setStatus('connecting');
     setErrorMessage(null);
 
@@ -667,7 +675,7 @@ export function useCloudSync(
           : local.amazonProducts;
         // On account switch, never inherit the previous account's preferences
         const localPreferencesForFallback = isAccountSwitch
-          ? (restoredTargetSnapshot?.preferences ?? createDefaultCloudPreferences())
+          ? ({...createDefaultCloudPreferences(), ...restoredTargetSnapshot?.preferences})
           : local.preferences;
 
         // Merge remote and this user's own deletion tombstones before merging collections
@@ -689,11 +697,21 @@ export function useCloudSync(
           lastTombstonesSigRef.current = '';
         }
 
+        const initialPreferences = remote.preferences
+          ? withLegacyPreferenceFallback(remote.preferences, localPreferencesForFallback)
+          : localPreferencesForFallback;
+        if(remote.preferences?.personalPalettes && localPreferencesForFallback.personalPalettes &&
+          (!hasMigratedCloudPalettes(uid)||encodeCloudPalettes(localPreferencesForFallback.personalPalettes)===undefined)) {
+          initialPreferences.personalPalettes=mergeFirstCloudPalettes(remote.preferences.personalPalettes,localPreferencesForFallback.personalPalettes);
+          if(JSON.stringify(initialPreferences.personalPalettes)===JSON.stringify(remote.preferences.personalPalettes))
+            markCloudPalettesMigrated(uid);
+        }
+
         // Record remote baseline signatures so initial push only sends local-only differences
         prefsExistRemoteRef.current = remote.preferences !== null;
         if (remote.preferences) {
           lastPrefsSigRef.current = JSON.stringify(serializePreferences(uid, remote.preferences));
-          handlersRef.current.applyPreferences(remote.preferences);
+          handlersRef.current.applyPreferences(initialPreferences);
         } else if (isAccountSwitch) {
           lastPrefsSigRef.current = '';
           handlersRef.current.applyPreferences(localPreferencesForFallback);
@@ -806,7 +824,7 @@ export function useCloudSync(
 
         // Push any local-only items / initial preferences / tombstones to Firestore
         localStateRef.current = {
-          preferences: remote.preferences ?? localPreferencesForFallback,
+          preferences: initialPreferences,
           feeds: mergedFeeds,
           savedArticles: mergedSaved,
           telegramChannels: mergedTg,
@@ -830,7 +848,11 @@ export function useCloudSync(
             prefsExistRemoteRef.current = true;
             if (sig === lastPrefsSigRef.current) return;
             lastPrefsSigRef.current = sig;
-            handlersRef.current.applyPreferences(prefs);
+            const localPalettes=localStateRef.current.preferences.personalPalettes;
+            // Do not replace a larger local collection with an older cloud copy
+            // while cloud size limits prevent uploading it.
+            handlersRef.current.applyPreferences(localPalettes && encodeCloudPalettes(localPalettes)===undefined
+              ? {...prefs,personalPalettes:undefined} : prefs);
             setLastSyncedAt(new Date().toISOString());
           },
           onTombstones: (incomingTombstones) => {
@@ -1202,6 +1224,7 @@ export function useCloudSync(
 
   const syncNow = useCallback(async () => {
     if (!uid || !emailVerified || !readyToPushRef.current) return;
+    rejectedExtrasSigRef.current = '';
     await pushChangesNow(uid);
   }, [uid, emailVerified, pushChangesNow]);
 

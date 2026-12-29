@@ -121,23 +121,31 @@ export function GlobalSearchDialog({ rss, telegram, saved, amazon, youtubeFeeds,
               const Icon = icons[result.kind];
               const isAmazon = result.kind === 'amazon';
               const isVideo = result.kind === 'youtube';
-              return <button key={result.key} type="button" onClick={() => {
-                if (result.kind === 'amazon') { onClose(); onOpenProduct(result.product.id); }
-                else if (result.kind === 'youtube') {
-                  const link = result.article.link;
-                  if (isSafeHttpUrl(link)) {
-                    if (window.FeedMiaoDesktop?.isDesktop) void window.FeedMiaoDesktop.openExternal(link);
-                    else window.open(link, '_blank', 'noopener,noreferrer');
-                  }
-                } else { onClose(); onOpenArticle(result.article); }
-              }} className="w-full flex items-center gap-3 p-3 rounded-xl border border-pal-lilac/70 dark:border-pal-amethyst/25 bg-white dark:bg-pal-dark-bg text-left hover:border-pal-amethyst focus-visible:outline-2 focus-visible:outline-pal-amethyst">
+              const className = "w-full flex items-center gap-3 p-3 rounded-xl border border-pal-lilac/70 dark:border-pal-amethyst/25 bg-white dark:bg-pal-dark-bg text-left hover:border-pal-amethyst focus-visible:outline-2 focus-visible:outline-pal-amethyst";
+              const content = <>
                 <Icon className="w-5 h-5 shrink-0 text-pal-royal dark:text-pal-lilac" />
                 <span className="flex-1 min-w-0">
                   <span className="block text-sm font-semibold line-clamp-2">{result.title}</span>
                   <span className="block text-xs text-pal-muted dark:text-pal-lilac truncate">{scopes.find((s) => s.id === result.kind)?.label} · {result.subtitle}{isAmazon ? ' · ' + formatAmazonPrice(result.product.currentPrice, result.product.currency) : ''}</span>
                 </span>
                 {isVideo && <ExternalLink className="w-4 h-4 shrink-0 text-pal-muted" />}
-              </button>;
+              </>;
+              if (result.kind === 'youtube') {
+                const link = result.article.link;
+                if (!isSafeHttpUrl(link)) return <div key={result.key} className={className} aria-disabled="true">{content}</div>;
+                return <a key={result.key} href={link} target="_blank" rel="noopener noreferrer" className={className}
+                  onClick={event => {
+                    if (window.FeedMiaoDesktop?.isDesktop) {
+                      event.preventDefault();
+                      void window.FeedMiaoDesktop.openExternal(link);
+                    }
+                  }}>{content}</a>;
+              }
+              return <button key={result.key} type="button" className={className} onClick={() => {
+                onClose();
+                if (result.kind === 'amazon') onOpenProduct(result.product.id);
+                else onOpenArticle(result.article);
+              }}>{content}</button>;
             })}
             {limit < results.length && <button type="button" onClick={() => setLimit((n) => n + 40)} className="w-full py-3 rounded-xl text-sm font-semibold text-pal-royal dark:text-pal-lilac">Mostra altri risultati</button>}
           </>}

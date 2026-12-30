@@ -1,4 +1,4 @@
-import {useMiaoWeather,WeatherSettings,WeatherInfo} from './MiaoWeather';
+import {useMiaoWeather,WeatherInfo} from './MiaoWeather';
 import {weatherMascot} from '../lib/miaoWeather';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowRight, BarChart3, Bookmark, ChevronRight, MoreHorizontal, Newspaper, Play, Rss, Search, Send, Settings, SlidersHorizontal, Tag } from 'lucide-react';
@@ -110,7 +110,6 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
   const v=prefs.visibleSections;
   const [now,setNow]=useState(()=>new Date());
   const weather=useMiaoWeather();
-  const [weatherOpen,setWeatherOpen]=useState(false);
   const [healthOpen,setHealthOpen]=useState(false);
   const mascot=weather.snapshot?weatherMascot(weather.snapshot.code,weather.snapshot.day,weather.snapshot.wind):null;
   const {autoLoad}=useImageLoadingPolicy();
@@ -205,13 +204,12 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
   };
   const headBtn='w-11 h-11 rounded-xl flex items-center justify-center text-pal-royal dark:text-pal-amethyst hover:bg-pal-lilac/25 dark:hover:bg-white/[0.06]';
   return <div className="space-y-1.5 pb-2">
-    <MainSectionHeader title="Oggi" leading={mascot?<button type="button" onClick={()=>setWeatherOpen(true)} aria-label="MiaoMeteo" className="w-11 h-11 shrink-0"><img src={'/miaometeo/'+mascot.id+'.webp'} alt="" className="w-full h-full rounded-full"/></button>:undefined} actions={<> <button type="button" onClick={p.onOpenSearch} aria-label="Cerca in FeedMiao" className={headBtn}><Search className="w-5 h-5"/></button><button type="button" onClick={p.onOpenReadingStats} aria-label="Statistiche di lettura" className={headBtn}><BarChart3 className="w-5 h-5"/></button><button type="button" onClick={p.onOpenSettings} aria-label="Impostazioni" className={headBtn}><Settings className="w-5 h-5"/></button> </>} />
+    <MainSectionHeader title="Oggi" leading={mascot?<span aria-label="MiaoMeteo" className="w-11 h-11 shrink-0"><img src={'/miaometeo/'+mascot.id+'.webp'} alt="" className="w-full h-full rounded-full"/></span>:undefined} actions={<> <button type="button" onClick={p.onOpenSearch} aria-label="Cerca in FeedMiao" className={headBtn}><Search className="w-5 h-5"/></button><button type="button" onClick={p.onOpenReadingStats} aria-label="Statistiche di lettura" className={headBtn}><BarChart3 className="w-5 h-5"/></button><button type="button" onClick={p.onOpenSettings} aria-label="Impostazioni" className={headBtn}><Settings className="w-5 h-5"/></button> </>} />
     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0 min-w-0" data-today-date-weather>
       <p className="text-xs text-pal-muted dark:text-pal-lilac shrink-0">{new Intl.DateTimeFormat('it-IT',{weekday:'short',day:'numeric',month:'short'}).format(now)}</p>
-      <WeatherInfo weather={weather} onOpen={()=>setWeatherOpen(true)}/>
+      <WeatherInfo weather={weather}/>
       {!v.highlights&&warning}<button type="button" onClick={p.onCustomize} aria-label="Personalizza Oggi" title="Personalizza Oggi" className="w-11 h-11 flex items-center justify-center rounded-xl text-pal-royal dark:text-pal-amethyst"><SlidersHorizontal className="w-5 h-5"/></button>
     </div>
-    {weatherOpen&&<WeatherSettings place={weather.place} onChoose={weather.choose} onClose={()=>setWeatherOpen(false)}/>}
     {!v.highlights&&warningDetails}
     <div className="grid grid-cols-2 gap-2 items-stretch">
       {prefs.sectionOrder.filter(id=>v[id]).map(id=><div key={id} data-module={id} className={`min-w-0 ${prefs.sizes[id]==='half'?'col-span-1':'col-span-2'}`} style={{contentVisibility:'auto',containIntrinsicSize:'auto 180px'}}>{renderSection(id)}</div>)}

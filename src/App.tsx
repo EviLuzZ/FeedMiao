@@ -365,6 +365,7 @@ export default function App() {
   const [selectedCategory, setSelectedCategory] = useState<string>(()=>loadFeedView().category);
   useEffect(()=>saveFeedView({platform:unifiedPlatformFilter,category:selectedCategory,unreadOnly,order:feedOrder}),[unifiedPlatformFilter,selectedCategory,unreadOnly,feedOrder]);
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
+  const [swipedReadKeys,setSwipedReadKeys]=useState<ReadonlySet<string>>(()=>new Set());
   const [visibleCount, setVisibleCount] = useState<number>(INFINITE_PAGE_SIZE);
 
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(
@@ -1525,12 +1526,17 @@ export default function App() {
     return Array.from(set);
   }, [enabledFeeds]);
 
+  const feedSources=useMemo(()=>[
+    ...enabledFeeds.map(f=>({id:f.id,name:f.name,category:f.category,platform:'rss' as const})),
+    ...enabledTelegramChannels.map(c=>({id:c.id,name:c.name,category:'Telegram',platform:'telegram' as const})),
+    ...youtubeFeeds.filter(f=>f.enabled).map(f=>({id:f.id,name:f.name,category:'YouTube',platform:'youtube' as const})),
+  ],[enabledFeeds,enabledTelegramChannels,youtubeFeeds]);
   // Clear stale filters if the user removes or pauses the currently filtered source/category
   useEffect(() => {
-    if (selectedSourceId && !enabledFeeds.some((f) => f.id === selectedSourceId)) {
+    if (selectedSourceId && !feedSources.some(f=>f.id===selectedSourceId&&f.platform===unifiedPlatformFilter)) {
       setSelectedSourceId(null);
     }
-  }, [enabledFeeds, selectedSourceId]);
+  }, [feedSources, selectedSourceId,unifiedPlatformFilter]);
 
   useEffect(() => {
     if (
@@ -1570,6 +1576,10 @@ export default function App() {
     setActiveView('readingStats');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
+
+  const openFilteredSource=useCallback((id:string,platform:'rss'|'telegram'|'youtube')=>{
+    setUnifiedPlatformFilter(platform);setSelectedCategory('Tutti');setSelectedSourceId(id);setUnreadOnly(false);setSwipedReadKeys(new Set());setActiveView('feed');window.scrollTo({top:0,behavior:'auto'});
+  },[]);
 
   const handleOpenFeedView = useCallback(() => {
 
@@ -1920,6 +1930,12 @@ export default function App() {
       return next;
     });
   }, []);
+
+  const handleFeedSwipeRead=useCallback((article:Article)=>{
+    if(!readKeySet.has(article.articleKey))setSwipedReadKeys(prev=>new Set([...prev,article.articleKey]));
+    else setSwipedReadKeys(prev=>{const next=new Set(prev);next.delete(article.articleKey);return next;});
+    handleToggleReadArticle(article);
+  },[readKeySet,handleToggleReadArticle]);
 
   const handleUpdateMutedKeywords = useCallback((next: string[]) => {
     setMutedKeywords(next);
@@ -2575,11 +2591,12 @@ export default function App() {
     return buildUnifiedFeed({rss:visibleRss,telegram:visibleTelegram,youtube:visibleYouTube},{
       platform:activeView==='feed'?unifiedPlatformFilter:'all',
       sourceId:activeView==='feed'?selectedSourceId:null,
+      dismissedReadKeys:activeView==='feed'?swipedReadKeys:undefined,
       category:activeView==='feed'?selectedCategory:'Tutti',
       unreadOnly:activeView==='feed'&&unreadOnly,
       groupDuplicates,showTelegram:true,showYouTube:true,
     },readFilter);
-  },[activeView,needsFeedModel,visibleRss,visibleTelegram,visibleYouTube,unifiedPlatformFilter,selectedSourceId,selectedCategory,unreadOnly,groupDuplicates,readFilter]);
+  },[activeView,needsFeedModel,visibleRss,visibleTelegram,visibleYouTube,unifiedPlatformFilter,selectedSourceId,selectedCategory,unreadOnly,groupDuplicates,readFilter,swipedReadKeys]);
   const feedModel=useMemo(()=>({...baseFeedModel,clusters:orderFeedClusters(baseFeedModel.clusters,feedOrder,readKeySet),unreadKeys:baseFeedModel.unreadKeys.filter(key=>!readKeySet.has(key))}),[baseFeedModel,readKeySet,feedOrder]);
   const filteredArticles=useMemo(()=>feedModel.clusters.map(c=>c.primary),[feedModel.clusters]);
   const relatedArticles=useMemo(()=>{
@@ -2593,6 +2610,7 @@ export default function App() {
   useEffect(() => {
     setVisibleCount(INFINITE_PAGE_SIZE);
     setFocusedArticleIndex(-1);
+    setSwipedReadKeys(prev=>prev.size?new Set():prev);
   }, [activeView, selectedCategory, selectedSourceId, unifiedPlatformFilter, unreadOnly, groupDuplicates, feedOrder]);
 
   // Web & Desktop keyboard shortcuts (j/k, Enter, s, m, o, u, r, /, ?)
@@ -2683,9 +2701,7 @@ export default function App() {
     handleToggleReadArticle,
   ]);
 
-  const selectedSourceObj = selectedSourceId
-    ? library.feeds.find((f) => f.id === selectedSourceId) || null
-    : null;
+  const selectedSourceObj=feedSources.find(f=>f.id===selectedSourceId&&f.platform===unifiedPlatformFilter)??null;
 
   // Proposed sites block: 2 cards at the bottom with dismiss-for-new-suggestion, undo & "Mostra altri" toggle
   const proposedSitesBlock = (recommendedProposals.length > 0 ||
@@ -3011,14 +3027,7 @@ export default function App() {
             onOpenArticle={handleOpenReader}
             onImageResolved={handleArticleImageResolved}
             onToggleSave={handleToggleSaveArticle}
-            onSelectSourceShortcut={(feedId) => {
-              setUnifiedPlatformFilter('rss');
-
-              setSelectedCategory('Tutti');
-              setSelectedSourceId(feedId);
-              setActiveView('feed');
-              window.scrollTo({ top: 0, behavior: 'auto' });
-            }}
+            onSelectSourceShortcut={feedId=>openFilteredSource(feedId,'rss')}
             onRetryFeeds={handleRefreshFeeds}
           />
         )}
@@ -3030,19 +3039,22 @@ export default function App() {
             onLoadMore={()=>setVisibleCount(n=>n+INFINITE_PAGE_SIZE)}
             focusedIndex={focusedArticleIndex}
             availableCategories={availableCategories}
+            sources={feedSources}
+            onSelectSource={(source)=>openFilteredSource(source.id,source.platform)}
             selectedCategory={selectedCategory}
             onSelectCategory={(cat) => {
               setSelectedCategory(cat);
               setSelectedSourceId(null);
+              if(cat!=='Tutti')setUnifiedPlatformFilter('rss');
             }}
             selectedSource={selectedSourceObj}
-            onClearSelectedSource={() => setSelectedSourceId(null)}
+            onClearSelectedSource={() => {setSelectedSourceId(null);setSelectedCategory('Tutti');setSwipedReadKeys(new Set());}}
             unreadOnly={unreadOnly}
             onToggleUnreadOnly={() => setUnreadOnly((prev) => !prev)}
             groupDuplicates={groupDuplicates}
             onToggleGroupDuplicates={() => handleToggleGroupDuplicates(!groupDuplicates)}
             platformFilter={unifiedPlatformFilter}
-            onChangePlatformFilter={(platform)=>{setUnifiedPlatformFilter(platform);setSelectedSourceId(null);}}
+            onChangePlatformFilter={(platform)=>{setUnifiedPlatformFilter(platform);setSelectedSourceId(null);setSelectedCategory('Tutti');}}
             order={feedOrder}
             onChangeOrder={setFeedOrder}
             savedKeySet={savedKeySet}
@@ -3057,6 +3069,8 @@ export default function App() {
             onToggleSave={handleToggleSaveArticle}
             onMarkAllRead={handleBulkMarkRead}
             onToggleRead={handleToggleReadArticle}
+            onSwipeRead={handleFeedSwipeRead}
+            swipedReadCount={swipedReadKeys.size} onRestoreSwipedRead={()=>{setSwipedReadKeys(new Set());setUnreadOnly(false);}}
             onArticleActions={setActionArticle}
             hiddenCount={hiddenArticleKeys.length}
             onRestoreHidden={() => restoreHidden()}
@@ -3081,6 +3095,7 @@ export default function App() {
               onOpenArticle={handleOpenReader}
               onImageResolved={handleArticleImageResolved}
               onToggleSave={handleToggleSaveArticle}
+              onArticleActions={setActionArticle}
             />
           </Suspense>
         )}
@@ -3127,6 +3142,7 @@ export default function App() {
                     onRemoveCustomCategory={library.removeCustomCategory}
                     onUpdateCategory={library.requestUpdateCategory}
                     onEditFeed={handleEditFeed}
+                    onOpenFeedArticles={feed=>openFilteredSource(feed.id,'rss')}
                     onToggleFeed={library.requestToggleFeed}
                     onRemoveFeed={library.requestRemoveFeed}
                     proposedSitesBlock={proposedSitesBlock}

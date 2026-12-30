@@ -1,3 +1,4 @@
+import {imageKey} from './readerImages';
 import {stripFeedUrlFragment,canonicalFeedEndpoint,withoutFeedFragment,tryFeedSlash,InvalidRssEndpoint} from './feedUrl';
 import { assertNetworkOnline, isNetworkOnline } from './networkAvailability';
 import {collectCoverCandidates,jsonLdCoverValues,automaticCoverBudget,MAX_COVER_CANDIDATES} from './coverRecovery';
@@ -1154,7 +1155,7 @@ export function extractFullArticleFromDom(html: string, finalUrl: string): FullA
   const blocks: ArticleBlock[] = [];
   const seenTexts = new Set<string>();
   const seenImages = new Set<string>();
-  if (leadImageUrl) seenImages.add(leadImageUrl);
+  if (leadImageUrl) seenImages.add(imageKey(leadImageUrl));
   const normalizedTitle = metaTitle.replace(/\s+/g, ' ').trim().toLowerCase();
 
   const walk = (container: Element) => {
@@ -1165,8 +1166,10 @@ export function extractFullArticleFromDom(html: string, finalUrl: string): FullA
       const ident=`${el.getAttribute('class')||''} ${el.getAttribute('id')||''}`.replace(/([a-z])([A-Z])/g,'$1-$2').replace(/_/g,'-');
       if(['div','section','article','span','figure','ul','ol'].includes(tag)){
         const prose=Array.from(el.querySelectorAll('p')).reduce((n,p)=>n+(p.textContent||'').trim().length,0);
-        const linkedCard=el.querySelector('a[href] img')&&el.querySelector('h2,h3,h4')&&prose<120;
-        if((CLIENT_NEGATIVE_NODE_RE.test(ident)&&prose<1200)||linkedCard)continue;
+        const linkedCard=el.querySelector('a[href] img')&&el.querySelector('h2,h3,h4')&&prose<160;
+        const promoTitle=el.querySelector('h2,h3,h4')?.textContent?.trim()||'';
+        const promoBlock=/^(ansa newsroom|video del giorno|foto del giorno|contenuti consigliati|notizie consigliate|da non perdere)(?:\s|[|:–-]|$)/i.test(promoTitle)&&prose<500;
+        if((CLIENT_NEGATIVE_NODE_RE.test(ident)&&prose<1200)||linkedCard||promoBlock)continue;
       }
 
       if (tag === 'h2' || tag === 'h3' || tag === 'h4') {
@@ -1228,8 +1231,8 @@ export function extractFullArticleFromDom(html: string, finalUrl: string): FullA
             continue;
           }
           const safeSrc = sanitizeHttpUrl(rawSrc, finalUrl);
-          if (safeSrc && isUsefulClientImage(safeSrc) && !seenImages.has(safeSrc)) {
-            seenImages.add(safeSrc);
+          if (safeSrc && isUsefulClientImage(safeSrc) && !seenImages.has(imageKey(safeSrc))) {
+            seenImages.add(imageKey(safeSrc));
             const alt = (imgEl.getAttribute('alt') || '').replace(/\s+/g, ' ').trim().slice(0, 200);
             const caption =
               tag === 'figure'
@@ -1259,8 +1262,8 @@ export function extractFullArticleFromDom(html: string, finalUrl: string): FullA
             nestedImg.getAttribute('data-lazy-src') ||
             '';
           const safeSrc = sanitizeHttpUrl(rawSrc, finalUrl);
-          if (safeSrc && isUsefulClientImage(safeSrc) && !seenImages.has(safeSrc)) {
-            seenImages.add(safeSrc);
+          if (safeSrc && isUsefulClientImage(safeSrc) && !seenImages.has(imageKey(safeSrc))) {
+            seenImages.add(imageKey(safeSrc));
             blocks.push({
               type: 'image',
               src: safeSrc,

@@ -14,6 +14,7 @@ import {
   Bell,
   Check,
   ChevronRight,
+  CloudSun,
   Circle,
   Database,
   Info,
@@ -78,6 +79,7 @@ import { SettingsReadingView } from './SettingsReadingView';
 import { GestureSettingsView } from './GestureSettingsView';
 import type { GesturePreferences } from '../lib/articleGestures';
 import { FeedPreferencesView } from './FeedPreferencesView';
+import {WeatherPreferencesPanel} from './MiaoWeather';
 import { SettingsWidgetView } from './SettingsWidgetView';
 
 interface SettingsViewProps {
@@ -459,6 +461,7 @@ export function SettingsView({
     </>
   );
 
+  if(subView==='weather')return <section className="max-w-2xl mx-auto space-y-3 pb-6"><MinimalSubHeader title="MiaoMeteo" onBack={handleBackFromChild}/><div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/50 p-4"><WeatherPreferencesPanel/></div></section>;
   if (subView === 'appearance') {
     type VisualThemeId = 'light' | 'dark' | 'amoled' | 'auto';
     const activeVisualTheme: VisualThemeId =
@@ -965,6 +968,7 @@ export function SettingsView({
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
               <SettingsMenuRow icon={<Palette className="w-5 h-5" strokeWidth={1.8}/>} title="Aspetto e lettura" subtitle="Temi, testo e gesture" onClick={() => navigateTo('appearance')}/>
               <SettingsMenuRow icon={<Bell className="w-5 h-5" strokeWidth={1.8}/>} title="Feed e notifiche" subtitle="Contenuti e avvisi" rightText={unreadNotifCount>0?String(unreadNotifCount):undefined} showDot={unreadNotifCount>0} onClick={() => navigateTo('newsMenu')}/>
+              <SettingsMenuRow icon={<CloudSun className="w-5 h-5" strokeWidth={1.8}/>} title="MiaoMeteo" subtitle="Località e meteo in Oggi" onClick={()=>navigateTo('weather')}/>
               <SettingsMenuRow icon={<LayoutGrid className="w-5 h-5" strokeWidth={1.8}/>} title="Configurazione guidata" subtitle="Personalizza FeedMiao" onClick={onOpenSetup}/>
               <SettingsMenuRow icon={<LayoutGrid className="w-5 h-5" strokeWidth={1.8}/>} title="Widget" subtitle="Schermata Home" onClick={() => navigateTo('widget')}/>
             </div>

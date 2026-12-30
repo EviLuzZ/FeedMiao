@@ -64,6 +64,7 @@ interface SitesViewProps {
   onAddCustomCategory: (name: string) => string | null;
   onRemoveCustomCategory: (name: string) => void;
   onUpdateCategory: (feed: FeedSource, nextCategory: string) => void;
+  onOpenFeedArticles?:(feed:FeedSource)=>void;
   onEditFeed: (original: FeedSource, edit: FeedEdit) => FeedEditResult;
   onToggleFeed: (feed: FeedSource) => void;
   onRemoveFeed: (feed: FeedSource) => void;
@@ -104,7 +105,7 @@ export function SitesView({
   onAddCustomCategory,
   onRemoveCustomCategory,
   onUpdateCategory,
-  onEditFeed,
+  onEditFeed,onOpenFeedArticles,
   onToggleFeed,
   onRemoveFeed,
   proposedSitesBlock,
@@ -860,12 +861,8 @@ export function SitesView({
                           <div className="flex items-center gap-2.5 pl-3.5 pr-2 py-2 min-h-[48px]">
                             <button
                               type="button"
-                              onClick={() =>
-                                setExpandedFeedId((prev) =>
-                                  prev === feed.id ? null : feed.id
-                                )
-                              }
-                              aria-expanded={isExpanded}
+                              onClick={()=>feed.enabled&&onOpenFeedArticles?onOpenFeedArticles(feed):setExpandedFeedId(prev=>prev===feed.id?null:feed.id)}
+                              aria-label={feed.enabled&&onOpenFeedArticles?'Articoli di '+feed.name:'Gestisci '+feed.name}
                               className="flex items-center gap-2.5 min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst rounded-lg"
                             >
                               <SourceFavicon

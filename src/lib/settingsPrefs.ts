@@ -16,6 +16,7 @@ export type SettingsSubViewId =
   | 'notifications'
   | 'performance'
   | 'widget'
+  | 'weather'
   | 'dataPrivacy'
   | 'stats'
   | 'about'
@@ -163,6 +164,7 @@ export interface SettingsSearchEntry {
 }
 
 export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
+  {id:'weather-config',title:'MiaoMeteo',categoryLabel:'Preferenze',description:'Città, posizione approssimativa e meteo in Oggi',target:'weather',keywords:['meteo','città','temperatura','posizione','località']},
   {
     id: 'appearance-theme',
     anchorId: 'appearance-theme',

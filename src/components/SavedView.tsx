@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Bookmark, FolderPlus, Plus, Trash2 } from 'lucide-react';
+import { Bookmark, FolderPlus, Plus, MoreHorizontal, ImageOff } from 'lucide-react';
 import type { AnnotationsMap } from '../lib/articleAnnotations';
 import { useImageLoadingPolicy } from '../lib/performancePrefs';
 import {
   formatRelativeTimeIt,
   type Article,
 } from '../types/feed';
+import {SourceFavicon} from './ArticleImage';
 import { ArticleCover } from './ArticleCover';
 import { WindowedGrid } from './WindowedGrid';
 import { MainSectionHeader } from './MainSectionHeader';
@@ -20,6 +21,7 @@ interface SavedViewProps {
   onOpenArticle: (article: Article) => void;
   onImageResolved?:(key:string,url:string)=>void;
   onToggleSave: (article: Article) => void;
+  onArticleActions?:(article:Article)=>void;
 }
 
 export function SavedView({
@@ -30,7 +32,7 @@ export function SavedView({
   onSelectCollection,
   onCreateCollection,
   onOpenArticle,onImageResolved,
-  onToggleSave,
+  onToggleSave,onArticleActions,
 }: SavedViewProps) {
   const {autoLoad}=useImageLoadingPolicy();
   const [newCollectionName, setNewCollectionName] = useState('');
@@ -125,33 +127,20 @@ export function SavedView({
           </p>
         </div>
       ) : (
-        <WindowedGrid items={visibleArticles} itemKey={a=>a.articleKey} gridClassName="grid grid-cols-1 lg:grid-cols-2 gap-3.5" estimatedRowHeight={116} renderItem={art=>{
+        <WindowedGrid items={visibleArticles} itemKey={a=>a.articleKey} gridClassName="grid grid-cols-1 lg:grid-cols-2 gap-2.5" estimatedRowHeight={116} renderItem={art=>{
             const colName = annotations[art.articleKey]?.collection;
             return (
-              <article
-                key={art.articleKey}
-                className="rounded-3xl bg-white dark:bg-[#1F1926] border border-black/[0.06] dark:border-white/[0.06] p-3.5 sm:p-4 flex items-start gap-3.5"
-              >
-                <ArticleCover key={art.link} src={art.imageUrl} link={art.link} title={art.title} autoLoad={autoLoad} allowDiscovery={!art.articleKey.startsWith('yt:')&&!art.feedId.startsWith('telegram:')&&!art.feedId.startsWith('tg_')} onOpen={()=>onOpenArticle(art)} onResolved={url=>onImageResolved?.(art.articleKey,url)} className="w-[96px] h-[72px] rounded-2xl shrink-0 overflow-hidden" fallback={<Bookmark className="w-5 h-5 text-pal-royal"/>}/>
-                <button type="button" onClick={()=>onOpenArticle(art)} className="min-w-0 flex-1 text-left group">
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-[15.5px] font-semibold leading-snug text-pal-deep dark:text-white line-clamp-2 group-hover:text-pal-royal dark:group-hover:text-[#D2B2F8] transition-colors">
-                      {art.title}
-                    </h2>
-                    <p className="mt-1.5 text-[12px] text-pal-muted dark:text-[#B9B0C7] truncate">
-                      {art.sourceName} · {formatRelativeTimeIt(art.publishedAt)}
-                      {colName ? ` · ${colName}` : ''}
-                    </p>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onToggleSave(art)}
-                  aria-label="Rimuovi dai salvati"
-                  className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl text-pal-muted hover:text-rose-600 dark:hover:text-rose-400 transition-colors shrink-0"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+              <article key={art.articleKey} className="rounded-2xl p-2.5 sm:p-3 bg-white dark:bg-pal-dark-card border border-black/[0.06] dark:border-white/[0.06]">
+                <div className="flex items-center gap-1 min-w-0 mb-0.5">
+                  <span className="w-7 h-7 rounded-lg shrink-0 bg-pal-lilac/40 dark:bg-pal-dark-bg flex items-center justify-center"><SourceFavicon src={art.faviconUrl} name={art.sourceName} size="md"/></span>
+                  <div className="min-w-0 flex-1"><p className="text-xs font-semibold truncate">{art.sourceName}</p><p className="text-[10px] leading-tight text-pal-muted dark:text-pal-lilac truncate">{[art.category,formatRelativeTimeIt(art.publishedAt),colName].filter(Boolean).join(' · ')}</p></div>
+                  <button type="button" aria-label="Rimuovi dai salvati" aria-pressed="true" onClick={()=>onToggleSave(art)} className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-pal-royal dark:text-pal-amethyst"><Bookmark className="w-[18px] h-[18px] fill-current"/></button>
+                  {onArticleActions&&<button type="button" aria-label="Altre azioni articolo" onClick={()=>onArticleActions(art)} className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-pal-muted dark:text-pal-lilac"><MoreHorizontal className="w-[18px] h-[18px]"/></button>}
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <button type="button" onClick={()=>onOpenArticle(art)} className="min-w-0 flex-1 text-left group"><h2 className="text-[15px] line-clamp-3 font-semibold leading-snug break-words text-pal-deep dark:text-pal-mist group-hover:text-pal-royal dark:group-hover:text-pal-amethyst">{art.title}</h2></button>
+                  <ArticleCover key={art.link} src={art.imageUrl} link={art.link} title={art.title} autoLoad={autoLoad} allowDiscovery={!art.articleKey.startsWith('yt:')&&!art.feedId.startsWith('telegram:')&&!art.feedId.startsWith('tg_')} onOpen={()=>onOpenArticle(art)} onResolved={url=>onImageResolved?.(art.articleKey,url)} className="w-[76px] sm:w-[96px] h-[60px] sm:h-[76px] rounded-xl shrink-0 overflow-hidden" fallback={<ImageOff className="w-6 h-6 text-pal-muted dark:text-pal-lilac"/>}/>
+                </div>
               </article>
             );
           }} />

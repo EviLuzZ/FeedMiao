@@ -1,4 +1,4 @@
-import {duplicatedLeadImageIndex} from '../lib/readerImages';
+import {duplicatedReaderImageIndexes} from '../lib/readerImages';
 import {readReaderPosition,saveReaderPosition} from '../lib/readerPosition';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -494,7 +494,7 @@ export function ReaderDrawer({
 
   const displayAuthor = article.author || fullContent?.author || '';
   const displayHeroImage = article.imageUrl || fullContent?.leadImageUrl || '';
-  const duplicateLeadIndex = duplicatedLeadImageIndex(renderedBlocks, displayHeroImage);
+  const duplicateImageIndexes = duplicatedReaderImageIndexes(renderedBlocks, displayHeroImage);
 
   const handleShare = async () => {
     if (!safeHref) return;
@@ -891,7 +891,7 @@ export function ReaderDrawer({
                   );
                 }
                 if (block.type === 'image') {
-                  if (idx === duplicateLeadIndex) return block.caption ? <p key={key} className="text-xs text-pal-muted dark:text-pal-lilac italic">{block.caption}</p> : null;
+                  if (duplicateImageIndexes.has(idx)) return block.caption ? <p key={key} className="text-xs text-pal-muted dark:text-pal-lilac italic">{block.caption}</p> : null;
                   return (
                     <InlineArticleImage
                       key={key}
@@ -990,9 +990,9 @@ export function ReaderDrawer({
             </div>
           )}
 
-          <div className="mt-8 pt-5 border-t border-pal-lilac/60 dark:border-pal-amethyst/20 flex flex-wrap items-center justify-between gap-4">
+          <div className="mt-8 pt-5 border-t border-pal-lilac/60 dark:border-pal-amethyst/20 flex flex-col gap-3">
             <span className="inline-flex items-center gap-1.5 text-xs text-pal-muted dark:text-pal-lilac">
-              <BookOpen className="w-3.5 h-3.5 text-pal-royal dark:text-pal-lilac" />
+              <BookOpen className="w-4 h-4 text-pal-royal dark:text-pal-lilac" />
               <span>
                 {isTelegramPost
                   ? 'Post Telegram'
@@ -1003,20 +1003,20 @@ export function ReaderDrawer({
               </span>
             </span>
             {(onToggleSave || safeHref) && (
-              <div className="flex flex-wrap items-center gap-2">
+              <div data-reader-footer-actions className="flex items-stretch overflow-hidden rounded-2xl border border-pal-lilac/60 dark:border-pal-amethyst/30 bg-white dark:bg-pal-dark-bg divide-x divide-pal-lilac/60 dark:divide-white/10">
                 {onToggleSave && (
                   <button
                     type="button"
                     onClick={() => onToggleSave(article)}
                     aria-pressed={isSaved}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold whitespace-nowrap transition-colors ${
+                    className={`flex flex-1 min-w-0 flex-col items-center justify-center gap-1 px-1 py-3 text-xs font-semibold text-center transition-colors ${
                       isSaved
                         ? 'bg-pal-royal border-pal-royal text-pal-mist dark:bg-pal-amethyst dark:border-pal-amethyst dark:text-pal-dark-bg'
                         : 'bg-white dark:bg-pal-dark-bg border-pal-lilac/80 dark:border-pal-amethyst/30 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-pal-royal dark:text-pal-lilac'
                     }`}
                   >
                     <Bookmark
-                      className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`}
+                      className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`}
                     />
                     <span>{isSaved ? 'Salvato' : 'Salva'}</span>
                   </button>
@@ -1026,12 +1026,12 @@ export function ReaderDrawer({
                     <button
                       type="button"
                       onClick={handleShare}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-xs font-semibold text-pal-royal dark:text-pal-lilac whitespace-nowrap transition-colors"
+                      className="flex flex-1 min-w-0 flex-col items-center justify-center gap-1 px-1 py-3 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-xs font-semibold text-center text-pal-royal dark:text-pal-lilac transition-colors"
                     >
                       {copied ? (
-                        <Check className="w-3.5 h-3.5" />
+                        <Check className="w-4 h-4" />
                       ) : (
-                        <Share2 className="w-3.5 h-3.5" />
+                        <Share2 className="w-4 h-4" />
                       )}
                       <span>{copied ? 'Link copiato' : 'Condividi'}</span>
                     </button>
@@ -1040,10 +1040,10 @@ export function ReaderDrawer({
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => onExternalRead?.(article)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-xs font-semibold text-pal-royal dark:text-pal-lilac whitespace-nowrap transition-colors"
+                      className="flex flex-1 min-w-0 flex-col items-center justify-center gap-1 px-1 py-3 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-xs font-semibold text-center text-pal-royal dark:text-pal-lilac transition-colors"
                     >
-                      <span>{isTelegramPost ? 'Apri su Telegram' : 'Apri fonte originale'}</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
+                      <ExternalLink className="w-4 h-4" />
+                      <span>{isTelegramPost ? 'Telegram' : 'Apri fonte'}</span>
                     </a>
                   </>
                 )}

@@ -10,7 +10,7 @@ export const EMPTY_FEED_MODEL:UnifiedFeedModel={clusters:[],unreadKeys:[]};
 
 export function buildUnifiedFeed(
   sources:Record<NewsPlatform,readonly Article[]>,
-  opts:{platform:UnifiedPlatformFilter; sourceId:string|null; category:string; unreadOnly:boolean; groupDuplicates:boolean; showTelegram:boolean; showYouTube:boolean},
+  opts:{platform:UnifiedPlatformFilter; sourceId:string|null; dismissedReadKeys?:ReadonlySet<string>; category:string; unreadOnly:boolean; groupDuplicates:boolean; showTelegram:boolean; showYouTube:boolean},
   readKeys:ReadonlySet<string>
 ):UnifiedFeedModel {
   const platform=(opts.platform==='telegram'&&!opts.showTelegram)||(opts.platform==='youtube'&&!opts.showYouTube)?'all':opts.platform;
@@ -20,6 +20,7 @@ export function buildUnifiedFeed(
     if ((kind==='telegram'&&!opts.showTelegram)||(kind==='youtube'&&!opts.showYouTube)) continue;
     for(const article of sources[kind]) {
       if(opts.sourceId&&article.feedId!==opts.sourceId)continue;
+      if(opts.dismissedReadKeys?.has(article.articleKey))continue;
       if(kind==='rss'&&opts.category!=='Tutti'&&article.category!==opts.category)continue;
       if(opts.unreadOnly&&readKeys.has(article.articleKey))continue;
       const key=article.link||article.articleKey;

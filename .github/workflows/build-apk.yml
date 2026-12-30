@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main, master, release/2.9.8]
+    branches: [main, master, release/2.9.9]
   workflow_dispatch:
     inputs:
       publish:

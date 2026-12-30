@@ -14,7 +14,6 @@ import {
   Rss,
   Search,
   Send,
-  X,
 } from 'lucide-react';
 import { useImageLoadingPolicy } from '../lib/performancePrefs';
 import { ArticleCover } from './ArticleCover';
@@ -28,13 +27,14 @@ import type {FeedOrder} from '../lib/feedViewPrefs';
 import {
   formatRelativeTimeIt,
   type Article,
-  type FeedSource,
+
 } from '../types/feed';
 import { MainSectionHeader } from './MainSectionHeader';
 import { SectionErrorBanner } from './SectionState';
 import type { MediaPlatform } from './TodayView';
 import { SwipeArticleCard } from './SwipeArticleCard';
 
+export type FeedSourceOption={id:string;name:string;category:string;platform:'rss'|'telegram'|'youtube'};
 interface UnifiedFeedViewProps {
   model:UnifiedFeedModel;
   visibleCount:number;
@@ -43,7 +43,9 @@ interface UnifiedFeedViewProps {
   availableCategories: readonly string[];
   selectedCategory: string;
   onSelectCategory: (cat: string) => void;
-  selectedSource: FeedSource | null;
+  selectedSource: FeedSourceOption | null;
+  sources:readonly FeedSourceOption[];
+  onSelectSource:(source:FeedSourceOption)=>void;
   onClearSelectedSource: () => void;
   unreadOnly: boolean;
   onToggleUnreadOnly: () => void;
@@ -65,6 +67,8 @@ interface UnifiedFeedViewProps {
   onToggleSave: (article: Article) => void;
   onMarkAllRead: (keys: string[]) => void;
   onToggleRead: (article: Article) => void;
+  onSwipeRead:(article:Article)=>void;
+  swipedReadCount:number;onRestoreSwipedRead:()=>void;
   onArticleActions: (article: Article) => void;
   hiddenCount: number;
   onRestoreHidden: () => void;
@@ -98,7 +102,7 @@ export function UnifiedFeedView({
   availableCategories,
   selectedCategory,
   onSelectCategory,
-  selectedSource,
+  selectedSource,sources,onSelectSource,
   onClearSelectedSource,
   unreadOnly,
   onToggleUnreadOnly,
@@ -116,7 +120,7 @@ export function UnifiedFeedView({
   onOpenSearch,
   onOpenArticle, onImageResolved,
   onToggleSave,
-  onMarkAllRead, onToggleRead, onArticleActions, hiddenCount, onRestoreHidden,
+  onMarkAllRead, onToggleRead, onSwipeRead, swipedReadCount,onRestoreSwipedRead,onArticleActions, hiddenCount, onRestoreHidden,
 }: UnifiedFeedViewProps) {
   const [expandedClusterKey, setExpandedClusterKey] = useState<string | null>(null);
   const [filtersOpen,setFiltersOpen]=useState(false);
@@ -194,34 +198,25 @@ export function UnifiedFeedView({
         <SectionErrorBanner message={errorMessage} onRetry={onRefresh} />
       )}
 
-      {/* Selected source filter notice */}
-      {selectedSource && (
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#E9DDFB]/70 dark:bg-[#D2B2F8]/15 text-[13px] font-medium text-[#28124D] dark:text-[#E5D3FB]">
-          <span className="truncate">Fonte: {selectedSource.name}</span>
-          <button
-            type="button"
-            onClick={onClearSelectedSource}
-            className="inline-flex items-center gap-1 text-xs font-semibold hover:underline whitespace-nowrap"
-          >
-            <X className="w-3.5 h-3.5" />
-            <span>Mostra tutte</span>
-          </button>
-        </div>
-      )}
-
       <div className="flex flex-wrap items-center gap-1">
-        {platformFilter !== 'telegram' && platformFilter !== 'youtube' && <label className="flex flex-1 min-w-[100px] max-w-full items-center gap-1.5 px-2.5 rounded-xl min-h-[44px] bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10">
+        <label className="flex flex-1 min-w-[100px] max-w-full items-center gap-1.5 px-2.5 rounded-xl min-h-[44px] bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10">
           <Folder className="w-4 h-4 shrink-0 text-pal-royal dark:text-pal-amethyst" aria-hidden="true"/>
-          <select aria-label="Categorie RSS" value={selectedCategory} onChange={e=>onSelectCategory(e.target.value)} className="w-full min-w-0 min-h-[44px] text-sm bg-transparent text-pal-deep dark:text-pal-mist">
-            {['Tutti',...availableCategories.filter(c=>c!=='Tutti')].map(cat=><option key={cat} value={cat}>{cat==='Tutti'?'Tutte le categorie':cat}</option>)}
+          <select aria-label="Categorie e fonti" value={selectedSource?'source:'+selectedSource.platform+':'+selectedSource.id:selectedCategory!=='Tutti'?'category:'+selectedCategory:'all'} onChange={e=>{
+            const value=e.target.value;
+            if(value==='all'){onClearSelectedSource();onSelectCategory('Tutti');return;}
+            if(value.startsWith('category:')){onSelectCategory(value.slice(9));return;}
+            const source=sources.find(f=>'source:'+f.platform+':'+f.id===value);if(source)onSelectSource(source);
+          }} className="w-full min-w-0 min-h-[44px] text-sm bg-transparent text-pal-deep dark:text-pal-mist">
+            <option value="all">{platformFilter==='all'||platformFilter==='rss'?'Tutte le categorie e fonti':'Tutti i canali'}</option>
+            {(platformFilter==='all'||platformFilter==='rss')&&availableCategories.filter(c=>c!=='Tutti').map(cat=><optgroup key={cat} label={cat}><option value={'category:'+cat}>Tutta la categoria · {cat}</option>{sources.filter(f=>f.platform==='rss'&&f.category===cat).map(f=><option key={f.id} value={'source:rss:'+f.id}>　{f.name}</option>)}</optgroup>)}
+            {(['telegram','youtube'] as const).filter(kind=>platformFilter==='all'||platformFilter===kind).map(kind=><optgroup key={kind} label={kind==='telegram'?'Telegram':'YouTube'}>{sources.filter(f=>f.platform===kind).map(f=><option key={f.id} value={'source:'+kind+':'+f.id}>　{f.name}</option>)}</optgroup>)}
           </select>
-        </label>}
-        <button type="button" onClick={onToggleUnreadOnly} aria-pressed={unreadOnly} className={`min-h-[44px] px-2 rounded-xl text-xs font-semibold whitespace-nowrap border ${unreadOnly?'bg-pal-lilac text-pal-deep border-transparent dark:bg-pal-amethyst dark:text-pal-dark-bg':'bg-white dark:bg-pal-dark-card border-pal-lilac/60 dark:border-white/10'}`}>Non letti</button>
+        </label>
         <button type="button" onClick={()=>setFiltersOpen(true)} aria-label="Filtri e visualizzazione" aria-expanded={filtersOpen} className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10 text-pal-royal dark:text-pal-amethyst"><SlidersHorizontal className="w-5 h-5"/></button>
         <span className="ml-auto text-xs text-pal-muted dark:text-pal-lilac whitespace-nowrap" aria-label={`${clusters.length} notizie`}>{clusters.length}</span>
         <button type="button" onClick={()=>setFiltersOpen(true)} className="min-h-[44px] flex items-center gap-1 text-xs whitespace-nowrap font-semibold text-pal-royal dark:text-pal-amethyst">{FEED_ORDER_LABELS[order]} <ChevronDown className="w-4 h-4"/></button>
       </div>
-      {filtersOpen&&<FeedFilterSheet order={order} onChangeOrder={onChangeOrder} density={feedDensity} groupDuplicates={groupDuplicates} onToggleGroupDuplicates={onToggleGroupDuplicates} unreadCount={unreadVisibleKeys.length} onMarkAllRead={()=>onMarkAllRead(unreadVisibleKeys)} hiddenCount={hiddenCount} onRestoreHidden={onRestoreHidden} onClose={()=>setFiltersOpen(false)}/>}
+      {filtersOpen&&<FeedFilterSheet unreadOnly={unreadOnly} onToggleUnreadOnly={onToggleUnreadOnly} swipedReadCount={swipedReadCount} onRestoreSwipedRead={onRestoreSwipedRead} order={order} onChangeOrder={onChangeOrder} density={feedDensity} groupDuplicates={groupDuplicates} onToggleGroupDuplicates={onToggleGroupDuplicates} unreadCount={unreadVisibleKeys.length} onMarkAllRead={()=>onMarkAllRead(unreadVisibleKeys)} hiddenCount={hiddenCount} onRestoreHidden={onRestoreHidden} onClose={()=>setFiltersOpen(false)}/>}
       {/* Feed Cards matching mockup */}
       {visibleClusters.length === 0 ? (
         <div className="rounded-3xl bg-white dark:bg-pal-dark-card border border-black/[0.06] dark:border-white/[0.06] p-8 text-center">
@@ -230,8 +225,8 @@ export function UnifiedFeedView({
           </p>
           <p className="mt-1.5 text-sm text-pal-muted dark:text-[#B9B0C7]">
             {unreadOnly
-              ? 'Hai letto tutto in questa vista. Disattiva «Solo non lette» per rivedere gli articoli recenti.'
-              : 'Aggiungi una fonte RSS, un canale Telegram o YouTube dalla scheda Seguiti.'}
+              ? 'Hai letto tutto in questa vista. Disattiva «Solo non letti» nei filtri per rivedere gli articoli recenti.'
+              : swipedReadCount?'Puoi rivedere le notizie segnate come lette dal menu dei filtri.':'Aggiungi una fonte RSS, un canale Telegram o YouTube dalla scheda Seguiti.'}
           </p>
         </div>
       ) : (
@@ -247,7 +242,7 @@ export function UnifiedFeedView({
             const isCompact = feedDensity === 'compact';
 
             return (
-              <SwipeArticleCard key={primary.articleKey} read={isRead} saved={isSaved} onToggleRead={() => onToggleRead(primary)} onToggleSave={() => onToggleSave(primary)} onLongPress={() => onArticleActions(primary)}>
+              <SwipeArticleCard key={primary.articleKey} read={isRead} saved={isSaved} onToggleRead={() => onSwipeRead(primary)} onToggleSave={() => onToggleSave(primary)} onLongPress={() => onArticleActions(primary)}>
               <article data-feed-index={index}
                 className={`${
                   isCompact ? 'rounded-2xl p-2 sm:p-2.5' : isLarge ? 'rounded-3xl p-3 sm:p-3.5' : 'rounded-2xl p-2.5 sm:p-3'

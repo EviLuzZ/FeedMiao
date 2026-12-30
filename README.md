@@ -31,6 +31,39 @@ FeedMiao riunisce in una sola app le notizie dei tuoi siti preferiti, i post dei
 | **☁️ Account facoltativo** | Accesso con email o Google e sincronizzazione dei dati supportati tra dispositivi. |
 | **📁 Backup** | Esporta e ripristina i dati in JSON e gestisci le fonti tramite OPML. |
 
+## MiaoAvatar — scegli il tuo micio 🐾
+
+18 piccoli gatti, 18 personalità diverse. Scegli il tuo preferito e personalizza il profilo di FeedMiao, anche senza un account.
+
+<table align="center">
+  <tr>
+    <td align="center" width="100"><img src="public/miaoavatars/classic.webp" width="82" alt="MiaoAvatar Classico" /><br /><sub>Classico</sub></td>
+    <td align="center" width="100"><img src="public/miaoavatars/happy.webp" width="82" alt="MiaoAvatar Felice" /><br /><sub>Felice</sub></td>
+    <td align="center" width="100"><img src="public/miaoavatars/love.webp" width="82" alt="MiaoAvatar Innamorato" /><br /><sub>Innamorato</sub></td>
+    <td align="center" width="100"><img src="public/miaoavatars/wink.webp" width="82" alt="MiaoAvatar Birichino" /><br /><sub>Birichino</sub></td>
+    <td align="center" width="100"><img src="public/miaoavatars/sleepy.webp" width="82" alt="MiaoAvatar Sonnacchioso" /><br /><sub>Sonnacchioso</sub></td>
+    <td align="center" width="100"><img src="public/miaoavatars/surprise.webp" width="82" alt="MiaoAvatar Sorpreso" /><br /><sub>Sorpreso</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="100"><img src="public/miaoavatars/curious.webp" width="82" alt="MiaoAvatar Curioso" /><br /><sub>Curioso</sub></td>
+    <td align="center" width="100"><img src="public/miaoavatars/grumpy.webp" width="82" alt="MiaoAvatar Brontolone" /><br /><sub>Brontolone</sub></td>
+    <td align="center" width="100"><img src="public/miaoavatars/dark.webp" width="82" alt="MiaoAvatar Notturno" /><br /><sub>Notturno</sub></td>
+    <td align="center" width="100"><img src="public/miaoavatars/nerd.webp" width="82" alt="MiaoAvatar Nerd" /><br /><sub>Nerd</sub></td>
+    <td align="center" width="100"><img src="public/miaoavatars/cool.webp" width="82" alt="MiaoAvatar Cool" /><br /><sub>Cool</sub></td>
+    <td align="center" width="100"><img src="public/miaoavatars/headphones.webp" width="82" alt="MiaoAvatar Musicale" /><br /><sub>Musicale</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="100"><img src="public/miaoavatars/tuxedo.webp" width="82" alt="MiaoAvatar Elegante" /><br /><sub>Elegante</sub></td>
+    <td align="center" width="100"><img src="public/miaoavatars/calico.webp" width="82" alt="MiaoAvatar Tricolore" /><br /><sub>Tricolore</sub></td>
+    <td align="center" width="100"><img src="public/miaoavatars/tabby.webp" width="82" alt="MiaoAvatar Tigrato" /><br /><sub>Tigrato</sub></td>
+    <td align="center" width="100"><img src="public/miaoavatars/star.webp" width="82" alt="MiaoAvatar Stellare" /><br /><sub>Stellare</sub></td>
+    <td align="center" width="100"><img src="public/miaoavatars/bow.webp" width="82" alt="MiaoAvatar Fiocchetto" /><br /><sub>Fiocchetto</sub></td>
+    <td align="center" width="100"><img src="public/miaoavatars/pirate.webp" width="82" alt="MiaoAvatar Pirata" /><br /><sub>Pirata</sub></td>
+  </tr>
+</table>
+
+Con un account, il tuo avatar viene salvato nel profilo e ritrovato sugli altri dispositivi.
+
 ## Novità della versione 2.9.6
 
 **Compattezza e stabilità**

@@ -142,7 +142,7 @@ export function UnifiedFeedView({
   ];
 
   return (
-    <div className="space-y-4 pb-2">
+    <div className="space-y-2 pb-2">
       <MainSectionHeader title="Feed" actions={<>
           <button
             type="button"
@@ -166,7 +166,7 @@ export function UnifiedFeedView({
       </>} />
 
       {/* Platform Filter Tabs matching mockup */}
-      <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/50 dark:border-white/10">
+      <div className="grid grid-cols-4 gap-0.5 p-0.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/50 dark:border-white/10">
         {filterButtons.map(({ id, label }) => {
           const isActive = platformFilter === id;
           return (
@@ -177,7 +177,7 @@ export function UnifiedFeedView({
                 onChangePlatformFilter(id);
               }}
               aria-pressed={isActive}
-              className={`flex items-center justify-center flex-wrap gap-1 min-h-[44px] px-0.5 rounded-xl text-[12px] sm:text-[13px] font-semibold min-w-0 transition-colors ${
+              className={`flex items-center justify-center flex-wrap gap-1 min-h-[40px] px-0.5 rounded-lg text-[12px] sm:text-[13px] font-semibold min-w-0 transition-colors ${
                 isActive
                   ? 'fm-nav-selected bg-pal-lilac text-pal-deep dark:bg-pal-amethyst dark:text-pal-dark-bg'
                   : 'text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30'
@@ -209,19 +209,17 @@ export function UnifiedFeedView({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        {platformFilter !== 'telegram' && platformFilter !== 'youtube' && <label className="flex flex-1 min-w-[128px] max-w-full items-center gap-1.5 px-2.5 rounded-xl min-h-[44px] bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10">
+      <div className="flex flex-wrap items-center gap-1">
+        {platformFilter !== 'telegram' && platformFilter !== 'youtube' && <label className="flex flex-1 min-w-[100px] max-w-full items-center gap-1.5 px-2.5 rounded-xl min-h-[44px] bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10">
           <Folder className="w-4 h-4 shrink-0 text-pal-royal dark:text-pal-amethyst" aria-hidden="true"/>
           <select aria-label="Categorie RSS" value={selectedCategory} onChange={e=>onSelectCategory(e.target.value)} className="w-full min-w-0 min-h-[44px] text-sm bg-transparent text-pal-deep dark:text-pal-mist">
             {['Tutti',...availableCategories.filter(c=>c!=='Tutti')].map(cat=><option key={cat} value={cat}>{cat==='Tutti'?'Tutte le categorie':cat}</option>)}
           </select>
         </label>}
-        <button type="button" onClick={onToggleUnreadOnly} aria-pressed={unreadOnly} className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap border ${unreadOnly?'bg-pal-lilac text-pal-deep border-transparent dark:bg-pal-amethyst dark:text-pal-dark-bg':'bg-white dark:bg-pal-dark-card border-pal-lilac/60 dark:border-white/10'}`}>Non letti</button>
-        <button type="button" onClick={()=>setFiltersOpen(true)} aria-label="Filtri e visualizzazione" aria-expanded={filtersOpen} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10 text-pal-royal dark:text-pal-amethyst"><SlidersHorizontal className="w-5 h-5"/></button>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <p className="font-medium text-sm">Ultime notizie <span className="text-xs text-pal-muted dark:text-pal-lilac">· {clusters.length}</span></p>
-        <button type="button" onClick={()=>setFiltersOpen(true)} className="min-h-[44px] flex items-center gap-1 text-xs font-semibold text-pal-royal dark:text-pal-amethyst">{FEED_ORDER_LABELS[order]} <ChevronDown className="w-4 h-4"/></button>
+        <button type="button" onClick={onToggleUnreadOnly} aria-pressed={unreadOnly} className={`min-h-[44px] px-2 rounded-xl text-xs font-semibold whitespace-nowrap border ${unreadOnly?'bg-pal-lilac text-pal-deep border-transparent dark:bg-pal-amethyst dark:text-pal-dark-bg':'bg-white dark:bg-pal-dark-card border-pal-lilac/60 dark:border-white/10'}`}>Non letti</button>
+        <button type="button" onClick={()=>setFiltersOpen(true)} aria-label="Filtri e visualizzazione" aria-expanded={filtersOpen} className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10 text-pal-royal dark:text-pal-amethyst"><SlidersHorizontal className="w-5 h-5"/></button>
+        <span className="ml-auto text-xs text-pal-muted dark:text-pal-lilac whitespace-nowrap" aria-label={`${clusters.length} notizie`}>{clusters.length}</span>
+        <button type="button" onClick={()=>setFiltersOpen(true)} className="min-h-[44px] flex items-center gap-1 text-xs whitespace-nowrap font-semibold text-pal-royal dark:text-pal-amethyst">{FEED_ORDER_LABELS[order]} <ChevronDown className="w-4 h-4"/></button>
       </div>
       {filtersOpen&&<FeedFilterSheet order={order} onChangeOrder={onChangeOrder} density={feedDensity} groupDuplicates={groupDuplicates} onToggleGroupDuplicates={onToggleGroupDuplicates} unreadCount={unreadVisibleKeys.length} onMarkAllRead={()=>onMarkAllRead(unreadVisibleKeys)} hiddenCount={hiddenCount} onRestoreHidden={onRestoreHidden} onClose={()=>setFiltersOpen(false)}/>}
       {/* Feed Cards matching mockup */}
@@ -238,8 +236,8 @@ export function UnifiedFeedView({
         </div>
       ) : (
         <WindowedGrid items={visibleClusters} itemKey={item=>item.primary.articleKey}
-          gridClassName={`grid grid-cols-1 lg:grid-cols-2 ${feedDensity==='compact'?'gap-2.5':'gap-3.5'}`}
-          gapClassName={feedDensity==='compact'?'gap-2.5':'gap-3.5'}
+          gridClassName={`grid grid-cols-1 lg:grid-cols-2 ${feedDensity==='compact'?'gap-2.5':'gap-2.5'}`}
+          gapClassName={feedDensity==='compact'?'gap-2.5':'gap-2.5'}
           estimatedRowHeight={feedDensity==='large'?350:feedDensity==='compact'?108:138} focusIndex={focusedIndex}
           renderItem={({primary,platform,related},index)=>{
             const isSaved = savedKeySet.has(primary.articleKey);
@@ -252,12 +250,12 @@ export function UnifiedFeedView({
               <SwipeArticleCard key={primary.articleKey} read={isRead} saved={isSaved} onToggleRead={() => onToggleRead(primary)} onToggleSave={() => onToggleSave(primary)} onLongPress={() => onArticleActions(primary)}>
               <article data-feed-index={index}
                 className={`${
-                  isCompact ? 'rounded-2xl p-2.5 sm:p-3' : isLarge ? 'rounded-3xl p-3.5 sm:p-4' : 'rounded-2xl p-3 sm:p-3.5'
+                  isCompact ? 'rounded-2xl p-2 sm:p-2.5' : isLarge ? 'rounded-3xl p-3 sm:p-3.5' : 'rounded-2xl p-2.5 sm:p-3'
                 } bg-white dark:bg-pal-dark-card border border-black/[0.06] dark:border-white/[0.06] transition-colors hover:border-pal-amethyst/35 ${
                   (isRead ? 'opacity-78 ' : '')+(focusedIndex===index?' ring-2 ring-pal-amethyst':'')
                 }`}
               >
-                <div className="flex items-center gap-1 min-w-0 mb-1">
+                <div className="flex items-center gap-1 min-w-0 mb-0.5">
                   <span className="w-7 h-7 rounded-lg shrink-0 bg-pal-lilac/40 dark:bg-pal-dark-bg flex items-center justify-center">
                     {platform==='rss' ? <SourceFavicon src={primary.faviconUrl} name={primary.sourceName} size="md"/> : <PlatformBadgeIcon platform={platform} className="w-4 h-4"/>}
                   </span>
@@ -282,7 +280,7 @@ export function UnifiedFeedView({
                   </button>
                   <ArticleCover key={primary.link} src={primary.imageUrl} link={primary.link} title={primary.title}
                     autoLoad={autoLoad} allowDiscovery={platform==='rss'} onOpen={()=>onOpenArticle(primary)} onResolved={url=>onImageResolved?.(primary.articleKey,url)}
-                    className={`shrink-0 overflow-hidden ${isLarge?'order-first w-full h-[184px] sm:h-[204px] rounded-2xl':isCompact?'w-[58px] h-[48px] rounded-lg':'w-[84px] sm:w-[104px] h-[68px] sm:h-[84px] rounded-xl'}`}
+                    className={`shrink-0 overflow-hidden ${isLarge?'order-first w-full h-[184px] sm:h-[204px] rounded-2xl':isCompact?'w-[58px] h-[48px] rounded-lg':'w-[76px] sm:w-[96px] h-[60px] sm:h-[76px] rounded-xl'}`}
                     fallback={platform==='rss'?<ImageOff aria-hidden="true" className="w-6 h-6 text-pal-muted dark:text-pal-lilac"/>:<PlatformBadgeIcon platform={platform} className="w-6 h-6"/>}
                     overlay={platform==='youtube'?<span aria-hidden="true" className="absolute inset-0 flex items-center justify-center bg-black/20"><Play className="w-5 h-5 fill-current text-white"/></span>:undefined}/>
                 </div>

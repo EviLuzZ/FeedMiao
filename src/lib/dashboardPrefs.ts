@@ -138,6 +138,10 @@ export function dashboardPreset(preset:DashboardPreset):DashboardPreferences {
   return sanitizeDashboardPrefs({...prefs,sectionOrder:order,visibleSections:Object.fromEntries(DEFAULT_DASHBOARD_ORDER.map(id=>[id,order.includes(id)])),
     sizes:{...prefs.sizes,unread:'half',digest:'half'}});
 }
+export function activeDashboardPreset(prefs:DashboardPreferences):DashboardPreset|null {
+  const clean=JSON.stringify(sanitizeDashboardPrefs(prefs));
+  return (["essential","reader","multimedia"] as const).find(id=>JSON.stringify(dashboardPreset(id))===clean)??null;
+}
 export function moveDashboardPlatform(prefs:DashboardPreferences,id:DashboardPlatform,direction:-1|1):DashboardPreferences {
   return {...prefs,platformOrder:move(prefs.platformOrder,id,direction)};
 }

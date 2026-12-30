@@ -69,9 +69,9 @@ export function WeatherSettings({place,onChoose,onClose}:{place:WeatherPlace|nul
 }
 export function WeatherInfo({weather,onOpen}:{weather:ReturnType<typeof useMiaoWeather>;onOpen:()=>void}){
   const s=weather.snapshot;const mascot=s?weatherMascot(s.code,s.day,s.wind):null;
-  if(!weather.place)return <button type="button" onClick={onOpen} className="inline-flex items-center gap-2 min-h-11 px-3 rounded-xl bg-pal-lilac/30 dark:bg-pal-amethyst/10 text-pal-royal dark:text-pal-amethyst text-sm font-medium"><CloudSun className="w-4 h-4 shrink-0"/> Imposta meteo <Pencil className="w-3.5 h-3.5 shrink-0"/></button>;
-  return <div className="flex items-center gap-2 min-w-0">
-    {s&&mascot?<><strong className="font-editorial text-lg text-pal-deep dark:text-pal-mist whitespace-nowrap">{Math.round(s.temperature)}°</strong><span className="min-w-0 truncate text-sm text-pal-muted dark:text-pal-lilac">{weather.place.name.split(',')[0]} · {mascot.label}{Date.now()-s.at>=WEATHER_TTL?' · Non aggiornato':''}</span></>:<span className="min-w-0 truncate text-sm text-pal-muted dark:text-pal-lilac">{weather.place.name.split(',')[0]} · {weather.error?'Non disponibile':'Meteo'}</span>}
-    <button type="button" onClick={onOpen} className="w-11 h-11 shrink-0 rounded-xl bg-pal-lilac/30 dark:bg-pal-amethyst/10 flex items-center justify-center text-pal-royal dark:text-pal-amethyst" aria-label="Modifica meteo"><Pencil className="w-4 h-4"/></button>
+  if(!weather.place)return <button type="button" onClick={onOpen} className="inline-flex items-center gap-1 min-h-11 px-1 text-pal-royal dark:text-pal-amethyst text-sm font-medium"><CloudSun className="w-4 h-4 shrink-0"/> Imposta meteo <Pencil className="w-3.5 h-3.5 shrink-0"/></button>;
+  return <div className="flex items-center justify-end gap-1 min-w-0 flex-1">
+    {s&&mascot?<><strong className="font-editorial text-lg text-pal-deep dark:text-pal-mist whitespace-nowrap">{Math.round(s.temperature)}°</strong><span className="min-w-0 truncate text-xs text-pal-muted dark:text-pal-lilac" title={weather.place.name}>{weather.place.name.split(',')[0]} · {mascot.label}{Date.now()-s.at>=WEATHER_TTL?' · Non aggiornato':''}</span></>:<span className="min-w-0 truncate text-xs text-pal-muted dark:text-pal-lilac" title={weather.place.name}>{weather.place.name.split(',')[0]} · {weather.error?'Non disponibile':'Meteo'}</span>}
+    <button type="button" onClick={onOpen} className="w-11 h-11 shrink-0 flex items-center justify-center text-pal-royal dark:text-pal-amethyst" aria-label="Modifica meteo"><Pencil className="w-3.5 h-3.5"/></button>
   </div>;
 }

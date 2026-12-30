@@ -13,7 +13,7 @@ export function ReadingStatsView({ sessions, trackingEnabled, onBack }: {session
   const topCategories = [...stats.byCategory].sort((a,b) => b.articles-a.articles || b.seconds-a.seconds).slice(0,5);
   const maxMinutes = Math.max(1, Math.ceil(Math.max(0,...trend.map(d => d.seconds / 60)) / 5) * 5);
   return (
-    <section className="max-w-2xl mx-auto pb-6 space-y-4 text-pal-deep dark:text-pal-mist">
+    <section className="max-w-2xl mx-auto pb-6 space-y-3 text-pal-deep dark:text-pal-mist">
       <header className="flex items-center gap-1.5">
         <button type="button" onClick={onBack} aria-label="Torna a Oggi" className="min-w-[48px] min-h-[48px] -ml-2.5 rounded-xl flex items-center justify-center hover:bg-pal-lilac/25"><ArrowLeft className="w-5 h-5" /></button>
         <h1 className="font-editorial text-[24px] sm:text-[28px] font-semibold tracking-tight">Statistiche di lettura</h1>
@@ -52,7 +52,7 @@ export function ReadingStatsView({ sessions, trackingEnabled, onBack }: {session
           <div><h3 className="font-semibold mb-2">Letture recenti</h3>{stats.recentSessions.length?stats.recentSessions.map(s=><div key={s.id} className="py-2 border-b border-pal-lilac/35 dark:border-white/10 last:border-b-0"><p className="font-medium break-words">{s.title}</p><p className="text-pal-muted dark:text-pal-lilac/80 mt-1">{s.sourceName} · {formatDurationIt(s.durationSec)} · {formatRelativeTimeIt(s.startedAt)}</p></div>):<p className="text-pal-muted">Nessuna lettura.</p>}</div>
         </div>
       </details>
-      <p className="flex items-center justify-center gap-2 text-xs text-pal-muted dark:text-pal-lilac/75"><ShieldCheck className="w-4 h-4 shrink-0" /> Le statistiche sono salvate sul dispositivo.</p>
+      <p className="flex items-center justify-center gap-2 text-xs text-pal-muted dark:text-pal-lilac/75"><ShieldCheck className="w-4 h-4 shrink-0" /> Le statistiche sono salvate sul dispositivo e sincronizzate con il tuo account, se attivo.</p>
     </section>
   );
 }

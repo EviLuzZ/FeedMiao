@@ -1,3 +1,4 @@
+import {saveExport,type ExportResult} from '../lib/saveExport';
 import {feedEndpointKey,canonicalFeedEndpoint} from '../lib/feedUrl';
 import { usePersonalPalettes,activePersonalPalette,applyPersonalPalette,savePersonalPalettes,loadPersonalPalettes } from '../lib/customPalettes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -5,7 +6,7 @@ import { commitStateUpdate } from '../lib/committedState';
 import { applyFeedEdit, type FeedEdit, type FeedEditResult } from '../lib/feedEdit';
 import { APP_NAME, APP_VERSION } from '../lib/appInfo';
 import { getSavedGitHubRepo, normalizeGitHubRepo, saveGitHubRepo } from '../lib/appUpdater';
-import { shareNativeBackupFile, syncNativeWidgetPalette } from '../lib/clientRss';
+import { syncNativeWidgetPalette } from '../lib/clientRss';
 import {
   readNotificationSettings,
   sanitizeNotificationSettingsInput,
@@ -566,14 +567,7 @@ export function useFeedLibrary() {
   );
 
   const exportBackup = useCallback(
-    (extra?: {
-      readingSessions?: ReadingSession[];
-      trackingEnabled?: boolean;
-    }): {
-      ok: boolean;
-      method: 'native' | 'download';
-      message: string;
-    } => {
+    async (extra?: {readingSessions?: ReadingSession[];trackingEnabled?: boolean}): Promise<ExportResult> => {
       const now = new Date();
       const dateStamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       const savedGitHubRepo = getSavedGitHubRepo();
@@ -610,36 +604,7 @@ export function useFeedLibrary() {
       if (json.length > MAX_BACKUP_CHARS) return { ok: false, method: 'download', message: 'Backup troppo grande: esporta OPML per conservare almeno le fonti.' };
       const filename = `feedmiao-backup-${dateStamp}.json`;
 
-      if (shareNativeBackupFile(filename, json)) {
-        return {
-          ok: true,
-          method: 'native',
-          message: `Backup pronto (${filename}): scegli dove salvarlo dal menu del dispositivo.`,
-        };
-      }
-
-      try {
-        const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = filename;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        return {
-          ok: true,
-          method: 'download',
-          message: `Salvataggi esportati in ${filename}.`,
-        };
-      } catch {
-        return {
-          ok: false,
-          method: 'download',
-          message: 'Impossibile creare il file di backup su questo dispositivo.',
-        };
-      }
+      return saveExport(filename,json,'application/json');
     },
     [feeds, customCategories, dismissedSiteIds, theme, designStyle, colorPalette, textSize, fontPreset, ttsVoice, ttsDeviceVoiceUri, ttsRate]
   );

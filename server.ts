@@ -1,3 +1,4 @@
+import {tryFeedSlash,InvalidRssEndpoint,canonicalFeedEndpoint} from './src/lib/feedUrl.ts';
 import { RequestBackoff, RequestFailure, BackoffError, annotateRetry, retryAtForError } from './src/lib/requestBackoff.ts';
 import { ResourceCache, SharedRequests } from './src/lib/resourceBudget.ts';
 import { AMAZON_PRICE_SELECTORS, AMAZON_SPLIT_PRICE_SELECTORS, parseAmazonOfferPrice, parseAmazonSplitPrice } from './src/lib/amazonOfferPrice.ts';
@@ -1648,7 +1649,7 @@ async function fetchAndParseFeed(
   faviconUrl: string,
   bypassCache: boolean
 ): Promise<FeedCacheEntry> {
-  const cacheKey = feedUrl.trim();
+  const cacheKey = canonicalFeedEndpoint(feedUrl);
   const cached = feedCache.get(cacheKey);
   if (!bypassCache && cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
     return {...attachFeedMetadata(cached, feedId, sourceName, category, faviconUrl),fromCache:true};
@@ -1658,18 +1659,16 @@ async function fetchAndParseFeed(
   if (!pending) {
     pending = (async () => {
       feedParseBackoff.assertReady(cacheKey);
-      const { text, finalUrl } = await fetchSourceText(
-        feedUrl,
-        'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5'
-      );
-
-      let parsed: Awaited<ReturnType<typeof rssParser.parseString>>;
-      try {
-        parsed = await rssParser.parseString(text);
-      } catch {
-        const error=new Error('Il feed RSS non contiene XML valido.');
-        throw annotateRetry(error,feedParseBackoff.failure(cacheKey,error));
-      }
+      let result:{parsed:Awaited<ReturnType<typeof rssParser.parseString>>;finalUrl:string};
+      try{
+        result=await tryFeedSlash(cacheKey,async endpoint=>{
+          const {text,finalUrl,contentType}=await fetchSourceText(endpoint,'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5');
+          if(!looksLikeFeedXml(text,contentType))throw new InvalidRssEndpoint('Il documento non è un feed RSS/Atom valido.');
+          try{return {parsed:await rssParser.parseString(text),finalUrl};}
+          catch{throw new InvalidRssEndpoint('Il feed RSS non contiene XML valido.');}
+        });
+      }catch(error){throw annotateRetry(error,feedParseBackoff.failure(cacheKey,error));}
+      const {parsed,finalUrl}=result;
       feedParseBackoff.success(cacheKey);
       const resolvedSiteUrl =
         sanitizeHttpUrl(siteUrl) ||
@@ -1778,10 +1777,13 @@ async function discoverFeedFromUrl(inputUrl: string): Promise<{
   sampleCount: number;
   sampleTitle: string;
 }> {
-  const { text, finalUrl, contentType } = await safeFetchText(
-    inputUrl,
-    'application/rss+xml, application/atom+xml, application/xml, text/html;q=0.9, */*;q=0.5'
-  );
+  let original:Awaited<ReturnType<typeof safeFetchText>>|undefined;
+  const {text,finalUrl,contentType}=await tryFeedSlash(canonicalFeedEndpoint(inputUrl),async endpoint=>{
+    const response=await safeFetchText(endpoint,'application/rss+xml, application/atom+xml, application/xml, text/html;q=0.9, */*;q=0.5');
+    if(looksLikeFeedXml(response.text,response.contentType))return response;
+    original??=response;
+    throw new InvalidRssEndpoint('Il documento non è un feed RSS/Atom valido.');
+  }).catch(error=>{if(original)return original;throw error;});
 
   // Case 1: The URL itself is already a valid RSS/Atom feed
   if (looksLikeFeedXml(text, contentType)) {

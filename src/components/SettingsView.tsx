@@ -111,7 +111,7 @@ interface SettingsViewProps {
   onOpenNotificationItem: (item: TagNotificationItem) => void;
   availableCategories: string[];
   lastUpdated: string | null;
-  onExportBackup: () => { ok: boolean; message: string };
+  onExportBackup: () => Promise<{ ok: boolean; message: string; cancelled?:boolean }>;
   onImportBackupText: (rawText: string) => { ok: boolean; message: string };
   onClearArchive: () => void;
   savedCount?: number;
@@ -411,7 +411,7 @@ export function SettingsView({
 
   if (subView === 'cloud') {
     const backupSection = <SettingsBackupSection feeds={feeds} onExportBackup={onExportBackup} onImportBackupText={onImportBackupText}/>;
-    if (!cloudSync) return <section className="max-w-2xl mx-auto space-y-5 pb-6">
+    if (!cloudSync) return <section className="max-w-2xl mx-auto space-y-3 pb-6">
       <MinimalSubHeader title="Account e sincronizzazione" onBack={()=>setSubView('main')}/>
       {backupSection}
     </section>;
@@ -488,7 +488,7 @@ export function SettingsView({
     };
 
     return (
-      <section className="max-w-2xl mx-auto space-y-5 pb-6">
+      <section className="max-w-2xl mx-auto space-y-3 pb-6">
         {appearanceReadingHeader}
 
         {/* ANTEPRIMA */}
@@ -720,7 +720,7 @@ export function SettingsView({
       { icon: <BatteryCharging className="w-5 h-5"/>, title: 'Prestazioni e batteria', subtitle: 'Attività, rete e autonomia', target: 'performance' as const },
       { icon: <Database className="w-5 h-5"/>, title: 'Archiviazione e cache', subtitle: 'Spazio, archivio e pulizia', target: 'dataPrivacy' as const },
     ];
-    return <section className="max-w-2xl mx-auto space-y-4 pb-6" data-settings-submenu={subView}>
+    return <section className="max-w-2xl mx-auto space-y-3 pb-6" data-settings-submenu={subView}>
       <MinimalSubHeader title={news ? 'Feed e notifiche' : 'Prestazioni e spazio'} onBack={handleBackFromChild}/>
       <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
         {rows.map(row => <SettingsMenuRow key={row.target} icon={row.icon} title={row.title} subtitle={row.subtitle} onClick={() => navigateTo(row.target, subView)}/>)}
@@ -865,7 +865,7 @@ export function SettingsView({
   const accountConnected = !!cloudSync?.user && cloudSync.emailVerified && !hasAccountAttention;
 
   return (
-    <section className="max-w-2xl mx-auto space-y-5 pb-6">
+    <section className="max-w-2xl mx-auto space-y-3 pb-6">
       <MainSectionHeader title="Opzioni" showIcon={showAppIcon} actions={
         <button ref={searchToggleRef} type="button" aria-label={searchOpen ? 'Chiudi ricerca impostazioni' : 'Cerca impostazioni'} aria-expanded={searchOpen} aria-controls="settings-search" onClick={() => searchOpen ? closeSearch(true) : setSearchOpen(true)} className="w-12 h-12 shrink-0 inline-flex items-center justify-center rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] text-pal-royal dark:text-pal-amethyst focus-visible:outline-2 focus-visible:outline-pal-royal">
           {searchOpen ? <X className="w-5 h-5"/> : <Search className="w-5 h-5"/>}

@@ -1,26 +1,18 @@
+import {MAX_SESSIONS,MAX_SESSION_DURATION_SEC,sanitizeReadingSessions,mergeReadingSync,normalizeReadingSync,type ReadingSession,type ReadingSyncState} from '../lib/readingStatsSync';
+export {sanitizeReadingSessions,type ReadingSession} from '../lib/readingStatsSync';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sessionsInRange } from '../lib/readingStatsPresentation';
 import type { Article } from '../types/feed';
 
 const LS_STATS_KEY = 'sfoglia_reading_stats_v1';
+const LS_CLEARED_AT='feedmiao_reading_stats_cleared_v1';
 const LS_TRACKING_ENABLED_KEY = 'sfoglia_tracking_enabled_v1';
-const MAX_SESSIONS = 500;
+
 const MIN_DRAWER_DURATION_SEC = 3;
-const MAX_SESSION_DURATION_SEC = 30 * 60; // Cap single session at 30 minutes
+
 
 export type StatsRange = '7d' | '30d' | 'all';
 
-export interface ReadingSession {
-  id: string;
-  articleKey: string;
-  title: string;
-  feedId: string;
-  sourceName: string;
-  category: string;
-  durationSec: number;
-  startedAt: string;
-  via: 'drawer' | 'external';
-}
 
 export interface CategoryStat {
   category: string;
@@ -58,49 +50,6 @@ export interface ComputedReadingStats {
   recentSessions: ReadingSession[];
 }
 
-export function sanitizeReadingSessions(parsed: unknown): ReadingSession[] {
-  if (!Array.isArray(parsed)) return [];
-  const clean: ReadingSession[] = [];
-  for (const item of parsed.slice(0, MAX_SESSIONS)) {
-    if (!item || typeof item !== 'object') continue;
-    const rec = item as Partial<ReadingSession>;
-    if (
-      typeof rec.articleKey !== 'string' ||
-      typeof rec.title !== 'string' ||
-      typeof rec.sourceName !== 'string' ||
-      typeof rec.durationSec !== 'number' ||
-      !Number.isFinite(rec.durationSec) ||
-      rec.durationSec <= 0
-    ) {
-      continue;
-    }
-    clean.push({
-      id:
-        typeof rec.id === 'string' && rec.id.trim()
-          ? rec.id.trim().slice(0, 80)
-          : `rs_${Math.random().toString(36).slice(2, 10)}`,
-      articleKey: rec.articleKey.slice(0, 200),
-      title: rec.title.slice(0, 240),
-      feedId: typeof rec.feedId === 'string' ? rec.feedId.slice(0, 120) : '',
-      sourceName: rec.sourceName.slice(0, 120),
-      category:
-        typeof rec.category === 'string' && rec.category
-          ? rec.category.slice(0, 40)
-          : 'Generale',
-      durationSec: Math.min(
-        MAX_SESSION_DURATION_SEC,
-        Math.max(1, Math.round(rec.durationSec))
-      ),
-      startedAt:
-        typeof rec.startedAt === 'string' &&
-        !Number.isNaN(new Date(rec.startedAt).getTime())
-          ? rec.startedAt
-          : new Date().toISOString(),
-      via: rec.via === 'external' ? 'external' : 'drawer',
-    });
-  }
-  return clean;
-}
 
 function readStoredSessions(): ReadingSession[] {
   try {
@@ -243,6 +192,17 @@ export function computeReadingStats(
 
 export function useReadingStats() {
   const [sessions, setSessions] = useState<ReadingSession[]>(() => readStoredSessions());
+  const [clearedAt,setClearedAt]=useState(()=>{try{return Math.max(0,Number(localStorage.getItem(LS_CLEARED_AT))||0);}catch{return 0;}});
+  const stateRef=useRef<ReadingSyncState>({schema:1,clearedAt,sessions});
+  stateRef.current={schema:1,clearedAt,sessions};
+  const applyCloudReadingStats=useCallback((raw:ReadingSyncState|undefined,replace=false)=>{
+    if(!raw&&!replace)return;
+    const next=replace?(normalizeReadingSync(raw)??{schema:1 as const,clearedAt:0,sessions:[]}):mergeReadingSync(stateRef.current,normalizeReadingSync(raw))!;
+    if(replace)pendingExternalRef.current=null;
+    if(JSON.stringify(next)===JSON.stringify(stateRef.current))return;
+    stateRef.current=next;setClearedAt(next.clearedAt);setSessions(next.sessions);
+  },[]);
+  useEffect(()=>{try{localStorage.setItem(LS_CLEARED_AT,String(clearedAt));}catch{/* optional */}},[clearedAt]);
   const [trackingEnabled, setTrackingEnabledState] = useState<boolean>(() =>
     readTrackingEnabled()
   );
@@ -337,6 +297,9 @@ export function useReadingStats() {
   }, []);
 
   const clearStats = useCallback(() => {
+    const clearedAt=Math.max(Date.now(),stateRef.current.clearedAt);
+    stateRef.current={schema:1,clearedAt,sessions:[]};
+    setClearedAt(clearedAt);
     setSessions([]);
     pendingExternalRef.current = null;
     try {
@@ -380,6 +343,8 @@ export function useReadingStats() {
 
   return {
     sessions,
+    clearedAt,
+    applyCloudReadingStats,
     trackingEnabled,
     setTrackingEnabled,
     recordSession,

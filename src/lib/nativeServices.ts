@@ -1,4 +1,5 @@
 interface NativeServices {
+  saveExport(options:{filename:string;content:string;mime:string}):Promise<{saved:boolean}>;
   weatherLocation(): Promise<{latitude:number;longitude:number;city:string}>;
   googleCredential(): Promise<{idToken:string}>;
   setCrashConsent(options:{enabled:boolean}): Promise<void>;

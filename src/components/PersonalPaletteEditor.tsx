@@ -2,7 +2,8 @@ import {useEffect,useRef,useState} from 'react';
 import {Check, Copy, Download, Lock, Pencil, Plus, Shuffle, Trash2, Unlock, Upload} from 'lucide-react';
 import {activePersonalPalette, contrastIssues, DEFAULT_COLORS, generatePalette, isPaletteReadable, loadPersonalPalettes, makePalette, mergePersonalPalettes, newPaletteId, normalizeColors, normalizeHex, PALETTE_ROLES, readableInk, sanitizePersonalPalette, seedPaletteFromSwatches, savePersonalPalettes, usePersonalPalettes, type PaletteMode, type PaletteRole, type PersonalPalette} from '../lib/customPalettes';
 import {COLOR_PALETTE_OPTIONS, type ColorPalette} from '../types/feed';
-import {shareNativeBackupFile} from '../lib/clientRss';
+import {saveExport} from '../lib/saveExport';
+import {ColorPicker} from './ColorPicker';
 
 const labels:Record<PaletteRole,string>={background:'Sfondo',surface:'Schede e superfici',text:'Testo',primary:'Colore principale',accent:'Colore secondario',soft:'Selezioni'};
 const button='inline-flex items-center justify-center gap-1.5 rounded-xl border border-pal-lilac/60 dark:border-white/15 px-3 py-2 min-h-[44px] text-sm font-medium';
@@ -17,6 +18,7 @@ export function PersonalPaletteEditor({basePalette}:{basePalette:ColorPalette}){
   const [preview,setPreview]=useState('Feed');
   const [base,setBase]=useState<ColorPalette| 'new'>(basePalette);
   const [confirmDeleteId,setConfirmDeleteId]=useState<string|null>(null);
+  const [colorRole,setColorRole]=useState<PaletteRole|null>(null);
   const [message,setMessage]=useState('');
   const file=useRef<HTMLInputElement>(null);
   useEffect(()=>{setBase(prev=>prev==='new'?'new':basePalette);},[basePalette]);
@@ -40,10 +42,9 @@ export function PersonalPaletteEditor({basePalette}:{basePalette:ColorPalette}){
     setConfirmDeleteId(null);
     if(draft?.id===p.id)setDraft(null);
   };
-  const exportAll=()=>{
-    const json=JSON.stringify({format:'feedmiao-palettes-v1',...loadPersonalPalettes()},null,2),name='feedmiao-palette.json';
-    if(shareNativeBackupFile(name,json))return;
-    const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  const exportAll=async()=>{
+    const json=JSON.stringify({format:'feedmiao-palettes-v1',...loadPersonalPalettes()},null,2);
+    const res=await saveExport('feedmiao-palette.json',json,'application/json');setMessage(res.message);
   };
   const importFile=async(f:File|undefined)=>{
     if(!f)return;
@@ -74,7 +75,7 @@ export function PersonalPaletteEditor({basePalette}:{basePalette:ColorPalette}){
     {draft&&<div className="space-y-4 border-t border-pal-lilac/60 dark:border-white/10 pt-4">
       <label className="block text-sm font-medium">Nome<input value={draft.name} maxLength={60} onChange={e=>setDraft({...draft,name:e.target.value})} className="block w-full mt-1 rounded-xl p-2 border border-pal-lilac dark:border-white/15 bg-transparent"/></label>
       <div className="flex gap-2">{(['light','dark'] as const).map(m=><button key={m} className={mode===m?primary:button} aria-pressed={mode===m} onClick={()=>setMode(m)}>{m==='light'?'Chiaro':'Scuro'}</button>)}<button className={button} onClick={()=>setDraft({...draft,[mode]:generatePalette(mode,colors,locks[mode])})}><Shuffle size={14}/> Genera</button></div>
-      {PALETTE_ROLES.map(role=><div key={role} className="flex flex-wrap items-center gap-2"><label className="basis-full sm:basis-auto sm:flex-1 text-sm font-medium" htmlFor={'hex-'+role}>{labels[role]}</label><input aria-label={labels[role]+' selettore colore'} type="color" value={colors[role]} className="w-11 h-11 rounded" onChange={e=>setDraft({...draft,[mode]:{...draft[mode],[role]:e.target.value.toUpperCase()}})}/><input id={'hex-'+role} value={draft[mode][role]} maxLength={7} spellCheck={false} aria-invalid={!normalizeHex(draft[mode][role])} className="w-[6.2rem] min-w-0 rounded-lg border border-pal-lilac dark:border-white/15 bg-transparent px-2 py-2 text-sm font-mono" onChange={e=>setDraft({...draft,[mode]:{...draft[mode],[role]:e.target.value}})}/><button className="min-w-[44px] min-h-[44px] flex items-center justify-center" aria-label={(locks[mode].includes(role)?'Sblocca ':'Blocca ')+labels[role]} aria-pressed={locks[mode].includes(role)} onClick={()=>setLocks({...locks,[mode]:locks[mode].includes(role)?locks[mode].filter(r=>r!==role):[...locks[mode],role]})}>{locks[mode].includes(role)?<Lock size={17}/>:<Unlock size={17}/>}</button></div>)}
+      {PALETTE_ROLES.map(role=><div key={role} className="flex flex-wrap items-center gap-2"><label className="basis-full sm:basis-auto sm:flex-1 text-sm font-medium" htmlFor={'hex-'+role}>{labels[role]}</label><button type="button" aria-label={labels[role]+' selettore colore'} className="w-11 h-11 rounded-xl border border-pal-lilac dark:border-white/20" style={{background:colors[role]}} onClick={()=>setColorRole(role)}/><input id={'hex-'+role} value={draft[mode][role]} maxLength={7} spellCheck={false} aria-invalid={!normalizeHex(draft[mode][role])} className="w-[6.2rem] min-w-0 rounded-lg border border-pal-lilac dark:border-white/15 bg-transparent px-2 py-2 text-sm font-mono" onChange={e=>setDraft({...draft,[mode]:{...draft[mode],[role]:e.target.value}})}/><button className="min-w-[44px] min-h-[44px] flex items-center justify-center" aria-label={(locks[mode].includes(role)?'Sblocca ':'Blocca ')+labels[role]} aria-pressed={locks[mode].includes(role)} onClick={()=>setLocks({...locks,[mode]:locks[mode].includes(role)?locks[mode].filter(r=>r!==role):[...locks[mode],role]})}>{locks[mode].includes(role)?<Lock size={17}/>:<Unlock size={17}/>}</button></div>)}
       <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={draft.ribbon} onChange={e=>setDraft({...draft,ribbon:e.target.checked})}/> Usa i sei colori anche nella barra sfumata</label>
       <div className="flex gap-1 flex-wrap">{['Oggi','Feed','Seguiti','Widget'].map(p=><button key={p} className={preview===p?primary:button} onClick={()=>setPreview(p)}>{p}</button>)}</div>
       <div className="rounded-xl overflow-hidden border border-black/10" aria-label={'Anteprima '+preview} style={{background:colors.background,color:colors.text}}>
@@ -96,6 +97,7 @@ export function PersonalPaletteEditor({basePalette}:{basePalette:ColorPalette}){
       {(['light','dark'] as const).map(m=>{const c=normalizeColors(draft[m]);const issues=c?contrastIssues(c,m):['Inserisci sei codici HEX validi (#RRGGBB).'];return <div key={m} role="status" className="text-xs">{m==='light'?'Chiaro':'Scuro'}: {issues.length?issues.join(' · '):'Contrasto verificato'}</div>;})}
       <div className="flex gap-2"><button className={primary+' disabled:opacity-40'} disabled={!valid} onClick={save}>Salva e applica</button><button className={button} onClick={()=>setDraft(null)}>Annulla</button></div>
     </div>}
+    {draft&&colorRole&&<ColorPicker label={labels[colorRole]} initial={colors[colorRole]} onClose={()=>setColorRole(null)} onApply={hex=>{setDraft({...draft,[mode]:{...draft[mode],[colorRole]:hex}});setColorRole(null);}}/>}
     {message&&<p role="status" className="text-sm">{message}</p>}
   </section>;
 }

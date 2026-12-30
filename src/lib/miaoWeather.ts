@@ -1,6 +1,13 @@
 export type WeatherPlace={name:string;latitude:number;longitude:number};
 export type WeatherSnapshot={temperature:number;code:number;day:boolean;wind:number;at:number};
 export const WEATHER_TTL=30*60*1000;
+export const WEATHER_RETRY_DELAY=5*60*1000;
+/** Wake at the cache expiry or retry deadline, never one fixed interval later. */
+export function weatherRefreshDelay(now:number,cachedAt:number|null,lastAttempt:number|null):number{
+  const expiry=cachedAt!==null&&cachedAt<=now?cachedAt+WEATHER_TTL:now;
+  const retry=lastAttempt!==null&&lastAttempt<=now?lastAttempt+WEATHER_RETRY_DELAY:now;
+  return Math.max(0,expiry-now,retry-now);
+}
 const KEY='feedmiao-weather-place-v1',CACHE='feedmiao-weather-cache-v1',SYNC='feedmiao-weather-sync-v1';
 export const WEATHER_CHANGED='feedmiao-weather-changed';
 export type WeatherAccountPrefs={sync:boolean;place:WeatherPlace|null};

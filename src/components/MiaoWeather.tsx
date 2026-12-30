@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {CloudSun,MapPin,Pencil,Search,X} from 'lucide-react';
 import {useBackHandler} from '../lib/backNavigation';
 import {nativeServices,isNativeAndroid} from '../lib/nativeServices';
-import {approximatePlace,fetchWeather,loadWeatherPlace,readWeatherCache,saveWeatherPlace,searchWeatherPlaces,weatherMascot,writeWeatherCache,loadWeatherAccountPrefs,setWeatherAccountSync,WEATHER_CHANGED,WEATHER_TTL,type WeatherPlace,type WeatherSnapshot} from '../lib/miaoWeather';
+import {approximatePlace,fetchWeather,loadWeatherPlace,readWeatherCache,saveWeatherPlace,searchWeatherPlaces,weatherMascot,writeWeatherCache,loadWeatherAccountPrefs,setWeatherAccountSync,WEATHER_CHANGED,WEATHER_TTL,weatherRefreshDelay,type WeatherPlace,type WeatherSnapshot} from '../lib/miaoWeather';
 
 export function useMiaoWeather(){
   const [place,setPlace]=useState(loadWeatherPlace);
@@ -12,20 +12,41 @@ export function useMiaoWeather(){
   useEffect(()=>{setSnapshot(place?readWeatherCache(place):null);setError(false);},[place]);
   useEffect(()=>{
     if(!place)return;
-    const controller=new AbortController();let busy=false,lastAttempt=0;let timeout:number|undefined;
+    const controller=new AbortController();
+    let busy=false,lastAttempt:number|null=null;
+    let latest=readWeatherCache(place);
+    let timer:number|undefined,requestTimeout:number|undefined;
     const refresh=async()=>{
-      if(controller.signal.aborted||document.visibilityState!=='visible'||busy||Date.now()-lastAttempt<5*60_000)return;
+      window.clearTimeout(timer);timer=undefined;
+      if(controller.signal.aborted||document.visibilityState!=='visible'||busy)return;
       const cached=readWeatherCache(place);
-      if(cached&&Date.now()-cached.at<WEATHER_TTL){setSnapshot(cached);return;}
+      if(cached&&(!latest||cached.at>latest.at))latest=cached;
+      if(latest)setSnapshot(latest);
       if(navigator.onLine===false)return;
+      const delay=weatherRefreshDelay(Date.now(),latest?.at??null,lastAttempt);
+      if(delay>0){timer=window.setTimeout(()=>void refresh(),delay);return;}
       busy=true;lastAttempt=Date.now();
-      const request=new AbortController();const abort=()=>request.abort();controller.signal.addEventListener('abort',abort,{once:true});
-      timeout=window.setTimeout(abort,12000);
-      try{const fresh=await fetchWeather(place,request.signal);if(!controller.signal.aborted&&!request.signal.aborted){writeWeatherCache(place,fresh);setSnapshot(fresh);setError(false);}}catch{if(!controller.signal.aborted)setError(true);}finally{window.clearTimeout(timeout);controller.signal.removeEventListener('abort',abort);busy=false;}
+      const request=new AbortController();const abort=()=>request.abort();
+      controller.signal.addEventListener('abort',abort,{once:true});
+      requestTimeout=window.setTimeout(abort,12000);
+      try{
+        const fresh=await fetchWeather(place,request.signal);
+        if(!controller.signal.aborted&&!request.signal.aborted){
+          latest=fresh;writeWeatherCache(place,fresh);setSnapshot(fresh);setError(false);
+        }else if(!controller.signal.aborted)setError(true);
+      }catch{if(!controller.signal.aborted)setError(true);}
+      finally{
+        window.clearTimeout(requestTimeout);controller.signal.removeEventListener('abort',abort);
+        busy=false;
+        if(!controller.signal.aborted)void refresh();
+      }
     };
-    void refresh();const timer=window.setInterval(refresh,WEATHER_TTL);
-    document.addEventListener('visibilitychange',refresh);window.addEventListener('online',refresh);
-    return()=>{controller.abort();window.clearTimeout(timeout);window.clearInterval(timer);document.removeEventListener('visibilitychange',refresh);window.removeEventListener('online',refresh);};
+    void refresh();
+    document.addEventListener('visibilitychange',refresh);window.addEventListener('online',refresh);window.addEventListener('offline',refresh);
+    return()=>{
+      controller.abort();window.clearTimeout(timer);window.clearTimeout(requestTimeout);
+      document.removeEventListener('visibilitychange',refresh);window.removeEventListener('online',refresh);window.removeEventListener('offline',refresh);
+    };
   },[place]);
   const choose=(next:WeatherPlace|null)=>{saveWeatherPlace(next);};
   return {place,snapshot,error,choose};

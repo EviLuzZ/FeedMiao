@@ -294,7 +294,7 @@ export function NotificationsView({
 
   if (alertsOnly) {
     return (
-      <section className="max-w-3xl mx-auto space-y-5 pb-6">
+      <section className="max-w-3xl mx-auto space-y-3 pb-6">
         <MainSectionHeader title="Avvisi" showIcon={showAppIcon} actions={<>
           {onOpenSearch && <button type="button" onClick={onOpenSearch} aria-label="Cerca in FeedMiao" className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-pal-royal dark:text-pal-lilac"><Search className="w-5 h-5" /></button>}
           {onOpenNotificationSettings && (
@@ -432,7 +432,7 @@ export function NotificationsView({
 
   if (section === 'tags') {
     return (
-      <section className="max-w-2xl mx-auto space-y-5 pb-6">
+      <section className="max-w-2xl mx-auto space-y-3 pb-6">
         <SubPageHeader
           title="Argomenti seguiti"
           backLabel="Torna a Notifiche"
@@ -556,7 +556,7 @@ export function NotificationsView({
 
   if (section === 'digest' && digestSettings && onUpdateDigestSettings) {
     return (
-      <section className="max-w-2xl mx-auto space-y-5 pb-6">
+      <section className="max-w-2xl mx-auto space-y-3 pb-6">
         <SubPageHeader
           title="Configura digest"
           backLabel="Torna a Notifiche"
@@ -698,7 +698,7 @@ export function NotificationsView({
     const quietEnabled = Boolean(settings.quietHoursEnabled);
 
     return (
-      <section className="max-w-2xl mx-auto space-y-5 pb-6">
+      <section className="max-w-2xl mx-auto space-y-3 pb-6">
         <SubPageHeader
           title="Orari di silenzio"
           backLabel="Torna a Notifiche"
@@ -781,7 +781,7 @@ export function NotificationsView({
   /* -------------------------------------------------------------------------- */
 
   return (
-    <section className="max-w-2xl mx-auto space-y-5 pb-6">
+    <section className="max-w-2xl mx-auto space-y-3 pb-6">
       <SubPageHeader
         title="Notifiche"
         backLabel="Torna alle opzioni"

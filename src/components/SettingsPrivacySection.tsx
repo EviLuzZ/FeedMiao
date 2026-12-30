@@ -18,12 +18,12 @@ export function SettingsPrivacySection({trackingEnabled,onToggleTracking,reading
         <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">Attività di lettura</h2>
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden">
           <label className="flex items-center justify-between gap-3 p-4 cursor-pointer">
-            <span><span className="block text-sm font-medium">Registra statistiche di lettura</span><span className="block text-xs text-pal-muted dark:text-pal-lilac/80">I dati rimangono nel dispositivo.</span></span>
+            <span><span className="block text-sm font-medium">Registra statistiche di lettura</span><span className="block text-xs text-pal-muted dark:text-pal-lilac/80">I dati restano sul dispositivo e, se attiva, nella sincronizzazione del tuo account.</span></span>
             <input type="checkbox" role="switch" checked={trackingEnabled} onChange={e => onToggleTracking(e.target.checked)} aria-label="Registra statistiche di lettura" className="appearance-none w-11 h-6 rounded-full bg-pal-lilac dark:bg-white/20 checked:bg-pal-royal dark:checked:bg-pal-amethyst relative shrink-0 after:content-[''] after:absolute after:top-1 after:left-1 after:w-4 after:h-4 after:bg-white after:rounded-full checked:after:translate-x-5" />
           </label>
           <div className="p-4 border-t border-pal-lilac/40 dark:border-white/10 space-y-2">
             {confirmStatsReset ? <>
-              <p className="text-sm">Eliminare tutte le statistiche registrate? Preferiti e articoli non verranno modificati.</p>
+              <p className="text-sm">Eliminare le statistiche registrate sul dispositivo e tramite sincronizzazione attiva? Preferiti e articoli non verranno modificati.</p>
               <div className="flex gap-2"><button type="button" className="min-h-[44px] px-3 rounded-xl bg-pal-mist dark:bg-pal-dark-bg text-sm" onClick={()=>setConfirmStatsReset(false)}>Annulla</button><button type="button" className="min-h-[44px] px-3 rounded-xl bg-rose-700 text-white text-sm" onClick={()=>{onClearStats();setConfirmStatsReset(false);setStatsNotice('Statistiche azzerate.');}}>Azzera</button></div>
             </> : <button type="button" disabled={readingSessionsCount===0} onClick={()=>{setStatsNotice('');setConfirmStatsReset(true);}} className="text-sm font-medium text-rose-700 dark:text-rose-400 disabled:opacity-40 min-h-[32px]">Azzera statistiche</button>}
             {statsNotice && <p role="status" className="text-xs text-pal-muted dark:text-pal-lilac">{statsNotice}</p>}

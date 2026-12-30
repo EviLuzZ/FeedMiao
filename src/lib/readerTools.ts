@@ -1,3 +1,4 @@
+import {saveExport,type ExportResult} from './saveExport.ts';
 import {stripFeedUrlFragment} from './feedUrl.ts';
 import { buildDigestSnapshot, DIGEST_OPEN_EVENT, rememberLatestDigest } from './digestNotification.ts';
 import { APP_NAME } from './appInfo.ts';
@@ -469,40 +470,9 @@ export function generateOpmlXml(feeds: readonly FeedSource[]): string {
   return lines.join('\n');
 }
 
-export function downloadOpmlFile(feeds: readonly FeedSource[]): {
-  ok: boolean;
-  message: string;
-} {
-  if (feeds.length === 0) {
-    return {
-      ok: false,
-      message: 'Non hai ancora nessun sito RSS da esportare in OPML.',
-    };
-  }
-  try {
-    const xml = generateOpmlXml(feeds);
-    const blob = new Blob([xml], { type: 'text/xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const dateStamp = getLocalDateKey();
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `feedmiao-siti-${dateStamp}.opml`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-    return {
-      ok: true,
-      message: `Esportati ${feeds.length} ${
-        feeds.length === 1 ? 'sito' : 'siti'
-      } in formato OPML (compatibile con Feedly, Inoreader, NetNewsWire e Reeder).`,
-    };
-  } catch {
-    return {
-      ok: false,
-      message: 'Impossibile generare il file OPML in questo momento.',
-    };
-  }
+export async function downloadOpmlFile(feeds: readonly FeedSource[]): Promise<ExportResult> {
+  if(!feeds.length)return {ok:false,method:'download',message:'Non hai ancora nessun sito RSS da esportare in OPML.'};
+  return saveExport(`feedmiao-siti-${getLocalDateKey()}.opml`,generateOpmlXml(feeds),'text/xml');
 }
 
 // ---------------------------------------------------------------------------

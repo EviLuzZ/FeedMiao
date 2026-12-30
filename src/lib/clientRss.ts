@@ -1,4 +1,4 @@
-import {stripFeedUrlFragment,canonicalFeedEndpoint,withoutFeedFragment} from './feedUrl';
+import {stripFeedUrlFragment,canonicalFeedEndpoint,withoutFeedFragment,tryFeedSlash,InvalidRssEndpoint} from './feedUrl';
 import { assertNetworkOnline, isNetworkOnline } from './networkAvailability';
 import {collectCoverCandidates,jsonLdCoverValues,automaticCoverBudget,MAX_COVER_CANDIDATES} from './coverRecovery';
 import { CoverMetadataResolver, type CoverLookupResult } from './coverMetadata';
@@ -86,7 +86,7 @@ const pendingNativeRequests = new Map<
 >();
 
 type NativeText = {text:string; finalUrl:string; contentType:string; etag?:string; lastModified?:string; notModified?:boolean};
-type FeedCacheEntry={articles:Article[];validatedAt:number;etag?:string;lastModified?:string};
+type FeedCacheEntry={articles:Article[];validatedAt:number;etag?:string;lastModified?:string;endpoint?:string};
 const nativeBackoff = new RequestBackoff();
 const feedParseBackoff = new RequestBackoff();
 const webBatchBackoff = new RequestBackoff();
@@ -689,28 +689,24 @@ async function fetchBatchFeedsNatively(
       const parseKey=f.url.trim();
       feedParseBackoff.assertReady(parseKey);
       const previous=localFeedCache.peek(cacheKey);
-      const response=await nativeFetchText(f.url,
-        'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5',signal,
-        previous?{etag:previous.etag,lastModified:previous.lastModified}:undefined);
-      if (signal?.aborted) throw new DOMException('Annullato','AbortError');
+      const preferred=previous?.endpoint||f.url;
       let entry:FeedCacheEntry;
-      if(response.notModified){
-        if(!previous)throw new Error('HTTP 304 senza contenuti precedenti.');
-        countConditionalReuse();
-        entry={...previous,validatedAt:Date.now()};
-      }else{
-        let parsed: ReturnType<typeof parseFeedXml>;
-        try {
-          parsed = parseFeedXml(response.text, response.finalUrl, {
-            feedId:f.id,sourceName:f.name,siteUrl:f.siteUrl,category:f.category,faviconUrl:f.faviconUrl,
-          });
-        } catch(error) {
-          throw annotateRetry(error,feedParseBackoff.failure(parseKey,error));
-        }
-        // Validators are scoped to the exact resource that returned them.
-        const sameResource=new URL(f.url).href===new URL(response.finalUrl).href;
-        entry={articles:parsed.articles,validatedAt:Date.now(),etag:sameResource?response.etag:undefined,lastModified:sameResource?response.lastModified:undefined};
-      }
+      try{
+        entry=await tryFeedSlash(preferred,async endpoint=>{
+          const response=await nativeFetchText(endpoint,'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5',signal,
+            previous&&endpoint===preferred?{etag:previous.etag,lastModified:previous.lastModified}:undefined);
+          if(signal?.aborted)throw new DOMException('Annullato','AbortError');
+          if(response.notModified){
+            if(!previous||endpoint!==preferred)throw new InvalidRssEndpoint('HTTP 304 senza contenuti precedenti.');
+            countConditionalReuse();return {...previous,validatedAt:Date.now()};
+          }
+          let parsed:ReturnType<typeof parseFeedXml>;
+          try{parsed=parseFeedXml(response.text,response.finalUrl,{feedId:f.id,sourceName:f.name,siteUrl:f.siteUrl,category:f.category,faviconUrl:f.faviconUrl});}
+          catch{throw new InvalidRssEndpoint('Il feed RSS non contiene XML valido.');}
+          const sameResource=new URL(endpoint).href===new URL(response.finalUrl).href;
+          return {articles:parsed.articles,validatedAt:Date.now(),endpoint,etag:sameResource?response.etag:undefined,lastModified:sameResource?response.lastModified:undefined};
+        },signal);
+      }catch(error){throw annotateRetry(error,feedParseBackoff.failure(parseKey,error));}
       feedParseBackoff.success(parseKey);
       if(generation===cacheGeneration)localFeedCache.set(cacheKey,entry,FEED_VALIDATOR_TTL_MS,articleWeight(entry.articles)+512);
       return {feedId:f.id,articles:entry.articles,validatedAt:entry.validatedAt,fromCache:false};
@@ -766,11 +762,14 @@ async function discoverFeedNatively(rawUrl: string): Promise<DiscoveredFeed> {
   const clean = stripFeedUrlFragment(rawUrl);
   const normalized = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
 
-  const { text, finalUrl, contentType } = await nativeFetchText(
-    normalized,
-    'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.9, */*;q=0.5'
-  );
-
+  const accept='application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.9, */*;q=0.5';
+  let original:NativeText|undefined;
+  const {text,finalUrl,contentType}=await tryFeedSlash(normalized,async endpoint=>{
+    const response=await nativeFetchText(endpoint,accept);
+    if(looksLikeFeedXml(response.text,response.contentType))return response;
+    original??=response;
+    throw new InvalidRssEndpoint('Il documento non è un feed RSS/Atom valido.');
+  }).catch(error=>{if(original)return original;throw error;});
   const buildResult = (rawFeedUrl: string, xmlText: string): DiscoveredFeed => {
     const feedUrl = stripFeedUrlFragment(rawFeedUrl);
     const parsed = parseFeedXml(xmlText, feedUrl, {

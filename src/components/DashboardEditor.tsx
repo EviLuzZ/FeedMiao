@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, GripVertical, Plus, RotateCcw, X } from 'lucide-react';
 import {
   DASHBOARD_LIMITS, DASHBOARD_SECTION_META, DASHBOARD_SIZES, DASHBOARD_SIZE_LABELS, PLATFORM_LABELS,
-  dashboardPreset, moveDashboardSectionTo, moveVisibleDashboardSection, moveDashboardPlatform, setDashboardModuleVisibility,
+  dashboardPreset, activeDashboardPreset, moveDashboardSectionTo, moveVisibleDashboardSection, moveDashboardPlatform, setDashboardModuleVisibility,
   type DashboardListId, type DashboardPreferences, type DashboardPreset, type DashboardSectionId, type DashboardSize,
 } from '../lib/dashboardPrefs';
 
@@ -12,6 +12,7 @@ const PRESETS: {id:DashboardPreset;label:string}[]=[{id:'essential',label:'Essen
 type Drag = {id:DashboardSectionId; pointerId:number; x:number; y:number; startX:number; startY:number; started:boolean; target:DashboardSectionId|null; frame:number};
 
 export function DashboardEditor({prefs,onChange,onDone}:{prefs:DashboardPreferences;onChange:(next:DashboardPreferences)=>void;onDone:()=>void}) {
+  const activePreset=activeDashboardPreset(prefs);
   const visible=prefs.sectionOrder.filter(id=>prefs.visibleSections[id]);
   const hidden=prefs.sectionOrder.filter(id=>!prefs.visibleSections[id]);
   const grid=useRef<HTMLDivElement>(null);
@@ -111,7 +112,7 @@ export function DashboardEditor({prefs,onChange,onDone}:{prefs:DashboardPreferen
     </div>
     {preview&&<div aria-hidden="true" className="fixed z-[100] pointer-events-none rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg px-3 py-2 text-xs font-semibold shadow-lg max-w-[190px]" style={{left:Math.max(4,Math.min(preview.x+10,window.innerWidth-194)),top:Math.max(4,preview.y-42)}}>{DASHBOARD_SECTION_META[preview.id].label}</div>}
     {hidden.length>0&&<div className="space-y-2"><h2 className="font-semibold text-sm px-1">Aggiungi moduli</h2><div className={`rounded-2xl divide-y divide-black/5 dark:divide-white/10 ${CARD}`}>{hidden.map(id=><button type="button" key={id} className="w-full min-h-[60px] p-3 flex items-center text-left gap-3" onClick={()=>onChange(setDashboardModuleVisibility(prefs,id,true))}><span className="min-w-0 flex-1"><span className="block font-semibold text-sm">{DASHBOARD_SECTION_META[id].label}</span><span className="block text-xs text-pal-muted dark:text-pal-lilac/85">{DASHBOARD_SECTION_META[id].description}</span></span><Plus className="w-5 h-5 shrink-0 text-pal-royal dark:text-pal-amethyst"/></button>)}</div></div>}
-    <div className="space-y-2"><h2 className="font-semibold text-sm px-1">Layout pronti</h2><div className="flex flex-wrap gap-2">{PRESETS.map(p=><button key={p.id} type="button" className={`rounded-xl min-h-[44px] px-3 text-sm ${CARD}`} onClick={()=>setPreset(p.id)}>{p.label}</button>)}</div>
+    <div className="space-y-2"><h2 className="font-semibold text-sm px-1">Layout pronti</h2>{!activePreset&&<p className="text-xs text-pal-muted dark:text-pal-lilac">Layout attivo: Personalizzato</p>}<div className="flex flex-wrap gap-2">{PRESETS.map(p=><button key={p.id} type="button" aria-pressed={activePreset===p.id} className={`rounded-xl min-h-[44px] px-3 text-sm flex items-center gap-1 ${CARD} ${activePreset===p.id?"ring-2 ring-pal-royal dark:ring-pal-amethyst":""}`} onClick={()=>setPreset(p.id)}>{p.label}{activePreset===p.id&&<Check className="w-4 h-4 text-pal-royal dark:text-pal-amethyst"/>}</button>)}</div>
       <button type="button" onClick={()=>setPreset('essential')} className="min-h-[44px] flex items-center gap-2 text-xs text-pal-muted dark:text-pal-lilac"><RotateCcw className="w-4 h-4"/> Ripristina layout predefinito</button>
       {preset&&<div className={`rounded-xl p-3 space-y-2 ${CARD}`}><p className="text-sm">Applicare il layout {PRESETS.find(p=>p.id===preset)?.label}? Sostituisce solo la disposizione e le preferenze dei moduli.</p><div className="flex gap-2"><button type="button" className="min-h-[44px] flex-1 rounded-xl bg-pal-lilac/30 dark:bg-white/10" onClick={()=>setPreset(null)}>Annulla</button><button type="button" className="min-h-[44px] flex-1 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg" onClick={()=>{onChange(dashboardPreset(preset));setPreset(null);}}>Applica</button></div></div>}
     </div>

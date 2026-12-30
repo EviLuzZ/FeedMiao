@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowRight, BarChart3, Bookmark, ChevronRight, MoreHorizontal, Newspaper, Play, Rss, Search, Send, Settings, SlidersHorizontal, Tag } from 'lucide-react';
 import { recordScrollFrame } from '../lib/diagnosticCounters';
 import { useImageLoadingPolicy } from '../lib/performancePrefs';
-import { DASHBOARD_SECTION_META, PLATFORM_LABELS, formatItalianDateHeader, selectDashboardArticles, selectAmazonPriceDrops, summarizeFeedHealth, summarizeTodayNews, type DashboardPreferences, type DashboardSectionId, type DashboardPlatform, type NewsPlatform, type TodayHighlight } from '../lib/dashboardPrefs';
+import { DASHBOARD_SECTION_META, PLATFORM_LABELS, selectDashboardArticles, selectAmazonPriceDrops, summarizeFeedHealth, summarizeTodayNews, type DashboardPreferences, type DashboardSectionId, type DashboardPlatform, type NewsPlatform, type TodayHighlight } from '../lib/dashboardPrefs';
 import { formatAmazonPrice, type AmazonProduct } from '../lib/amazon';
 import { isTelegramFeedId } from '../lib/telegram';
 import { DashboardEditor } from './DashboardEditor';
@@ -65,7 +65,7 @@ function PlatformIcon({platform,className='w-5 h-5'}:{platform:DashboardPlatform
 function HighlightRow({item,saved,read,autoLoad,compact,onOpen,onRead,onSave,onActions,onResolved}:{item:TodayHighlight;saved:boolean;read:boolean;autoLoad:boolean;compact?:boolean;onOpen:()=>void;onRead:()=>void;onSave:()=>void;onActions:()=>void;onResolved?:(url:string)=>void}) {
   const {article,platform,keywordBoost}=item;
   return <SwipeArticleCard minimal read={read} saved={saved} onToggleRead={onRead} onToggleSave={onSave} onLongPress={onActions}>
-    <article className={`flex items-center gap-3 ${compact?'px-3 py-1':'p-3'}`}>
+    <article className={`flex items-center gap-3 ${compact?'px-2.5 py-1':'px-2.5 py-2'}`}>
       {!compact&&<ArticleCover key={article.link} src={article.imageUrl} link={article.link} title={article.title} autoLoad={autoLoad} onOpen={onOpen} allowDiscovery={platform==='rss'} onResolved={onResolved} className="w-[74px] sm:w-[94px] h-[62px] sm:h-[74px] rounded-xl shrink-0 overflow-hidden" fallback={<PlatformIcon platform={platform}/>} overlay={platform==='youtube'?<span className="absolute inset-0 flex items-center justify-center bg-black/15"><Play className="w-5 h-5 text-white fill-current"/></span>:undefined}/>}
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left py-1">
         <p className="text-[11px] flex items-center gap-1.5 text-pal-muted dark:text-pal-lilac/85"><span className="truncate">{article.sourceName}</span><span className="whitespace-nowrap">· {formatRelativeTimeIt(article.publishedAt)}</span></p>
@@ -84,7 +84,7 @@ const DIVIDED=`rounded-2xl overflow-hidden divide-y divide-black/[0.06] dark:div
 const EMPTY_NEWS:Record<NewsPlatform,readonly Article[]>={rss:[],telegram:[],youtube:[]};
 
 function SectionHeading({label,onOpen,half=false}:{label:string;onOpen?:()=>void;half?:boolean}){
-  return <div className="flex items-center justify-between gap-1 px-1 min-h-[36px]">
+  return <div className="flex items-center justify-between gap-1 px-1 min-h-[32px]">
     <h2 className={`font-editorial font-semibold min-w-0 break-words ${half?'text-[15px]':'text-[18px]'}`}>{label}</h2>
     {onOpen&&<button type="button" onClick={onOpen} aria-label={`Apri ${label}`} className="text-xs font-semibold min-h-[40px] min-w-[36px] text-pal-royal dark:text-pal-amethyst shrink-0">{!half&&'Tutti '}<ChevronRight className="inline w-4 h-4"/></button>}
   </div>;
@@ -199,21 +199,19 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     return null;
   };
   const headBtn='w-11 h-11 rounded-xl flex items-center justify-center text-pal-royal dark:text-pal-amethyst hover:bg-pal-lilac/25 dark:hover:bg-white/[0.06]';
-  return <div className="space-y-4 pb-2">
+  return <div className="space-y-1.5 pb-2">
     <MainSectionHeader title="Oggi" leading={mascot?<button type="button" onClick={()=>setWeatherOpen(true)} aria-label="MiaoMeteo" className="w-11 h-11 shrink-0"><img src={'/miaometeo/'+mascot.id+'.webp'} alt="" className="w-full h-full rounded-full"/></button>:undefined} actions={<> <button type="button" onClick={p.onOpenSearch} aria-label="Cerca in FeedMiao" className={headBtn}><Search className="w-5 h-5"/></button><button type="button" onClick={p.onOpenReadingStats} aria-label="Statistiche di lettura" className={headBtn}><BarChart3 className="w-5 h-5"/></button><button type="button" onClick={p.onOpenSettings} aria-label="Impostazioni" className={headBtn}><Settings className="w-5 h-5"/></button> </>} />
-    <div className="-mt-2 space-y-0.5">
-      <div className="flex items-center justify-between gap-2 min-w-0">
-        <p className="text-sm text-pal-muted dark:text-pal-lilac min-w-0 break-words">{formatItalianDateHeader(now)}</p>
-        <button type="button" onClick={p.onCustomize} aria-label="Personalizza Oggi" className="min-h-11 shrink-0 flex items-center gap-1.5 px-2 text-xs font-medium text-pal-muted dark:text-pal-lilac"><SlidersHorizontal className="w-4 h-4 shrink-0"/> Personalizza</button>
-      </div>
+    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0 min-w-0" data-today-date-weather>
+      <p className="text-xs text-pal-muted dark:text-pal-lilac shrink-0">{new Intl.DateTimeFormat('it-IT',{weekday:'short',day:'numeric',month:'short'}).format(now)}</p>
       <WeatherInfo weather={weather} onOpen={()=>setWeatherOpen(true)}/>
+      <button type="button" onClick={p.onCustomize} aria-label="Personalizza Oggi" title="Personalizza Oggi" className="w-11 h-11 flex items-center justify-center rounded-xl text-pal-royal dark:text-pal-amethyst"><SlidersHorizontal className="w-5 h-5"/></button>
     </div>
     {weatherOpen&&<WeatherSettings place={weather.place} onChoose={weather.choose} onClose={()=>setWeatherOpen(false)}/>}
     {health.failing.length>0&&<div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 p-3 flex items-center gap-2 text-xs text-amber-900 dark:text-amber-200"><AlertTriangle className="w-4 h-4 shrink-0"/><button type="button" onClick={()=>p.onOpenSources('rss')} className="flex-1 text-left font-medium">{health.failing.length===1?'1 fonte non risponde':`${health.failing.length} fonti non rispondono`}</button><button type="button" onClick={p.onRetryFeeds} className="min-h-[36px] px-2 font-semibold">Riprova</button></div>}
-    <div className="grid grid-cols-2 gap-3 items-stretch">
+    <div className="grid grid-cols-2 gap-2 items-stretch">
       {prefs.sectionOrder.filter(id=>v[id]).map(id=><div key={id} data-module={id} className={`min-w-0 ${prefs.sizes[id]==='half'?'col-span-1':'col-span-2'}`} style={{contentVisibility:'auto',containIntrinsicSize:'auto 180px'}}>{renderSection(id)}</div>)}
     </div>
     {!prefs.sectionOrder.some(id=>v[id])&&<Empty>Nessun modulo visibile. Personalizza Oggi per aggiungerne uno.</Empty>}
-    <button type="button" onClick={p.onCustomize} className="mx-auto min-h-[44px] flex items-center gap-2 px-4 rounded-xl text-sm font-medium text-pal-muted dark:text-pal-lilac"><SlidersHorizontal className="w-4 h-4"/> Personalizza Oggi</button>
+
   </div>;
 }

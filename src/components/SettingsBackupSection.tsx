@@ -5,7 +5,7 @@ import type { FeedSource } from '../types/feed';
 
 interface SettingsBackupSectionProps {
   feeds: FeedSource[];
-  onExportBackup: () => { ok: boolean; message: string };
+  onExportBackup: () => Promise<{ ok: boolean; message: string; cancelled?:boolean }>;
   onImportBackupText: (rawText: string) => { ok: boolean; message: string };
 }
 
@@ -16,12 +16,12 @@ export function SettingsBackupSection({ feeds, onExportBackup, onImportBackupTex
     tone: 'ok' | 'error';
     text: string;
   } | null>(null);
-  const handleExportJson = () => {
-    const res = onExportBackup();
-    setBackupNotice({ tone: res.ok ? 'ok' : 'error', text: res.message });
+  const handleExportJson = async () => {
+    const res = await onExportBackup();
+    setBackupNotice({ tone: res.ok || ('cancelled' in res && res.cancelled) ? 'ok' : 'error', text: res.message });
   };
 
-  const handleExportOpml = () => {
+  const handleExportOpml = async () => {
     if (feeds.length === 0) {
       setBackupNotice({
         tone: 'error',
@@ -29,8 +29,8 @@ export function SettingsBackupSection({ feeds, onExportBackup, onImportBackupTex
       });
       return;
     }
-    const res = downloadOpmlFile(feeds);
-    setBackupNotice({ tone: res.ok ? 'ok' : 'error', text: res.message });
+    const res = await downloadOpmlFile(feeds);
+    setBackupNotice({ tone: res.ok || ('cancelled' in res && res.cancelled) ? 'ok' : 'error', text: res.message });
   };
 
   const handleFileSelected = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -44,7 +44,7 @@ export function SettingsBackupSection({ feeds, onExportBackup, onImportBackupTex
     try {
       const text = await file.text();
       const res = onImportBackupText(text);
-      setBackupNotice({ tone: res.ok ? 'ok' : 'error', text: res.message });
+      setBackupNotice({ tone: res.ok || ('cancelled' in res && res.cancelled) ? 'ok' : 'error', text: res.message });
     } catch {
       setBackupNotice({
         tone: 'error',

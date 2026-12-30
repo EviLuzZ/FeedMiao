@@ -808,3 +808,8 @@
 :root.dark[data-personal-palette="true"][data-palette][data-design]
   .dark\:bg-pal-amethyst.dark\:hover\:bg-pal-lilac:hover {background-color:var(--fm-accent);}
 :root[data-personal-palette="true"][data-palette][data-design]:not(.dark) .bg-white\/95 {background-color:color-mix(in srgb,var(--fm-surface) 95%,transparent);}
+
+/* FeedMiao color controls (no legacy Android color dialogue). */
+.feedmiao-color-range { appearance:none; -webkit-appearance:none; height:18px; border-radius:999px; }
+.feedmiao-color-range::-webkit-slider-thumb { appearance:none; -webkit-appearance:none; width:24px; height:24px; border-radius:50%; background:#fff; border:2px solid #6c4a91; box-shadow:0 1px 5px #0005; }
+.feedmiao-color-range::-moz-range-thumb { width:21px; height:21px; border-radius:50%; background:#fff; border:2px solid #6c4a91; }

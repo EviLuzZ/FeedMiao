@@ -62,7 +62,7 @@ export function SourcesHubView({
 
   return (
     <FollowedHubContext.Provider value={slots}>
-    <div data-followed-hub className="space-y-2.5 pb-2 max-w-3xl mx-auto">
+    <div data-followed-hub className="space-y-2 pb-2 max-w-3xl mx-auto">
       <div className="space-y-2.5">
         <MainSectionHeader title="Seguiti" compact actions={<div ref={setActions} data-followed-header-actions className="flex items-center" />} />
 

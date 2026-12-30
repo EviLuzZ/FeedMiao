@@ -451,6 +451,7 @@ export default function App() {
       dismissedSiteIds: library.dismissedSiteIds,
       notificationSettings,
       trackingEnabled: readingStats.trackingEnabled,
+      reading:{schema:1,clearedAt:readingStats.clearedAt,sessions:readingStats.sessions},
     }),
     [
       personalPalettes, dashboardPrefs, weatherAccountPrefs, unifiedPlatformFilter, selectedCategory, unreadOnly, feedOrder,
@@ -465,7 +466,7 @@ export default function App() {
       library.customCategories,
       library.dismissedSiteIds,
       notificationSettings,
-      readingStats.trackingEnabled,
+      readingStats.trackingEnabled,readingStats.sessions,readingStats.clearedAt,
     ]
   );
 
@@ -482,7 +483,8 @@ export default function App() {
 
   const cloudSyncHandlers = useMemo(
     () => ({
-      applyPreferences: (prefs: CloudPreferencesPayload) => {
+      applyPreferences: (prefs: CloudPreferencesPayload,replaceReading=false) => {
+        readingStats.applyCloudReadingStats(prefs.reading,replaceReading);
         if(prefs.personalPalettes) savePersonalPalettes(prefs.personalPalettes);
         if(prefs.dashboard){setDashboardPrefs(prefs.dashboard);saveDashboardPrefs(prefs.dashboard);}
         if(prefs.weather)applyWeatherAccountPrefs(prefs.weather);
@@ -538,7 +540,7 @@ export default function App() {
       library.replaceCustomCategories,
       library.replaceDismissedSiteIds,
       library.replaceFeeds,
-      readingStats.setTrackingEnabled,
+      readingStats.setTrackingEnabled,readingStats.applyCloudReadingStats,
     ]
   );
 

@@ -53,7 +53,7 @@ export function SavedView({
   };
 
   return (
-    <div className="space-y-4 pb-2">
+    <div className="space-y-2 pb-2">
       <MainSectionHeader title="Salvati" actions={
         <button
           type="button"

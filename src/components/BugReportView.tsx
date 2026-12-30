@@ -1,3 +1,4 @@
+import {saveExport} from '../lib/saveExport';
 import React, { useCallback, useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
@@ -40,18 +41,6 @@ interface BugReportViewProps {
   onBack: () => void;
   user?: User | null;
   emailVerified?: boolean;
-}
-
-function downloadTextFile(filename: string, content: string) {
-  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function BugReportView({
@@ -489,12 +478,7 @@ export function BugReportView({
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    downloadTextFile(
-                      `feedmiao-bug-${lastSavedReport.createdAt.slice(0, 10)}.txt`,
-                      lastSavedReport.diagnosticText
-                    )
-                  }
+                  onClick={async()=>{const result=await saveExport(`feedmiao-bug-${lastSavedReport.createdAt.slice(0,10)}.txt`,lastSavedReport.diagnosticText,'text/plain');setSubmitNotice({tone:result.ok||result.cancelled?'ok':'warn',text:result.message});}}
                   className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/70 dark:border-white/[0.1] text-xs font-semibold text-pal-deep dark:text-pal-mist transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />

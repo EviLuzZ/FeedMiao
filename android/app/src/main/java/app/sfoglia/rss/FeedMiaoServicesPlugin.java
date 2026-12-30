@@ -1,6 +1,12 @@
 package app.sfoglia.rss;
 
 import android.content.Context;
+import android.app.Activity;
+import android.content.Intent;
+import androidx.activity.result.ActivityResult;
+import com.getcapacitor.annotation.ActivityCallback;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import android.Manifest;
 import android.location.Location;
 import android.location.LocationManager;
@@ -60,6 +66,47 @@ public class FeedMiaoServicesPlugin extends Plugin {
     private boolean consent() { return prefs().getBoolean(CONSENT, false); }
 
     private boolean checkedQueue = false;
+
+    private final AtomicBoolean exportBusy = new AtomicBoolean(false);
+    @PluginMethod public void saveExport(PluginCall call) {
+        if (!trustedPage()) { call.reject("Export non disponibile"); return; }
+        String filename = call.getString("filename", "");
+        String content = call.getString("content", "");
+        String mime = call.getString("mime", "");
+        if (!filename.matches("[a-zA-Z0-9._-]{1,120}") || content.length() > 24 * 1024 * 1024 ||
+            !("application/json".equals(mime) || "text/xml".equals(mime) || "text/plain".equals(mime))) {
+            call.reject("File non valido"); return;
+        }
+        if (!exportBusy.compareAndSet(false, true)) { call.reject("Salvataggio in corso"); return; }
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(mime);
+        intent.putExtra(Intent.EXTRA_TITLE, filename);
+        try { startActivityForResult(call, intent, "onExportResult"); }
+        catch (Exception e) { exportBusy.set(false); call.reject("Selettore file non disponibile"); }
+    }
+
+    @ActivityCallback private void onExportResult(PluginCall call, ActivityResult result) {
+        if (call == null) { exportBusy.set(false); return; }
+        Uri uri = result.getData() == null ? null : result.getData().getData();
+        if (result.getResultCode() != Activity.RESULT_OK || uri == null) {
+            exportBusy.set(false);
+            JSObject response = new JSObject(); response.put("saved", false); call.resolve(response); return;
+        }
+        if (!"content".equals(uri.getScheme())) { exportBusy.set(false); call.reject("Destinazione non valida"); return; }
+        new Thread(() -> {
+            try {
+                byte[] bytes = call.getString("content", "").getBytes(StandardCharsets.UTF_8);
+                if (bytes.length > 24 * 1024 * 1024) throw new java.io.IOException("File troppo grande");
+                try (OutputStream out = getContext().getContentResolver().openOutputStream(uri, "wt")) {
+                    if (out == null) throw new java.io.IOException("Destinazione non disponibile");
+                    out.write(bytes); out.flush();
+                }
+                JSObject response = new JSObject(); response.put("saved", true); call.resolve(response);
+            } catch (Exception e) { call.reject("Impossibile scrivere il file"); }
+            finally { exportBusy.set(false); }
+        }, "feedmiao-export").start();
+    }
 
     @PluginMethod public void googleCredential(PluginCall call) {
         getActivity().runOnUiThread(() -> {

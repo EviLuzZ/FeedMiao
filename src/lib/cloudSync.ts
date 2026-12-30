@@ -1,7 +1,8 @@
+import {mergeReadingSync} from './readingStatsSync';
 import {sanitizeDashboardPrefs} from './dashboardPrefs';
 import {canonicalFeedEndpoint} from './feedUrl';
 import {saveContribution,DEFAULT_CONTRIBUTION} from './contributionPrefs';
-import {decodeCloudPalettes,decodeCloudFeedView,decodeCloudToday,encodeCloudPreferenceEnvelope,type CloudPreferenceExtras} from './cloudPreferenceExtras';
+import {decodeCloudPalettes,decodeCloudFeedView,decodeCloudToday,decodeCloudReading,encodeCloudPreferenceEnvelope,type CloudPreferenceExtras} from './cloudPreferenceExtras';
 import {DEFAULT_FEED_VIEW} from './feedViewPrefs';
 import type { User } from 'firebase/auth';
 import {
@@ -16,6 +17,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  runTransaction,
   where,
   writeBatch,
 } from 'firebase/firestore';
@@ -379,6 +381,7 @@ export function createDefaultCloudPreferences(): CloudPreferencesPayload {
     feedView: {...DEFAULT_FEED_VIEW},
     dashboard:sanitizeDashboardPrefs(null),
     weather:{sync:false,place:null},
+    reading:{schema:1,clearedAt:0,sessions:[]},
     theme: 'light',
     designStyle: 'minimal',
     colorPalette: 'violet',
@@ -583,6 +586,7 @@ export function deserializePreferences(raw: Record<string, unknown>): CloudPrefe
 
   return {
     ...decodeCloudToday(raw.personalPalettesJson),
+    reading:decodeCloudReading(raw.personalPalettesJson),
     personalPalettes: decodeCloudPalettes(raw.personalPalettesJson),
     feedView: decodeCloudFeedView(raw.feedView),
     theme,
@@ -989,6 +993,20 @@ export async function writePreferencesToCloud(
   const path = `users/${uid}/sync/preferences`;
   const ref = doc(db, 'users', uid, 'sync', 'preferences');
   const write = async (includeExtras: boolean) => {
+    if(includeExtras&&prefs.reading){
+      return runTransaction(db,async tx=>{
+        const snap=await tx.get(ref);
+        const remote=snap.exists()?decodeCloudReading(snap.data()?.personalPalettesJson):undefined;
+        const reading=mergeReadingSync(remote,prefs.reading);
+        const merged={...prefs,reading};
+        const envelope=encodeCloudPreferenceEnvelope(merged);
+        const serialized=serializePreferences(uid,merged,!!envelope);
+        // Never overwrite an existing envelope with a truncated history.
+        if(snap.exists()){const {ownerId:_ignored,...mutable}=serialized;tx.update(ref,{...mutable,updatedAt:serverTimestamp()});}
+        else tx.set(ref,{...serialized,updatedAt:serverTimestamp()});
+        return envelope!==undefined&&(decodeCloudReading(envelope)?.sessions.length??0)===(reading?.sessions.length??0);
+      });
+    }
     const serialized = serializePreferences(uid, prefs, includeExtras);
     if (existsAlready) {
       const { ownerId: _ignored, ...mutableFields } = serialized;
@@ -996,16 +1014,17 @@ export async function writePreferencesToCloud(
     } else {
       await setDoc(ref, { ...serialized, updatedAt: serverTimestamp() });
     }
+    return true;
   };
   try {
     try {
-      await write(true);
-      return !(prefs.personalPalettes||prefs.dashboard||prefs.weather) || encodeCloudPreferenceEnvelope(prefs)!==undefined;
+      const ok=await write(true);
+      return ok&&(!(prefs.personalPalettes||prefs.dashboard||prefs.weather||prefs.reading) || encodeCloudPreferenceEnvelope(prefs)!==undefined);
     } catch (error) {
       // Older deployed rules reject the additional fields. Preserve basic sync
       // and the local extras until the updated rules are deployed.
       if (!(error && typeof error==='object' && 'code' in error && error.code==='permission-denied') ||
-          (!prefs.personalPalettes && !prefs.feedView && !prefs.dashboard && !prefs.weather)) throw error;
+          (!prefs.personalPalettes && !prefs.feedView && !prefs.dashboard && !prefs.weather && !prefs.reading)) throw error;
       await write(false);
       return false;
     }

@@ -27,3 +27,26 @@ export function withoutFeedFragment<T extends { url: string }>(source: T): T {
   const url = canonicalFeedEndpoint(source.url);
   return url === source.url ? source : {...source, url};
 }
+
+/** One alternate only for a failing non-root path. Never normalize all slashes:
+ * some servers legitimately serve different resources at /feed and /feed/. */
+export function alternateFeedSlash(raw:string):string|undefined{
+  try {
+    const url=new URL(stripFeedUrlFragment(raw));
+    if(!['http:','https:'].includes(url.protocol)||url.pathname==='/'||url.username||url.password)return undefined;
+    url.pathname=url.pathname.endsWith('/')?url.pathname.slice(0,-1):url.pathname+'/';
+    return url.href;
+  }catch{return undefined;}
+}
+export class InvalidRssEndpoint extends Error{}
+export async function tryFeedSlash<T>(raw:string,load:(url:string)=>Promise<T>,signal?:AbortSignal):Promise<T>{
+  const url=canonicalFeedEndpoint(raw);
+  try{return await load(url);}
+  catch(error){
+    const alt=alternateFeedSlash(url);
+    const status=(error as {status?:number}|null)?.status;
+    const eligible=error instanceof InvalidRssEndpoint||status===400||status===404||status===410;
+    if(!alt||!eligible||signal?.aborted)throw error;
+    return load(alt);
+  }
+}

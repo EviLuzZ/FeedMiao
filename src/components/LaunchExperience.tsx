@@ -18,10 +18,10 @@ function Modal({title,onClose,children}:{title:string;onClose:()=>void;children:
 const primary='w-full min-h-12 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold text-sm flex items-center justify-center gap-2';
 export function ChangelogDialog({onClose}:{onClose:()=>void}){
   const entries=[
-    {Icon:CloudSun,title:'Oggi più ordinata',detail:'Data, meteo e personalizzazione riallineati; modifica del meteo sempre visibile.'},
-    {Icon:Sparkles,title:'La tua Oggi, su ogni dispositivo',detail:'Layout e moduli inclusi nel backup e nella sincronizzazione account.'},
-    {Icon:Rss,title:'19 siti suggeriti',detail:'Scegli categorie o singoli siti nella configurazione guidata, con verifica dei feed.'},
-    {Icon:Check,title:'Correzioni',detail:'Logo Seguiti uniforme e rimozione dei frammenti # dagli indirizzi RSS.'},
+    {Icon:CloudSun,title:'Più spazio per leggere',detail:'Oggi e Feed più compatti, data accanto al meteo, personalizzazione a icona e layout attivo evidenziato.'},
+    {Icon:Palette,title:'Colori in stile FeedMiao',detail:'Nuovo selettore con colori suggeriti, tonalità, saturazione, luminosità e codice HEX.'},
+    {Icon:Sparkles,title:'Statistiche sincronizzate',detail:'Le letture recenti seguono il tuo account, senza duplicati. I file possono essere salvati nella cartella che scegli.'},
+    {Icon:Rss,title:'Correzioni RSS',detail:'Nuovo tentativo con o senza slash finale se il feed non risponde; rimozione dei frammenti #.'},
   ];
   return <Modal title={'Novità di FeedMiao '+APP_VERSION} onClose={onClose}><div className="space-y-3">{entries.map(({Icon,title,detail})=><div key={title} className="flex gap-3 items-start"><span className="w-10 h-10 rounded-xl bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-amethyst flex items-center justify-center shrink-0"><Icon className="w-5 h-5"/></span><div><h3 className="font-semibold text-sm">{title}</h3><p className="text-sm text-pal-muted dark:text-pal-lilac">{detail}</p></div></div>)}</div><button type="button" className={primary} onClick={onClose}>Fantastico, iniziamo <ArrowRight className="w-4 h-4"/></button></Modal>;
 }

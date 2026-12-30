@@ -70,7 +70,7 @@ export interface CloudSyncLocalState {
 }
 
 export interface CloudSyncApplyHandlers {
-  applyPreferences: (prefs: CloudPreferencesPayload) => void;
+  applyPreferences: (prefs: CloudPreferencesPayload,replaceReading?:boolean) => void;
   applyFeeds: (feeds: FeedSource[]) => void;
   applySavedArticles: (items: SavedArticle[]) => void;
   applyTelegramChannels: (channels: TelegramChannel[]) => void;
@@ -454,7 +454,7 @@ export function useCloudSync(
       if (prefsSerialized !== lastPrefsSigRef.current && prefsSerialized !== rejectedExtrasSigRef.current) {
         const extrasSynced = await writePreferencesToCloud(uid, current.preferences, prefsExistRemoteRef.current);
         if (extrasSynced && current.preferences.personalPalettes) markCloudPalettesMigrated(uid);
-        const extrasWarning='Alcune preferenze (palette, Feed o Oggi) restano in locale. Verifica le regole cloud o la dimensione delle palette.';
+        const extrasWarning='Alcune preferenze o letture meno recenti restano in locale: limite di spazio o regole cloud. Conserva anche un backup JSON.';
         if (!extrasSynced) setInfoMessage(extrasWarning);
         else setInfoMessage(previous=>previous===extrasWarning?null:previous);
         prefsExistRemoteRef.current = true;
@@ -711,10 +711,10 @@ export function useCloudSync(
         prefsExistRemoteRef.current = remote.preferences !== null;
         if (remote.preferences) {
           lastPrefsSigRef.current = JSON.stringify(serializePreferences(uid, remote.preferences));
-          handlersRef.current.applyPreferences(initialPreferences);
+          handlersRef.current.applyPreferences(initialPreferences,isAccountSwitch);
         } else if (isAccountSwitch) {
           lastPrefsSigRef.current = '';
-          handlersRef.current.applyPreferences(localPreferencesForFallback);
+          handlersRef.current.applyPreferences(localPreferencesForFallback,true);
         }
 
         const remoteFeedMap = buildFeedMap(uid, remote.feeds);

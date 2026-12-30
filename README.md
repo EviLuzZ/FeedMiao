@@ -1,5 +1,7 @@
 <div align="center">
-  <img src="public/app-icon.png" alt="Logo FeedMiao" width="104" />
+  <img src="public/feature-graphic.png" alt="FeedMiao — News, Telegram, Prezzi Amazon" width="100%" />
+
+  <br /><br />
 
   <h1>FeedMiao</h1>
   <p><strong>Le tue notizie. I tuoi interessi. Tutto in un unico posto.</strong></p>

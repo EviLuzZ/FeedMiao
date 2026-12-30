@@ -681,6 +681,7 @@ export default function App() {
         publishedAt: art.publishedAt,
         receivedAt: nowIso,
         read: false,
+        platform: isTg ? 'telegram' : 'feed',
       });
     }
 
@@ -1527,7 +1528,7 @@ export default function App() {
   }, [enabledFeeds]);
 
   const feedSources=useMemo(()=>[
-    ...enabledFeeds.map(f=>({id:f.id,name:f.name,category:f.category,platform:'rss' as const})),
+    ...enabledFeeds.map(f=>({id:f.id,name:f.name,category:f.category,faviconUrl:f.faviconUrl,platform:'rss' as const})),
     ...enabledTelegramChannels.map(c=>({id:c.id,name:c.name,category:'Telegram',platform:'telegram' as const})),
     ...youtubeFeeds.filter(f=>f.enabled).map(f=>({id:f.id,name:f.name,category:'YouTube',platform:'youtube' as const})),
   ],[enabledFeeds,enabledTelegramChannels,youtubeFeeds]);
@@ -2489,14 +2490,9 @@ export default function App() {
     });
   }, []);
 
-  const tagNotificationHistory = useMemo(
-    () => notificationHistory.filter((n) => n.kind !== 'amazon_price'),
-    [notificationHistory]
-  );
-
   const unreadNotificationsCount = useMemo(
-    () => tagNotificationHistory.filter((n) => !n.read).length,
-    [tagNotificationHistory]
+    () => notificationHistory.filter((n) => !n.read).length,
+    [notificationHistory]
   );
 
   const unreadAmazonDropsCount = useMemo(
@@ -3357,7 +3353,9 @@ export default function App() {
             onOpenNotificationSettings={handleOpenNotificationSettings}
             settings={notificationSettings}
             onUpdateSettings={handleUpdateNotificationSettings}
-            history={tagNotificationHistory}
+            history={notificationHistory}
+            latestDigest={latestDigest}
+            onOpenDigest={digest=>handleOpenDigest(digest)}
             onMarkAllRead={handleMarkAllNotificationsRead}
             onClearHistory={handleClearNotificationHistory}
             onOpenNotification={handleOpenNotificationItem}
@@ -3521,7 +3519,7 @@ export default function App() {
           onHide={hiddenKeys.has(actionArticle.articleKey) ? undefined : () => hideArticle(actionArticle)}
           onExternalRead={() => { readingStats.recordExternalOpen(actionArticle); handleMarkArticleRead(actionArticle.articleKey); }}
         />}
-        {hiddenUndoKey && (activeView === 'today' || activeView === 'feed') && <div role="status" className="fixed bottom-[calc(82px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-md z-[55] flex items-center gap-3 justify-between px-4 py-2 rounded-2xl bg-pal-deep text-white dark:bg-pal-lilac dark:text-pal-dark-bg shadow-lg text-sm"><span>Articolo nascosto</span><button type="button" onClick={() => restoreHidden(hiddenUndoKey)} className="min-h-[40px] font-semibold">Annulla</button></div>}
+        {hiddenUndoKey && (activeView === 'today' || activeView === 'feed') && <div role="status" className="fixed bottom-[calc(94px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-md z-[55] flex items-center gap-3 justify-between px-4 py-2 rounded-2xl bg-pal-deep text-white dark:bg-pal-lilac dark:text-pal-dark-bg shadow-lg text-sm"><span>Articolo nascosto</span><button type="button" onClick={() => restoreHidden(hiddenUndoKey)} className="min-h-[40px] font-semibold">Annulla</button></div>}
         {globalSearchOpen && (
           <GlobalSearchDialog
             rss={rssOnlyArticles}

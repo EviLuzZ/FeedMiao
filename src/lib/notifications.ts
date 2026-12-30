@@ -31,7 +31,17 @@ export interface TagNotificationItem {
   receivedAt: string;
   read: boolean;
   kind?: 'tag' | 'amazon_price';
+  platform?: 'telegram' | 'feed';
   amazonProductId?: string;
+}
+
+export type AlertCategory = 'amazon' | 'telegram' | 'feed';
+export function alertCategory(item:TagNotificationItem):AlertCategory {
+  if(item.kind==='amazon_price')return 'amazon';
+  if(item.platform)return item.platform;
+  if(item.category.trim().toLowerCase()==='telegram')return 'telegram';
+  try{const host=new URL(item.link).hostname.toLowerCase();if(['t.me','telegram.me','telegram.dog'].includes(host))return 'telegram';}catch{}
+  return 'feed';
 }
 
 export interface BackgroundSyncConfigPayload {
@@ -380,6 +390,7 @@ export function readNotificationHistory(): TagNotificationItem[] {
         receivedAt: typeof rec.receivedAt === 'string' ? rec.receivedAt : new Date().toISOString(),
         read: Boolean(rec.read),
         kind: rec.kind === 'amazon_price' ? 'amazon_price' : undefined,
+        platform: rec.platform==='telegram'||rec.platform==='feed'?rec.platform:undefined,
         amazonProductId:
           typeof rec.amazonProductId === 'string' ? rec.amazonProductId.slice(0, 80) : undefined,
       });
@@ -714,4 +725,5 @@ export function dispatchSystemPriceDropNotification(params: {
 
   return false;
 }
+
 

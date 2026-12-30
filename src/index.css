@@ -823,3 +823,8 @@
 .dark .fm-main-header .fm-section-actions button:not([role="group"] button):not([data-preserve-action]) {color:var(--pal-amethyst); background:transparent;}
 .fm-main-header .fm-section-actions button:hover {background:color-mix(in srgb,var(--pal-amethyst) 16%,transparent);}
 .fm-main-header .fm-section-actions button:not([role="group"] button) svg {width:20px;height:20px;flex-shrink:0;}
+
+
+/* FeedMiao floating navigation: leave the system gesture region and content clear. */
+.fm-floating-nav { padding-bottom:calc(10px + env(safe-area-inset-bottom,0px)); }
+.fm-floating-nav > div { margin-inline:max(12px,calc((100% - 36rem)/2)); }

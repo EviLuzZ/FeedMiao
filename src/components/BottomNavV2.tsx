@@ -45,9 +45,9 @@ export function BottomNavV2({
   return (
     <nav
       aria-label="Navigazione principale"
-      className="fixed bottom-0 inset-x-0 z-30 bg-pal-mist/95 dark:bg-pal-dark-bg/95 backdrop-blur-lg border-t border-black/[0.06] dark:border-white/[0.07] safe-pb safe-px"
+      className="fixed inset-x-0 bottom-0 z-30 pointer-events-none fm-floating-nav safe-px"
     >
-      <div className="max-w-xl mx-auto grid grid-cols-5 items-center gap-1 px-2 py-2">
+      <div className="pointer-events-auto max-w-xl mx-auto grid grid-cols-5 items-center gap-0.5 p-1.5 rounded-full bg-white/95 dark:bg-pal-dark-card/95 backdrop-blur-lg border border-pal-lilac/70 dark:border-white/10 shadow-lg">
         {TABS.map(({ id, label, Icon }) => {
           const isActive = resolvedTab === id;
           return (
@@ -56,7 +56,7 @@ export function BottomNavV2({
               type="button"
               onClick={() => onSelect(id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center min-h-[50px] rounded-2xl gap-0.5 text-[11px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst ${
+              className={`relative flex flex-col items-center justify-center min-h-[52px] rounded-full gap-0.5 text-[11px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst ${
                 isActive
                   ? 'fm-nav-selected bg-[#E9DDFB] dark:bg-[#CFAFF6] text-[#28124D] dark:text-[#1A1026] font-semibold'
                   : 'text-pal-muted dark:text-[#CFC8DA] hover:text-pal-deep dark:hover:text-white font-medium'
@@ -96,3 +96,4 @@ export function BottomNavV2({
     </nav>
   );
 }
+

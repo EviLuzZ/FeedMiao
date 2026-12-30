@@ -23,10 +23,10 @@ function Modal({title,onClose,children}:{title:string;onClose:()=>void;children:
 const primary='w-full min-h-12 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold text-sm flex items-center justify-center gap-2';
 export function ChangelogDialog({onClose}:{onClose:()=>void}){
   const entries=[
-    {Icon:CloudSun,title:'Grafica uniforme',detail:'Testate e barre condivise, raccolte e filtri più semplici.'},
-    {Icon:Palette,title:'Configurazione guidata',detail:'Gesture in una schermata di prova e diagnostica facoltativa alla fine.'},
-    {Icon:Sparkles,title:'MiaoIcons originali',detail:'Le mascotte approvate nelle testate con dimensioni identiche.'},
-    {Icon:Rss,title:'Filtri del Feed',detail:'Selettore personalizzato delle categorie e fonti in tema FeedMiao.'},
+    {Icon:CloudSun,title:'Navigazione flottante',detail:'Menu compatto e accessibile, in stile FeedMiao.'},
+    {Icon:Palette,title:'Centro Avvisi',detail:'Notifiche Feed, Telegram e Amazon in categorie separate.'},
+    {Icon:Sparkles,title:'Nuove MiaoMeteo',detail:'Nove mascotte meteo coordinate con le MiaoIcons.'},
+    {Icon:Rss,title:'Filtri del Feed',detail:'Categorie espandibili, ricerca e icone delle fonti.'},
   ];
   return <Modal title={'Novità di FeedMiao '+APP_VERSION} onClose={onClose}><div className="space-y-3">{entries.map(({Icon,title,detail})=><div key={title} className="flex gap-3 items-start"><span className="w-10 h-10 rounded-xl bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-amethyst flex items-center justify-center shrink-0"><Icon className="w-5 h-5"/></span><div><h3 className="font-semibold text-sm">{title}</h3><p className="text-sm text-pal-muted dark:text-pal-lilac">{detail}</p></div></div>)}</div><button type="button" className={primary} onClick={onClose}>Fantastico, iniziamo <ArrowRight className="w-4 h-4"/></button></Modal>;
 }
@@ -50,3 +50,4 @@ export function SetupWizard({user,theme,onTheme,onAddFeeds,prefs,onPrefs,onClose
     {step!==5&&<div className="flex justify-between"><button type="button" onClick={()=>setStep(n=>Math.max(0,n-1))} disabled={step===0} className="min-h-11 px-2 text-sm disabled:opacity-30">Indietro</button><button type="button" onClick={close} className="min-h-11 px-2 text-sm">Salta configurazione</button></div>}
   </Modal>;
 }
+

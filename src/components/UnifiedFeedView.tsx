@@ -36,7 +36,7 @@ import { SectionErrorBanner } from './SectionState';
 import type { MediaPlatform } from './TodayView';
 import { SwipeArticleCard } from './SwipeArticleCard';
 
-export type FeedSourceOption={id:string;name:string;category:string;platform:'rss'|'telegram'|'youtube'};
+export type FeedSourceOption={id:string;name:string;category:string;faviconUrl?:string;platform:'rss'|'telegram'|'youtube'};
 interface UnifiedFeedViewProps {
   model:UnifiedFeedModel;
   visibleCount:number;
@@ -148,8 +148,8 @@ export function UnifiedFeedView({
   ];
 
   const pickerGroups:PickerGroup[]=[
-    ...((platformFilter==='all'||platformFilter==='rss')?availableCategories.filter(c=>c!=='Tutti').map(cat=>({label:cat,items:[{id:'category:'+cat,label:'Tutti'},...sources.filter(f=>f.platform==='rss'&&f.category===cat).map(f=>({id:'source:'+f.platform+':'+f.id,label:f.name}))]})):[]),
-    ...(['telegram','youtube'] as const).filter(kind=>platformFilter==='all'||platformFilter===kind).map(kind=>({label:kind==='telegram'?'Telegram':'YouTube',items:sources.filter(f=>f.platform===kind).map(f=>({id:'source:'+f.platform+':'+f.id,label:f.name}))}))
+    ...((platformFilter==='all'||platformFilter==='rss')?availableCategories.filter(c=>c!=='Tutti').map(cat=>({label:cat,items:[{id:'category:'+cat,label:'Tutti'},...sources.filter(f=>f.platform==='rss'&&f.category===cat).map(f=>({id:'source:'+f.platform+':'+f.id,label:f.name,faviconUrl:f.faviconUrl}))]})):[]),
+    ...(['telegram','youtube'] as const).filter(kind=>platformFilter==='all'||platformFilter===kind).map(kind=>({label:kind==='telegram'?'Telegram':'YouTube',items:sources.filter(f=>f.platform===kind).map(f=>({id:'source:'+f.platform+':'+f.id,label:f.name,faviconUrl:f.faviconUrl}))}))
   ];
   const pickerValue=selectedSource?'source:'+selectedSource.platform+':'+selectedSource.id:selectedCategory!=='Tutti'?'category:'+selectedCategory:'all';
   const selectPicker=(value:string)=>{
@@ -190,7 +190,7 @@ export function UnifiedFeedView({
       )}
 
       <div className="flex items-center gap-2">
-        <SectionPicker label={selectedSource?.name??(selectedCategory==='Tutti'?'Tutti':selectedCategory)} title="Categorie e fonti" selected={pickerValue} groups={pickerGroups} onChange={selectPicker}/>
+        <SectionPicker label={selectedSource?.name??(selectedCategory==='Tutti'?'Tutti':selectedCategory)} title="Categorie e fonti" selected={pickerValue} groups={pickerGroups} onChange={selectPicker} compact/>
         <button type="button" onClick={()=>setFiltersOpen(true)} aria-label="Filtri e visualizzazione" aria-expanded={filtersOpen} className={sectionFilterClass+' w-11 shrink-0'}><SlidersHorizontal className="w-5 h-5"/></button>
       </div>
       <div className="flex items-center justify-between gap-2 text-xs"><span className="text-pal-muted dark:text-pal-lilac" aria-label={`${clusters.length} notizie`}>{clusters.length} notizie</span><button type="button" onClick={()=>setFiltersOpen(true)} className="min-h-8 flex items-center gap-1 font-semibold text-pal-royal dark:text-pal-amethyst">{FEED_ORDER_LABELS[order]} <ChevronDown className="w-4 h-4"/></button></div>
@@ -321,3 +321,4 @@ export function UnifiedFeedView({
     </div>
   );
 }
+

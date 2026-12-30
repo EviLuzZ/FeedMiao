@@ -438,10 +438,8 @@ export function PerformanceBatteryView({
       </div>
 
       {/* Stato effettivo */}
-      <div className="space-y-1.5">
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-          Stato sincronizzazione
-        </h2>
+      <details className="space-y-1.5">
+        <summary className="px-1 min-h-11 flex items-center text-sm font-semibold cursor-pointer">Stato sincronizzazione · dettagli</summary>
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-4 space-y-2.5">
           <div className="flex items-center gap-2">
             <Activity className="w-4 h-4 text-pal-royal dark:text-pal-amethyst" aria-hidden="true" />
@@ -492,7 +490,7 @@ export function PerformanceBatteryView({
             />
           </div>
         </div>
-      </div>
+      </details>
 
       {/* Immagini in base alla connessione */}
       <div className="space-y-1.5">
@@ -573,10 +571,8 @@ export function PerformanceBatteryView({
       </div>
 
       {/* Diagnostica restrizioni energetiche Android */}
-      <div className="space-y-1.5">
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-          Diagnostica Android
-        </h2>
+      <details className="space-y-1.5" open={hasPowerWarning||undefined}>
+        <summary className="px-1 min-h-11 flex items-center text-sm font-semibold cursor-pointer">Diagnostica Android</summary>
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-4 space-y-3">
           <div className="flex items-start gap-2.5">
             {hasPowerWarning ? (
@@ -677,7 +673,7 @@ export function PerformanceBatteryView({
             </p>
           )}
         </div>
-      </div>
+      </details>
 
     </section>
   );

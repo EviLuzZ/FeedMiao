@@ -1,3 +1,4 @@
+import {duplicatedLeadImageIndex} from '../lib/readerImages';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
@@ -470,6 +471,7 @@ export function ReaderDrawer({
 
   const displayAuthor = article.author || fullContent?.author || '';
   const displayHeroImage = article.imageUrl || fullContent?.leadImageUrl || '';
+  const duplicateLeadIndex = duplicatedLeadImageIndex(renderedBlocks, displayHeroImage);
 
   const handleShare = async () => {
     if (!safeHref) return;
@@ -687,12 +689,12 @@ export function ReaderDrawer({
 
           {/* Listen & On-device Key Points Trigger & Panels */}
           <div className="mt-5 space-y-3">
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className={`grid gap-1.5 ${onUpdateAnnotation?'grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)]':'grid-cols-2'}`}>
               <button
                 type="button"
                 onClick={handleToggleListen}
                 aria-pressed={audioPanelOpen}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                className={`inline-flex min-w-0 min-h-11 justify-center items-center gap-1 px-1.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors ${
                   audioPanelOpen
                     ? 'bg-pal-lilac/45 dark:bg-pal-amethyst/25 text-pal-deep dark:text-pal-mist border border-pal-lilac dark:border-pal-amethyst/40 hover:bg-pal-lilac/60 dark:hover:bg-pal-amethyst/35'
                     : 'bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg'
@@ -707,9 +709,9 @@ export function ReaderDrawer({
                 )}
                 <span>
                   {speech.status === 'loading'
-                    ? 'Preparazione…'
+                    ? 'Attendi…'
                     : audioPanelOpen
-                      ? 'Ferma ascolto'
+                      ? 'Ferma'
                       : 'Ascolta'}
                 </span>
               </button>
@@ -718,7 +720,7 @@ export function ReaderDrawer({
                 type="button"
                 onClick={handleToggleSummary}
                 aria-pressed={summaryOpen}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                className={`inline-flex min-w-0 min-h-11 justify-center items-center gap-1 px-1.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors ${
                   summaryOpen
                     ? 'bg-pal-lilac/45 dark:bg-pal-amethyst/25 text-pal-deep dark:text-pal-mist border border-pal-lilac dark:border-pal-amethyst/40 hover:bg-pal-lilac/60 dark:hover:bg-pal-amethyst/35'
                     : 'bg-white dark:bg-pal-dark-bg/80 border border-pal-lilac/85 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-deep'
@@ -726,7 +728,7 @@ export function ReaderDrawer({
               >
                 <ListCollapse className="w-3.5 h-3.5" />
                 <span>
-                  {summaryOpen ? 'Nascondi punti chiave' : 'Punti chiave'}
+                  Punti chiave
                 </span>
               </button>
 
@@ -735,7 +737,7 @@ export function ReaderDrawer({
                   type="button"
                   onClick={() => setNotesPanelOpen((prev) => !prev)}
                   aria-pressed={notesPanelOpen}
-                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`inline-flex min-w-0 min-h-11 justify-center items-center gap-1 px-1.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors ${
                     notesPanelOpen
                       ? 'bg-pal-lilac/45 dark:bg-pal-amethyst/25 text-pal-deep dark:text-pal-mist border border-pal-lilac dark:border-pal-amethyst/40 hover:bg-pal-lilac/60 dark:hover:bg-pal-amethyst/35'
                       : 'bg-white dark:bg-pal-dark-bg/80 border border-pal-lilac/85 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-deep'
@@ -743,15 +745,12 @@ export function ReaderDrawer({
                 >
                   <Highlighter className="w-3.5 h-3.5" />
                   <span>
-                    {notesPanelOpen
-                      ? 'Chiudi appunti'
-                      : annotation && (annotation.highlights.length > 0 || annotation.note.trim())
-                        ? `Appunti (${annotation.highlights.length})`
-                        : 'Appunti'}
+                    Appunti
                   </span>
                 </button>
               )}
 
+            </div>
               {loadingFull && (
                 <span
                   role="status"
@@ -761,7 +760,6 @@ export function ReaderDrawer({
                   <span>Caricamento articolo completo…</span>
                 </span>
               )}
-            </div>
 
             {audioPanelOpen && (
               <div
@@ -1068,6 +1066,7 @@ export function ReaderDrawer({
                   );
                 }
                 if (block.type === 'image') {
+                  if (idx === duplicateLeadIndex) return block.caption ? <p key={key} className="text-xs text-pal-muted dark:text-pal-lilac italic">{block.caption}</p> : null;
                   return (
                     <InlineArticleImage
                       key={key}

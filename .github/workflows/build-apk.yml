@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, release/2.9.7]
   workflow_dispatch:
     inputs:
       publish:
@@ -55,7 +55,7 @@ jobs:
         id: channel
         env:
           REQUESTED_CHANNEL: ${{ inputs.channel || 'stable' }}
-          PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+          PUBLISH: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')) || inputs.publish }}
         run: |
           set -euo pipefail
           VERSION=$(node -p "require('./package.json').version")

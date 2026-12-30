@@ -19,6 +19,7 @@ import {
   type TelegramChannel,
   type TelegramImportCandidate,
 } from '../lib/telegram';
+import {normalizeTagLabel} from '../lib/notifications';
 import type { Article } from '../types/feed';
 
 type ImportSourceTab = 'file' | 'folder' | 'text';
@@ -50,6 +51,7 @@ export function TelegramImportModal({
   const [folderUrl, setFolderUrl] = useState('');
   const [pastedText, setPastedText] = useState('');
   const [categoryInput, setCategoryInput] = useState('Telegram');
+  const [tagsInput,setTagsInput]=useState('');
   const [fileName, setFileName] = useState('');
 
   const [candidates, setCandidates] = useState<TelegramImportCandidate[]>([]);
@@ -342,6 +344,7 @@ export function TelegramImportModal({
     abortRef.current = controller;
 
     const category = categoryInput.trim().slice(0, 40) || 'Telegram';
+    const tags=Array.from(new Map(tagsInput.split(',').map(normalizeTagLabel).filter(Boolean).map(tag=>[tag.toLowerCase(),tag])).values()).slice(0,20);
     setImporting(true);
     setSummary(null);
     setParseError(null);
@@ -381,7 +384,7 @@ export function TelegramImportModal({
           avatarUrl: result.avatarUrl || '',
           channelUrl: result.channelUrl || `https://t.me/${result.username}`,
           category,
-          tags: [],
+          tags,
           enabled: true,
           showInFeed: false,
           addedAt: new Date().toISOString(),
@@ -841,6 +844,7 @@ export function TelegramImportModal({
                   className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
                 />
               </div>
+              <label className="flex items-center gap-2.5 text-xs font-medium text-pal-muted dark:text-pal-lilac">Tag (facoltativi)<input type="text" value={tagsInput} onChange={e=>setTagsInput(e.target.value)} disabled={importing} maxLength={400} placeholder="Tecnologia, offerte" className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30"/></label>
             </div>
           )}
         </div>

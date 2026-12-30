@@ -25,7 +25,7 @@ test('power profiles apply expected intervals and image policies', () => {
   assert.equal(balancedNotif.backgroundIntervalMinutes, 30);
   assert.equal(balancedNotif.backgroundWifiOnly, false);
   assert.equal(balancedNotif.autoRefreshMinutes, 10);
-  assert.equal(detectMatchingPowerProfile(balancedNotif, 'wifi-only'), 'balanced');
+  assert.equal(detectMatchingPowerProfile(balancedNotif, 'always'), 'balanced');
 
   const reactiveNotif = applyPowerProfileToNotificationSettings(DEFAULT_NOTIFICATION_SETTINGS, 'reactive');
   assert.equal(reactiveNotif.backgroundIntervalMinutes, 15);

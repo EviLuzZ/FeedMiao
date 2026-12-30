@@ -3481,7 +3481,7 @@ export default function App() {
       <Suspense fallback={null}>
         {/* Modals */}
         {launchExperience==='changelog'&&<ChangelogDialog onClose={()=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);}}/>}
-        {launchExperience==='setup'&&<SetupWizard user={cloudSync.user} theme={library.theme} onTheme={library.setTheme} onAddFeeds={handleAddStarterFeeds} onClose={skip=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);if(skip){markGestureTutorialSeen();setGestureTutorialSeen(true);}}}/>}
+        {launchExperience==='setup'&&<SetupWizard user={cloudSync.user} theme={library.theme} onTheme={library.setTheme} onAddFeeds={handleAddStarterFeeds} prefs={dashboardPrefs} onPrefs={handleUpdateDashboardPrefs} onClose={skip=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);if(skip){markGestureTutorialSeen();setGestureTutorialSeen(true);}}}/>}
         {gestureTutorialMode && <GestureTutorial preferences={gesturePrefs} onClose={closeGestureTutorial}/>}
         {contribution.show && <ContributionConsent onClose={contribution.close}/>}
         {actionArticle && <ArticleActionsDialog key={actionArticle.articleKey} article={actionArticle}

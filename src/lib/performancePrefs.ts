@@ -42,12 +42,12 @@ export const POWER_PROFILES: readonly PowerProfileDefinition[] = [
     id: 'balanced',
     label: 'Bilanciato',
     tagline: 'Consigliato',
-    behavior: 'Controlli ogni 30 min e immagini automatiche su Wi-Fi, su richiesta in rete mobile.',
+    behavior: 'Controlli ogni 30 min e immagini automatiche su Wi-Fi e rete mobile.',
     autoRefreshMinutes: 10,
     backgroundEnabled: true,
     backgroundIntervalMinutes: 30,
     backgroundWifiOnly: false,
-    imageLoadingMode: 'wifi-only',
+    imageLoadingMode: 'always',
   },
   {
     id: 'reactive',
@@ -149,7 +149,7 @@ export const PROTECTED_USER_STORAGE_KEYS = [
 
 export const DEFAULT_PERFORMANCE_PREFS: PerformancePreferences = {
   profile: 'balanced',
-  imageLoadingMode: 'wifi-only',
+  imageLoadingMode: 'always',
 };
 
 interface SfogliaPowerBridgeGlobal {

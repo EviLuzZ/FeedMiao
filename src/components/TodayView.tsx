@@ -83,10 +83,10 @@ const MUTED='text-xs text-pal-muted dark:text-pal-lilac/85';
 const DIVIDED=`rounded-2xl overflow-hidden divide-y divide-black/[0.06] dark:divide-white/[0.08] ${CARD}`;
 const EMPTY_NEWS:Record<NewsPlatform,readonly Article[]>={rss:[],telegram:[],youtube:[]};
 
-function SectionHeading({label,onOpen,half=false}:{label:string;onOpen?:()=>void;half?:boolean}){
+function SectionHeading({label,onOpen,half=false,warning}:{label:string;onOpen?:()=>void;half?:boolean;warning?:ReactNode}){
   return <div className="flex items-center justify-between gap-1 px-1 min-h-[32px]">
     <h2 className={`font-editorial font-semibold min-w-0 break-words ${half?'text-[15px]':'text-[18px]'}`}>{label}</h2>
-    {onOpen&&<button type="button" onClick={onOpen} aria-label={`Apri ${label}`} className="text-xs font-semibold min-h-[40px] min-w-[36px] text-pal-royal dark:text-pal-amethyst shrink-0">{!half&&'Tutti '}<ChevronRight className="inline w-4 h-4"/></button>}
+    <div className="flex items-center gap-1">{warning}{onOpen&&<button type="button" onClick={onOpen} aria-label={`Apri ${label}`} className="text-xs font-semibold min-h-[40px] min-w-[36px] text-pal-royal dark:text-pal-amethyst shrink-0">{!half&&'Tutti '}<ChevronRight className="inline w-4 h-4"/></button>}</div>
   </div>;
 }
 function Empty({children}:{children:ReactNode}){
@@ -111,6 +111,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
   const [now,setNow]=useState(()=>new Date());
   const weather=useMiaoWeather();
   const [weatherOpen,setWeatherOpen]=useState(false);
+  const [healthOpen,setHealthOpen]=useState(false);
   const mascot=weather.snapshot?weatherMascot(weather.snapshot.code,weather.snapshot.day,weather.snapshot.wind):null;
   const {autoLoad}=useImageLoadingPolicy();
   useEffect(()=>{
@@ -168,10 +169,14 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     else if(summary.counts[platform])p.onOpenUnread(platform);
     else p.onOpenFeed(platform);
   };
+  const warningLabel=health.failing.length===1?'1 fonte non risponde':`${health.failing.length} fonti non rispondono`;
+  const warning=health.failing.length>0?<button type="button" aria-label={warningLabel} title={warningLabel} aria-expanded={healthOpen} onClick={()=>setHealthOpen(value=>!value)} className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl text-amber-700 dark:text-amber-300"><AlertTriangle className="w-4 h-4"/></button>:null;
+  const warningDetails=healthOpen&&health.failing.length>0?<div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 p-2 flex items-center gap-2 text-xs text-amber-900 dark:text-amber-200"><button type="button" onClick={()=>p.onOpenSources('rss')} className="flex-1 text-left min-h-11">{warningLabel}</button><button type="button" onClick={()=>{setHealthOpen(false);p.onRetryFeeds();}} className="min-h-11 px-2 font-semibold">Riprova</button></div>:null;
   const renderArticleList=(id:DashboardSectionId,items:TodayHighlight[],empty:string,onOpen?:()=>void)=>{
     const half=prefs.sizes[id]==='half',compact=prefs.sizes[id]!=='full';
     return <section aria-label={DASHBOARD_SECTION_META[id].label} className="space-y-1">
-      <SectionHeading label={DASHBOARD_SECTION_META[id].label} onOpen={onOpen} half={half}/>
+      <SectionHeading label={DASHBOARD_SECTION_META[id].label} onOpen={onOpen} half={half} warning={id==='highlights'?warning:undefined}/>
+      {id==='highlights'&&warningDetails}
       {items.length?<div className={DIVIDED}>{items.map(item=>half
         ? <button key={item.article.articleKey} type="button" onClick={()=>p.onOpenArticle(item.article)} className="w-full min-h-[48px] px-3 py-2 text-left"><span className={`block truncate ${MUTED}`}>{item.article.sourceName}</span><span className="block text-xs leading-snug font-semibold line-clamp-3 break-words">{item.article.title}</span></button>
         : <HighlightRow key={item.article.articleKey} item={item} compact={compact} autoLoad={autoLoad} read={readKeySet.has(item.article.articleKey)} saved={savedKeySet.has(item.article.articleKey)} onOpen={()=>p.onOpenArticle(item.article)} onRead={()=>p.onToggleRead(item.article)} onSave={()=>p.onToggleSave(item.article)} onActions={()=>p.onArticleActions(item.article)} onResolved={url=>p.onImageResolved?.(item.article.articleKey,url)}/>)}</div>:<Empty>{empty}</Empty>}
@@ -204,10 +209,10 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0 min-w-0" data-today-date-weather>
       <p className="text-xs text-pal-muted dark:text-pal-lilac shrink-0">{new Intl.DateTimeFormat('it-IT',{weekday:'short',day:'numeric',month:'short'}).format(now)}</p>
       <WeatherInfo weather={weather} onOpen={()=>setWeatherOpen(true)}/>
-      <button type="button" onClick={p.onCustomize} aria-label="Personalizza Oggi" title="Personalizza Oggi" className="w-11 h-11 flex items-center justify-center rounded-xl text-pal-royal dark:text-pal-amethyst"><SlidersHorizontal className="w-5 h-5"/></button>
+      {!v.highlights&&warning}<button type="button" onClick={p.onCustomize} aria-label="Personalizza Oggi" title="Personalizza Oggi" className="w-11 h-11 flex items-center justify-center rounded-xl text-pal-royal dark:text-pal-amethyst"><SlidersHorizontal className="w-5 h-5"/></button>
     </div>
     {weatherOpen&&<WeatherSettings place={weather.place} onChoose={weather.choose} onClose={()=>setWeatherOpen(false)}/>}
-    {health.failing.length>0&&<div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 p-3 flex items-center gap-2 text-xs text-amber-900 dark:text-amber-200"><AlertTriangle className="w-4 h-4 shrink-0"/><button type="button" onClick={()=>p.onOpenSources('rss')} className="flex-1 text-left font-medium">{health.failing.length===1?'1 fonte non risponde':`${health.failing.length} fonti non rispondono`}</button><button type="button" onClick={p.onRetryFeeds} className="min-h-[36px] px-2 font-semibold">Riprova</button></div>}
+    {!v.highlights&&warningDetails}
     <div className="grid grid-cols-2 gap-2 items-stretch">
       {prefs.sectionOrder.filter(id=>v[id]).map(id=><div key={id} data-module={id} className={`min-w-0 ${prefs.sizes[id]==='half'?'col-span-1':'col-span-2'}`} style={{contentVisibility:'auto',containIntrinsicSize:'auto 180px'}}>{renderSection(id)}</div>)}
     </div>

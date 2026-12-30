@@ -59,7 +59,7 @@ test('native crash bridge failure does not erase explicitly enabled weekly conse
 });
 test('setup separates diagnostics and preserves opt-in defaults',()=>{
  const wizard=read('src/components/LaunchExperience.tsx'), consent=read('src/components/ContributionConsent.tsx');
- assert.match(wizard,/step===4&&<ContributionConsent embedded onboarding/);
+ assert.match(wizard,/step===5&&<ContributionConsent embedded onboarding/);
  assert.doesNotMatch(wizard,/Diagnostica facoltativa<\/summary>/);
  assert.match(consent,/Attiva diagnostica/);
  assert.match(consent,/No, grazie/);

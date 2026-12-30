@@ -3510,7 +3510,7 @@ export default function App() {
         {/* Modals */}
         {launchExperience==='changelog'&&<ChangelogDialog onClose={()=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);}}/>}
         {tagControl&&<TagControlDialog key={tagControl} initialTelegram={tagControl==='telegram'} settings={notificationSettings} channels={telegramChannels} onSettings={handleUpdateNotificationSettings} onChannel={handleUpdateTelegramChannel} onClose={()=>setTagControl(null)}/>}
-        {launchExperience==='setup'&&<SetupWizard user={cloudSync.user} theme={library.theme} onTheme={library.setTheme} onAddFeeds={handleAddStarterFeeds} prefs={dashboardPrefs} onPrefs={handleUpdateDashboardPrefs} onClose={skip=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);markGestureTutorialSeen();setGestureTutorialSeen(true);}}/>}
+        {launchExperience==='setup'&&<SetupWizard user={cloudSync.user} theme={library.theme} onTheme={library.setTheme} onAddFeeds={handleAddStarterFeeds} prefs={dashboardPrefs} onPrefs={handleUpdateDashboardPrefs} onClose={()=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);markGestureTutorialSeen();setGestureTutorialSeen(true);}}/>}
         {gestureTutorialMode && <GestureTutorial preferences={gesturePrefs} onClose={closeGestureTutorial}/>}
         {contribution.show && <ContributionConsent onClose={contribution.close}/>}
         {actionArticle && <ArticleActionsDialog key={actionArticle.articleKey} article={actionArticle}

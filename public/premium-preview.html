@@ -1,0 +1,146 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>FeedMiao Premium · Beta 2.9.8</title><style>
+:root{color-scheme:light;--bg:#f6f4fa;--ink:#221a2b;--muted:#6d6676;--purple:#552795;--lila:#e8def6;--border:#e9e5ee;--white:#fff;--green:#287f57}*{box-sizing:border-box}body{margin:0;background:#ebe7f2;color:var(--ink);font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}button{font:inherit;cursor:pointer}button:focus-visible{outline:3px solid #aa86ed;outline-offset:3px}button:disabled{opacity:.5;cursor:default}.app{max-width:480px;margin:auto;background:var(--bg);min-height:100dvh;padding-bottom:94px;box-shadow:0 0 42px #24133b13}.rainbow{height:4px;background:linear-gradient(90deg,#7646ff,#e87fd6,#ff8f86,#ffce59,#73cb79)}header{display:flex;align-items:center;padding:22px 18px 10px;gap:12px}.logo{width:45px;height:45px;background:#e4d7f4;border-radius:50%;display:grid;place-items:center;flex:none}.logo svg{width:35px;height:35px}h1{font-size:25px;margin:0;letter-spacing:-.7px}h2{font-size:21px;margin:0 0 12px;letter-spacing:-.35px}h3{margin:0 0 8px;font-size:17px}p{margin:6px 0}.muted{color:var(--muted);font-size:13px}.pill{border-radius:30px;padding:4px 9px;background:var(--lila);color:var(--purple);font-size:11px;font-weight:750;white-space:nowrap}main{padding:10px 18px 20px}.card{background:white;border:1px solid var(--border);border-radius:18px;padding:16px;margin:0 0 14px}.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.bar{height:7px;background:#e9e2f1;border-radius:20px;overflow:hidden;margin:10px 0 4px}.bar span{display:block;height:100%;border-radius:20px;background:#8659c9;transition:width .25s}.primary,.secondary{padding:12px 14px;min-height:44px;border-radius:12px;width:100%;border:0;font-weight:750}.primary{background:var(--purple);color:white}.secondary{background:var(--lila);color:var(--purple)}.egg{position:relative;width:132px;height:166px;margin:16px auto 10px;border-radius:52% 52% 47% 47% / 65% 65% 35% 35%;background:radial-gradient(circle at 34% 20%,#fff5ff,#caa9ef 54%,#9a70ca);box-shadow:0 12px 22px #7951ab25;display:grid;place-items:center;color:#fff;font-size:44px}.egg:before{content:'✦';position:absolute;top:24px;right:24px;font-size:24px}.egg:after{content:'✧';position:absolute;bottom:25px;left:26px;font-size:19px}.center{text-align:center}.tabs{display:flex;position:sticky;bottom:0;background:#f6f4faee;border-top:1px solid var(--border);padding:10px 12px 16px;justify-content:space-around;gap:7px;backdrop-filter:blur(8px);margin-top:0}.tabs button{flex:1;background:transparent;border:0;border-radius:14px;color:var(--muted);font-size:12px;padding:9px 3px;display:grid;gap:2px;justify-items:center}.tabs button span{font-size:23px;line-height:1}.tabs button.active{background:var(--lila);color:var(--purple);font-weight:750}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.collectible{position:relative;display:block;width:100%;aspect-ratio:438/496;background-size:350.685% 206.452%;border:0;border-radius:13px;overflow:hidden;box-shadow:0 2px 6px #00000012}.collectible.locked:before{content:'';position:absolute;inset:0;background:#20112daa;backdrop-filter:grayscale(1) blur(4px)}.collectible.locked:after{content:'🔒';position:absolute;inset:0;display:grid;place-items:center;font-size:28px}.count{position:absolute;z-index:1;right:6px;top:6px;background:#30213de8;color:#fff;border-radius:99px;font-size:11px;padding:4px 7px}.caption{font-size:12px;color:var(--muted);margin:5px 0}.info{font-size:12px;color:var(--muted);padding:10px 0}.progress-title{font-size:24px;font-weight:800}.section{display:none}.section.active{display:block}.mission{padding:12px 0;border-top:1px solid var(--border)}.mission:last-child{padding-bottom:0}.small-btn{padding:8px 11px;background:var(--lila);border:0;border-radius:10px;font-size:12px;color:var(--purple);font-weight:700;min-height:36px}.modal{position:fixed;inset:0;background:#1a1025b0;display:none;align-items:center;justify-content:center;padding:24px;z-index:5;overflow:auto}.modal.open{display:flex}.modal-inner{max-width:310px;width:100%;background:white;border-radius:22px;padding:18px;text-align:center;max-height:90dvh;overflow:auto}.modal-inner .collectible{max-width:240px;margin:10px auto}.notice{padding:10px 12px;border:1px solid #e7d8f6;background:#f1e9fa;border-radius:12px;color:#604585;font-size:12px;margin-bottom:12px}.rarity{font-size:12px;font-weight:750}.sheetA{background-image:url('')}.sheetB{background-image:url('')}.small{font-size:12px;margin-top:8px}button.link{border:0;background:none;color:var(--purple);font-size:12px;text-decoration:underline;padding:4px}.top .muted{margin:0}.bottom-action{margin-top:8px}.prob{display:flex;justify-content:space-between;gap:5px;color:var(--muted);font-size:11px;margin-top:10px}.safe{padding:14px 0;font-size:11px;color:var(--muted);text-align:center}.prize-legendary{box-shadow:0 0 0 3px #dca721,0 6px 18px #dca72133}.xp{font-weight:800;color:var(--purple)}
+
+body{background:var(--bg)}.app{max-width:100%;min-height:100dvh;padding-bottom:0;box-shadow:none}.app>header,.rainbow{display:none}.tabs{position:sticky;top:0;bottom:auto;padding:6px;gap:4px;border-top:0;border-bottom:1px solid var(--border);z-index:3}.tabs button{padding:9px 5px;display:block;font-size:13px}.tabs button span{display:none}main{padding:10px 6px 12px}.app>main .notice{font-size:11px}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#181321;--ink:#f2ecfa;--muted:#c7bbd3;--purple:#cfaef6;--lila:#3a294c;--border:#3b3047;--white:#241b2f}.app,.tabs{background:var(--bg)}.card,.modal-inner{background:var(--white)}.notice{background:#30213f;color:#e3c9ff;border-color:#55406b}.primary{color:#21132f}.bar{background:#3d3049}}
+.warrior{display:block;flex:none;width:100%;aspect-ratio:1;border-radius:50%;background-repeat:no-repeat;background-color:var(--lila)}.warrior.hero{width:80px}.warrior-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:12px}.warrior-choice{padding:5px;border:1px solid transparent;background:transparent;color:var(--ink);border-radius:12px;min-width:0;display:grid;gap:4px;text-align:center;font-size:12px}.warrior-choice.locked{opacity:.55}.warrior-choice.locked .warrior{filter:grayscale(.4)}.warrior-choice.selected{border-color:var(--purple);background:var(--lila)}.periods{display:flex;gap:3px;background:var(--bg);border-radius:12px;padding:3px;margin:6px 0 12px}.periods button{flex:1;min-width:0;min-height:40px;border:0;border-radius:9px;font-size:11px;color:var(--muted);background:transparent;font-weight:650}.periods button.active{background:var(--lila);color:var(--purple)}.row #nickname{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#rankingCard[hidden]{display:none}
+
+.album-switch{margin-bottom:14px}.season-archive-header{width:100%;display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;text-align:left;background:transparent;color:var(--ink);border:0;padding:2px}.season-archive-header span:last-child{grid-column:1/-1}.section [hidden]{display:none!important}
+</style></head>
+<body><div class="app"><div class="rainbow"></div><header><div class="logo"><svg viewBox="0 0 48 48" fill="none" stroke="#38234d" stroke-width="2.8" stroke-linejoin="round"><path fill="#fff" d="M8 32q-2-9 4-23 2-3 10 5 4-1 7 0 8-8 10-5 5 15 1 24-4 9-16 9T8 32Z"/><path stroke-linecap="round" d="M15 26q3 4 6 0m7 0q3 4 6 0m-14 6q2 3 4 0 2 3 4 0"/></svg></div><div class="top"><h1>FeedMiao</h1><p class="muted">Premium · Beta 2.9.8</p></div><span class="pill" style="margin-left:auto">TEST</span></header>
+<nav class="tabs" aria-label="Navigazione MiaoQuest"><button data-tab="egg" class="active"><span>🥚</span>Uovo</button><button data-tab="album"><span>▤</span>Album</button><button data-tab="quest"><span>☆</span>Sfide</button></nav><main><div class="notice">Prototipo privato · Dati simulati, nessun acquisto e nessuna sincronizzazione cloud.</div>
+<section id="eggSection" class="section active"><div class="card center"><div class="row"><span class="pill" id="eggSeasonLabel">Stagione 1</span><span class="muted" id="eggSeasonName">Miao Legends</span></div><h2 style="margin-top:14px">MiaoEgg</h2><div class="egg" aria-hidden="true">🐾</div><h3>Il tuo uovo giornaliero</h3><p class="muted" id="eggStatus">Un'apertura di prova disponibile.</p><button id="openEgg" class="primary" style="margin-top:14px">Apri l'uovo</button><button id="nextDay" class="secondary bottom-action">Simula il giorno successivo</button><div class="prob"><span>Comune 65%</span><span>Rara 25%</span><span>Epica 9%</span><span>Legg. 1%</span></div></div><div class="card"><div class="row"><h3>Collezione</h3><b id="eggCount">0/8</b></div><div class="bar"><span id="eggBar" style="width:0%"></span></div><span class="muted">8 carte dimostrative su 40 pianificate.</span><button class="secondary bottom-action" data-tab="album">Apri l'album</button></div></section>
+<section id="albumSection" class="section">
+<div class="periods album-switch"><button id="currentSeasonTab" class="active" aria-pressed="true">Stagione attuale</button><button id="archiveSeasonTab" aria-pressed="false">Stagioni passate</button></div>
+<div id="currentSeasonPanel"><div id="activeSeasonContent"><div class="row"><h2>Miao Legends</h2><span class="pill" id="albumCount">0/8</span></div><div class="card"><div class="row"><span>Frammenti</span><b id="fragments">0</b></div><p class="muted">I doppioni diventano frammenti. Il riscatto è ancora una simulazione.</p><div class="bar"><span id="albumBar"></span></div></div><div id="album" class="cards"></div><p class="info">Carte dimostrative con personaggi originali. Grafica definitiva in preparazione.</p></div><div id="futureSeasonContent" hidden class="card"><span class="pill">Stagione 2</span><h2 style="margin-top:12px">Prossimo album</h2><p class="muted">Nuova collezione in preparazione. Le carte della stagione precedente sono nell’archivio.</p></div><p class="muted">Una stagione è prevista ogni tre mesi.</p><button class="secondary" id="simulateSeasonEnd">Simula fine stagione (demo)</button></div>
+<div id="archiveSeasonPanel" hidden><h2>Stagioni passate</h2><div id="archiveSeasonList"></div><button id="restoreSeason" class="link" hidden>Ripristina stagione 1 (solo demo)</button></div></section>
+<section id="questSection" class="section"><div class="card">
+<div class="row"><div id="heroAvatar" class="warrior hero"></div><div style="flex:1;min-width:0"><span class="muted" id="nickname"></span><h2 style="margin:3px 0" id="rank">Livello 1</h2><span class="xp" id="xp">0 XP</span></div></div>
+<div class="row" style="margin-top:16px"><span>Prossimo livello</span><b id="levelXP">0/200 XP</b></div><div class="bar"><span id="levelBar"></span></div>
+<div class="row" style="margin-top:15px"><span>XP settimanali</span><b id="weeklyXP">0/500</b></div><div class="bar"><span id="xpBar"></span></div>
+<div class="row" style="margin-top:12px"><div id="nextAvatar" class="warrior" style="width:48px"></div><div style="flex:1"><b id="nextReward">Prossima armatura</b><div class="muted" id="nextLabel">Livello 2</div></div><button class="small-btn" id="openWarriors">Avatar</button></div>
+</div><div class="card"><h3>Sfide</h3><div class="periods" id="periods"><button data-period="daily" class="active">Giornaliere</button><button data-period="weekly">Settimanali</button><button data-period="monthly">Mensili</button></div><div id="missions"></div><button id="simulateReading" class="secondary bottom-action">Simula attività (demo)</button><div class="row"><button id="nextQuestDay" class="link">Nuovo giorno</button><button id="nextWeek" class="link">Nuova settimana</button><button id="nextMonth" class="link">Nuovo mese</button></div><p class="muted">Tutte le sfide condividono il limite dimostrativo di 500 XP settimanali. Attività reali e cloud non ancora collegati.</p></div>
+<div class="card" id="rankingCard" hidden><h3>Classifica demo</h3><p class="muted">Esempio locale, nessun utente reale e nessun dato condiviso.</p><div id="rankingList"></div></div><div class="card"><h3>Ricompense future</h3><p class="muted">Coupon e sconti simulati. I progressi MiaoQuest saranno sincronizzati in una build successiva.</p></div></section>
+<section id="warriorsSection" class="section"><div class="row"><h2>Armature MiaoWarrior</h2><b id="warriorCount">1/50</b></div><p class="muted">Ogni livello sblocca una nuova armatura. Puoi scegliere qualsiasi avatar già sbloccato.</p><button class="secondary" data-tab="quest">Torna alle sfide</button><div id="warriorGrid" class="warrior-grid"></div></section>
+
+<div class="safe"><button class="link" id="reset">Azzera dati dimostrativi</button></div></main>
+</div>
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalHeading"><div class="modal-inner"><h2 id="modalHeading">Nuova carta!</h2><div id="modalCard"></div><h3 id="modalName"></h3><p id="modalText" class="muted"></p><button class="primary" id="closeModal">Chiudi</button></div></div>
+<script>
+const catalog=[{id:'original1',n:'Miao Birichino',r:'Comune',sheet:'B',idx:0},{id:'original2',n:'Miao Esploratore',r:'Comune',sheet:'B',idx:1},{id:'mazinga',n:'Miao Acciaio',r:'Rara',sheet:'A',idx:0},{id:'naruto',n:'Miao Vento',r:'Rara',sheet:'A',idx:1},{id:'goku',n:'Miao Fiamma',r:'Epica',sheet:'A',idx:2},{id:'luffy',n:'Miao Corsaro',r:'Rara',sheet:'A',idx:3},{id:'luna',n:'Miao Luna',r:'Rara',sheet:'A',idx:4},{id:'supremo',n:'Miao Supremo',r:'Leggendaria',sheet:'A',idx:5}];
+const defaultState=()=>({collection:{},fragments:0,opened:false,day:1,xp:0,weekly:0,reads:0,minutes:0,sources:0,claimed:[]});
+let state=defaultState();try{const saved=localStorage.getItem('feedmiao-preview-297');if(saved)state={...state,...JSON.parse(saved)}}catch(e){}
+const $=id=>document.getElementById(id);const save=()=>{try{localStorage.setItem('feedmiao-preview-297',JSON.stringify(state))}catch(e){}};
+function show(tab){document.querySelectorAll('.section').forEach(e=>e.classList.toggle('active',e.id===tab+'Section'));document.querySelectorAll('.tabs button').forEach(e=>e.classList.toggle('active',e.dataset.tab===tab));window.scrollTo(0,0)}
+document.querySelectorAll('[data-tab]').forEach(x=>x.onclick=()=>show(x.dataset.tab));
+function rarity(r){return r<.65?'Comune':r<.9?'Rara':r<.99?'Epica':'Leggendaria'}
+function pick(rand=Math.random){const pool=catalog.filter(c=>c.r===rarity(rand()));return pool[Math.min(pool.length-1,Math.floor(rand()*pool.length))]}
+function tile(c,locked=false){const e=document.createElement('button');e.className='collectible sheet'+c.sheet+(locked?' locked':'')+(c.r==='Leggendaria'&&!locked?' prize-legendary':'');e.style.backgroundPosition=([8.1,50.1,91.9][c.idx%3])+'% '+(c.idx<3?'1.3':'98.5')+'%';if(!locked){e.style.backgroundImage='radial-gradient(circle at 50% 30%, #fff8, transparent 70%)';e.style.backgroundColor=({Comune:'#dcd2ef',Rara:'#8fc4ee',Epica:'#c88be6',Leggendaria:'#edbd62'})[c.r];e.style.backgroundSize='100% 100%';const art=document.createElement('span');avatar(art,Math.min(50,(c.idx+1)*6));art.className='warrior';art.style.width='70%';art.style.margin='12px auto';e.append(art);const title=document.createElement('b');title.textContent=c.n;e.append(title);}e.setAttribute('aria-label',locked?'Carta non trovata: '+c.r:c.n+', '+c.r);return e}
+function showCard(c,text){$('modalHeading').textContent=text.startsWith('Doppione')?'Doppione!':text.startsWith('Nuova')?'Nuova carta!':'Carta collezionata';$('modalName').textContent=c.n+' · '+c.r;$('modalText').textContent=text;$('modalCard').replaceChildren(tile(c));$('modal').classList.add('open');$('closeModal').focus()}
+$('closeModal').onclick=()=>$('modal').classList.remove('open');$('modal').onclick=e=>{if(e.target===$('modal'))$('modal').classList.remove('open')};document.addEventListener('keydown',e=>{if(e.key==='Escape')$('modal').classList.remove('open')});
+function openEgg(){if(state.season===2||state.opened)return;const c=pick();const old=state.collection[c.id]||0;state.collection[c.id]=old+1;state.opened=true;if(old)state.fragments+=({Comune:1,Rara:3,Epica:8,Leggendaria:20})[c.r];save();render();showCard(c,old?'Doppione convertito in frammenti.':'Nuova carta aggiunta alla collezione.')}
+$('openEgg').onclick=openEgg;$('nextDay').onclick=()=>{if(state.season===2)return;state.opened=false;state.day++;save();render()};
+const threshold=l=>{const n=Math.max(0,Math.min(49,l-1));return 200*n+15*n*(n-1)/2};
+const levelOf=x=>{let l=1;while(l<50&&x>=threshold(l+1))l++;return l};
+const profile=()=>{try{return JSON.parse(localStorage.getItem('feedmiao-quest-profile-v1')||'null')||{nickname:'Miao Novizio',ranking:false}}catch{return {nickname:'Miao Novizio',ranking:false}}};
+const counters=()=>({reads:0,minutes:0,sources:0,claimed:[]});
+state.periods=state.periods&&typeof state.periods==='object'?state.periods:{daily:counters(),weekly:{reads:state.reads||0,minutes:state.minutes||0,sources:state.sources||0,claimed:state.claimed||[]},monthly:counters()};
+for(const p of ['daily','weekly','monthly'])state.periods[p]={...counters(),...state.periods[p]};
+state.xp=Math.max(0,Math.min(threshold(50),Number(state.xp)||0));state.weekly=Math.max(0,Math.min(500,Number(state.weekly)||0));
+let period='daily';
+const defs={daily:[{id:'reads',n:'Leggi 5 articoli',target:5,pts:25},{id:'minutes',n:'Leggi per 10 minuti',target:10,pts:30},{id:'sources',n:'Esplora 2 fonti',target:2,pts:20}],weekly:[{id:'reads',n:'Leggi 30 articoli',target:30,pts:150},{id:'minutes',n:'Leggi per 60 minuti',target:60,pts:200},{id:'sources',n:'Esplora 10 fonti',target:10,pts:150}],monthly:[{id:'reads',n:'Leggi 120 articoli',target:120,pts:300},{id:'minutes',n:'Leggi per 240 minuti',target:240,pts:350},{id:'sources',n:'Esplora 40 fonti',target:40,pts:250}]};
+function avatar(el,l){const idx=Math.max(1,Math.min(50,l))-1,j=idx%10;el.style.backgroundImage='url(/warriors/sheet-'+Math.floor(idx/10)+'.webp)';el.style.backgroundSize='540.85% 270.43%';el.style.backgroundPosition=([3.95,26.8,49.65,72.7,95.55][j%5])+'% '+(j<5?'8.5':'81.5')+'%';el.setAttribute('aria-label','MiaoWarrior livello '+l)}
+function claim(m){const c=state.periods[period];if(c.claimed.includes(m.id)||c[m.id]<m.target)return;const award=Math.min(m.pts,500-state.weekly,threshold(50)-state.xp);if(award<=0)return; c.claimed.push(m.id);state.xp+=award;state.weekly+=award;save();render()}
+$('periods').querySelectorAll('button').forEach(b=>b.onclick=()=>{period=b.dataset.period;renderQuest()});
+$('simulateReading').onclick=()=>{for(const p of Object.values(state.periods)){p.reads+=5;p.minutes+=10;p.sources+=2}save();render()};
+$('nextQuestDay').onclick=()=>{state.periods.daily=counters();save();render()};
+$('nextWeek').onclick=()=>{state.weekly=0;state.periods.daily=counters();state.periods.weekly=counters();save();render()};
+$('nextMonth').onclick=()=>{state.weekly=0;state.periods={daily:counters(),weekly:counters(),monthly:counters()};save();render()};
+$('openWarriors').onclick=()=>show('warriors');
+$('reset').onclick=()=>{if(confirm('Azzerare solo i dati della demo?')){state=defaultState();state.periods={daily:counters(),weekly:counters(),monthly:counters()};state.avatar=0;save();render();show('quest')}};
+function renderQuest(){
+ const l=levelOf(state.xp),p=profile(),current=Number(state.avatar)||l,selected=Math.min(current,l);$('nickname').textContent=p.nickname;$('rank').textContent='Livello '+l;$('xp').textContent=state.xp.toLocaleString('it-IT')+' XP';avatar($('heroAvatar'),selected);
+ const denom=l===50?1:threshold(l+1)-threshold(l),progress=l===50?1:state.xp-threshold(l);$('levelXP').textContent=l===50?'Livello massimo':progress+'/'+denom+' XP';$('levelBar').style.width=(progress/denom*100)+'%';$('weeklyXP').textContent=state.weekly+'/500';$('xpBar').style.width=state.weekly/500*100+'%';avatar($('nextAvatar'),Math.min(50,l+1));$('nextReward').textContent=l===50?'Miao Divinità':'Prossima armatura';$('nextLabel').textContent=l===50?'Tutti gli avatar sbloccati':'Livello '+(l+1);
+ $('periods').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.period===period));const c=state.periods[period];
+ $('missions').replaceChildren(...defs[period].map(m=>{const d=document.createElement('div');d.className='mission';const v=Math.min(m.target,c[m.id]),done=c.claimed.includes(m.id),award=Math.min(m.pts,500-state.weekly,threshold(50)-state.xp);d.innerHTML='<div class="row"><b>'+m.n+'</b><span class="muted">'+v+'/'+m.target+'</span></div><div class="bar"><span style="width:'+v/m.target*100+'%"></span></div>';const b=document.createElement('button');b.className='small-btn';b.textContent=done?'Completata':award<=0?'Limite XP raggiunto':'Riscatta '+award+' XP';b.disabled=done||v<m.target||award<=0;b.onclick=()=>claim(m);d.append(b);return d}));
+ $('warriorCount').textContent=l+'/50';$('warriorGrid').replaceChildren(...Array.from({length:50},(_,i)=>{const n=i+1,b=document.createElement('button');b.className='warrior-choice'+(n>l?' locked':'')+(n===selected?' selected':'');b.disabled=n>l;const im=document.createElement('span');im.className='warrior';avatar(im,n);const label=document.createElement('span');label.textContent='Lv. '+n+(n>l?' 🔒':'');b.append(im,label);b.onclick=()=>{state.avatar=n===l?0:n;save();render();};return b}));
+ $('rankingCard').hidden=!p.ranking;
+ const scoreRows=[{name:'MiaoMaster',xp:threshold(42)+350},{name:'LunaCat',xp:threshold(42)+120},{name:'NekoPower',xp:threshold(39)+320},{name:p.nickname,xp:state.xp,self:true}].sort((a,b)=>b.xp-a.xp);
+ const fmt=n=>n.toLocaleString('it-IT');
+ $('rankingList').replaceChildren(...scoreRows.map((entry,i)=>{
+   const row=document.createElement('div');row.className='row mission';
+   if(entry.self){row.style.background='var(--lila)';row.style.borderRadius='10px';row.style.padding='10px 8px'}
+   const left=document.createElement('div');left.style.minWidth='0';left.style.flex='1';
+   const name=document.createElement('b');name.textContent=(scoreRows.findIndex(e=>e.xp===entry.xp)+1)+'. '+entry.name;name.style.display='block';name.style.overflowWrap='anywhere';
+   const detail=document.createElement('div');detail.className='muted';detail.textContent='Lv. '+levelOf(entry.xp)+(i?' · '+fmt(scoreRows[i-1].xp-entry.xp)+' XP dal precedente':'');
+   const portrait=document.createElement('span');portrait.className='warrior';portrait.style.width='42px';avatar(portrait,entry.self?selected:levelOf(entry.xp));left.append(name,detail);const points=document.createElement('b');points.className='xp';points.style.whiteSpace='nowrap';points.textContent=fmt(entry.xp)+' XP';row.append(portrait,left,points);return row
+ }));
+}
+function render(){const unique=catalog.filter(c=>state.collection[c.id]>0).length;$('eggCount').textContent=$('albumCount').textContent=unique+'/'+catalog.length;$('eggBar').style.width=$('albumBar').style.width=unique/catalog.length*100+'%';$('fragments').textContent=state.fragments;$('openEgg').disabled=state.opened;$('openEgg').textContent=state.opened?'Uovo già aperto':'Apri l’uovo';$('eggStatus').textContent='Giorno demo '+state.day+' · '+(state.opened?'Apertura utilizzata.':'Un’apertura disponibile.');$('album').replaceChildren(...catalog.map(c=>{const box=document.createElement('div'),owned=state.collection[c.id]>0,el=tile(c,!owned);if(owned){const count=document.createElement('span');count.className='count';count.textContent='×'+state.collection[c.id];el.append(count);el.onclick=()=>showCard(c,'Carta presente nell’album.')}else el.disabled=true;const text=document.createElement('p');text.className='caption';text.textContent=owned?c.n:c.r+' · non trovata';box.append(el,text);return box}));renderQuest();renderSeason()}
+// Album archive: local simulation; no network, no automatic calendar rollover yet.
+let albumMode='current',expandedSeason=null;
+const activeSeason=()=>state.season===2?2:1;
+const archives=()=>Array.isArray(state.seasonArchives)?state.seasonArchives:[];
+function albumTab(mode){albumMode=mode;renderSeason()}
+$('currentSeasonTab').onclick=()=>albumTab('current');
+$('archiveSeasonTab').onclick=()=>albumTab('archive');
+$('simulateSeasonEnd').onclick=()=>{
+ if(activeSeason()!==1)return;
+ if(!confirm('Simulare la fine della Stagione 1? Le carte verranno conservate nell’archivio.'))return;
+ const snapshot={id:1,title:'Miao Legends',catalog:catalog.map(c=>({...c})),collection:{...state.collection},opened:state.opened,day:state.day};
+ state.seasonArchives=[...archives().filter(a=>a.id!==1),snapshot];
+ state.season=2;state.collection={};state.opened=true;
+ expandedSeason=1;albumMode='archive';save();render();
+};
+$('restoreSeason').onclick=()=>{
+ const a=archives().find(a=>a.id===1);
+ if(!a||activeSeason()!==2||!confirm('Ripristinare la Stagione 1 della demo?'))return;
+ state.collection={...a.collection};state.opened=!!a.opened;state.day=a.day;
+ state.season=1;state.seasonArchives=archives().filter(x=>x.id!==1);
+ expandedSeason=null;albumMode='current';save();render();
+};
+function renderSeason(){
+ const season=activeSeason(),isCurrent=albumMode==='current';
+ $('currentSeasonTab').classList.toggle('active',isCurrent);
+ $('archiveSeasonTab').classList.toggle('active',!isCurrent);
+ $('currentSeasonTab').setAttribute('aria-pressed',String(isCurrent));
+ $('archiveSeasonTab').setAttribute('aria-pressed',String(!isCurrent));
+ $('currentSeasonPanel').hidden=!isCurrent;
+ $('archiveSeasonPanel').hidden=isCurrent;
+ $('activeSeasonContent').hidden=season!==1;
+ $('futureSeasonContent').hidden=season===1;
+ $('simulateSeasonEnd').hidden=season!==1;
+ $('restoreSeason').hidden=season!==2;
+ $('eggSeasonLabel').textContent='Stagione '+season;
+ $('eggSeasonName').textContent=season===1?'Miao Legends':'In preparazione';
+ if(season!==1){
+   $('openEgg').disabled=true;$('openEgg').textContent='Nuove carte in preparazione';
+   $('nextDay').disabled=true;$('eggStatus').textContent='La stagione precedente è archiviata. Attendi il nuovo set di carte.';
+   $('eggCount').textContent='—';$('eggBar').style.width='0%';
+ } else $('nextDay').disabled=false;
+ const list=$('archiveSeasonList'),items=archives().slice().sort((a,b)=>b.id-a.id);
+ if(!items.length){const p=document.createElement('p');p.className='muted';p.textContent='Nessuna stagione conclusa. Qui ritroverai tutte le tue collezioni precedenti.';list.replaceChildren(p);return}
+ list.replaceChildren(...items.map(a=>{
+   const box=document.createElement('div');box.className='card';
+   const header=document.createElement('button');header.className='season-archive-header';header.type='button';
+   header.setAttribute('aria-expanded',String(expandedSeason===a.id));
+   const owned=a.catalog.filter(c=>Number(a.collection[c.id])>0).length;
+   const title=document.createElement('b');title.textContent='Stagione '+a.id+' · '+a.title;
+   const count=document.createElement('span');count.className='muted';count.textContent=owned+'/'+a.catalog.length+' carte';
+   const summary=document.createElement('span');summary.className='muted';summary.textContent='Conclusa · durata prevista 3 mesi';
+   header.append(title,count,summary);header.onclick=()=>{expandedSeason=expandedSeason===a.id?null:a.id;renderSeason()};box.append(header);
+   if(expandedSeason===a.id){
+     const grid=document.createElement('div');grid.className='cards';grid.style.marginTop='12px';
+     for(const c of a.catalog){
+       const cell=document.createElement('div'),owned=Number(a.collection[c.id])>0,el=tile(c,!owned);
+       if(owned){const badge=document.createElement('span');badge.className='count';badge.textContent='×'+a.collection[c.id];el.append(badge);el.onclick=()=>showCard(c,'Carta dell’album archiviato.')}else el.disabled=true;
+       const label=document.createElement('p');label.className='caption';label.textContent=owned?c.n:c.r+' · non trovata';cell.append(el,label);grid.append(cell);
+     }
+     box.append(grid);
+   }
+   return box
+ }));
+}
+
+render();show('quest');
+</script></body></html>

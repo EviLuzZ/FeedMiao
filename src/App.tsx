@@ -1,3 +1,4 @@
+import {PremiumQuestView} from './components/PremiumQuestView';
 import {TagControlDialog} from './components/TagControlDialog';
 import {filterTelegramAlertTags} from './lib/notifications';
 import {openYouTubeNative,installYouTubeLinkHandler} from './lib/openYouTube';
@@ -2316,7 +2317,7 @@ export default function App() {
       activeView === 'telegram' ||
       activeView === 'youtube' ||
       activeView === 'amazon' ||
-      activeView === 'alerts'
+      activeView === 'alerts' || activeView === 'quest'
     ) {
       setActiveView('today');
       return true;
@@ -2924,7 +2925,7 @@ export default function App() {
           activeView !== 'settings' &&
           activeView !== 'alerts' &&
           activeView !== 'readingStats' &&
-          activeView !== 'digest' && (
+          activeView !== 'digest' && activeView !== 'quest' && (
           <button type="button" onClick={() => setGlobalSearchOpen(true)} className="mb-4 w-full flex items-center gap-2 h-10 px-3 rounded-xl border border-pal-lilac/80 dark:border-pal-amethyst/30 bg-white dark:bg-pal-dark-card text-sm text-pal-muted dark:text-pal-lilac">
             <Search className="w-4 h-4 text-pal-amethyst" /> Cerca in FeedMiao
           </button>
@@ -3023,6 +3024,7 @@ export default function App() {
           />
         )}
 
+        {activeView === 'quest' && <PremiumQuestView />}
         {activeView === 'feed' && (
           <UnifiedFeedView
             model={feedModel}
@@ -3052,6 +3054,7 @@ export default function App() {
             errorMessage={fetchError ? formatFriendlyError(fetchError) : null}
             onRefresh={handleRefreshFeeds}
             onOpenSearch={() => setGlobalSearchOpen(true)}
+            onOpenSaved={()=>{setActiveView('saved');window.scrollTo({top:0,behavior:'auto'});}}
             onOpenArticle={handleOpenReader}
             onImageResolved={handleArticleImageResolved}
             onToggleSave={handleToggleSaveArticle}
@@ -3481,7 +3484,8 @@ export default function App() {
           if (view === 'today') handleOpenTodayView();
           else if (view === 'feed') handleOpenFeedView();
           else if (view === 'sources') handleOpenSourcesView(sourcesHubTab);
-          else if (view === 'saved') {
+          else if (view === 'quest') {setActiveView('quest');window.scrollTo({top:0,behavior:'auto'});}
+           else if (view === 'saved') {
 
             setActiveView('saved');
             window.scrollTo({ top: 0, behavior: 'auto' });

@@ -77,7 +77,7 @@ export type ActiveView =
   | 'alerts'
   | 'settings'
   | 'readingStats'
-  | 'digest';
+  | 'digest' | 'quest';
 export type ThemeMode = 'light' | 'dark' | 'auto';
 export type DesignStyle = 'minimal' | 'drawer';
 export type ColorPalette =

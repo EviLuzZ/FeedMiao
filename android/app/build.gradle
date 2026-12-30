@@ -23,6 +23,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 117
+        if (project.hasProperty("feedmiaoPremiumBeta")) versionCode 118
         versionName "2.9.8"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -64,7 +65,13 @@ android {
         release {
             debuggable false
             // A restore rehearsal never replaces the existing app and is never a public release.
-            if (project.hasProperty("feedmiaoMigrationPreview")) {
+            if (project.hasProperty("feedmiaoPremiumBeta")) {
+                if (!hasReleaseSigning) throw new GradleException("Premium Beta requires persistent release signing")
+                applicationIdSuffix ".premium"
+                versionNameSuffix "-premium-beta.1"
+                resValue "string", "app_name", "FeedMiao Premium Beta"
+                resValue "string", "title_activity_main", "FeedMiao Premium Beta"
+            } else if (project.hasProperty("feedmiaoMigrationPreview")) {
                 if (!hasReleaseSigning) {
                     throw new GradleException("The migration preview must be signed with a dedicated test key.")
                 }
@@ -118,7 +125,7 @@ dependencies {
 apply from: 'capacitor.build.gradle'
 
 // Isolated validation/migration IDs must not register as production Firebase apps.
-if (!project.hasProperty("feedmiaoValidation") && !project.hasProperty("feedmiaoMigrationPreview") && !project.hasProperty("feedmiaoAdsDemo")) {
+if (!project.hasProperty("feedmiaoValidation") && !project.hasProperty("feedmiaoMigrationPreview") && !project.hasProperty("feedmiaoAdsDemo") && !project.hasProperty("feedmiaoPremiumBeta")) {
     if (!file('google-services.json').exists()) throw new GradleException('Missing Firebase Android configuration')
     apply plugin: 'com.google.gms.google-services'
     apply plugin: 'com.google.firebase.crashlytics'

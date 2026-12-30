@@ -62,6 +62,7 @@ interface UnifiedFeedViewProps {
   errorMessage?: string | null;
   onRefresh: () => void;
   onOpenSearch: () => void;
+  onOpenSaved?:()=>void;
   onOpenArticle: (article: Article) => void;
   onImageResolved?:(key:string,url:string)=>void;
   onToggleSave: (article: Article) => void;
@@ -116,6 +117,7 @@ export function UnifiedFeedView({
   errorMessage,
   onRefresh,
   onOpenSearch,
+  onOpenSaved,
   onOpenArticle, onImageResolved,
   onToggleSave,
   onMarkAllRead, onToggleRead, onArticleActions, hiddenCount, onRestoreHidden,
@@ -123,7 +125,8 @@ export function UnifiedFeedView({
   const [expandedClusterKey, setExpandedClusterKey] = useState<string | null>(null);
   const [filtersOpen,setFiltersOpen]=useState(false);
   const adsDemo=import.meta.env.VITE_FEED_ADS_DEMO==='true';
-  const [adInterval,setAdInterval]=useState<FeedAdInterval>(10);
+  const [adInterval,setAdInterval]=useState<FeedAdInterval>(()=>{try{const n=Number(localStorage.getItem('feedmiao-lab-ad-interval')??0);return n===8||n===10||n===12?n:0;}catch{return 0;}});
+  useEffect(()=>{try{localStorage.setItem('feedmiao-lab-ad-interval',String(adInterval));}catch{}},[adInterval]);
   const feedDensity = useFeedDensity();
   const {autoLoad} = useImageLoadingPolicy();
   const isRefreshing = refreshing ?? loading;
@@ -149,6 +152,7 @@ export function UnifiedFeedView({
   return (
     <div className="space-y-2 pb-2">
       <MainSectionHeader title="Feed" actions={<>
+          {import.meta.env.VITE_FEEDMIAO_PREMIUM_BETA==='true'&&onOpenSaved&&<button type="button" aria-label="Salvati" title="Salvati" onClick={onOpenSaved} className="min-w-11 min-h-11 grid place-items-center text-pal-royal dark:text-pal-lilac"><Bookmark size={21}/></button>}
           <button
             type="button"
             onClick={onRefresh}
@@ -227,7 +231,7 @@ export function UnifiedFeedView({
         <button type="button" onClick={()=>setFiltersOpen(true)} className="min-h-[44px] flex items-center gap-1 text-xs whitespace-nowrap font-semibold text-pal-royal dark:text-pal-amethyst">{FEED_ORDER_LABELS[order]} <ChevronDown className="w-4 h-4"/></button>
       </div>
       {filtersOpen&&<FeedFilterSheet order={order} onChangeOrder={onChangeOrder} density={feedDensity} groupDuplicates={groupDuplicates} onToggleGroupDuplicates={onToggleGroupDuplicates} unreadCount={unreadVisibleKeys.length} onMarkAllRead={()=>onMarkAllRead(unreadVisibleKeys)} hiddenCount={hiddenCount} onRestoreHidden={onRestoreHidden} onClose={()=>setFiltersOpen(false)}/>}
-      {adsDemo&&<label className="flex items-center justify-between gap-2 text-xs text-pal-muted dark:text-pal-lilac px-1" data-no-pull-refresh><span>Anteprima annunci</span><select aria-label="Frequenza annunci di prova" className="min-h-11 rounded-xl border border-pal-lilac/60 dark:border-white/10 px-2 bg-white dark:bg-pal-dark-card text-pal-royal dark:text-pal-amethyst" value={adInterval} onChange={e=>{const value=Number(e.target.value);if(value===0||value===8||value===10||value===12)setAdInterval(value);}}><option value={0}>Nessuno</option><option value={8}>Ogni 8</option><option value={10}>Ogni 10</option><option value={12}>Ogni 12</option></select></label>}
+      {adsDemo&&<label className="flex items-center justify-between gap-2 text-xs text-pal-muted dark:text-pal-lilac px-1" data-no-pull-refresh><span>MiaoLab · Annunci demo</span><select aria-label="Frequenza annunci di prova" className="min-h-11 rounded-xl border border-pal-lilac/60 dark:border-white/10 px-2 bg-white dark:bg-pal-dark-card text-pal-royal dark:text-pal-amethyst" value={adInterval} onChange={e=>{const value=Number(e.target.value);if(value===0||value===8||value===10||value===12)setAdInterval(value);}}><option value={0}>Nessuno</option><option value={8}>Ogni 8</option><option value={10}>Ogni 10</option><option value={12}>Ogni 12</option></select></label>}
       {/* Feed Cards matching mockup */}
       {visibleClusters.length === 0 ? (
         <div className="rounded-3xl bg-white dark:bg-pal-dark-card border border-black/[0.06] dark:border-white/[0.06] p-8 text-center">

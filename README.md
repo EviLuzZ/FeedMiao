@@ -1,182 +1,98 @@
 <div align="center">
-  <img src="public/feature-graphic.png" alt="FeedMiao — News, Telegram, Prezzi Amazon" width="100%" />
-
-  <br /><br />
+  <img src="public/app-icon.png" alt="Logo FeedMiao" width="104" />
 
   <h1>FeedMiao</h1>
-  <p><strong>Tutto ciò che segui in un'unica app: notizie, canali Telegram e cali di prezzo Amazon.<br />Gratuita, senza pubblicità e senza algoritmi.</strong></p>
+  <p><strong>Le tue notizie. I tuoi interessi. Tutto in un unico posto.</strong></p>
+  <p>RSS · Telegram · YouTube · Prezzi Amazon</p>
+  <p>Gratuita, senza pubblicità e senza profilazione pubblicitaria.</p>
 
-  <p>
-    <a href="https://github.com/EviLuzZ/FeedMiao/releases">Scarica ultima release (Android APK &amp; Windows Widget)</a>
-  </p>
+  <p><a href="https://github.com/EviLuzZ/FeedMiao/releases/latest"><strong>⬇ Scarica FeedMiao per Android</strong></a></p>
+  <p><strong>Versione stabile: 2.9.6</strong> · APK firmato · Smartphone e tablet</p>
+  <p><a href="https://github.com/EviLuzZ/FeedMiao/releases">Note di rilascio</a> · <a href="#privacy-e-dati">Privacy</a> · <a href="#assistenza">Assistenza</a></p>
 </div>
 
 ---
 
-## Perché FeedMiao
+## Tutto ciò che segui, senza distrazioni
 
-- **Le tue notizie, zero pubblicità** — Aggiungi i siti RSS che preferisci o parti subito con i pacchetti consigliati. Niente feed pilotati da algoritmi, niente banner invasivi.
-- **Canali Telegram integrati** — Leggi i canali pubblici Telegram insieme alle tue notizie, con ricerca rapida e notifiche sui tag che segui.
-- **Monitoraggio prezzi Amazon** — Salva i prodotti che ti interessano, controlla lo storico e ricevi un avviso appena scende il prezzo.
-- **Solo gli avvisi che contano** — Imposta parole chiave e tag personalizzati per ricevere notifiche mirate in tempo reale.
-- **Android, Tablet e Widget Windows** — Sempre sincronizzata con un account opzionale (email o Google) e utilizzabile anche come comodo widget desktop su Windows.
-- **Personalizzabile e leggera** — Modalità chiara e scura ad alto contrasto, 12 palette colori, font regolabili, lettura vocale e archivio offline locale.
+FeedMiao riunisce in una sola app le notizie dei tuoi siti preferiti, i post dei canali Telegram pubblici, i video dei canali YouTube che segui e i prodotti Amazon di cui vuoi monitorare il prezzo. Scegli tu le fonti e gli argomenti, senza che un algoritmo pubblicitario decida cosa mostrarti.
 
----
+## Funzionalità
 
-## Novità — 2.1.6
+| | |
+| --- | --- |
+| **📰 RSS e Atom** | Segui i tuoi siti, organizza le fonti e usa la ricerca unificata. |
+| **✈️ Telegram** | Leggi i canali pubblici e filtra i post con i tag che ti interessano. |
+| **▶️ YouTube** | Ricevi gli aggiornamenti dei canali seguiti e apri i video. |
+| **🛍️ Prezzi Amazon** | Monitora prodotti, consulta lo storico dei prezzi e imposta avvisi di ribasso. |
+| **☀️ Oggi** | Una schermata modulare con notizie in evidenza, riepiloghi e MiaoMeteo facoltativo. Scegli quali moduli mostrare e in quale ordine. |
+| **🔖 Lettura** | Salva gli articoli, usa i gesti rapidi, personalizza il testo e consulta le statistiche di lettura. |
+| **🔔 Avvisi** | Parole chiave, tag, digest giornaliero e notifiche configurabili. |
+| **🎨 Personalizzazione** | Tema chiaro o scuro, palette personali, MiaoAvatar e widget Android. |
+| **☁️ Account facoltativo** | Accesso con email o Google e sincronizzazione dei dati supportati tra dispositivi. |
+| **📁 Backup** | Esporta e ripristina i dati in JSON e gestisci le fonti tramite OPML. |
 
-Consultare le [note della versione](release-notes/v2.1.6.md).
+## Novità della versione 2.9.6
 
-## Novità — 2.1.5
+**Compattezza e stabilità**
 
-Consultare le [note della versione](release-notes/v2.1.5.md).
+- Schermata Oggi e Feed più compatti e ordinati.
+- Nuovo selettore dei colori con anteprima e codice HEX.
+- Esportazioni di backup, OPML, palette e report bug tramite il selettore file nativo di Android.
+- Sincronizzazione delle statistiche di lettura con l'account, con deduplicazione delle sessioni e gestione delle cancellazioni.
+- Migliorata la compatibilità degli indirizzi RSS, preservando le fonti esistenti.
+- Ulteriori controlli di stabilità e compatibilità degli aggiornamenti.
 
-## Novità — 2.1.4
+[Leggi le note complete della 2.9.6](https://github.com/EviLuzZ/FeedMiao/releases/tag/v2.9.6) · [Storico delle release](https://github.com/EviLuzZ/FeedMiao/releases)
 
-Consultare le [note della versione](release-notes/v2.1.4.md).
+## Download e aggiornamenti
 
-## Novità — 2.1.3
+| Piattaforma | Stato |
+| --- | --- |
+| Android — smartphone e tablet | ✅ Disponibile |
+| Desktop | 🚧 Progetto in fase di sviluppo, non ancora disponibile come nuova app stabile |
 
-Consultare le [note della versione](release-notes/v2.1.3.md).
+1. Apri la [pagina dell'ultima release](https://github.com/EviLuzZ/FeedMiao/releases/latest).
+2. Scarica il file APK e aprilo sul dispositivo Android.
+3. Se richiesto, autorizza l'installazione da quella fonte.
 
-## Novità — 2.1.2
+Se hai già FeedMiao, puoi controllare gli aggiornamenti direttamente dalle impostazioni dell'app. Prima di un aggiornamento importante, è consigliato esportare un backup JSON.
 
-- Backup JSON: salva e ripristina posizione, dimensione e visibilità dei moduli di Oggi, preferenze dei gesti e articoli nascosti. I backup precedenti non cancellano queste preferenze.
-- Amazon: notifiche dei ribassi coerenti con aggiornamenti simultanei; prezzi precedenti non sovrascrivono letture più recenti, storico senza duplicati e controlli senza prezzo segnalati correttamente.
-- Rimossi ricerca legacy, client AI vocale non utilizzato (resta la lettura vocale del dispositivo), vecchio algoritmo digest e funzioni non referenziate. Eliminata la richiesta Firestore di prova eseguita a ogni avvio, senza toccare la sincronizzazione cloud.
-- Aggiornamento verificato rispetto alla 2.1.1 prima della pubblicazione: identificativo Android invariato e versionCode incrementato.
+## Privacy e dati
 
-## Novità — 2.1.1
+- Account non obbligatorio per utilizzare le funzionalità locali.
+- Nessuna pubblicità o profilazione pubblicitaria.
+- Sincronizzazione cloud facoltativa tramite Firebase.
+- Diagnostica periodica e segnalazione automatica degli arresti anomali solo su consenso, revocabile dalle impostazioni.
+- Meteo e località facoltativi, senza localizzazione continua in background.
+- Esportazione e cancellazione dei propri dati disponibili nelle impostazioni. Lo storico di lettura meno recente può rimanere solo in locale quando viene raggiunto il limite cloud.
 
-- Diagnostica in Opzioni › Informazioni e assistenza: tempi di aggiornamento RSS, Telegram, YouTube e Amazon, contatori di richieste dei contenuti, condivisione delle operazioni, memoria e cache, stato cloud e controlli Android.
-- Report JSON esportabile su richiesta, senza indirizzi delle fonti, contenuti, nomi, ricerca, account o messaggi dei log. I contatori in primo piano valgono per la sessione; le metriche RAM sono stime del singolo processo / heap, non del consumo totale del dispositivo. Nessun timer aggiuntivo.
-- Corretto lo stato dell'ultimo ciclo in background: distingue successi parziali, errori, assenza di lavoro e interruzioni. Conteggi e durata registrati per l'ultimo ciclo misurato.
-- Ridotto il lavoro in primo piano in assenza di fonti abilitate, ricalcolo firma YouTube e scansioni destinate al widget fuori da Android.
+[Informativa sulla privacy (IT/EN)](public/privacy.html) · [Informazioni sulla cancellazione dell'account](delete-account.html)
 
-## Novità — 2.1.0
+## Assistenza
 
-- Oggi modulare: trascina i moduli nella posizione desiderata (oppure usa le frecce), aggiungili o nascondili, scegli larghezza e quantità di anteprime dove compatibile.
-- Nuovi moduli facoltativi per salvati, prezzi Amazon in calo, video YouTube, Telegram e argomenti preferiti; layout Essenziale, Lettore e Multimediale, con ripristino esplicito.
-- Impostazioni locali migrate dalla 2.0.8 senza perdere l'ordine, le fonti o le sezioni attive. Cinque notizie in evidenza quando disponibili; statistiche nell'icona separata.
-- Le anteprime riutilizzano dati esistenti: moduli nascosti non costruiscono le liste, anteprime limitate e nessun nuovo processo di rete; modalità compatta senza copertine.
+Hai trovato un bug o vuoi suggerire una funzionalità?
 
-## Novità — 2.0.8
+- [Apri una segnalazione su GitHub](https://github.com/EviLuzZ/FeedMiao/issues).
+- Scrivi a [feedmiao@gmail.com](mailto:feedmiao@gmail.com).
+- Dall'app puoi inviare un report bug dalla sezione di assistenza.
 
-- Feed, Salvati e YouTube: gruppi di schede montati vicino alla zona visibile, con altezza conservata nello scorrimento. Feed e scorciatoie da tastiera usano un unico modello filtrato.
-- Richieste identiche in corso condivise e accodate con concorrenza limitata. Cache temporanee LRU con scadenza e budget stimato, senza modificare archivio offline o salvati.
-- Le copertine mancanti si cercano solo al tocco; le immagini disponibili rispettano il criterio scelto (sempre, Wi-Fi o su richiesta), anche in YouTube, Amazon e lettore.
-- Timer di aggiornamento sospeso quando l’app non è visibile; controlli Amazon automatici in primo piano ad almeno 30 minuti di distanza, manuali sempre disponibili. Nessun pre-caricamento miniature del widget quando non sono installati widget.
-- Rimossi tre componenti legacy non referenziati (menu, ricerca, impostazioni fonti); verifica statica di import e variabili inutilizzati nella pipeline di build.
+Indica la versione di FeedMiao, il dispositivo e i passaggi per riprodurre il problema. Non includere dati personali.
 
-## Novità — 2.0.7
+## Sviluppo
 
-- Oggi: dashboard essenziale con conteggio non letti, quattro schede delle fonti, ultimo digest e fino a cinque contenuti in evidenza. Le statistiche dettagliate si aprono dall’icona in alto.
-- Personalizza la visibilità e l’ordine delle sezioni e delle schede, anche in modalità scura; preferenze precedenti migrate al nuovo layout.
-- Aggiornamenti RSS, Telegram e Amazon non sovrapposti; cache YouTube condivisa, recupero immagini automatico conforme alle preferenze di rete.
-
-## Novità — 2.0.6
-
-- Tutorial dei tre gesti mostrato una sola volta sui dispositivi touch, al primo accesso a Oggi o Feed; prova i gesti su una scheda dimostrativa, oppure salta.
-- Opzioni → Aspetto e lettura → Lettura → Gesture e azioni rapide: rivedi il tutorial, disattiva i gesti, inverti destra/sinistra e attiva la vibrazione di conferma opzionale.
-- Le preferenze sono locali; i pulsanti con i tre puntini restano accessibili anche con le gesture disattivate. Il feedback Android rispetta le impostazioni del dispositivo.
-
-## Novità — 2.0.5
-
-- Oggi: riepilogo compatto con notizie da leggere, letture registrate e tempo di lettura odierno; barra di avanzamento e accesso alle statistiche dettagliate.
-- Apri l’ultimo digest ricevuto da Oggi, anche dopo aver rimosso la notifica; l’anteprima è identificata come tale.
-- Oggi e Feed: scorri a destra per cambiare lo stato letto/non letto, a sinistra per salvare/rimuovere dai salvati, pressione prolungata per azioni rapide. Il menu azioni consente anche condivisione, copia link, browser e nascondere singoli articoli senza cancellarli.
-- Gli articoli nascosti si possono ripristinare dal Feed; i dati rimangono in locale.
-
-## Novità — 2.0.4
-
-- Toccando la notifica del digest giornaliero o dell’anteprima si apre il riepilogo, non soltanto l’app.
-- Il riepilogo contiene le notizie effettivamente selezionate al momento dell’invio; ciascuna può essere aperta nel lettore, anche se non è ancora nel feed in memoria.
-- Apertura gestita sia a freddo sia quando FeedMiao è già in esecuzione. Le anteprime non consumano l’invio programmato.
-- Si mantengono le correzioni alla tastiera e la compatibilità con la firma APK precedente.
-
-## Novità — 2.0.3
-
-- Android: un solo gestore dello spazio occupato dalla tastiera e dalle barre di sistema, tramite Capacitor 8.
-- La navigazione inferiore si nasconde durante la digitazione quando la tastiera riduce lo spazio disponibile e riappare alla chiusura.
-- I campi di testo rimangono nella zona visibile, senza applicare due volte il ridimensionamento della finestra.
-- Nessuna modifica ai dati o all’identificativo Android.
-
-## Novità — 2.0.2
-
-- Opzioni raggruppate in Personalizzazione, Notizie, Gestione app e Supporto.
-- Aspetto e lettura in un’unica pagina con due schede; preferenze feed separate dalle attività in background.
-- Statistiche di lettura accessibili dall’icona in Oggi, con periodi 7/30 giorni e tutto lo storico disponibile, grafici e dettagli espandibili.
-- Registrazione e azzeramento delle statistiche in Dati e privacy. Gestione fonti dalla scheda Fonti; aggiornamento dell’app direttamente dal menu.
-- Mantiene impostazioni, dati e identificativo Android della versione precedente.
-
-## Novità — 2.0.1
-
-- Orari di silenzio rispettati anche da notifiche Amazon, digest programmato e controlli in background.
-- Pulizia dell'archivio e dei dati del widget, senza ripristinare file da un aggiornamento già in corso.
-- Ricerca aggiornamenti Android limitata alle release stabili con APK installabile.
-- Backup JSON v3 con configurazione predefinita del widget, preferenze di lettura, batteria, digest, filtri, letture, raccolte e annotazioni; compatibile con i vecchi backup.
-
-## Novità — 2.0.0
-
-- Impostazioni riorganizzate: menu compatto, statistiche separate, account e privacy distinti; notifiche, aggiornamenti e organizzazione del feed nelle sezioni dedicate.
-- Widget Android rinnovato con configurazione per singolo widget, temi e azioni rapide.
-- Correzioni alla configurazione del widget e al digest nativo; controllo compatibilità APK prima di pubblicare la release.
-
-- **Ricerca universale**: apri «Cerca in FeedMiao» per trovare articoli RSS, post Telegram, video dei canali YouTube seguiti, preferiti e prodotti Amazon. I risultati si basano sui contenuti disponibili, senza inviare il testo della ricerca a un servizio esterno.
-- **Digest giornaliero**: da Impostazioni → Notifiche, scegli orario e numero di notizie. Su Android il riepilogo può arrivare anche ad app chiusa, se i controlli in background sono attivi, le notifiche sono consentite e il sistema operativo esegue il job. Wi-Fi, risparmio energetico e ottimizzazioni della batteria possono ritardarlo. Il digest usa le notizie non lette delle ultime 24 ore ed esclude le parole nascoste.
-- L'anteprima del digest non consuma l'invio programmato.
-
-### Verifica delle nuove funzionalità
+Per chi lavora al progetto, i controlli principali sono:
 
 ```bash
 node --test tests/*.test.mjs
 npm run lint
 ```
 
----
-
-## Download
-
-Trovi sempre le build più recenti nella sezione [Releases](https://github.com/EviLuzZ/FeedMiao/releases):
-
-- **Android (Smartphone & Tablet)**: file `.apk` installabile direttamente
-- **Windows (Desktop Widget)**: versione **Portable** (senza installazione) o **Setup**
-
-> **Privacy e fiducia:** FeedMiao è gratuita e priva di pubblicità o tracciamento. L'account è **opzionale** e serve solo se desideri sincronizzare i tuoi dati tra più dispositivi.
+Le note storiche delle versioni precedenti sono consultabili nelle [release](https://github.com/EviLuzZ/FeedMiao/releases) e nella [cartella delle note di rilascio](release-notes/).
 
 ---
 
-## Testi pronti per Google Play Store
-
-- **Titolo (max 30 caratteri)**  
-  `FeedMiao: News, TG e Prezzi` *(27 caratteri)*
-
-- **Descrizione breve (max 80 caratteri)**  
-  `News, canali Telegram e prezzi Amazon in un'unica app senza pubblicità.` *(71 caratteri)*
-
-- **Descrizione completa**
-  > Segui solo ciò che ti interessa davvero, senza algoritmi, senza pubblicità e in un unico posto.
-  >
-  > **FeedMiao** unisce in un'app veloce e pulita:
-  > - **Feed RSS**: aggiungi i tuoi siti preferiti o scegli i pacchetti pronti al primo avvio (Notizie, Tecnologia, Scienza, Design) e leggi gli articoli con comoda modalità lettura e voce narrante.
-  > - **Canali Telegram**: segui i canali pubblici insieme alle tue news, con ricerca e filtri per tag.
-  > - **Tracker prezzi Amazon**: controlla l'andamento dei prezzi nel tempo e ricevi una notifica appena un prodotto scende di prezzo o raggiunge la tua soglia.
-  > - **Avvisi intelligenti**: scegli parole chiave e tag per ricevere solo le notifiche che contano davvero.
-  > - **Sempre sincronizzata**: collega un account opzionale per mantenere allineati smartphone, tablet e widget desktop Windows.
-  > - **Su misura per te**: modalità chiara e scura, 12 palette colori, dimensione del testo e font personalizzabili, articoli salvati offline.
-  >
-  > Gratis, pulita, senza banner né abbonamenti.
-
-- **Banner Play Store incluso**  
-  File pronto in formato ufficiale `1024×500` RGB senza trasparenza: `public/feature-graphic.png`.
-
----
-
-## Screenshot consigliati per lo Store (in Dark Mode)
-
-1. **«Le tue notizie, zero pubblicità»** — Schermata *Feed* con 2–3 articoli con foto.
-2. **«I canali Telegram in un posto solo»** — Schermata *Telegram*.
-3. **«Ti avvisa quando cala il prezzo»** — Scheda *Amazon* con grafico e calo in verde smeraldo.
-4. **«Solo gli avvisi che contano»** — Schermata *Avvisi* con notifiche per tag.
-5. **«Anche come widget su Windows»** — Smartphone e widget Windows affiancati (*«Sempre sincronizzati»*).
+<div align="center">
+  <strong>FeedMiao — Meno rumore, più ciò che ti interessa.</strong><br />
+  Sviluppato da <a href="https://github.com/EviLuzZ">EviLuzZ</a>.
+</div>

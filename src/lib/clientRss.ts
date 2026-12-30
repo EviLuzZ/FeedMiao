@@ -957,7 +957,7 @@ export async function discoverFeed(rawUrl: string): Promise<DiscoveredFeed> {
 }
 
 const CLIENT_NEGATIVE_NODE_RE =
-  /\b(cookie|consent|gdpr|newsletter|subscribe|related|correlat|recommended|most-read|share|social|comment|sidebar|banner|promo|sponsor|advert|ad-slot|ad-box|ad-container|ads-|paywall|breadcrumb|menu|nav|popup|modal|widget|outbrain|taboola|footer|author-bio|tag-list|tags)\b/i;
+  /\b(cookie|consent|gdpr|newsletter|subscribe|related|correlat|recommended|most-read|mostread|read-also|readalso|recommendation|newsroom|relatednews|correlati|correlate|suggested|suggestion|trending|share|social|comment|sidebar|banner|promo|sponsor|advert|ad-slot|ad-box|ad-container|ads-|paywall|breadcrumb|menu|nav|popup|modal|widget|outbrain|taboola|footer|author-bio|tag-list|tags)\b/i;
 
 const CLIENT_BOILERPLATE_HEADING_RE =
   /^(leggi anche|articoli correlati|potrebbe interessarti|commenti|condividi|iscriviti|newsletter|pubblicit[àa]|related|read more|comments|share|tags|argomenti)$/i;
@@ -980,7 +980,7 @@ function isUsefulClientImage(url: string): boolean {
   );
 }
 
-function extractFullArticleFromDom(html: string, finalUrl: string): FullArticleContent {
+export function extractFullArticleFromDom(html: string, finalUrl: string): FullArticleContent {
   const doc = new DOMParser().parseFromString(html, 'text/html');
 
   // 1. Inspect JSON-LD before stripping scripts
@@ -1077,7 +1077,7 @@ function extractFullArticleFromDom(html: string, finalUrl: string): FullArticleC
     const tag = el.tagName.toLowerCase();
     if (tag === 'body' || tag === 'main' || tag === 'article') return;
     if (el.querySelector('article')) return;
-    const ident = `${el.getAttribute('class') || ''} ${el.getAttribute('id') || ''}`;
+    const ident = `${el.getAttribute('class') || ''} ${el.getAttribute('id') || ''}`.replace(/([a-z])([A-Z])/g,'$1-$2').replace(/_/g,'-');
     if (ident.trim() && CLIENT_NEGATIVE_NODE_RE.test(ident)) {
       let pLen = 0;
       el.querySelectorAll('p').forEach((p) => {
@@ -1100,6 +1100,7 @@ function extractFullArticleFromDom(html: string, finalUrl: string): FullArticleC
     '.article-content',
     '.story-body',
     '.content-body',
+    '.article-text', '.article__body', '.news-text', '.news-txt', '.story-content', '.entry-body',
     'main',
   ].forEach((sel) => {
     doc.querySelectorAll(sel).forEach((el) => candidates.add(el));
@@ -1134,7 +1135,8 @@ function extractFullArticleFromDom(html: string, finalUrl: string): FullArticleC
     let score = pTextLen * (1 - linkDensity * 0.85) + pCount * 40;
     const tag = el.tagName.toLowerCase();
     if (tag === 'article') score *= 1.15;
-    if (el.getAttribute('itemprop') === 'articleBody') score *= 1.25;
+    if (el.matches('[itemprop="articleBody"],.entry-content,.post-content,.article-body,.article-content,.article-text,.article__body,.news-text,.news-txt,.story-body,.story-content,.entry-body,.content-body')) score *= 2.2;
+    if (tag==='main'&&el.querySelector('article')) score *= 0.60;
     return score;
   };
 
@@ -1160,6 +1162,12 @@ function extractFullArticleFromDom(html: string, finalUrl: string): FullArticleC
       if (blocks.length >= 160) return;
       const el = container.children[i];
       const tag = el.tagName.toLowerCase();
+      const ident=`${el.getAttribute('class')||''} ${el.getAttribute('id')||''}`.replace(/([a-z])([A-Z])/g,'$1-$2').replace(/_/g,'-');
+      if(['div','section','article','span','figure','ul','ol'].includes(tag)){
+        const prose=Array.from(el.querySelectorAll('p')).reduce((n,p)=>n+(p.textContent||'').trim().length,0);
+        const linkedCard=el.querySelector('a[href] img')&&el.querySelector('h2,h3,h4')&&prose<120;
+        if((CLIENT_NEGATIVE_NODE_RE.test(ident)&&prose<1200)||linkedCard)continue;
+      }
 
       if (tag === 'h2' || tag === 'h3' || tag === 'h4') {
         const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
@@ -1206,8 +1214,8 @@ function extractFullArticleFromDom(html: string, finalUrl: string): FullArticleC
       }
 
       if (tag === 'figure' || tag === 'picture' || tag === 'img') {
-        const imgEl = tag === 'img' ? el : el.querySelector('img');
-        if (imgEl) {
+        const images=tag==='img'?[el]:Array.from(el.querySelectorAll('img'));
+        for(const imgEl of images){
           const rawSrc =
             imgEl.getAttribute('src') ||
             imgEl.getAttribute('data-src') ||
@@ -1262,7 +1270,7 @@ function extractFullArticleFromDom(html: string, finalUrl: string): FullArticleC
           continue;
         }
 
-        if (text.length < 25 || CLIENT_BOILERPLATE_TEXT_RE.test(text)) continue;
+        if (text.length < 12 || CLIENT_BOILERPLATE_TEXT_RE.test(text)) continue;
         let linkLen = 0;
         el.querySelectorAll('a').forEach((a) => {
           linkLen += (a.textContent || '').trim().length;

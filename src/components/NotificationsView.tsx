@@ -37,6 +37,7 @@ interface NotificationsViewProps {
   initialSection?: NotificationSubSection;
   alertsOnly?: boolean;
   onOpenNotificationSettings?: () => void;
+  onOpenTagControl?:()=>void;
   onOpenSearch?: () => void;
   settings: NotificationSettings;
   onUpdateSettings: (next: NotificationSettings) => void;
@@ -115,6 +116,7 @@ export function NotificationsView({
   initialSection = 'menu',
   alertsOnly = false,
   onOpenNotificationSettings,
+  onOpenTagControl,
   onOpenSearch,
   settings,
   onUpdateSettings,
@@ -434,7 +436,7 @@ export function NotificationsView({
     return (
       <section className="max-w-2xl mx-auto space-y-3 pb-6">
         <SubPageHeader
-          title="Argomenti seguiti"
+          title="Centro tag e notifiche"
           backLabel="Torna a Notifiche"
           onBack={() => {
             setTagFeedback(null);
@@ -861,7 +863,7 @@ export function NotificationsView({
 
           <button
             type="button"
-            onClick={() => setSection('tags')}
+            onClick={() => onOpenTagControl?onOpenTagControl():setSection('tags')}
             className="w-full px-4 py-3 min-h-[50px] hover:bg-pal-mist/60 dark:hover:bg-white/[0.04] active:bg-pal-mist/85 dark:active:bg-white/[0.06] flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst"
           >
             <div className="flex items-center gap-3.5 min-w-0">

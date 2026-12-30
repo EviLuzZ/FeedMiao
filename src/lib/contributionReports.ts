@@ -6,11 +6,13 @@ import { APP_VERSION, IS_MIGRATION_PREVIEW } from './appInfo';
 import { readContribution } from './contributionPrefs';
 import type { DiagnosticReport } from './diagnostics';
 import { isNativeAndroid } from './nativeServices';
+import {prepareAppCheck} from './firebaseAppCheck';
 export type ReportKind='manualBug'|'manualDiagnostic'|'weekly';
 const APP='feedmiao-contributions';
 let authPromise:ReturnType<typeof signInAnonymously>|null=null;
 function services(){
   const app=getApps().find(a=>a.name===APP)||initializeApp(firebaseConfig,APP);
+  prepareAppCheck(app);
   return {auth:getAuth(app),db:getFirestore(app,firebaseConfig.firestoreDatabaseId)};
 }
 const safeNum=(x:unknown)=>typeof x==='number'&&Number.isFinite(x)?Math.max(0,Math.min(1e12,Math.round(x))):null;

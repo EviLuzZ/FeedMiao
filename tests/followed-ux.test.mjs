@@ -107,7 +107,8 @@ test('Seguiti: ricerca compatta comune, nessun titolo duplicato e azioni conserv
     assert.doesNotMatch(rss,/Cerca un sito o incolla un indirizzo web/);
     assert.match(yt,/Gestisci canali/);
     assert.match(amz,/In calo/);
-    assert.match(tg,/Gestisci avvisi/);
+    assert.match(tg,/Tag e notifiche/);
+    assert.match(tg,/Aggiungi o gestisci tag Telegram/);
   } finally {await server.close();}
 });
 

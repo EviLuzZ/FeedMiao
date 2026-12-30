@@ -1226,7 +1226,7 @@ export function extractItemContentAndImage(
 }
 
 const NEGATIVE_NODE_PATTERN =
-  /\b(cookie|consent|gdpr|newsletter|subscribe|related|correlat|recommended|most-read|share|social|comment|sidebar|banner|promo|sponsor|advert|ad-slot|ad-box|ad-container|ads-|paywall|breadcrumb|menu|nav|popup|modal|widget|outbrain|taboola|footer|author-bio|tag-list|tags)\b/i;
+  /\b(cookie|consent|gdpr|newsletter|subscribe|related|correlat|recommended|most-read|mostread|read-also|readalso|recommendation|newsroom|relatednews|correlati|correlate|suggested|suggestion|trending|share|social|comment|sidebar|banner|promo|sponsor|advert|ad-slot|ad-box|ad-container|ads-|paywall|breadcrumb|menu|nav|popup|modal|widget|outbrain|taboola|footer|author-bio|tag-list|tags)\b/i;
 
 const BOILERPLATE_HEADING_PATTERN =
   /^(leggi anche|articoli correlati|potrebbe interessarti|commenti|condividi|iscriviti|newsletter|pubblicit[àa]|related|read more|comments|share|tags|argomenti)$/i;
@@ -1351,7 +1351,7 @@ export function extractFullArticleFromHtml(html: string, finalUrl: string): Serv
     if (tagName === 'body' || tagName === 'main' || tagName === 'article') return;
     const node = $(el);
     if (node.find('article').length > 0) return;
-    const ident = `${node.attr('class') || ''} ${node.attr('id') || ''}`;
+    const ident = `${node.attr('class') || ''} ${node.attr('id') || ''}`.replace(/([a-z])([A-Z])/g,'$1-$2').replace(/_/g,'-');
     if (ident.trim() && NEGATIVE_NODE_PATTERN.test(ident)) {
       const pTextLen = node
         .find('p')
@@ -1374,6 +1374,7 @@ export function extractFullArticleFromHtml(html: string, finalUrl: string): Serv
     '.article-content',
     '.story-body',
     '.content-body',
+    '.article-text', '.article__body', '.news-text', '.news-txt', '.story-content', '.entry-body',
     'main',
   ];
 
@@ -1415,7 +1416,8 @@ export function extractFullArticleFromHtml(html: string, finalUrl: string): Serv
 
     const tag = (el.tagName || '').toLowerCase();
     if (tag === 'article') score *= 1.15;
-    if (node.attr('itemprop') === 'articleBody') score *= 1.25;
+    if (node.attr('itemprop') === 'articleBody'||/\b(entry-content|post-content|article-body|article-content|article-text|article__body|news-text|news-txt|story-body|story-content|entry-body|content-body)\b/i.test(node.attr('class')||'')) score *= 2.2;
+    if(tag==='main'&&node.find('article').length>0)score*=0.60;
     return score;
   };
 
@@ -1443,6 +1445,12 @@ export function extractFullArticleFromHtml(html: string, finalUrl: string): Serv
       const tag = (child.tagName || '').toLowerCase();
       if (!tag) return;
       const el = $(child);
+      const ident=`${el.attr('class')||''} ${el.attr('id')||''}`.replace(/([a-z])([A-Z])/g,'$1-$2').replace(/_/g,'-');
+      if(['div','section','article','span','figure','ul','ol'].includes(tag)){
+        const prose=el.find('p').toArray().reduce((n,p)=>n+$(p).text().trim().length,0);
+        const linkedCard=el.find('a[href] img').length>0&&el.find('h2,h3,h4').length>0&&prose<120;
+        if((NEGATIVE_NODE_PATTERN.test(ident)&&prose<1200)||linkedCard)return;
+      }
 
       if (tag === 'h2' || tag === 'h3' || tag === 'h4') {
         const text = el.text().replace(/\s+/g, ' ').trim();
@@ -1488,8 +1496,9 @@ export function extractFullArticleFromHtml(html: string, finalUrl: string): Serv
       }
 
       if (tag === 'figure' || tag === 'picture' || tag === 'img') {
-        const imgEl = tag === 'img' ? el : el.find('img').first();
-        if (imgEl.length > 0) {
+        const images=tag==='img'?el:el.find('img');
+        images.each((_i,node)=>{
+          const imgEl=$(node);
           const rawSrc =
             imgEl.attr('src') ||
             imgEl.attr('data-src') ||
@@ -1516,7 +1525,7 @@ export function extractFullArticleFromHtml(html: string, finalUrl: string): Serv
               caption: caption || undefined,
             });
           }
-        }
+        });
         return;
       }
 
@@ -1542,7 +1551,7 @@ export function extractFullArticleFromHtml(html: string, finalUrl: string): Serv
           return;
         }
 
-        if (text.length < 25 || BOILERPLATE_TEXT_PATTERN.test(text)) return;
+        if (text.length < 12 || BOILERPLATE_TEXT_PATTERN.test(text)) return;
         const linkLen = el
           .find('a')
           .toArray()

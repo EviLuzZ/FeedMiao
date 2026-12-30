@@ -52,3 +52,10 @@ test('Amazon extractor chooses active price, availability and product image; 503
   const blocked=parseAmazonProductHtmlServer('<p>Service unavailable</p>',url,503);
   assert.equal(blocked.ok,false);assert.equal(blocked.blocked,true);assert.equal(blocked.price,null);
 });
+test('article body wins over surrounding ANSA-style promotions and preserves gallery images',()=>{
+  const text='Questa è una notizia editoriale che contiene informazioni utili e dettagliate per il lettore. '.repeat(5);
+  const html='<main><section class="newsroom"><a href="/newsroom"><img src="/promo.jpg"><h2>ANSA Newsroom</h2></a></section><article><div class="article-body"><p>'+text+'</p><figure><img src="/first.jpg" width="600"><img src="/second.jpg" width="600"><figcaption>Galleria</figcaption></figure><p>'+text+'</p><aside class="relatedNews"><img src="/unrelated.jpg"><h3>Notizie correlate</h3></aside></div></article><section class="related-news"><img src="/other.jpg"></section></main>';
+  const result=extractFullArticleFromHtml(html,'https://example.com/news');
+  assert.deepEqual(result.blocks.filter(b=>b.type==='image').map(b=>b.src),['https://example.com/first.jpg','https://example.com/second.jpg']);
+  assert.ok(result.blocks.some(b=>b.type==='paragraph'&&b.text.includes('notizia editoriale')));
+});

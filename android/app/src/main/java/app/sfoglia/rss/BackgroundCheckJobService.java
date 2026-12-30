@@ -853,6 +853,9 @@ public class BackgroundCheckJobService extends JobService {
                     if (!wasSeeded) continue;
 
                     List<String> matched = matchTags(post, effectiveTags);
+                    Set<String> silentTags = new LinkedHashSet<>();
+                    for(String tag:readStringList(cfg.optJSONArray("telegramSilentTags"),100))silentTags.add(tag.toLowerCase(Locale.ROOT));
+                    matched.removeIf(tag->silentTags.contains(tag.toLowerCase(Locale.ROOT)));
                     if (matched.isEmpty()) continue;
 
                     JSONObject notif = buildNotificationJson(post, matched, nowIso, "tag", "");

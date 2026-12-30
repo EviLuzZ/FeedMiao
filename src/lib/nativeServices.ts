@@ -1,4 +1,6 @@
 interface NativeServices {
+  getAppCheckToken():Promise<{token:string;expireTimeMillis:number}>;
+  openYouTube(options:{url:string}):Promise<void>;
   saveExport(options:{filename:string;content:string;mime:string}):Promise<{saved:boolean}>;
   weatherLocation(): Promise<{latitude:number;longitude:number;city:string}>;
   googleCredential(): Promise<{idToken:string}>;

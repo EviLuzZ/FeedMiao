@@ -104,6 +104,7 @@ interface SettingsViewProps {
   ttsRate: TtsRate;
   onSetTtsRate: (rate: TtsRate) => void;
   notificationSettings: NotificationSettings;
+  onOpenTagControl?:()=>void;
   onUpdateNotificationSettings: (next: NotificationSettings) => void;
   notificationHistory: TagNotificationItem[];
   onMarkAllNotificationsRead: () => void;
@@ -261,6 +262,7 @@ export function SettingsView({
   ttsRate,
   onSetTtsRate,
   notificationSettings,
+  onOpenTagControl,
   onUpdateNotificationSettings,
   notificationHistory,
   onMarkAllNotificationsRead,
@@ -715,7 +717,7 @@ export function SettingsView({
     const news = subView === 'newsMenu';
     const rows = news ? [
       { icon: <Rss className="w-5 h-5"/>, title: 'Preferenze feed', subtitle: 'Contenuti, frequenza e filtri', target: 'feedPreferences' as const },
-      { icon: <Bell className="w-5 h-5"/>, title: 'Notifiche', subtitle: 'Avvisi, tag e digest', target: 'notifications' as const },
+      { icon: <Bell className="w-5 h-5"/>, title: 'Tag e notifiche', subtitle: 'Avvisi, parole chiave e digest', target: 'notifications' as const },
     ] : [
       { icon: <BatteryCharging className="w-5 h-5"/>, title: 'Prestazioni e batteria', subtitle: 'Attività, rete e autonomia', target: 'performance' as const },
       { icon: <Database className="w-5 h-5"/>, title: 'Archiviazione e cache', subtitle: 'Spazio, archivio e pulizia', target: 'dataPrivacy' as const },
@@ -740,6 +742,7 @@ export function SettingsView({
       <NotificationsView
         onBack={handleBackFromChild}
         initialSection={notificationInitialSection}
+        onOpenTagControl={onOpenTagControl}
         settings={notificationSettings}
         onUpdateSettings={onUpdateNotificationSettings}
         history={notificationHistory}

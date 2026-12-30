@@ -29,6 +29,8 @@ import androidx.core.content.ContextCompat;
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import com.google.firebase.FirebaseApp;
+import com.google.firebase.appcheck.FirebaseAppCheck;
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory;
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -52,11 +54,37 @@ public class FeedMiaoServicesPlugin extends Plugin {
     private final Set<String> sentCategories = new HashSet<>();
     private CancellationSignal signInCancellation;
 
+    private static boolean appCheckInstalled = false;
+    @PluginMethod public void getAppCheckToken(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (!trustedPage()) { call.reject("App Check non disponibile"); return; }
+            try {
+                FirebaseAppCheck appCheck = FirebaseAppCheck.getInstance();
+                if (!appCheckInstalled) {
+                    appCheck.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance());
+                    appCheckInstalled = true;
+                }
+                appCheck.getAppCheckToken(false).addOnCompleteListener(task -> {
+                    if (!task.isSuccessful() || task.getResult() == null) {
+                        call.reject("Verifica applicazione non disponibile"); return;
+                    }
+                    JSObject result = new JSObject();
+                    result.put("token", task.getResult().getToken());
+                    result.put("expireTimeMillis", task.getResult().getExpireTimeMillis());
+                    call.resolve(result);
+                });
+            } catch (Exception e) { call.reject("App Check non disponibile"); }
+        });
+    }
+
     private boolean production() {
         return "app.sfoglia.rss".equals(getContext().getPackageName()) && !FirebaseApp.getApps(getContext()).isEmpty();
     }
     private boolean trustedPage() {
-        if (!production() || getBridge() == null || getBridge().getWebView() == null) return false;
+        return production() && trustedLocalPage();
+    }
+    private boolean trustedLocalPage() {
+        if (getBridge() == null || getBridge().getWebView() == null) return false;
         String url = getBridge().getWebView().getUrl();
         if (url == null) return false;
         Uri uri = Uri.parse(url);
@@ -143,6 +171,25 @@ public class FeedMiaoServicesPlugin extends Plugin {
                 googleBusy.set(false); signInCancellation = null;
                 call.reject("Accesso Google non disponibile", "auth/native-unavailable");
             }
+        });
+    }
+
+    @PluginMethod public void openYouTube(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (!trustedLocalPage()) { call.reject("Pagina non autorizzata"); return; }
+            try {
+                java.net.URI url=java.net.URI.create(call.getString("url",""));
+                String host=url.getHost();
+                if(!"https".equalsIgnoreCase(url.getScheme())||url.getUserInfo()!=null||url.getPort()!=-1||host==null||
+                    !java.util.Arrays.asList("youtube.com","www.youtube.com","m.youtube.com","youtu.be","music.youtube.com").contains(host.toLowerCase(java.util.Locale.ROOT))) {
+                    call.reject("Link YouTube non valido"); return;
+                }
+                Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse(url.toString()));
+                intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                try { getActivity().startActivity(new Intent(intent).setPackage("com.google.android.youtube")); }
+                catch(android.content.ActivityNotFoundException e) { getActivity().startActivity(intent); }
+                call.resolve();
+            } catch(Exception e) { call.reject("Impossibile aprire YouTube"); }
         });
     }
 

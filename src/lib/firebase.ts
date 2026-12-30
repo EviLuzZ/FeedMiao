@@ -3,7 +3,9 @@ import { GoogleAuthProvider, getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+import {prepareAppCheck} from './firebaseAppCheck';
 const app = initializeApp(firebaseConfig);
+prepareAppCheck(app);
 
 // MyFeedMiao uses the explicitly selected default Firestore database.
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);

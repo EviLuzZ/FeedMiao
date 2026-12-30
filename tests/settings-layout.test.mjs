@@ -77,7 +77,7 @@ test('diagnostics and direct bug reports are available with legacy channel prefe
       assert.match(menu,/Prestazioni e spazio/);
       const news=renderToStaticMarkup(React.createElement(SettingsView,{initialSubView:'newsMenu',theme:'light'}));
       assert.match(news,/Preferenze feed/);
-      assert.match(news,/Notifiche/);
+      assert.match(news,/Tag e notifiche/);
       const device=renderToStaticMarkup(React.createElement(SettingsView,{initialSubView:'deviceMenu',theme:'light'}));
       assert.match(device,/Prestazioni/);
       assert.match(device,/Archiviazione/);

@@ -50,7 +50,7 @@ export function DashboardEditor({prefs,onChange,onDone}:{prefs:DashboardPreferen
     d.x=event.clientX;d.y=event.clientY;
     if(!d.started){
       if(Math.hypot(d.x-d.startX,d.y-d.startY)<6)return;
-      d.started=true;d.frame=requestAnimationFrame(scrollTick);
+      d.started=true;try{navigator.vibrate?.(10);}catch{/* optional */}d.frame=requestAnimationFrame(scrollTick);
     }
     updateTarget(d);
   };
@@ -78,18 +78,18 @@ export function DashboardEditor({prefs,onChange,onDone}:{prefs:DashboardPreferen
         <button type="button" onClick={onDone} className="min-h-[44px] px-4 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold flex items-center gap-2"><Check className="w-4 h-4"/> Fine</button>
       </div>
       <h1 className="font-editorial text-[30px] font-bold tracking-tight">Personalizza Oggi</h1>
-      <p className="text-sm text-pal-muted dark:text-pal-lilac">Trascina dalla maniglia o usa le frecce. Le modifiche vengono salvate automaticamente.</p>
+      <p className="text-sm text-pal-muted dark:text-pal-lilac">Trascina dalla maniglia. Le modifiche vengono salvate automaticamente.</p>
     </header>
     <div role="status" className="sr-only">{announcement}</div>
     <h2 className="font-semibold text-sm px-1">I tuoi moduli</h2>
     <div ref={grid} className="grid grid-cols-2 gap-3 items-start" onPointerMove={move} onPointerUp={e=>finish(e,true)} onPointerCancel={e=>finish(e,false)} onLostPointerCapture={e=>finish(e,false)}>
-      {visible.map((id,index)=>{
+      {visible.map(id=>{
         const meta=DASHBOARD_SECTION_META[id], size=prefs.sizes[id];
         const listId=id as DashboardListId;
         const limits=DASHBOARD_LIMITS[listId];
         return <div key={id} data-dashboard-module={id} className={`min-w-0 rounded-2xl p-3 space-y-2 ${size==='half'?'col-span-1':'col-span-2'} ${CARD} ${preview?.id===id?'opacity-45':''} ${preview?.target===id?'ring-2 ring-pal-royal dark:ring-pal-amethyst':''}`}>
           <div className="flex items-center gap-1">
-            <button type="button" onPointerDown={e=>start(e,id)} className="touch-none select-none cursor-grab active:cursor-grabbing w-8 h-11 flex items-center justify-center shrink-0 text-pal-muted dark:text-pal-lilac" aria-label={`Trascina ${meta.label}. In alternativa usa le frecce.`}><GripVertical className="w-5 h-5"/></button>
+            <button type="button" onPointerDown={e=>start(e,id)} onKeyDown={e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();changePosition(id,e.key==='ArrowUp'?-1:1);}}} className="touch-none select-none cursor-grab active:cursor-grabbing w-8 h-11 flex items-center justify-center shrink-0 text-pal-muted dark:text-pal-lilac" aria-label={`Trascina ${meta.label}. In alternativa usa le frecce della tastiera.`}><GripVertical className="w-5 h-5"/></button>
             <h3 className="flex-1 min-w-0 text-sm font-semibold break-words">{meta.label}</h3>
             <button type="button" className="w-9 h-10 shrink-0 flex items-center justify-center text-pal-muted dark:text-pal-lilac" onClick={()=>onChange(setDashboardModuleVisibility(prefs,id,false))} aria-label={`Nascondi ${meta.label}`}><X className="w-4 h-4"/></button>
           </div>
@@ -99,8 +99,6 @@ export function DashboardEditor({prefs,onChange,onDone}:{prefs:DashboardPreferen
             <select id={`size-${id}`} value={size} onChange={e=>onChange({...prefs,sizes:{...prefs.sizes,[id]:e.target.value as DashboardSize}})} className="min-w-0 max-w-full flex-1 text-xs min-h-[40px] rounded-lg bg-pal-lilac/20 dark:bg-white/[0.06] px-2">
               {DASHBOARD_SIZES[id].map(s=><option key={s} value={s}>{DASHBOARD_SIZE_LABELS[s]}</option>)}
             </select>
-            <button type="button" className={ACTION} disabled={index===0} onClick={()=>changePosition(id,-1)} aria-label={`Sposta ${meta.label} in alto`}><ArrowUp className="w-4 h-4"/></button>
-            <button type="button" className={ACTION} disabled={index===visible.length-1} onClick={()=>changePosition(id,1)} aria-label={`Sposta ${meta.label} in basso`}><ArrowDown className="w-4 h-4"/></button>
           </div>
           {limits&&<label className="flex flex-wrap items-center justify-between gap-1 text-xs text-pal-muted dark:text-pal-lilac">Elementi<select aria-label={`Numero di elementi: ${meta.label}`} className="min-h-[40px] rounded-lg px-2 bg-pal-lilac/20 dark:bg-white/[0.06]" value={prefs.limits[listId]} onChange={e=>onChange({...prefs,limits:{...prefs.limits,[listId]:Number(e.target.value)}})}>{limits.map(n=><option key={n}>{n}</option>)}</select></label>}
           {id==='sources'&&<><button type="button" onClick={()=>setSourceControls(v=>!v)} aria-expanded={sourceControls} className="min-h-[44px] flex items-center justify-between text-xs w-full text-pal-royal dark:text-pal-amethyst">Configura fonti <ChevronDown className="w-4 h-4"/></button>{sourceControls&&<div className="divide-y divide-black/5 dark:divide-white/10">

@@ -13,6 +13,7 @@ export interface NotificationSettings {
   respectBatterySaver?: boolean;
   tags: string[];
   telegramGlobalTags: string[];
+  telegramSilentTags?: string[];
   quietHoursEnabled?: boolean;
   quietHoursStart?: string;
   quietHoursEnd?: string;
@@ -42,6 +43,7 @@ export interface BackgroundSyncConfigPayload {
   telegramPushEnabled: boolean;
   tags: string[];
   telegramGlobalTags: string[];
+  telegramSilentTags?: string[];
   feeds: Array<{ name: string; url: string; category: string }>;
   telegramChannels: Array<{
     username: string;
@@ -218,6 +220,13 @@ export function matchArticleAgainstTags(
   return matched;
 }
 
+export function normalizeTelegramSilentTags(raw:unknown):string[]{
+  return Array.isArray(raw)?Array.from(new Set(raw.filter((x):x is string=>typeof x==='string').map(x=>normalizeTagLabel(x).toLowerCase()).filter(Boolean))).slice(0,100):[];
+}
+export function filterTelegramAlertTags(tags:readonly string[], muted:unknown):string[]{
+  const silent=new Set(normalizeTelegramSilentTags(muted));
+  return tags.filter(tag=>!silent.has(tag.toLowerCase()));
+}
 export function readNotificationSettings(): NotificationSettings {
   if (typeof window === 'undefined') return DEFAULT_NOTIFICATION_SETTINGS;
   try {
@@ -262,6 +271,7 @@ export function readNotificationSettings(): NotificationSettings {
       respectBatterySaver: parsed.respectBatterySaver !== false,
       tags,
       telegramGlobalTags,
+      telegramSilentTags: normalizeTelegramSilentTags(parsed.telegramSilentTags),
       quietHoursEnabled: parsed.quietHoursEnabled === true,
       quietHoursStart:
         typeof parsed.quietHoursStart === 'string' && /^\d{2}:\d{2}$/.test(parsed.quietHoursStart)
@@ -298,6 +308,7 @@ export function writeNotificationSettings(settings: NotificationSettings): void 
         respectBatterySaver: settings.respectBatterySaver !== false,
         tags: settings.tags.slice(0, MAX_TAGS),
         telegramGlobalTags: (settings.telegramGlobalTags ?? []).slice(0, MAX_TAGS),
+        telegramSilentTags: normalizeTelegramSilentTags(settings.telegramSilentTags),
         quietHoursEnabled: settings.quietHoursEnabled === true,
         quietHoursStart:
           typeof settings.quietHoursStart === 'string' &&
@@ -434,6 +445,7 @@ export function sanitizeNotificationSettingsInput(raw: unknown): NotificationSet
     respectBatterySaver: rec.respectBatterySaver !== false,
     tags,
     telegramGlobalTags,
+    telegramSilentTags: normalizeTelegramSilentTags(rec.telegramSilentTags),
     quietHoursEnabled: rec.quietHoursEnabled === true,
     quietHoursStart:
       typeof rec.quietHoursStart === 'string' && /^\d{2}:\d{2}$/.test(rec.quietHoursStart)

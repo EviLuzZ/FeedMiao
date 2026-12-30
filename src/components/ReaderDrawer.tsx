@@ -1,4 +1,5 @@
 import {duplicatedLeadImageIndex} from '../lib/readerImages';
+import {readReaderPosition,saveReaderPosition} from '../lib/readerPosition';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
@@ -7,15 +8,15 @@ import {
   CheckCheck,
   CircleDot,
   ExternalLink,
-  Highlighter,
   Layers,
   ListCollapse,
+  Maximize2,
+  Minimize2,
   Loader2,
   Pause,
   Play,
   Plus,
   Share2,
-  Square,
   StickyNote,
   Volume2,
   X,
@@ -154,6 +155,9 @@ export function ReaderDrawer({
   const onImageResolvedRef = useRef(onImageResolved);
   onImageResolvedRef.current = onImageResolved;
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const panelsRef = useRef<HTMLDivElement | null>(null);
+  const restoredKey = useRef<string|null>(null);
+  const [focusMode,setFocusMode]=useState(false);
 
   const [fullContent, setFullContent] = useState<FullArticleContent | null>(null);
   const [loadingFull, setLoadingFull] = useState(false);
@@ -235,12 +239,31 @@ export function ReaderDrawer({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [article, onClose]);
 
-  // Reset scroll to top when opening a new article
-  useEffect(() => {
-    if (article && scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTop = 0;
-    }
-  }, [article?.articleKey]);
+  // Save only the reading pane, after the complete body has settled.
+  useEffect(()=>{
+    const key=article?.articleKey, pane=scrollContainerRef.current;
+    if(!key||!pane)return;
+    restoredKey.current=null;
+    pane.scrollTop=0;
+    const save=()=>{if(restoredKey.current===key)saveReaderPosition(key,pane.scrollTop);};
+    let timer:number|undefined;
+    const scroll=()=>{window.clearTimeout(timer);timer=window.setTimeout(save,180);};
+    pane.addEventListener('scroll',scroll,{passive:true});
+    window.addEventListener('pagehide',save);
+    return()=>{window.clearTimeout(timer);save();pane.removeEventListener('scroll',scroll);window.removeEventListener('pagehide',save);};
+  },[article?.articleKey]);
+  useEffect(()=>{
+    const key=article?.articleKey;
+    if(!key||fullFetchDoneKey!==key||restoredKey.current===key)return;
+    const frame=requestAnimationFrame(()=>{
+      if(scrollContainerRef.current)scrollContainerRef.current.scrollTop=readReaderPosition(key);
+      restoredKey.current=key;
+    });
+    return()=>cancelAnimationFrame(frame);
+  },[article?.articleKey,fullFetchDoneKey]);
+  useEffect(()=>{
+    if(audioPanelOpen||summaryOpen||notesPanelOpen)panelsRef.current?.scrollIntoView({block:'start',behavior:'smooth'});
+  },[audioPanelOpen,summaryOpen,notesPanelOpen]);
 
   const isTelegramPost = Boolean(article && isTelegramPostUrl(article.link));
 
@@ -492,8 +515,7 @@ export function ReaderDrawer({
       aria-labelledby="reader-article-title"
     >
       <div
-        ref={scrollContainerRef}
-        className="w-full max-w-2xl md:max-w-3xl lg:max-w-4xl h-full overflow-y-auto bg-pal-mist dark:bg-pal-dark-card border-l border-pal-lilac/70 dark:border-pal-amethyst/25 shadow-2xl flex flex-col safe-pb"
+        className="w-full max-w-2xl md:max-w-3xl lg:max-w-4xl h-full min-h-0 overflow-hidden bg-pal-mist dark:bg-pal-dark-card border-l border-pal-lilac/70 dark:border-pal-amethyst/25 shadow-2xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div
@@ -503,148 +525,13 @@ export function ReaderDrawer({
           <div className="h-1.5 w-full pastel-ribbon" />
         </div>
 
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-4 px-5 sm:px-6 py-3.5 bg-pal-mist/95 dark:bg-pal-dark-card/95 backdrop-blur-md border-b border-pal-lilac/60 dark:border-pal-amethyst/20">
-          <div className="flex items-center gap-2.5 text-sm font-semibold text-pal-deep dark:text-pal-mist min-w-0">
-            <SourceFavicon
-              src={article.faviconUrl}
-              name={article.sourceName}
-              size="md"
-            />
-            <span className="truncate">{article.sourceName}</span>
+        <div ref={scrollContainerRef} data-reader-scroll className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+          <div className="flex items-center justify-between gap-2 px-5 pt-2">
+            <div className="flex items-center gap-2 min-w-0 text-xs text-pal-muted dark:text-pal-lilac">
+              <SourceFavicon src={article.faviconUrl} name={article.sourceName} size="md"/><span className="truncate">{article.sourceName}</span>
+            </div>
+            <button type="button" aria-label="Modalità lettura immersiva" aria-pressed={focusMode} onClick={()=>setFocusMode(v=>!v)} className="min-w-11 min-h-11 flex items-center justify-center text-pal-royal dark:text-pal-amethyst">{focusMode?<Minimize2 className="w-4 h-4"/>:<Maximize2 className="w-4 h-4"/>}</button>
           </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={handleToggleListen}
-              aria-pressed={audioPanelOpen}
-              aria-label={audioPanelOpen ? 'Ferma ascolto articolo' : 'Ascolta articolo'}
-              title={audioPanelOpen ? 'Ferma ascolto' : `Ascolta (${deviceVoiceLabel})`}
-              className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl transition-colors ${
-                audioPanelOpen
-                  ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
-                  : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
-              }`}
-            >
-              {speech.status === 'loading' ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Volume2 className="w-4 h-4" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={handleToggleSummary}
-              aria-pressed={summaryOpen}
-              aria-label={summaryOpen ? 'Nascondi punti chiave' : 'Mostra punti chiave'}
-              title={summaryOpen ? 'Nascondi punti chiave' : 'Punti chiave'}
-              className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl transition-colors ${
-                summaryOpen
-                  ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
-                  : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
-              }`}
-            >
-              <ListCollapse className="w-4 h-4" />
-            </button>
-            {onToggleRead && (
-              <button
-                type="button"
-                onClick={() => onToggleRead(article)}
-                aria-pressed={isRead}
-                aria-label={isRead ? 'Segna come non letto' : 'Segna come letto'}
-                title={isRead ? 'Segna come non letto' : 'Segna come letto'}
-                className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl transition-colors ${
-                  isRead
-                    ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
-                    : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
-                }`}
-              >
-                {isRead ? (
-                  <CheckCheck className="w-4 h-4" />
-                ) : (
-                  <CircleDot className="w-4 h-4" />
-                )}
-              </button>
-            )}
-            {onUpdateAnnotation && (
-              <button
-                type="button"
-                onClick={() => setNotesPanelOpen((prev) => !prev)}
-                aria-pressed={notesPanelOpen}
-                aria-label="Appunti ed evidenziazioni"
-                title="Appunti ed evidenziazioni"
-                className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl transition-colors ${
-                  notesPanelOpen || (annotation && (annotation.note.trim() || annotation.highlights.length > 0 || annotation.collection))
-                    ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
-                    : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
-                }`}
-              >
-                <StickyNote className="w-4 h-4" />
-              </button>
-            )}
-            {onToggleSave && (
-              <button
-                type="button"
-                onClick={() => onToggleSave(article)}
-                aria-pressed={isSaved}
-                aria-label={
-                  isSaved
-                    ? 'Rimuovi dagli articoli salvati'
-                    : 'Salva articolo'
-                }
-                title={isSaved ? 'Rimuovi dai salvati' : 'Salva articolo'}
-                className={`inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl transition-colors ${
-                  isSaved
-                    ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
-                    : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
-                }`}
-              >
-                <Bookmark
-                  className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`}
-                />
-              </button>
-            )}
-            {safeHref && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleShare}
-                  aria-label={
-                    copied ? 'Link copiato negli appunti' : 'Condividi articolo'
-                  }
-                  title={copied ? 'Link copiato' : 'Condividi articolo'}
-                  className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20 transition-colors"
-                >
-                  {copied ? (
-                    <Check className="w-4 h-4 text-pal-royal dark:text-pal-lilac" />
-                  ) : (
-                    <Share2 className="w-4 h-4" />
-                  )}
-                </button>
-                <a
-                  href={safeHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => onExternalRead?.(article)}
-                  aria-label="Apri sul sito originale"
-                  title="Apri sul sito originale"
-                  className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20 transition-colors"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                </a>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Chiudi articolo"
-              className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-xl text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
         <article className="px-5 sm:px-8 md:px-12 py-6 sm:py-8 md:py-10 flex-1 w-full md:max-w-[760px] md:mx-auto">
           <div className="flex flex-wrap items-center gap-2 text-xs text-pal-muted dark:text-pal-lilac">
             <span>{article.category}</span>
@@ -687,70 +574,8 @@ export function ReaderDrawer({
             />
           </div>
 
-          {/* Listen & On-device Key Points Trigger & Panels */}
-          <div className="mt-5 space-y-3">
-            <div className={`grid gap-1.5 ${onUpdateAnnotation?'grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)]':'grid-cols-2'}`}>
-              <button
-                type="button"
-                onClick={handleToggleListen}
-                aria-pressed={audioPanelOpen}
-                className={`inline-flex min-w-0 min-h-11 justify-center items-center gap-1 px-1.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors ${
-                  audioPanelOpen
-                    ? 'bg-pal-lilac/45 dark:bg-pal-amethyst/25 text-pal-deep dark:text-pal-mist border border-pal-lilac dark:border-pal-amethyst/40 hover:bg-pal-lilac/60 dark:hover:bg-pal-amethyst/35'
-                    : 'bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg'
-                }`}
-              >
-                {speech.status === 'loading' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : audioPanelOpen && speech.status === 'playing' ? (
-                  <Square className="w-3 h-3 fill-current" />
-                ) : (
-                  <Volume2 className="w-3.5 h-3.5" />
-                )}
-                <span>
-                  {speech.status === 'loading'
-                    ? 'Attendi…'
-                    : audioPanelOpen
-                      ? 'Ferma'
-                      : 'Ascolta'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleToggleSummary}
-                aria-pressed={summaryOpen}
-                className={`inline-flex min-w-0 min-h-11 justify-center items-center gap-1 px-1.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors ${
-                  summaryOpen
-                    ? 'bg-pal-lilac/45 dark:bg-pal-amethyst/25 text-pal-deep dark:text-pal-mist border border-pal-lilac dark:border-pal-amethyst/40 hover:bg-pal-lilac/60 dark:hover:bg-pal-amethyst/35'
-                    : 'bg-white dark:bg-pal-dark-bg/80 border border-pal-lilac/85 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-deep'
-                }`}
-              >
-                <ListCollapse className="w-3.5 h-3.5" />
-                <span>
-                  Punti chiave
-                </span>
-              </button>
-
-              {onUpdateAnnotation && (
-                <button
-                  type="button"
-                  onClick={() => setNotesPanelOpen((prev) => !prev)}
-                  aria-pressed={notesPanelOpen}
-                  className={`inline-flex min-w-0 min-h-11 justify-center items-center gap-1 px-1.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors ${
-                    notesPanelOpen
-                      ? 'bg-pal-lilac/45 dark:bg-pal-amethyst/25 text-pal-deep dark:text-pal-mist border border-pal-lilac dark:border-pal-amethyst/40 hover:bg-pal-lilac/60 dark:hover:bg-pal-amethyst/35'
-                      : 'bg-white dark:bg-pal-dark-bg/80 border border-pal-lilac/85 dark:border-pal-amethyst/30 text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/25 dark:hover:bg-pal-deep'
-                  }`}
-                >
-                  <Highlighter className="w-3.5 h-3.5" />
-                  <span>
-                    Appunti
-                  </span>
-                </button>
-              )}
-
-            </div>
+          {/* Panels opened only from the fixed reader toolbar. */}
+          <div ref={panelsRef} className="mt-5 space-y-3">
               {loadingFull && (
                 <span
                   role="status"
@@ -1029,7 +854,7 @@ export function ReaderDrawer({
             )}
           </div>
 
-          <div className="mt-6 max-w-prose space-y-4 text-[15.5px] leading-[1.75] text-pal-body dark:text-pal-dark-body">
+          <div className={`mt-6 max-w-prose space-y-4 text-pal-body dark:text-pal-dark-body ${focusMode?'text-[17px] leading-[1.9]':'text-[15.5px] leading-[1.75]'}`}>
             {renderedBlocks.length > 0 ? (
               renderedBlocks.map((block, idx) => {
                 const key = `${article.articleKey}_b_${idx}`;
@@ -1124,7 +949,7 @@ export function ReaderDrawer({
             ) : null}
           </div>
 
-          {relatedArticles.length > 0 && (
+          {!focusMode && relatedArticles.length > 0 && (
             <div className="mt-8 rounded-2xl bg-white dark:bg-pal-dark-bg/85 border border-pal-lilac/80 dark:border-pal-amethyst/28 p-4 sm:p-5 space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-pal-royal dark:text-pal-lilac">
                 <Layers className="w-3.5 h-3.5 shrink-0" />
@@ -1226,6 +1051,140 @@ export function ReaderDrawer({
             )}
           </div>
         </article>
+        </div>
+        <div data-reader-toolbar className="shrink-0 safe-pb safe-px bg-pal-mist dark:bg-pal-dark-card border-t border-pal-lilac/60 dark:border-pal-amethyst/20">
+          <div className="flex items-center justify-between gap-0 w-full">
+            <button
+              type="button"
+              onClick={handleToggleListen}
+              aria-pressed={audioPanelOpen}
+              aria-label={audioPanelOpen ? 'Ferma ascolto articolo' : 'Ascolta articolo'}
+              title={audioPanelOpen ? 'Ferma ascolto' : `Ascolta (${deviceVoiceLabel})`}
+              className={`inline-flex items-center justify-center min-h-12 flex-1 min-w-0 rounded-xl transition-colors ${
+                audioPanelOpen
+                  ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
+                  : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
+              }`}
+            >
+              {speech.status === 'loading' ? (
+                <Loader2 className="w-[18px] h-[18px] animate-spin" />
+              ) : (
+                <Volume2 className="w-[18px] h-[18px]" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleSummary}
+              aria-pressed={summaryOpen}
+              aria-label={summaryOpen ? 'Nascondi punti chiave' : 'Mostra punti chiave'}
+              title={summaryOpen ? 'Nascondi punti chiave' : 'Punti chiave'}
+              className={`inline-flex items-center justify-center min-h-12 flex-1 min-w-0 rounded-xl transition-colors ${
+                summaryOpen
+                  ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
+                  : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
+              }`}
+            >
+              <ListCollapse className="w-[18px] h-[18px]" />
+            </button>
+            {onToggleRead && (
+              <button
+                type="button"
+                onClick={() => onToggleRead(article)}
+                aria-pressed={isRead}
+                aria-label={isRead ? 'Segna come non letto' : 'Segna come letto'}
+                title={isRead ? 'Segna come non letto' : 'Segna come letto'}
+                className={`inline-flex items-center justify-center min-h-12 flex-1 min-w-0 rounded-xl transition-colors ${
+                  isRead
+                    ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
+                    : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
+                }`}
+              >
+                {isRead ? (
+                  <CheckCheck className="w-[18px] h-[18px]" />
+                ) : (
+                  <CircleDot className="w-[18px] h-[18px]" />
+                )}
+              </button>
+            )}
+            {onUpdateAnnotation && (
+              <button
+                type="button"
+                onClick={() => setNotesPanelOpen((prev) => !prev)}
+                aria-pressed={notesPanelOpen}
+                aria-label="Appunti ed evidenziazioni"
+                title="Appunti ed evidenziazioni"
+                className={`inline-flex items-center justify-center min-h-12 flex-1 min-w-0 rounded-xl transition-colors ${
+                  notesPanelOpen || (annotation && (annotation.note.trim() || annotation.highlights.length > 0 || annotation.collection))
+                    ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
+                    : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
+                }`}
+              >
+                <StickyNote className="w-[18px] h-[18px]" />
+              </button>
+            )}
+            {onToggleSave && (
+              <button
+                type="button"
+                onClick={() => onToggleSave(article)}
+                aria-pressed={isSaved}
+                aria-label={
+                  isSaved
+                    ? 'Rimuovi dagli articoli salvati'
+                    : 'Salva articolo'
+                }
+                title={isSaved ? 'Rimuovi dai salvati' : 'Salva articolo'}
+                className={`inline-flex items-center justify-center min-h-12 flex-1 min-w-0 rounded-xl transition-colors ${
+                  isSaved
+                    ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
+                    : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
+                }`}
+              >
+                <Bookmark
+                  className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`}
+                />
+              </button>
+            )}
+            {safeHref && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  aria-label={
+                    copied ? 'Link copiato negli appunti' : 'Condividi articolo'
+                  }
+                  title={copied ? 'Link copiato' : 'Condividi articolo'}
+                  className="inline-flex items-center justify-center min-h-12 flex-1 min-w-0 rounded-xl text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20 transition-colors"
+                >
+                  {copied ? (
+                    <Check className="w-[18px] h-[18px] text-pal-royal dark:text-pal-lilac" />
+                  ) : (
+                    <Share2 className="w-[18px] h-[18px]" />
+                  )}
+                </button>
+                <a
+                  href={safeHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => onExternalRead?.(article)}
+                  aria-label="Apri sul sito originale"
+                  title="Apri sul sito originale"
+                  className="inline-flex items-center justify-center min-h-12 flex-1 min-w-0 rounded-xl text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20 transition-colors"
+                >
+                  <ExternalLink className="w-[18px] h-[18px]" />
+                </a>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Chiudi articolo"
+              className="inline-flex items-center justify-center min-h-12 flex-1 min-w-0 rounded-xl text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
       </div>
     </div>
   );

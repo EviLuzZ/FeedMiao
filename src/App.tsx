@@ -1,3 +1,6 @@
+import {TagControlDialog} from './components/TagControlDialog';
+import {filterTelegramAlertTags} from './lib/notifications';
+import {openYouTubeNative,installYouTubeLinkHandler} from './lib/openYouTube';
 import {loadWeatherAccountPrefs,applyWeatherAccountPrefs,WEATHER_CHANGED} from './lib/miaoWeather';
 import {ChangelogDialog,SetupWizard} from './components/LaunchExperience';
 import {initialLaunchExperience,completeLaunchExperience,markSetupPending} from './lib/launchExperience';
@@ -432,6 +435,7 @@ export default function App() {
   const personalPalettes = usePersonalPalettes();
   const [weatherAccountPrefs,setWeatherAccountPrefs]=useState(loadWeatherAccountPrefs);
   useEffect(()=>{const update=()=>setWeatherAccountPrefs(prev=>{const next=loadWeatherAccountPrefs();return JSON.stringify(prev)===JSON.stringify(next)?prev:next;});window.addEventListener(WEATHER_CHANGED,update);return()=>window.removeEventListener(WEATHER_CHANGED,update);},[]);
+  const [tagControl,setTagControl]=useState<'all'|'telegram'|null>(null);
   const cloudPreferences = useMemo<CloudPreferencesPayload>(
     () => ({
       personalPalettes,
@@ -507,7 +511,8 @@ export default function App() {
         library.replaceCustomCategories(prefs.customCategories);
         library.replaceDismissedSiteIds(prefs.dismissedSiteIds);
         // Battery-saver policy is device-local, not a cloud preference.
-        const nextNotifications={...prefs.notificationSettings,respectBatterySaver:readNotificationSettings().respectBatterySaver!==false};
+        const localNotifications=readNotificationSettings();
+        const nextNotifications={...prefs.notificationSettings,respectBatterySaver:localNotifications.respectBatterySaver!==false,telegramSilentTags:localNotifications.telegramSilentTags,quietHoursEnabled:localNotifications.quietHoursEnabled,quietHoursStart:localNotifications.quietHoursStart,quietHoursEnd:localNotifications.quietHoursEnd};
         setNotificationSettings(nextNotifications);
         writeNotificationSettings(nextNotifications);
         readingStats.setTrackingEnabled(prefs.trackingEnabled);
@@ -661,7 +666,7 @@ export default function App() {
       );
       if (effectiveTags.length === 0) continue;
 
-      const matchedTags = matchArticleAgainstTags(art, effectiveTags);
+      const matchedTags = matchArticleAgainstTags(art, isTg?filterTelegramAlertTags(effectiveTags,settings.telegramSilentTags):effectiveTags);
       if (matchedTags.length === 0) continue;
 
       created.push({
@@ -1469,6 +1474,7 @@ export default function App() {
         quietHoursEnd: notificationSettings.quietHoursEnd,
         tags: notificationSettings.tags,
         telegramGlobalTags: notificationSettings.telegramGlobalTags ?? [],
+        telegramSilentTags: notificationSettings.telegramSilentTags ?? [],
         feeds: enabledFeeds.slice(0, 20).map((f) => ({
           name: f.name,
           url: f.url,
@@ -2024,8 +2030,10 @@ export default function App() {
     };
   }, []);
 
+  useEffect(()=>installYouTubeLinkHandler(),[]);
   const handleOpenReader = useCallback(
     (article: Article) => {
+      if(openYouTubeNative(article.link)){handleMarkArticleRead(article.articleKey);return;}
       setReaderAutoSummarize(false);
       setReaderAutoSpeak(false);
       setReaderArticle(article);
@@ -3146,6 +3154,7 @@ export default function App() {
                   globalTags={Array.from(new Set([...(notificationSettings.telegramGlobalTags ?? []), ...(notificationSettings.enabled ? notificationSettings.tags : [])]))}
                   notificationSettings={notificationSettings}
                   onUpdateNotificationSettings={handleUpdateNotificationSettings}
+                  onOpenTagControl={()=>setTagControl('telegram')}
                   savedKeySet={savedKeySet}
                   onToggleSave={handleToggleSaveArticle}
                   onSummarize={handleSummarizeArticle}
@@ -3255,6 +3264,7 @@ export default function App() {
             )}
             notificationSettings={notificationSettings}
             onUpdateNotificationSettings={handleUpdateNotificationSettings}
+            onOpenTagControl={()=>setTagControl('telegram')}
             savedKeySet={savedKeySet}
             onToggleSave={handleToggleSaveArticle}
             onSummarize={handleSummarizeArticle}
@@ -3377,6 +3387,7 @@ export default function App() {
             onSetTtsRate={library.setTtsRate}
             notificationSettings={notificationSettings}
             onUpdateNotificationSettings={handleUpdateNotificationSettings}
+            onOpenTagControl={()=>setTagControl('all')}
             notificationHistory={notificationHistory}
             onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
             onClearNotificationHistory={handleClearNotificationHistory}
@@ -3481,6 +3492,7 @@ export default function App() {
       <Suspense fallback={null}>
         {/* Modals */}
         {launchExperience==='changelog'&&<ChangelogDialog onClose={()=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);}}/>}
+        {tagControl&&<TagControlDialog key={tagControl} initialTelegram={tagControl==='telegram'} settings={notificationSettings} channels={telegramChannels} onSettings={handleUpdateNotificationSettings} onChannel={handleUpdateTelegramChannel} onClose={()=>setTagControl(null)}/>}
         {launchExperience==='setup'&&<SetupWizard user={cloudSync.user} theme={library.theme} onTheme={library.setTheme} onAddFeeds={handleAddStarterFeeds} prefs={dashboardPrefs} onPrefs={handleUpdateDashboardPrefs} onClose={skip=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);if(skip){markGestureTutorialSeen();setGestureTutorialSeen(true);}}}/>}
         {gestureTutorialMode && <GestureTutorial preferences={gesturePrefs} onClose={closeGestureTutorial}/>}
         {contribution.show && <ContributionConsent onClose={contribution.close}/>}

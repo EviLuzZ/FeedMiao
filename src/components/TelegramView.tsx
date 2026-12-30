@@ -12,6 +12,7 @@ import {
   Search,
   Settings2,
   Tag,
+  Plus,
 } from 'lucide-react';
 import { useBackHandler } from '../lib/backNavigation';
 import {
@@ -50,6 +51,7 @@ interface TelegramViewProps {
   globalTags: string[];
   notificationSettings: NotificationSettings;
   onUpdateNotificationSettings: (next: NotificationSettings) => void;
+  onOpenTagControl?:()=>void;
   savedKeySet: ReadonlySet<string>;
   onToggleSave: (article: Article) => void;
   onSummarize?: (article: Article) => void;
@@ -84,6 +86,7 @@ export function TelegramView({
   globalTags,
   notificationSettings,
   onUpdateNotificationSettings,
+  onOpenTagControl,
   savedKeySet,
   onToggleSave,
   onSummarize,
@@ -640,7 +643,7 @@ export function TelegramView({
           add={{ label: 'Aggiungi canale', onClick: () => { setChannelPrefill(''); setMode('add'); window.scrollTo({top: 0, behavior: 'auto'}); } }}
           actions={[
             { label: 'Importa canali', icon: Download, onClick: () => setImportOpen(true) },
-            { label: 'Gestisci avvisi', icon: Settings2, onClick: () => setMode('manage') },
+            { label: 'Tag e notifiche', icon: Settings2, onClick: () => onOpenTagControl?onOpenTagControl():setMode('manage') },
           ]}
         />
       </div>
@@ -666,9 +669,10 @@ export function TelegramView({
       )}
 
       {/* A single subtle section switch + compact filter for channel status. */}
-      <div role="group" aria-label="Sezioni Telegram" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-pal-lilac/20 dark:bg-pal-dark-card">
+      <div role="group" aria-label="Sezioni Telegram" className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto] gap-1 p-1 rounded-xl bg-pal-lilac/20 dark:bg-pal-dark-card">
         <button type="button" aria-pressed={section==='channels'} onClick={()=>setSection('channels')} className={`flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg text-xs font-semibold ${section==='channels'?'fm-nav-selected bg-pal-lilac/60 dark:bg-pal-amethyst/25 text-pal-royal dark:text-pal-mist':'text-pal-muted dark:text-pal-lilac'}`}><List className="w-4 h-4" aria-hidden="true"/>Canali</button>
         <button type="button" aria-pressed={section==='tags'} onClick={()=>setSection('tags')} className={`flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg text-xs font-semibold ${section==='tags'?'fm-nav-selected bg-pal-lilac/60 dark:bg-pal-amethyst/25 text-pal-royal dark:text-pal-mist':'text-pal-muted dark:text-pal-lilac'}`}><Tag className="w-4 h-4" aria-hidden="true"/>Risultati tag{tagMatchedEntries.length>0&&<span className="tabular-nums">{tagMatchedEntries.length}</span>}</button>
+        <button type="button" aria-label="Aggiungi o gestisci tag Telegram" title="Tag e notifiche" onClick={()=>{if(onOpenTagControl)onOpenTagControl();else setMode('manage');}} className="w-11 min-h-11 rounded-lg flex items-center justify-center text-pal-royal dark:text-pal-amethyst"><Plus className="w-5 h-5"/></button>
       </div>
       {section==='channels'&&<FollowedFilter label="Filtra canali Telegram" value={channelFilter} onChange={setChannelFilter}
         summary={`${channels.length} ${channels.length===1?'canale':'canali'}`}

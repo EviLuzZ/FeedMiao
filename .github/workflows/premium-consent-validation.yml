@@ -1,0 +1,22 @@
+name: Premium Beta consent validation (no release)
+on:
+  push:
+    branches: [preview/premium-beta-consent]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm ci --legacy-peer-deps
+      - run: npm run lint
+      - run: node --test tests/*.test.mjs
+      - name: Build Premium Beta web assets
+        env:
+          VITE_FEEDMIAO_PREMIUM_BETA: 'true'
+          VITE_FEED_ADS_DEMO: 'true'
+        run: npm run build

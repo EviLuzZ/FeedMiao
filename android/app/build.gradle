@@ -49,7 +49,12 @@ android {
     buildTypes {
         debug {
             // The PR validation APK installs alongside the production application.
-            if (project.hasProperty("feedmiaoValidation")) {
+            if (project.hasProperty("feedmiaoAdsDemo")) {
+                applicationIdSuffix ".adsdemo"
+                versionNameSuffix "-ads-demo"
+                resValue "string", "app_name", "FeedMiao Ads Demo"
+                resValue "string", "title_activity_main", "FeedMiao Ads Demo"
+            } else if (project.hasProperty("feedmiaoValidation")) {
                 applicationIdSuffix ".validation"
                 versionNameSuffix "-test"
                 resValue "string", "app_name", "FeedMiao Test"
@@ -113,7 +118,7 @@ dependencies {
 apply from: 'capacitor.build.gradle'
 
 // Isolated validation/migration IDs must not register as production Firebase apps.
-if (!project.hasProperty("feedmiaoValidation") && !project.hasProperty("feedmiaoMigrationPreview")) {
+if (!project.hasProperty("feedmiaoValidation") && !project.hasProperty("feedmiaoMigrationPreview") && !project.hasProperty("feedmiaoAdsDemo")) {
     if (!file('google-services.json').exists()) throw new GradleException('Missing Firebase Android configuration')
     apply plugin: 'com.google.gms.google-services'
     apply plugin: 'com.google.firebase.crashlytics'

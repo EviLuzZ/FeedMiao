@@ -20,6 +20,8 @@ import { useImageLoadingPolicy } from '../lib/performancePrefs';
 import { ArticleCover } from './ArticleCover';
 import { SourceFavicon } from './ArticleImage';
 import { WindowedGrid } from './WindowedGrid';
+import { FeedAdDemo } from './FeedAdDemo';
+import {buildFeedRows,feedRowFocusIndex,type FeedAdInterval} from '../lib/feedAdSlots';
 import type {UnifiedFeedModel,UnifiedPlatformFilter} from '../lib/unifiedFeed';
 export type {UnifiedPlatformFilter} from '../lib/unifiedFeed';
 import { useFeedDensity } from '../lib/settingsPrefs';
@@ -120,12 +122,15 @@ export function UnifiedFeedView({
 }: UnifiedFeedViewProps) {
   const [expandedClusterKey, setExpandedClusterKey] = useState<string | null>(null);
   const [filtersOpen,setFiltersOpen]=useState(false);
+  const adsDemo=import.meta.env.VITE_FEED_ADS_DEMO==='true';
+  const [adInterval,setAdInterval]=useState<FeedAdInterval>(10);
   const feedDensity = useFeedDensity();
   const {autoLoad} = useImageLoadingPolicy();
   const isRefreshing = refreshing ?? loading;
 
   const {clusters,unreadKeys:unreadVisibleKeys}=model;
   const visibleClusters=clusters.slice(0,visibleCount);
+  const feedRows=buildFeedRows(visibleClusters,adsDemo?adInterval:0);
   useEffect(()=>{
     if(focusedIndex<0)return;
     const frame=requestAnimationFrame(()=>document.querySelector('[data-feed-index="'+focusedIndex+'"]')?.scrollIntoView({block:'nearest'}));
@@ -222,6 +227,7 @@ export function UnifiedFeedView({
         <button type="button" onClick={()=>setFiltersOpen(true)} className="min-h-[44px] flex items-center gap-1 text-xs whitespace-nowrap font-semibold text-pal-royal dark:text-pal-amethyst">{FEED_ORDER_LABELS[order]} <ChevronDown className="w-4 h-4"/></button>
       </div>
       {filtersOpen&&<FeedFilterSheet order={order} onChangeOrder={onChangeOrder} density={feedDensity} groupDuplicates={groupDuplicates} onToggleGroupDuplicates={onToggleGroupDuplicates} unreadCount={unreadVisibleKeys.length} onMarkAllRead={()=>onMarkAllRead(unreadVisibleKeys)} hiddenCount={hiddenCount} onRestoreHidden={onRestoreHidden} onClose={()=>setFiltersOpen(false)}/>}
+      {adsDemo&&<label className="flex items-center justify-between gap-2 text-xs text-pal-muted dark:text-pal-lilac px-1" data-no-pull-refresh><span>Anteprima annunci</span><select aria-label="Frequenza annunci di prova" className="min-h-11 rounded-xl border border-pal-lilac/60 dark:border-white/10 px-2 bg-white dark:bg-pal-dark-card text-pal-royal dark:text-pal-amethyst" value={adInterval} onChange={e=>{const value=Number(e.target.value);if(value===0||value===8||value===10||value===12)setAdInterval(value);}}><option value={0}>Nessuno</option><option value={8}>Ogni 8</option><option value={10}>Ogni 10</option><option value={12}>Ogni 12</option></select></label>}
       {/* Feed Cards matching mockup */}
       {visibleClusters.length === 0 ? (
         <div className="rounded-3xl bg-white dark:bg-pal-dark-card border border-black/[0.06] dark:border-white/[0.06] p-8 text-center">
@@ -235,11 +241,14 @@ export function UnifiedFeedView({
           </p>
         </div>
       ) : (
-        <WindowedGrid items={visibleClusters} itemKey={item=>item.primary.articleKey}
+        <WindowedGrid items={feedRows} itemKey={row=>row.kind==='ad'?'demo-ad-'+row.afterArticle:row.item.primary.articleKey}
           gridClassName={`grid grid-cols-1 lg:grid-cols-2 ${feedDensity==='compact'?'gap-2.5':'gap-2.5'}`}
           gapClassName={feedDensity==='compact'?'gap-2.5':'gap-2.5'}
-          estimatedRowHeight={feedDensity==='large'?350:feedDensity==='compact'?108:138} focusIndex={focusedIndex}
-          renderItem={({primary,platform,related},index)=>{
+          estimatedRowHeight={feedDensity==='large'?350:feedDensity==='compact'?108:138} focusIndex={feedRowFocusIndex(feedRows,focusedIndex)}
+          renderItem={(row)=>{
+            if(row.kind==='ad')return <FeedAdDemo key={'demo-ad-'+row.afterArticle} slot={row.afterArticle}/>;
+            const {primary,platform,related}=row.item;
+            const index=row.articleIndex;
             const isSaved = savedKeySet.has(primary.articleKey);
             const isRead = readKeySet.has(primary.articleKey);
             const isExpanded = expandedClusterKey === primary.articleKey;

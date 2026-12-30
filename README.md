@@ -1,11 +1,8 @@
 <div align="center">
-  <img src="public/feature-graphic.png" alt="FeedMiao — News, Telegram, Prezzi Amazon" width="100%" />
+  <img src="docs/feedmiao-banner.png" alt="FeedMiao — RSS, Telegram, YouTube e Amazon" width="100%" />
 
-  <br /><br />
-
-  <h1>FeedMiao</h1>
+  <br />
   <p><strong>Le tue notizie. I tuoi interessi. Tutto in un unico posto.</strong></p>
-  <p>RSS · Telegram · YouTube · Prezzi Amazon</p>
   <p>Gratuita, senza pubblicità e senza profilazione pubblicitaria.</p>
 
   <p><a href="https://github.com/EviLuzZ/FeedMiao/releases/latest"><strong>⬇ Scarica FeedMiao per Android</strong></a></p>

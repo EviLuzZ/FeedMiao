@@ -102,13 +102,13 @@ test('actual Firestore serialization restores layout and weather; new fields sta
     assert.equal(deserializePreferences(old).weather,undefined);
   }finally{await server.close();}
 });
-test('weather has a visible action when disabled and an independent 44px edit control when active',async()=>{
+test('weather is centered without edit controls in Today; preferences are independent',async()=>{
   const server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
   try{
     const {WeatherInfo}=await server.ssrLoadModule('/src/components/MiaoWeather.tsx');
     const render=weather=>renderToStaticMarkup(React.createElement(WeatherInfo,{weather,onOpen(){}}));
-    assert.match(render({place:null,snapshot:null}),/Imposta meteo/);
+    assert.doesNotMatch(render({place:null,snapshot:null}),/<button|Imposta meteo/);
     const active=render({place:city,snapshot:{temperature:7,code:45,day:true,wind:0,at:Date.now()}});
-    assert.match(active,/Modifica meteo/);assert.match(active,/Nebbia/);assert.match(active,/w-11 h-11/);
+    assert.doesNotMatch(active,/<button|Modifica meteo/);assert.match(active,/Nebbia/);assert.match(active,/justify-center/);assert.match(active,/7°/);
   }finally{await server.close();}
 });

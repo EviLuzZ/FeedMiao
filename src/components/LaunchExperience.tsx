@@ -11,6 +11,8 @@ import {MiaoAvatarPicker} from './MiaoAvatar';
 import {DashboardModuleOrder} from './DashboardModuleOrder';
 import {readContribution} from '../lib/contributionPrefs';
 import {WeatherPreferencesPanel} from './MiaoWeather';
+import {GestureOverview} from './GestureTutorial';
+import {loadGesturePreferences} from '../lib/articleGestures';
 import {ContributionConsent} from './ContributionConsent';
 import {activeDashboardPreset,dashboardPreset,type DashboardPreferences} from '../lib/dashboardPrefs';
 
@@ -21,10 +23,10 @@ function Modal({title,onClose,children}:{title:string;onClose:()=>void;children:
 const primary='w-full min-h-12 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold text-sm flex items-center justify-center gap-2';
 export function ChangelogDialog({onClose}:{onClose:()=>void}){
   const entries=[
-    {Icon:CloudSun,title:'Lettore più pulito',detail:'Azioni a fine articolo riunite in un unico blocco.'},
-    {Icon:Palette,title:'Configurazione rapida',detail:'Meteo nel tutorial iniziale e diagnostica in un passaggio separato.'},
-    {Icon:Sparkles,title:'Nuovi MiaoIcon',detail:'Stile uniforme nelle pagine e MiaoMeteo nelle Opzioni.'},
-    {Icon:Rss,title:'Filtri del Feed',detail:'Categorie e singole fonti in un unico menu. Swipe letto rimuove la notizia dalla vista corrente.'},
+    {Icon:CloudSun,title:'Grafica uniforme',detail:'Testate e barre condivise, raccolte e filtri più semplici.'},
+    {Icon:Palette,title:'Configurazione guidata',detail:'Gesture in una schermata di prova e diagnostica facoltativa alla fine.'},
+    {Icon:Sparkles,title:'MiaoIcons originali',detail:'Le mascotte approvate nelle testate con dimensioni identiche.'},
+    {Icon:Rss,title:'Filtri del Feed',detail:'Selettore personalizzato delle categorie e fonti in tema FeedMiao.'},
   ];
   return <Modal title={'Novità di FeedMiao '+APP_VERSION} onClose={onClose}><div className="space-y-3">{entries.map(({Icon,title,detail})=><div key={title} className="flex gap-3 items-start"><span className="w-10 h-10 rounded-xl bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-amethyst flex items-center justify-center shrink-0"><Icon className="w-5 h-5"/></span><div><h3 className="font-semibold text-sm">{title}</h3><p className="text-sm text-pal-muted dark:text-pal-lilac">{detail}</p></div></div>)}</div><button type="button" className={primary} onClick={onClose}>Fantastico, iniziamo <ArrowRight className="w-4 h-4"/></button></Modal>;
 }
@@ -33,17 +35,18 @@ export function SetupWizard({user,theme,onTheme,onAddFeeds,prefs,onPrefs,onClose
   const [needsDiagnostic]=useState(()=>!readContribution().decided);
   const close=()=>onClose(true);
   const next=()=>{
-    if(step===3&&!needsDiagnostic){onClose(false);return;}
-    setStep(n=>Math.min(4,n+1));
+    if(step===4&&!needsDiagnostic){onClose(false);return;}
+    setStep(n=>Math.min(5,n+1));
   };
-  return <Modal key={step} title={['Fai tuo FeedMiao','Le tue fonti','Personalizza Oggi','MiaoMeteo','Aiutaci a migliorare FeedMiao'][step]} onClose={close}>
-    <div className="flex gap-1" aria-label={`Passaggio ${step+1} di ${needsDiagnostic?5:4}`}>{(needsDiagnostic?[0,1,2,3,4]:[0,1,2,3]).map(n=><span key={n} className={'flex-1 h-1.5 rounded-full '+(n<=step?'bg-pal-royal dark:bg-pal-amethyst':'bg-pal-lilac/50')}/>)}</div>
+  return <Modal key={step} title={['Fai tuo FeedMiao','Le tue fonti','Personalizza Oggi','MiaoMeteo','Impara le gesture','Aiutaci a migliorare FeedMiao'][step]} onClose={close}>
+    <div className="flex gap-1" aria-label={`Passaggio ${step+1} di ${needsDiagnostic?6:5}`}>{(needsDiagnostic?[0,1,2,3,4,5]:[0,1,2,3,4]).map(n=><span key={n} className={'flex-1 h-1.5 rounded-full '+(n<=step?'bg-pal-royal dark:bg-pal-amethyst':'bg-pal-lilac/50')}/>)}</div>
     {step===0&&<div className="space-y-3"><p className="text-sm text-pal-muted dark:text-pal-lilac">Scegli il tema e, se vuoi, il tuo avatar.</p><div className="grid grid-cols-3 gap-1.5">{([['auto','Sistema'],['light','Chiaro'],['dark','Scuro']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={theme===id} onClick={()=>onTheme(id)} className={'min-h-12 px-1 rounded-xl border flex items-center justify-center gap-1 text-xs '+(theme===id?'border-pal-royal bg-pal-lilac/30 dark:border-pal-amethyst':'border-pal-lilac/50')}>{theme===id&&<Check className="w-4 h-4 shrink-0"/>}{label}</button>)}</div><MiaoAvatarPicker user={user}/></div>}
     {step===1&&<StarterFeedPicker onAdd={onAddFeeds} onContinue={()=>setStep(2)}/>}
     {step===2&&<div className="space-y-3"><p className="text-sm text-pal-muted dark:text-pal-lilac">Scegli cosa vedere in Oggi. Puoi cambiare tutto in seguito con l’icona dei cursori.</p><div className="grid grid-cols-3 gap-1.5">{([['essential','Essenziale'],['reader','Lettura'],['multimedia','Multimedia']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={activeDashboardPreset(prefs)===id} onClick={()=>onPrefs(dashboardPreset(id))} className={`min-h-12 rounded-xl border text-xs font-medium ${activeDashboardPreset(prefs)===id?'border-pal-royal bg-pal-lilac/30 dark:border-pal-amethyst':'border-pal-lilac/50'}`}>{label}</button>)}</div><details className="rounded-xl border border-pal-lilac/50 p-3"><summary className="text-sm font-semibold cursor-pointer">Scegli e ordina i moduli</summary><DashboardModuleOrder prefs={prefs} onChange={onPrefs}/></details><p className="text-xs text-pal-muted dark:text-pal-lilac">L’account è configurabile in seguito.</p></div>}
     {step===3&&<WeatherPreferencesPanel/>}
-    {step===4&&<ContributionConsent embedded onboarding onFinished={()=>onClose(false)}/>}
-    {step!==1&&step!==4&&<button type="button" onClick={next} className={primary}>{step===3&&!needsDiagnostic?'Fine configurazione':'Continua'} <ArrowRight className="w-4 h-4"/></button>}
-    {step!==4&&<div className="flex justify-between"><button type="button" onClick={()=>setStep(n=>Math.max(0,n-1))} disabled={step===0} className="min-h-11 px-2 text-sm disabled:opacity-30">Indietro</button><button type="button" onClick={close} className="min-h-11 px-2 text-sm">Salta configurazione</button></div>}
+    {step===4&&<GestureOverview preferences={loadGesturePreferences()}/>}
+    {step===5&&<ContributionConsent embedded onboarding onFinished={()=>onClose(false)}/>}
+    {step!==1&&step!==5&&<button type="button" onClick={next} className={primary}>{step===4&&!needsDiagnostic?'Fine configurazione':'Continua'} <ArrowRight className="w-4 h-4"/></button>}
+    {step!==5&&<div className="flex justify-between"><button type="button" onClick={()=>setStep(n=>Math.max(0,n-1))} disabled={step===0} className="min-h-11 px-2 text-sm disabled:opacity-30">Indietro</button><button type="button" onClick={close} className="min-h-11 px-2 text-sm">Salta configurazione</button></div>}
   </Modal>;
 }

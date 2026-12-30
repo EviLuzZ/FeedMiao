@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Rss, Send, Youtube, ShoppingBag, type LucideIcon } from 'lucide-react';
 import { FollowedHubContext } from './FollowedHubContext';
 import type { FeedSource } from '../types/feed';
+import {sectionTabsClass,sectionTabClass} from './SectionControls';
 import { MainSectionHeader } from './MainSectionHeader';
 
 export type SourcesHubTab = 'rss' | 'telegram' | 'youtube' | 'amazon';
@@ -67,7 +68,7 @@ export function SourcesHubView({
         <MainSectionHeader title="Seguiti" actions={<div ref={setActions} data-followed-header-actions className="flex items-center" />} />
 
         {/* Segmented Hub Tabs */}
-        <div role="group" data-no-pull-refresh aria-label="Tipo di fonte seguita" className="fm-source-tabs grid grid-cols-4 gap-0.5 p-0.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/50 dark:border-white/10">
+        <div role="group" data-no-pull-refresh aria-label="Tipo di fonte seguita" className={sectionTabsClass}>
           {visibleTabs.map(({ id, label, icon: Icon }) => {
             const isActive = resolvedTab === id;
             const count = countFor(id);
@@ -78,11 +79,7 @@ export function SourcesHubView({
                 onClick={() => onChangeTab(id)}
                 aria-pressed={isActive}
                 aria-label={label+', '+count+' seguiti'+(id==='amazon'&&unreadDropsCount>0?', '+unreadDropsCount+' cali di prezzo':'')}
-                className={`relative flex flex-wrap items-center justify-center gap-1 min-h-[40px] px-0.5 rounded-lg text-xs font-semibold min-w-0 transition-colors ${
-                  isActive
-                    ? 'fm-nav-selected bg-pal-lilac/70 dark:bg-pal-amethyst/25 text-pal-royal dark:text-pal-mist'
-                    : 'text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/35 dark:hover:bg-pal-amethyst/10'
-                }`}
+                className={sectionTabClass(isActive)}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span className="wrap-anywhere max-w-full">{label}</span>

@@ -100,7 +100,7 @@ test('Seguiti: ricerca compatta comune, nessun titolo duplicato e azioni conserv
     assert.match(rss,/Scopri siti/);
     assert.doesNotMatch(rss,/fonti verificate/);
     assert.match(rss,/Stato fonti/);
-    assert.match(rss,/aria-label="Filtra i tuoi siti per categoria"/);
+    assert.match(rss,/aria-label="Filtra i tuoi siti per categoria: Tutti"/);
     assert.match(rss,/Altre azioni/);
     assert.doesNotMatch(amz,/Altre azioni/);
     for(const html of [rss,yt,amz,tg]) assert.equal((html.match(/data-followed-toolbar/g)||[]).length,1);

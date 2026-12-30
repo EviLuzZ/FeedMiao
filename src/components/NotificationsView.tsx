@@ -307,8 +307,7 @@ export function NotificationsView({
               title="Gestisci tag e notifiche"
               className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/70 dark:border-white/[0.1] text-xs font-semibold text-pal-royal dark:text-pal-amethyst hover:bg-pal-mist dark:hover:bg-white/[0.06] shrink-0 transition-colors"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Imposta</span>
+              <SlidersHorizontal className="w-5 h-5" />
             </button>
           )}
         </>} />

@@ -22,5 +22,5 @@ test('weather config moved into options and tutorial; diagnostic comes last',()=
  assert.doesNotMatch(read('src/components/TodayView.tsx'),/WeatherSettings|setWeatherOpen/);
  assert.match(read('src/components/SettingsView.tsx'),/title="MiaoMeteo"/);
  assert.match(read('src/components/LaunchExperience.tsx'),/step===3&&<WeatherPreferencesPanel/);
- assert.match(read('src/components/LaunchExperience.tsx'),/step===4&&<ContributionConsent/);
+ assert.match(read('src/components/LaunchExperience.tsx'),/step===5&&<ContributionConsent/);
 });

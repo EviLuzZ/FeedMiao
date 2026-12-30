@@ -7,7 +7,8 @@ import {
   Layers,
   MoreHorizontal,
   ImageOff,
-  Folder,
+  LayoutGrid,
+  Youtube,
   SlidersHorizontal,
   Play,
   RefreshCw,
@@ -29,6 +30,7 @@ import {
   type Article,
 
 } from '../types/feed';
+import {SectionPicker,sectionTabsClass,sectionTabClass,sectionFilterClass,sectionIconClass,type PickerGroup} from './SectionControls';
 import { MainSectionHeader } from './MainSectionHeader';
 import { SectionErrorBanner } from './SectionState';
 import type { MediaPlatform } from './TodayView';
@@ -145,8 +147,18 @@ export function UnifiedFeedView({
     { id: 'youtube', label: 'YouTube' },
   ];
 
+  const pickerGroups:PickerGroup[]=[
+    ...((platformFilter==='all'||platformFilter==='rss')?availableCategories.filter(c=>c!=='Tutti').map(cat=>({label:cat,items:[{id:'category:'+cat,label:'Tutti'},...sources.filter(f=>f.platform==='rss'&&f.category===cat).map(f=>({id:'source:'+f.platform+':'+f.id,label:f.name}))]})):[]),
+    ...(['telegram','youtube'] as const).filter(kind=>platformFilter==='all'||platformFilter===kind).map(kind=>({label:kind==='telegram'?'Telegram':'YouTube',items:sources.filter(f=>f.platform===kind).map(f=>({id:'source:'+f.platform+':'+f.id,label:f.name}))}))
+  ];
+  const pickerValue=selectedSource?'source:'+selectedSource.platform+':'+selectedSource.id:selectedCategory!=='Tutti'?'category:'+selectedCategory:'all';
+  const selectPicker=(value:string)=>{
+    if(value==='all'){onClearSelectedSource();onSelectCategory('Tutti');return;}
+    if(value.startsWith('category:')){onSelectCategory(value.slice(9));return;}
+    const source=sources.find(f=>'source:'+f.platform+':'+f.id===value);if(source)onSelectSource(source);
+  };
   return (
-    <div className="space-y-2 pb-2">
+    <div className="space-y-2.5 pb-2 max-w-3xl mx-auto">
       <MainSectionHeader title="Feed" actions={<>
           <button
             type="button"
@@ -154,68 +166,34 @@ export function UnifiedFeedView({
             disabled={isRefreshing}
             aria-label="Aggiorna feed"
             title="Aggiorna feed"
-            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-2xl text-pal-muted dark:text-[#CFC8DA] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] disabled:opacity-45 transition-colors"
+            className={sectionIconClass}
           >
-            <RefreshCw className={`w-[19px] h-[19px] ${isRefreshing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-5 h-5 ${isRefreshing ? 'animate-spin' : ''}`} />
           </button>
           <button
             type="button"
             onClick={onOpenSearch}
             aria-label="Cerca in FeedMiao"
             title="Ricerca universale"
-            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-2xl text-pal-deep dark:text-pal-mist hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
+            className={sectionIconClass}
           >
-            <Search className="w-[21px] h-[21px]" strokeWidth={1.9} />
+            <Search className="w-5 h-5" strokeWidth={1.9} />
           </button>
       </>} />
 
-      {/* Platform Filter Tabs matching mockup */}
-      <div className="grid grid-cols-4 gap-0.5 p-0.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/50 dark:border-white/10">
-        {filterButtons.map(({ id, label }) => {
-          const isActive = platformFilter === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => {
-                onChangePlatformFilter(id);
-              }}
-              aria-pressed={isActive}
-              className={`flex items-center justify-center flex-wrap gap-1 min-h-[40px] px-0.5 rounded-lg text-[12px] sm:text-[13px] font-semibold min-w-0 transition-colors ${
-                isActive
-                  ? 'fm-nav-selected bg-pal-lilac text-pal-deep dark:bg-pal-amethyst dark:text-pal-dark-bg'
-                  : 'text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30'
-              }`}
-            >
-              {id !== 'all' && <PlatformBadgeIcon platform={id} className="w-3.5 h-3.5" />}
-              <span>{label}</span>
-            </button>
-          );
-        })}
+      <div role="group" aria-label="Piattaforma" className={sectionTabsClass}>
+        {filterButtons.map(({id,label}) => {const Icon=id==='all'?LayoutGrid:id==='rss'?Rss:id==='telegram'?Send:Youtube;return <button key={id} type="button" onClick={()=>onChangePlatformFilter(id)} aria-pressed={platformFilter===id} className={sectionTabClass(platformFilter===id)}><Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true"/><span>{label}</span></button>;})}
       </div>
 
       {errorMessage && (
         <SectionErrorBanner message={errorMessage} onRetry={onRefresh} />
       )}
 
-      <div className="flex flex-wrap items-center gap-1">
-        <label className="flex flex-1 min-w-[100px] max-w-full items-center gap-1.5 px-2.5 rounded-xl min-h-[44px] bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10">
-          <Folder className="w-4 h-4 shrink-0 text-pal-royal dark:text-pal-amethyst" aria-hidden="true"/>
-          <select aria-label="Categorie e fonti" value={selectedSource?'source:'+selectedSource.platform+':'+selectedSource.id:selectedCategory!=='Tutti'?'category:'+selectedCategory:'all'} onChange={e=>{
-            const value=e.target.value;
-            if(value==='all'){onClearSelectedSource();onSelectCategory('Tutti');return;}
-            if(value.startsWith('category:')){onSelectCategory(value.slice(9));return;}
-            const source=sources.find(f=>'source:'+f.platform+':'+f.id===value);if(source)onSelectSource(source);
-          }} className="w-full min-w-0 min-h-[44px] text-sm bg-transparent text-pal-deep dark:text-pal-mist">
-            <option value="all">{platformFilter==='all'||platformFilter==='rss'?'Tutte le categorie e fonti':'Tutti i canali'}</option>
-            {(platformFilter==='all'||platformFilter==='rss')&&availableCategories.filter(c=>c!=='Tutti').map(cat=><optgroup key={cat} label={cat}><option value={'category:'+cat}>Tutta la categoria · {cat}</option>{sources.filter(f=>f.platform==='rss'&&f.category===cat).map(f=><option key={f.id} value={'source:rss:'+f.id}>　{f.name}</option>)}</optgroup>)}
-            {(['telegram','youtube'] as const).filter(kind=>platformFilter==='all'||platformFilter===kind).map(kind=><optgroup key={kind} label={kind==='telegram'?'Telegram':'YouTube'}>{sources.filter(f=>f.platform===kind).map(f=><option key={f.id} value={'source:'+kind+':'+f.id}>　{f.name}</option>)}</optgroup>)}
-          </select>
-        </label>
-        <button type="button" onClick={()=>setFiltersOpen(true)} aria-label="Filtri e visualizzazione" aria-expanded={filtersOpen} className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10 text-pal-royal dark:text-pal-amethyst"><SlidersHorizontal className="w-5 h-5"/></button>
-        <span className="ml-auto text-xs text-pal-muted dark:text-pal-lilac whitespace-nowrap" aria-label={`${clusters.length} notizie`}>{clusters.length}</span>
-        <button type="button" onClick={()=>setFiltersOpen(true)} className="min-h-[44px] flex items-center gap-1 text-xs whitespace-nowrap font-semibold text-pal-royal dark:text-pal-amethyst">{FEED_ORDER_LABELS[order]} <ChevronDown className="w-4 h-4"/></button>
+      <div className="flex items-center gap-2">
+        <SectionPicker label={selectedSource?.name??(selectedCategory==='Tutti'?'Tutti':selectedCategory)} title="Categorie e fonti" selected={pickerValue} groups={pickerGroups} onChange={selectPicker}/>
+        <button type="button" onClick={()=>setFiltersOpen(true)} aria-label="Filtri e visualizzazione" aria-expanded={filtersOpen} className={sectionFilterClass+' w-11 shrink-0'}><SlidersHorizontal className="w-5 h-5"/></button>
       </div>
+      <div className="flex items-center justify-between gap-2 text-xs"><span className="text-pal-muted dark:text-pal-lilac" aria-label={`${clusters.length} notizie`}>{clusters.length} notizie</span><button type="button" onClick={()=>setFiltersOpen(true)} className="min-h-8 flex items-center gap-1 font-semibold text-pal-royal dark:text-pal-amethyst">{FEED_ORDER_LABELS[order]} <ChevronDown className="w-4 h-4"/></button></div>
       {filtersOpen&&<FeedFilterSheet unreadOnly={unreadOnly} onToggleUnreadOnly={onToggleUnreadOnly} swipedReadCount={swipedReadCount} onRestoreSwipedRead={onRestoreSwipedRead} order={order} onChangeOrder={onChangeOrder} density={feedDensity} groupDuplicates={groupDuplicates} onToggleGroupDuplicates={onToggleGroupDuplicates} unreadCount={unreadVisibleKeys.length} onMarkAllRead={()=>onMarkAllRead(unreadVisibleKeys)} hiddenCount={hiddenCount} onRestoreHidden={onRestoreHidden} onClose={()=>setFiltersOpen(false)}/>}
       {/* Feed Cards matching mockup */}
       {visibleClusters.length === 0 ? (

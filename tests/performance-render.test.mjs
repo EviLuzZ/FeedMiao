@@ -78,7 +78,7 @@ test('unified RSS feed identifies its source by the site favicon or initial, wit
       onSwipeRead:no,swipedReadCount:0,onRestoreSwipedRead:no,onArticleActions:no,hiddenCount:0,onRestoreHidden:no};
     const cards=renderToStaticMarkup(React.createElement(UnifiedFeedView,props)).match(/<article\b[\s\S]*?<\/article>/g);
     assert.equal(cards?.length,3);
-    assert.match(renderToStaticMarkup(React.createElement(UnifiedFeedView,props)),/<option value="source:rss:rss">[^<]*DDay\.it<\/option>/);
+    assert.match(renderToStaticMarkup(React.createElement(UnifiedFeedView,props)),/aria-label="Categorie e fonti: Tutti"/);
     assert.doesNotMatch(cards[0],/aria-label="RSS"|lucide-rss/);
     assert.match(cards[0],/DDay\.it/);
     assert.match(cards[0],/favicon\.png|>D<\/span>/);

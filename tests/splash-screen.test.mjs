@@ -29,18 +29,19 @@ test('one Android system splash, no launcher tile or second bitmap', () => {
   assert.match(manifest, /android:roundIcon="@mipmap\/ic_launcher_round"/);
 });
 
-test('both native marks retain the original transparent favicon geometry', () => {
+test('light and dark splash use the same current cat geometry as the launcher', () => {
   for (const [dir, theme, color, background] of [
     ['drawable', 'light', '#271E36', '#F6F5F9'],
     ['drawable-night', 'dark', '#F6F5F9', '#120D18'],
   ]) {
     const vector = read(res + dir + '/feedmiao_splash_mark.xml');
-    const favicon = read('public/favicon-' + theme + '.svg');
+    const launcher = read(res + dir + '/feedmiao_launcher_mark.xml');
     assert.match(vector, /android:width="288dp".*android:height="288dp"/);
-    assert.match(vector, /android:viewportWidth="96".*android:viewportHeight="96"/);
-    assert.match(vector, /android:translateX="18.3".*android:translateY="15.1"/);
-    for (const [, path] of favicon.matchAll(/\sd="([^"]+)"/g)) assert.ok(vector.includes(path));
-    assert.equal([...vector.matchAll(/fillColor="#00000000"/g)].length, 4);
+    assert.match(vector, /android:viewportWidth="108".*android:viewportHeight="108"/);
+    const geometry = (xml) => xml.match(/<group[\s\S]*?<\/group>/)?.[0];
+    assert.ok(geometry(launcher));
+    assert.equal(geometry(vector), geometry(launcher));
+    assert.equal([...vector.matchAll(/fillColor="#00000000"/g)].length, 2);
     assert.equal([...vector.matchAll(new RegExp('fillColor="' + color + '"', 'g'))].length, 2);
     assert.match(read(res + (theme === 'dark' ? 'values-night' : 'values') + '/splash.xml'),
       new RegExp('name="splash_background">' + background));

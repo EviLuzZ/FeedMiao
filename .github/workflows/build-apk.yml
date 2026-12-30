@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main, master, release/2.9.7]
+    branches: [main, master]
   workflow_dispatch:
     inputs:
       publish:
@@ -55,7 +55,7 @@ jobs:
         id: channel
         env:
           REQUESTED_CHANNEL: ${{ inputs.channel || 'stable' }}
-          PUBLISH: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')) || inputs.publish }}
+          PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
         run: |
           set -euo pipefail
           VERSION=$(node -p "require('./package.json').version")
@@ -414,7 +414,7 @@ jobs:
     # Only a successfully published stable APK can trigger destructive cleanup.
     # This job has no signing credentials and never deletes source, tags or workflow definitions.
     needs: build-apk
-    if: needs.build-apk.result == 'success' && needs.build-apk.outputs.published_tag != '' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    if: needs.build-apk.result == 'success' && needs.build-apk.outputs.published_tag != '' && needs.build-apk.outputs.published_tag != 'v2.9.7' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     runs-on: ubuntu-latest
     permissions:
       contents: write

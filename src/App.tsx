@@ -3465,15 +3465,7 @@ export default function App() {
                 void cloudSync.syncNow();
               },
               onDeleteAccount: cloudSync.deleteAccount,
-              counts: {
-                feeds: library.feeds.length,
-                saved: savedArticles.length,
-                telegram: telegramChannels.length,
-                amazon: amazonProducts.length,
-                tags:
-                  notificationSettings.tags.length + (notificationSettings.feedTags??[]).length +
-                  (notificationSettings.telegramGlobalTags ?? []).length,
-              },
+              indicators: cloudSync.getCollectionIndicators(),
             }}
             onOpenSources={handleOpenSourcesView}
             onOpenReadingStats={handleOpenReadingStats}

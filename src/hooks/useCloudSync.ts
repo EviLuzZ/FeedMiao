@@ -1,3 +1,5 @@
+import {collectionIndicator,collectionMatches,type CloudCollectionIndicators} from '../lib/cloudSyncIndicators';
+import {decodeCloudFeedTags} from '../lib/cloudPreferenceExtras';
 import { feedEndpointKey } from '../lib/feedUrl';
 import {withLegacyPreferenceFallback,mergeFirstCloudPalettes,hasMigratedCloudPalettes,markCloudPalettesMigrated,encodeCloudPalettes,encodeCloudPreferenceEnvelope} from '../lib/cloudPreferenceExtras';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -308,6 +310,12 @@ function getLocalDocIds(state: CloudSyncLocalState): Record<SyncCollectionName, 
   };
 }
 
+function tagSignature(serialized:string):string {
+  try {
+    const data=JSON.parse(serialized);
+    return JSON.stringify([data.notifTags??[],data.notifTelegramGlobalTags??[],decodeCloudFeedTags(data.personalPalettesJson)??[]]);
+  } catch {return '';}
+}
 function readCloudEnabledPref(): boolean {
   if (typeof window === 'undefined') return true;
   try {
@@ -337,6 +345,7 @@ export function useCloudSync(
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
 
+  const indicatorSnapshotRef=useRef<{uid:string;feeds:Map<string,string>;saved:Map<string,string>;telegram:Map<string,string>;amazon:Map<string,string>;tags:string}|null>(null);
   const readyToPushRef = useRef(false);
   const activeUidRef = useRef<string | null>(null);
   const prefsExistRemoteRef = useRef(false);
@@ -550,6 +559,9 @@ export function useCloudSync(
         lastTombstonesSigRef.current = tombstonesSerialized;
       }
 
+      if(activeUidRef.current===uid&&auth.currentUser?.uid===uid){
+        indicatorSnapshotRef.current={uid,feeds:feedResult.nextSigs,saved:savedResult.nextSigs,telegram:tgResult.nextSigs,amazon:amzResult.nextSigs,tags:tagSignature(lastPrefsSigRef.current)};
+      }
       setLastSyncedAt(new Date().toISOString());
       setStatus('synced');
     } catch (err) {
@@ -568,6 +580,7 @@ export function useCloudSync(
       const verified = nextUser?.emailVerified === true;
 
       if (prevUid !== nextUid) {
+        indicatorSnapshotRef.current=null;
         readyToPushRef.current = false;
         prefsExistRemoteRef.current = false;
         tombstonesExistRemoteRef.current = false;
@@ -1333,7 +1346,29 @@ export function useCloudSync(
     []
   );
 
+  // Compute only when the account UI asks for these indicators; no extra network calls.
+  const getCollectionIndicators=():CloudCollectionIndicators=>{
+    const snapshot=indicatorSnapshotRef.current;
+    const confirmed=!!uid&&!!snapshot&&snapshot.uid===uid&&emailVerified;
+    const indicator=(matches:boolean)=>collectionIndicator(status,confirmed,matches,autoSyncEnabled);
+    if(!confirmed||!snapshot||!uid){const value=indicator(false);return {feeds:value,saved:value,telegram:value,amazon:value,tags:value};}
+    const current=localState;
+    const prefs=current.preferences;
+    const serialized=serializePreferences(uid,prefs);
+    const tagsComplete=serialized.notifTags.length===(prefs.notificationSettings.tags??[]).length &&
+      serialized.notifTelegramGlobalTags.length===(prefs.notificationSettings.telegramGlobalTags??[]).length &&
+      (decodeCloudFeedTags(serialized.personalPalettesJson)??[]).length===(prefs.feedTags??[]).length;
+    return {
+      feeds:indicator(collectionMatches(buildFeedMap(uid,current.feeds),snapshot.feeds,current.feeds.length)),
+      saved:indicator(collectionMatches(buildSavedMap(uid,current.savedArticles),snapshot.saved,current.savedArticles.length)),
+      telegram:indicator(collectionMatches(buildTelegramMap(uid,current.telegramChannels),snapshot.telegram,current.telegramChannels.length)),
+      amazon:indicator(collectionMatches(buildAmazonMap(uid,current.amazonProducts),snapshot.amazon,current.amazonProducts.length)),
+      tags:indicator(tagsComplete&&!!snapshot.tags&&tagSignature(JSON.stringify(serialized))===snapshot.tags),
+    };
+  };
+
   return {
+    getCollectionIndicators,
     authReady,
     user,
     emailVerified,

@@ -1,3 +1,4 @@
+import type {CloudCollectionIndicators} from '../lib/cloudSyncIndicators';
 import {MiaoAvatar} from './MiaoAvatar';
 import {getUpdateChannel} from '../lib/updateChannel';
 import {PersonalPaletteEditor} from './PersonalPaletteEditor';
@@ -156,13 +157,7 @@ interface SettingsViewProps {
     onSignOut: () => void;
     onSyncNow: () => void;
     onDeleteAccount: (options?: { password?: string }) => Promise<boolean>;
-    counts: {
-      feeds: number;
-      saved: number;
-      telegram: number;
-      amazon: number;
-      tags: number;
-    };
+  indicators: CloudCollectionIndicators;
   };
   showAppIcon?: boolean;
 }
@@ -442,7 +437,7 @@ export function SettingsView({
         onSignOut={cloudSync.onSignOut}
         onSyncNow={cloudSync.onSyncNow}
         onDeleteAccount={cloudSync.onDeleteAccount}
-        counts={cloudSync.counts}
+        indicators={cloudSync.indicators}
       />
     );
   }

@@ -127,9 +127,15 @@ try {
       check(host.querySelector('[data-hub-action]').textContent==='refresh telegram','Hub refresh targeted wrong platform');
       click(header.querySelector('[aria-label="Aggiungi telegram"]'));
       check(host.querySelector('[data-hub-action]').textContent==='add telegram','Hub add targeted wrong platform');
-      const select=host.querySelector('select');
-      flushSync(()=>{select.value='active';select.dispatchEvent(new Event('change',{bubbles:true}));});
-      check(host.querySelector('[data-hub-filter]').textContent==='active','Hub filter not applied');
+      const filter=host.querySelector('button[aria-label="Filtra fonti: Tutti"]');
+      check(filter,'Hub filter trigger missing');
+      click(filter);
+      const dialog=host.querySelector('[role="dialog"][aria-label="Filtra fonti"]');
+      check(dialog,'Hub filter dialog did not open');
+      const active=Array.from(dialog.querySelectorAll('button')).find(b=>b.textContent.trim()==='Attive');
+      check(active,'Hub active filter option missing');
+      click(active);
+      check(!host.querySelector('[role="dialog"]')&&host.querySelector('[data-hub-filter]').textContent==='active','Hub filter not applied or dialog did not close');
     };
     const root=createRoot(document.getElementById('search-fixture'));
     flushSync(()=>root.render(<Toolbar/>));

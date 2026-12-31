@@ -22,3 +22,16 @@ test('notifications use durable actual deliveries and route tap to reader',()=>{
  assert.match(java,/EXTRA_MAIN_WIDGET_ACTION,"open_article"/);
  assert.match(java,/putBoolean\(deliveredKey,true\).commit\(\)/);
 });
+
+test('consent errors expose safe stage and code, and retry refreshes already mounted slots',()=>{
+ const js=read('src/components/AdMobSlot.tsx','utf8');
+ const java=read('android/app/src/main/java/app/sfoglia/rss/FeedMiaoAdsPlugin.java','utf8');
+ assert.match(java,/false,"update",error.getErrorCode\(\)/);
+ assert.match(java,/false,"form",error.getErrorCode\(\)/);
+ assert.match(java,/if\(!info.canRequestAds\(\)\)/);
+ assert.match(js,/Riprova verifica consenso/);
+ assert.match(js,/setGeneration\(n=>n\+1\)/);
+ assert.match(js,/\[on,placement,generation\]/);
+ assert.match(js,/if\(disposed\|\|!r.allowed\)return/);
+ assert.doesNotMatch(java,/ConsentDebugSettings|info\.reset\(/);
+});

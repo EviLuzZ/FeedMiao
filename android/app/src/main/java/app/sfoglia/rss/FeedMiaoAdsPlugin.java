@@ -48,21 +48,30 @@ public class FeedMiaoAdsPlugin extends Plugin {
         return "https".equals(uri.getScheme())&&"localhost".equals(uri.getHost())&&uri.getPort()==-1;
     }
     private void resolve(PluginCall c,String key,boolean value){JSObject out=new JSObject();out.put(key,value);c.resolve(out);}
+    private void consentResult(PluginCall call,ConsentInformation info,boolean ok,String stage,int errorCode){
+        JSObject out=new JSObject();out.put("allowed",ok);out.put("stage",stage);out.put("errorCode",errorCode);
+        out.put("privacyRequired",info!=null&&info.getPrivacyOptionsRequirementStatus()==ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED);
+        call.resolve(out);
+    }
     @PluginMethod public void prepare(PluginCall call){
         getActivity().runOnUiThread(()->{
-            if(!trusted()||preparing){resolve(call,"allowed",false);return;}
-            if(allowed&&initialized){resolve(call,"allowed",true);return;}
-            preparing=true;
+            if(!trusted()){consentResult(call,null,false,"bridge",-1);return;}
             ConsentInformation info=UserMessagingPlatform.getConsentInformation(getContext());
+            if(preparing){consentResult(call,info,false,"busy",-1);return;}
+            if(allowed&&initialized&&info.canRequestAds()){consentResult(call,info,true,"ready",0);return;}
+            preparing=true;allowed=false;
             try{
                 info.requestConsentInfoUpdate(getActivity(),new ConsentRequestParameters.Builder().build(),
                     ()->UserMessagingPlatform.loadAndShowConsentFormIfRequired(getActivity(),error->{
-                        if(error!=null||!info.canRequestAds()){preparing=false;allowed=false;resolve(call,"allowed",false);return;}
+                        if(error!=null){preparing=false;allowed=false;consentResult(call,info,false,"form",error.getErrorCode());return;}
+                        if(!info.canRequestAds()){preparing=false;allowed=false;consentResult(call,info,false,"not_allowed",0);return;}
                         allowed=true;
-                        if(initialized){preparing=false;resolve(call,"allowed",true);return;}
-                        MobileAds.initialize(getContext(),status->{initialized=true;preparing=false;resolve(call,"allowed",true);});
-                    }),error->{preparing=false;allowed=false;resolve(call,"allowed",false);});
-            }catch(Exception e){preparing=false;allowed=false;resolve(call,"allowed",false);}
+                        if(initialized){preparing=false;consentResult(call,info,true,"ready",0);return;}
+                        try{
+                            MobileAds.initialize(getContext(),status->{initialized=true;preparing=false;consentResult(call,info,true,"ready",0);});
+                        }catch(Exception e){preparing=false;allowed=false;consentResult(call,info,false,"initialize",-1);}
+                    }),error->{preparing=false;allowed=false;consentResult(call,info,false,"update",error.getErrorCode());});
+            }catch(Exception e){preparing=false;allowed=false;consentResult(call,info,false,"exception",-1);}
         });
     }
     @PluginMethod public void privacy(PluginCall call){

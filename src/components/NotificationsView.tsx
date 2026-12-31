@@ -693,7 +693,7 @@ export function NotificationsView({
               : hasNativeBackgroundDigest()
                 ? backgroundEnabled
                   ? 'L’invio in background dipende dalle finestre consentite da Android.'
-                  : 'Attiva il controllo in background in Prestazioni e batteria per riceverlo anche ad app chiusa.'
+                  : 'Attiva il controllo in background in Tag e notifiche per riceverlo anche ad app chiusa.'
                 : 'Il riepilogo raccoglie le notizie non lette delle ultime 24 ore.'}
           </p>
         </div>
@@ -845,6 +845,33 @@ export function NotificationsView({
             {permNotice}
           </p>
         )}
+      </div>
+
+      <div id="notification-background" className="space-y-1.5">
+        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">Attività in background</h2>
+        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
+          <div className="px-4 py-3 flex items-center justify-between gap-3">
+            <span className="font-medium text-sm">Controllo ad app chiusa</span>
+            <ToggleSwitch checked={backgroundEnabled} label="Controllo ad app chiusa" onToggle={()=>{onUpdateSettings({...settings,backgroundEnabled:!backgroundEnabled});if(!backgroundEnabled && permState==='default')void handleEnableSystemNotifications();}}/>
+          </div>
+          {backgroundEnabled && <>
+            <div className="p-3 space-y-2">
+              <p className="text-xs text-pal-muted dark:text-pal-lilac">Frequenza in background</p>
+              <div role="group" aria-label="Frequenza in background" className="grid grid-cols-3 gap-1 p-1 bg-pal-mist dark:bg-pal-dark-bg rounded-xl">
+                {([15,30,60] as const).map(minutes=><button type="button" key={minutes} aria-pressed={(settings.backgroundIntervalMinutes??30)===minutes} onClick={()=>onUpdateSettings({...settings,backgroundIntervalMinutes:minutes})} className={`min-h-[42px] rounded-lg text-xs font-semibold ${(settings.backgroundIntervalMinutes??30)===minutes?'bg-pal-royal text-white dark:bg-pal-amethyst dark:text-pal-dark-bg':'text-pal-muted dark:text-pal-lilac'}`}>{minutes} min</button>)}
+              </div>
+            </div>
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <span className="text-sm font-medium">Solo su Wi-Fi</span>
+              <ToggleSwitch checked={settings.backgroundWifiOnly===true} label="Solo su Wi-Fi" onToggle={()=>onUpdateSettings({...settings,backgroundWifiOnly:!settings.backgroundWifiOnly})}/>
+            </div>
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <span className="text-sm font-medium">Rispetta il risparmio energetico</span>
+              <ToggleSwitch checked={settings.respectBatterySaver!==false} label="Rispetta il risparmio energetico" onToggle={()=>onUpdateSettings({...settings,respectBatterySaver:settings.respectBatterySaver===false})}/>
+            </div>
+          </>}
+        </div>
+        <p className="px-1 text-xs text-pal-muted dark:text-pal-lilac">Android gestisce automaticamente le finestre di aggiornamento. I prezzi Amazon vengono controllati al massimo ogni tre ore.</p>
       </div>
 
       {/* AVVISI PER TAG */}

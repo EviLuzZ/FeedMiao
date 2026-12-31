@@ -76,10 +76,11 @@ test('diagnostics and direct bug reports are available with legacy channel prefe
       assert.doesNotMatch(menu,/Feed e notifiche/);
       assert.match(menu,/Preferenze feed/);
       assert.match(menu,/Tag e notifiche/);
-      assert.match(menu,/Prestazioni e spazio/);
-      const device=renderToStaticMarkup(React.createElement(SettingsView,{initialSubView:'deviceMenu',theme:'light'}));
-      assert.match(device,/Prestazioni/);
+      assert.match(menu,/Archiviazione/);
+      assert.doesNotMatch(menu,/Prestazioni e spazio|Prestazioni e batteria/);
+      const device=renderToStaticMarkup(React.createElement(SettingsView,{initialSubView:'dataPrivacy',theme:'light',feeds:[],articles:[]}));
       assert.match(device,/Archiviazione/);
+      assert.doesNotMatch(device,/Profilo energetico/);
       const report=renderToStaticMarkup(React.createElement(BugReportView,{onBack:nop,user:null,emailVerified:false}));
       assert.match(report,/Non serve un account FeedMiao/);
       assert.match(report,/Invia segnalazione/);

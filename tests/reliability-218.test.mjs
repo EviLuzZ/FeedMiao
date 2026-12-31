@@ -19,7 +19,7 @@ test('main destinations share a single stable icon and heading baseline', async 
       assert.ok(source.includes('<MainSectionHeader title="'+title+'"'));
       const html=renderToStaticMarkup(React.createElement(MainSectionHeader,{title,actions:React.createElement('button',null,'Azione')}));
       assert.match(html,/data-main-section-header/);
-      if(title==='Oggi')assert.match(html,/<svg width="44" height="44"/);else {assert.match(html,/fm-miaoicon w-11 h-11/);assert.match(html,/<img width="44" height="44" src="\/miaoicons\//);}
+      if(title==='Oggi'){assert.match(html,/<img src="\/brand\/logo-light\.webp" width="44" height="44"/);assert.match(html,/\/brand\/logo-dark\.webp/);}else {assert.match(html,/fm-miaoicon w-11 h-11/);assert.match(html,/<img width="44" height="44" src="\/miaoicons\//);}
       const classes=html.match(/<h1 class="([^"]+)"/)[1];
       baseline??=classes;assert.equal(classes,baseline);
       // Do not reintroduce a clipping single-line box: descenders need vertical room.

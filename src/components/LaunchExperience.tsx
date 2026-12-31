@@ -23,10 +23,10 @@ function Modal({title,onClose,children}:{title:string;onClose:()=>void;children:
 const primary='w-full min-h-12 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold text-sm flex items-center justify-center gap-2';
 export function ChangelogDialog({onClose}:{onClose:()=>void}){
   const entries=[
-    {Icon:CloudSun,title:'Lettura più affidabile',detail:'Link anche nelle liste e immagini conservate se la copertina non si carica.'},
-    {Icon:Palette,title:'Tag sincronizzati',detail:'Tag Feed sincronizzati con l’account tramite le preferenze cloud.'},
-    {Icon:Sparkles,title:'Ricerca coerente',detail:'Stesse regole per parole chiave e notifiche.'},
-    {Icon:Rss,title:'Pulizia tecnica',detail:'Rimossi residui delle vecchie schermate e codice obsoleto.'},
+    {Icon:Sparkles,title:'Nuovo logo FeedMiao',detail:'Nuova icona e schermata di avvio, in tema chiaro e scuro.'},
+    {Icon:CloudSun,title:'MiaoMeteo',detail:'Icone meteo trasparenti e nuovo logo in Oggi quando la località non è configurata.'},
+    {Icon:Palette,title:'Opzioni più semplici',detail:'Gestione automatica delle immagini e dei consumi, senza profili manuali.'},
+    {Icon:Rss,title:'Tag, notifiche e archiviazione',detail:'Controlli in background in Tag e notifiche; memoria e cache in Archiviazione.'},
   ];
   return <Modal title={'Novità di FeedMiao '+APP_VERSION} onClose={onClose}><div className="space-y-3">{entries.map(({Icon,title,detail})=><div key={title} className="flex gap-3 items-start"><span className="w-10 h-10 rounded-xl bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-amethyst flex items-center justify-center shrink-0"><Icon className="w-5 h-5"/></span><div><h3 className="font-semibold text-sm">{title}</h3><p className="text-sm text-pal-muted dark:text-pal-lilac">{detail}</p></div></div>)}</div><button type="button" className={primary} onClick={onClose}>Fantastico, iniziamo <ArrowRight className="w-4 h-4"/></button></Modal>;
 }

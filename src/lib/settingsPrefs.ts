@@ -9,11 +9,9 @@ export type SettingsSubViewId =
   | 'appearance'
   | 'reading'
   | 'gestures'
-  | 'deviceMenu'
   | 'feedPreferences'
   | 'sources'
   | 'notifications'
-  | 'performance'
   | 'widget'
   | 'weather'
   | 'dataPrivacy'
@@ -146,7 +144,6 @@ export function useAmoledEnabled(): boolean {
 
 export type AccountSubSection = 'menu' | 'profile' | 'devices' | 'delete';
 export type NotificationSubSection = 'menu' | 'tags' | 'digest' | 'quietHours';
-export type PerformanceSubSection = 'menu' | 'updates';
 
 export interface SettingsSearchEntry {
   id: string;
@@ -156,7 +153,6 @@ export interface SettingsSearchEntry {
   target: SettingsSubViewId;
   accountSection?: AccountSubSection;
   notificationSection?: NotificationSubSection;
-  performanceSection?: PerformanceSubSection;
   anchorId?: string;
   sourceTab?: 'rss' | 'telegram' | 'youtube' | 'amazon';
   keywords: readonly string[];
@@ -399,22 +395,13 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     keywords: ['aggiornamento automatico', 'frequenza', 'notizie', 'feed', 'manuale'],
   },
   {
-    id: 'performance-updates',
+    id: 'notification-background',
     title: 'Attività in background e app chiusa',
-    categoryLabel: 'Prestazioni e spazio',
+    categoryLabel: 'Tag e notifiche',
     description: 'Controllo in background, solo sotto Wi-Fi e prezzi Amazon',
-    target: 'performance',
-    performanceSection: 'updates',
+    target: 'notifications',
+    anchorId: 'notification-background',
     keywords: ['frequenza', 'app chiusa', 'background', 'wifi', 'wi-fi', 'amazon', 'prezzi', 'smartwatch'],
-  },
-  {
-    id: 'performance-battery',
-    title: 'Profili batteria e immagini su rete',
-    categoryLabel: 'Prestazioni e spazio',
-    description: 'Risparmio, Bilanciato, Reattivo, immagini su rete e diagnostica Android',
-    target: 'performance',
-    performanceSection: 'menu',
-    keywords: ['batteria', 'prestazioni', 'risparmio', 'bilanciato', 'reattivo', 'immagini', 'android', 'diagnostica'],
   },
   {
     id: 'reading-stats',
@@ -466,7 +453,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'data-cache',
     title: 'Cache temporanea e pulizia cache',
-    categoryLabel: 'Prestazioni e spazio',
+    categoryLabel: 'Archiviazione',
     description: 'Spazio occupato dalla cache e pulizia sicura senza toccare preferiti o offline',
     target: 'dataPrivacy',
     keywords: ['cache', 'pulisci', 'pulizia', 'temporanea', 'spazio', 'memoria', 'archiviazione'],
@@ -474,7 +461,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'data-offline',
     title: 'Articoli offline e svuota archivio',
-    categoryLabel: 'Prestazioni e spazio',
+    categoryLabel: 'Archiviazione',
     description: 'Numero di articoli memorizzati offline e svuotamento archivio',
     target: 'dataPrivacy',
     keywords: ['offline', 'articoli', 'archivio', 'svuota', 'memoria', 'archiviazione'],

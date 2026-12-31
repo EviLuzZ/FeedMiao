@@ -20,7 +20,7 @@ test('feed density exposes all 3 editorial density options and safe SSR defaults
 
 test('settings search covers all current categories and submenu items with accent-insensitive queries', () => {
   const categories = new Set(SETTINGS_SEARCH_CATALOG.map((item) => item.categoryLabel));
-  assert.deepEqual([...categories].sort(),['Aspetto e lettura','Preferenze feed','Tag e notifiche','Widget','Fonti','Account e sincronizzazione','Prestazioni e spazio','Oggi','Preferenze','Informazioni e privacy','Aggiornamento app','Supporto'].sort());
+  assert.deepEqual([...categories].sort(),['Aspetto e lettura','Preferenze feed','Tag e notifiche','Widget','Fonti','Account e sincronizzazione','Archiviazione','Oggi','Preferenze','Informazioni e privacy','Aggiornamento app','Supporto'].sort());
   assert.equal(searchSettingsCatalog('diagnostica')[0].target,'diagnostics');
   assert.ok(searchSettingsCatalog('meteo').some(h=>h.target==='weather'));
   assert.equal(searchSettingsCatalog('diagnostica')[0].categoryLabel,'Supporto');
@@ -62,12 +62,12 @@ test('settings search covers all current categories and submenu items with accen
 
   const wifiHits = searchSettingsCatalog('wi-fi');
   assert.ok(
-    wifiHits.some((h) => h.target === 'performance' && h.performanceSection === 'updates')
+    wifiHits.some((h) => h.target === 'notifications' && h.anchorId === 'notification-background')
   );
 
   const bgHits = searchSettingsCatalog('app chiusa');
   assert.ok(
-    bgHits.some((h) => h.target === 'performance' && h.performanceSection === 'updates')
+    bgHits.some((h) => h.target === 'notifications' && h.anchorId === 'notification-background')
   );
 
   const tagsHits = searchSettingsCatalog('argomenti seguiti');

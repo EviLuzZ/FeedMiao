@@ -609,8 +609,8 @@ let livePolicy:ImagePolicy|null=null;
 const policySubscribers=new Set<()=>void>();
 let stopPolicyListeners:(()=>void)|null=null;
 function readImagePolicy():ImagePolicy {
-  const mode=loadPerformancePrefs().imageLoadingMode;
   const network=readPowerDiagnostics().network;
+  const mode:ImageLoadingMode=network.saveData ? 'on-demand' : 'always';
   return {mode,network,autoLoad:shouldAutoLoadImages(mode,network)};
 }
 function getPolicy():ImagePolicy {

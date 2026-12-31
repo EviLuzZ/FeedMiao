@@ -81,7 +81,9 @@ test('Oggi renders chosen grid order and only enabled modules, five highlights a
     assert.deepEqual(ids,['highlights','unread','digest','sources']);
     assert.equal((markup.match(/<article /g)||[]).length,5);
     assert.match(markup,/data-module="unread" class="min-w-0 col-span-1"/);
-    assert.ok(!markup.includes('<img'));
+    assert.match(markup,/\/brand\/logo-light\.webp/);
+    assert.match(markup,/\/brand\/logo-dark\.webp/);
+    for (const img of markup.match(/<img[^>]*>/g) ?? []) assert.match(img,/\/brand\/logo-(light|dark)\.webp/);
     assert.equal((markup.match(/Statistiche di lettura/g)||[]).length,1);
     prefs=sanitizeDashboardPrefs({visibleSections:Object.fromEntries(DEFAULT_DASHBOARD_ORDER.map(id=>[id,true])),sizes:{youtube:'half',telegram:'compact',saved:'compact'}});
     const all=renderToStaticMarkup(React.createElement(TodayView,{...common,dashboardPrefs:prefs}));

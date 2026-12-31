@@ -7,9 +7,7 @@ import {
   Activity,
   ArrowLeft,
   RefreshCw,
-  BatteryCharging,
   Bug,
-  Gauge,
   CheckCircle2,
   Bell,
   Check,
@@ -69,7 +67,6 @@ import { CloudSyncView } from './CloudSyncView';
 import { AppIcon } from './FeedMiaoLogo';
 import { MainSectionHeader } from './MainSectionHeader';
 import { NotificationsView } from './NotificationsView';
-import { PerformanceBatteryView } from './PerformanceBatteryView';
 import { DiagnosticsView } from './DiagnosticsView';
 import { SettingsBackupSection } from './SettingsBackupSection';
 import { SettingsPrivacySection } from './SettingsPrivacySection';
@@ -716,19 +713,6 @@ export function SettingsView({
     );
   }
 
-  if (subView === 'deviceMenu') {
-    const rows = [
-      { icon: <BatteryCharging className="w-5 h-5"/>, title: 'Prestazioni e batteria', subtitle: 'Attività, rete e autonomia', target: 'performance' as const },
-      { icon: <Database className="w-5 h-5"/>, title: 'Archiviazione e cache', subtitle: 'Spazio, archivio e pulizia', target: 'dataPrivacy' as const },
-    ];
-    return <section className="max-w-2xl mx-auto space-y-3 pb-6" data-settings-submenu={subView}>
-      <MinimalSubHeader title="Prestazioni e spazio" onBack={handleBackFromChild}/>
-      <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-        {rows.map(row => <SettingsMenuRow key={row.target} icon={row.icon} title={row.title} subtitle={row.subtitle} onClick={() => navigateTo(row.target, subView)}/>)}
-      </div>
-    </section>;
-  }
-
   if (subView === 'feedPreferences') {
     return <FeedPreferencesView settings={notificationSettings} onUpdateSettings={onUpdateNotificationSettings}
       loading={loadingFeeds} lastUpdated={lastUpdated} onRefresh={onRefreshFeeds}
@@ -752,17 +736,6 @@ export function SettingsView({
         digestSettings={digestSettings}
         onUpdateDigestSettings={onUpdateDigestSettings}
         onSendDigestNow={onSendDigestNow}
-      />
-    );
-  }
-
-  if (subView === 'performance') {
-    return (
-      <PerformanceBatteryView
-        notificationSettings={notificationSettings}
-        onUpdateNotificationSettings={onUpdateNotificationSettings}
-        lastFeedSuccessAt={lastUpdated}
-        onBack={handleBackFromChild}
       />
     );
   }
@@ -973,7 +946,7 @@ export function SettingsView({
           <div className="space-y-1.5" data-settings-group="device">
             <h2 className="px-1 text-xs font-semibold text-pal-muted dark:text-pal-lilac/85">App e dispositivo</h2>
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-              <SettingsMenuRow icon={<Gauge className="w-5 h-5" strokeWidth={1.8}/>} title="Prestazioni e spazio" subtitle="Batteria, memoria e cache" onClick={() => navigateTo('deviceMenu')}/>
+              <SettingsMenuRow icon={<Database className="w-5 h-5" strokeWidth={1.8}/>} title="Archiviazione" subtitle="Memoria, archivio e cache" onClick={() => navigateTo('dataPrivacy')}/>
               {IS_MIGRATION_PREVIEW?<p className="p-3 text-xs text-pal-muted dark:text-pal-lilac">Copia di migrazione: gli aggiornamenti sono disattivati.</p>:<SettingsMenuRow icon={<RefreshCw className="w-5 h-5" strokeWidth={1.8}/>} title="Aggiornamenti" subtitle={'Versione '+installedVersion} rightText={hasUpdateAvailable?updateCheck?.release?.version:undefined} showDot={hasUpdateAvailable} onClick={() => navigateTo('updates')}/>}
             </div>
           </div>

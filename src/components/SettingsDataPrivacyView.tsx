@@ -88,7 +88,7 @@ export function SettingsDataPrivacyView({
           <ArrowLeft className="w-5 h-5" strokeWidth={2} />
         </button>
         <h1 className="font-editorial text-[24px] sm:text-[28px] font-semibold leading-tight tracking-tight text-pal-deep dark:text-pal-mist truncate">
-          Archiviazione e cache
+          Archiviazione
         </h1>
       </header>
 

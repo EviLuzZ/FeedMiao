@@ -29,22 +29,20 @@ test('one Android system splash, no launcher tile or second bitmap', () => {
   assert.match(manifest, /android:roundIcon="@mipmap\/ic_launcher_round"/);
 });
 
-test('light and dark splash use the same current cat geometry as the launcher', () => {
-  for (const [dir, theme, color, background] of [
-    ['drawable', 'light', '#271E36', '#F6F5F9'],
-    ['drawable-night', 'dark', '#F6F5F9', '#120D18'],
-  ]) {
-    const vector = read(res + dir + '/feedmiao_splash_mark.xml');
-    const launcher = read(res + dir + '/feedmiao_launcher_mark.xml');
-    assert.match(vector, /android:width="288dp".*android:height="288dp"/);
-    assert.match(vector, /android:viewportWidth="108".*android:viewportHeight="108"/);
-    const geometry = (xml) => xml.match(/<group[\s\S]*?<\/group>/)?.[0];
-    assert.ok(geometry(launcher));
-    assert.equal(geometry(vector), geometry(launcher));
-    assert.equal([...vector.matchAll(/fillColor="#00000000"/g)].length, 2);
-    assert.equal([...vector.matchAll(new RegExp('fillColor="' + color + '"', 'g'))].length, 2);
-    assert.match(read(res + (theme === 'dark' ? 'values-night' : 'values') + '/splash.xml'),
-      new RegExp('name="splash_background">' + background));
+test('light and dark splash and launcher use same approved cat with transparent adaptive padding', () => {
+  for (const [dir, background] of [['drawable','#F6F5F9'],['drawable-night','#120D18']]) {
+    for(const [name,size] of [['launcher',432],['splash',1152]]) {
+      const xml = read(res + dir + '/feedmiao_' + name + '_mark.xml');
+      assert.match(xml,new RegExp('@drawable/feedmiao_'+name+'_art'));
+      const {size:width,pixels}=pngPixels(readFileSync(new URL('../'+res+dir+'-xxxhdpi/feedmiao_'+name+'_art.png',import.meta.url)));
+      assert.equal(width,size); assert.equal(pixels[3],0);
+      let minX=size,maxX=0,minY=size,maxY=0;
+      for(let i=3;i<pixels.length;i+=4) if(pixels[i]>127){const x=(i-3)/4%size,y=Math.floor((i-3)/4/size); minX=Math.min(minX,x); maxX=Math.max(maxX,x); minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+      assert.ok(maxX-minX>size*.40 && maxX-minX<size*.55);
+      assert.ok(Math.abs((minX+maxX)/2-size/2)<size*.02);
+      assert.ok(Math.abs((minY+maxY)/2-size/2)<size*.02);
+    }
+    assert.match(read(res+(dir==='drawable-night'?'values-night':'values')+'/splash.xml'),new RegExp('name="splash_background">'+background));
   }
 });
 

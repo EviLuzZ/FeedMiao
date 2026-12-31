@@ -19,7 +19,14 @@ export function canonicalFeedEndpoint(raw:string):string{
   return Object.prototype.hasOwnProperty.call(UPDATED_FEEDS,clean)?UPDATED_FEEDS[clean]:clean;
 }
 export function feedEndpointKey(raw: string): string {
-  return canonicalFeedEndpoint(raw).toLowerCase();
+  const endpoint = canonicalFeedEndpoint(raw);
+  try {
+    const url = new URL(endpoint);
+    // URL normalizes protocol/hostname and default ports, but preserves case in
+    // the path and query (including case-sensitive YouTube channel IDs).
+    if (url.protocol === 'http:' || url.protocol === 'https:') return url.href;
+  } catch { /* Keep malformed legacy values distinct rather than folding them. */ }
+  return endpoint;
 }
 
 /** Preserve IDs, categories, favourites and all other source metadata. */

@@ -1,4 +1,4 @@
-import {matchArticleAgainstTags} from './notifications';
+import {matchArticleAgainstTags} from './notifications.ts';
 import type { AmazonProduct } from './amazon';
 import type { Article, FeedFetchStatus, FeedSource } from '../types/feed';
 

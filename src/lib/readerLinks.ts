@@ -1,4 +1,4 @@
-import {isSafeHttpUrl,type ArticleLink} from '../types/feed';
+import {isSafeHttpUrl,type ArticleLink} from '../types/feed.ts';
 export type TextSegment={text:string;href?:string};
 /** Normalize whitespace while retaining each anchor's exact offsets. */
 export function normalizeLinkedText(segments:readonly TextSegment[],limit=2000):{text:string;links:ArticleLink[]}{

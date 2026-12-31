@@ -1,3 +1,6 @@
+import {normalizeLinkedText,type TextSegment} from './src/lib/readerLinks.ts';
+import type {AnyNode} from 'domhandler';
+import type {ArticleLink} from './src/types/feed.ts';
 import {tryFeedSlash,InvalidRssEndpoint,canonicalFeedEndpoint} from './src/lib/feedUrl.ts';
 import { RequestBackoff, RequestFailure, BackoffError, annotateRetry, retryAtForError } from './src/lib/requestBackoff.ts';
 import { ResourceCache, SharedRequests } from './src/lib/resourceBudget.ts';
@@ -190,7 +193,8 @@ interface FeedCacheEntry {
 interface ServerArticleBlock {
   type: 'heading' | 'paragraph' | 'quote' | 'list' | 'image';
   text?: string;
-  links?: {text:string;href:string}[];
+  links?: ArticleLink[];
+  itemLinks?:ArticleLink[][];
   items?: string[];
   src?: string;
   alt?: string;
@@ -1436,10 +1440,20 @@ export function extractFullArticleFromHtml(html: string, finalUrl: string): Serv
   const blocks: ServerArticleBlock[] = [];
   const seenTexts = new Set<string>();
   const seenImages = new Set<string>();
-  if (leadImageUrl) seenImages.add(leadImageUrl);
+
 
   const normalizedTitle = metaTitle.replace(/\s+/g, ' ').trim().toLowerCase();
 
+  const linkedText=(node:AnyNode,limit:number)=>{
+    const segments:TextSegment[]=[];
+    const visit=(n:AnyNode,href?:string)=>{
+      if(n.type==='text'){segments.push({text:n.data,href});return;}
+      if('name' in n&&(n.name==='script'||n.name==='style'))return;
+      const next='name' in n&&n.name==='a'&&'attribs' in n?sanitizeHttpUrl(n.attribs.href,finalUrl)||undefined:href;
+      if('children' in n)for(const child of n.children)visit(child,next);
+    };
+    visit(node);return normalizeLinkedText(segments,limit);
+  };
   const walk = (container: HtmlSelection<Element>) => {
     container.children().each((_, child) => {
       if (blocks.length >= 160) return;
@@ -1463,7 +1477,7 @@ export function extractFullArticleFromHtml(html: string, finalUrl: string): Serv
           !seenTexts.has(text)
         ) {
           seenTexts.add(text);
-          blocks.push({ type: 'heading', text });
+          blocks.push({ type: 'heading', ...linkedText(child,240) });
         }
         return;
       }
@@ -1472,27 +1486,19 @@ export function extractFullArticleFromHtml(html: string, finalUrl: string): Serv
         const text = el.text().replace(/\s+/g, ' ').trim();
         if (text.length >= 20 && !seenTexts.has(text)) {
           seenTexts.add(text);
-          blocks.push({ type: 'quote', text: text.slice(0, 1200) });
+          blocks.push({ type: 'quote', ...linkedText(child,1200) });
         }
         return;
       }
 
       if (tag === 'ul' || tag === 'ol') {
-        const items: string[] = [];
-        el.children('li').each((__, li) => {
-          const liNode = $(li);
-          const text = liNode.text().replace(/\s+/g, ' ').trim();
-          const linkText = liNode
-            .find('a')
-            .toArray()
-            .reduce((acc, a) => acc + $(a).text().trim().length, 0);
-          if (text.length >= 18 && linkText / Math.max(1, text.length) < 0.75) {
-            items.push(text.slice(0, 600));
-          }
+        const items:string[]=[];const itemLinks:ArticleLink[][]=[];
+        el.children('li').each((__,li)=>{
+          if(items.length>=20)return;
+          const item=linkedText(li,600);
+          if(item.text.length>=18||item.links.length){items.push(item.text);itemLinks.push(item.links);}
         });
-        if (items.length >= 2 && items.length <= 20) {
-          blocks.push({ type: 'list', items });
-        }
+        if(items.length)blocks.push({type:'list',items,itemLinks});
         return;
       }
 
@@ -1530,7 +1536,7 @@ export function extractFullArticleFromHtml(html: string, finalUrl: string): Serv
         return;
       }
 
-      if (tag === 'p') {
+      if (tag === 'p' || tag === 'a') {
         // Check if paragraph wraps a standalone image
         const nestedImg = el.find('img').first();
         const text = el.text().replace(/\s+/g, ' ').trim();
@@ -1552,17 +1558,9 @@ export function extractFullArticleFromHtml(html: string, finalUrl: string): Serv
           return;
         }
 
-        if (text.length < 12 || BOILERPLATE_TEXT_PATTERN.test(text)) return;
-        const linkLen = el
-          .find('a')
-          .toArray()
-          .reduce((acc, a) => acc + $(a).text().trim().length, 0);
-        if (text.length < 130 && linkLen / text.length > 0.85) return;
-
-        if (!seenTexts.has(text)) {
-          seenTexts.add(text);
-          blocks.push({ type: 'paragraph', text: text.slice(0, 2000), links: el.find('a').toArray().map(a=>({text:$(a).text().replace(/\s+/g,' ').trim(),href:sanitizeHttpUrl($(a).attr('href'),finalUrl)})).filter(a=>a.text&&a.href).slice(0,30) });
-        }
+        const linked=linkedText(child,2000);
+        if((!linked.links.length&&text.length<12)||BOILERPLATE_TEXT_PATTERN.test(text)||!linked.text)return;
+        if(!seenTexts.has(text)){seenTexts.add(text);blocks.push({type:'paragraph',...linked});}
         return;
       }
 
@@ -1581,7 +1579,7 @@ export function extractFullArticleFromHtml(html: string, finalUrl: string): Serv
   }, 0);
 
   // Fallback to JSON-LD articleBody if DOM extraction yielded very little prose
-  if (jsonLd.articleBody && jsonLd.articleBody.length > Math.max(240, extractedCharCount * 1.4)) {
+  if (jsonLd.articleBody && !blocks.some(b=>b.type==='image'||b.links?.length||b.itemLinks?.some(l=>l.length)) && jsonLd.articleBody.length > Math.max(240, extractedCharCount * 1.4)) {
     const ldParagraphs = jsonLd.articleBody
       .split(/\n{2,}|\r\n\r\n/)
       .map((chunk) => chunk.replace(/\s+/g, ' ').trim())

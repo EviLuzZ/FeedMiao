@@ -20,6 +20,6 @@ test('only one reader action bar and safe original links',()=>{
  const s=readFileSync(new URL('../src/components/ReaderDrawer.tsx',import.meta.url),'utf8');
  assert.doesNotMatch(s,/data-reader-footer-actions|<span>Apri articolo<\/span>/);
  assert.match(s,/data-reader-toolbar/);
- assert.match(s,/isSafeHttpUrl\(link.href\)/);
+ assert.match(s,/validatedArticleLinks\(text,links\)/);
  assert.match(s,/rel="noopener noreferrer"/);
 });

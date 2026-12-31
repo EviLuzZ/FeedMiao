@@ -27,12 +27,12 @@ export interface Article {
   readMinutes: number;
 }
 
-export type ArticleLink = {text:string;href:string};
+export type ArticleLink = {text:string;href:string;start?:number;end?:number};
 export type ArticleBlock =
   | { type: 'heading'; text: string; links?:ArticleLink[] }
   | { type: 'paragraph'; text: string; links?:ArticleLink[] }
   | { type: 'quote'; text: string; links?:ArticleLink[] }
-  | { type: 'list'; items: string[] }
+  | { type: 'list'; items: string[]; itemLinks?:ArticleLink[][] }
   | { type: 'image'; src: string; alt: string; caption?: string };
 
 export interface FullArticleContent {

@@ -9,7 +9,6 @@ export type SettingsSubViewId =
   | 'appearance'
   | 'reading'
   | 'gestures'
-  | 'newsMenu'
   | 'deviceMenu'
   | 'feedPreferences'
   | 'sources'
@@ -230,7 +229,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'reading-duplicates',
     title: 'Organizzazione feed e notizie duplicate',
-    categoryLabel: 'Feed e notifiche',
+    categoryLabel: 'Preferenze feed',
     description: 'Raggruppa la stessa notizia pubblicata da più fonti',
     target: 'feedPreferences',
     keywords: ['organizzazione feed', 'duplicati', 'raggruppa', 'simili', 'confronto', 'fonti', 'feed'],
@@ -239,7 +238,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     id: 'reading-muted',
     anchorId: 'feed-filters',
     title: 'Parole da escludere',
-    categoryLabel: 'Feed e notifiche',
+    categoryLabel: 'Preferenze feed',
     description: 'Filtra articoli contenenti parole indesiderate in titoli e anteprime',
     target: 'feedPreferences',
     keywords: ['escludi', 'escludere', 'nascondi', 'parole', 'filtri di esclusione', 'filtro', 'silenziate', 'spoiler', 'muted'],
@@ -307,7 +306,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'notifications-system',
     title: 'Notifiche di sistema',
-    categoryLabel: 'Feed e notifiche',
+    categoryLabel: 'Tag e notifiche',
     description: 'Stato dei permessi di notifica del dispositivo e avvisi in-app',
     target: 'notifications',
     notificationSection: 'menu',
@@ -316,7 +315,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'notifications-tags',
     title: 'Argomenti seguiti e notifiche per tag',
-    categoryLabel: 'Feed e notifiche',
+    categoryLabel: 'Tag e notifiche',
     description: 'Gestisci le parole chiave seguite per ricevere avvisi mirati',
     target: 'notifications',
     notificationSection: 'tags',
@@ -325,7 +324,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'notifications-digest',
     title: 'Digest giornaliero',
-    categoryLabel: 'Feed e notifiche',
+    categoryLabel: 'Tag e notifiche',
     description: 'Configura orario, numero di notizie e anteprima del riepilogo quotidiano',
     target: 'notifications',
     notificationSection: 'digest',
@@ -334,7 +333,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
   {
     id: 'notifications-quiet-hours',
     title: 'Orari di silenzio',
-    categoryLabel: 'Feed e notifiche',
+    categoryLabel: 'Tag e notifiche',
     description: 'Sospendi le notifiche di sistema nelle fasce orarie scelte',
     target: 'notifications',
     notificationSection: 'quietHours',
@@ -394,7 +393,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     id: 'feed-refresh',
     anchorId: 'feed-refresh',
     title: 'Aggiornamento automatico delle notizie',
-    categoryLabel: 'Feed e notifiche',
+    categoryLabel: 'Preferenze feed',
     description: 'Frequenza ad app aperta e aggiornamento manuale',
     target: 'feedPreferences',
     keywords: ['aggiornamento automatico', 'frequenza', 'notizie', 'feed', 'manuale'],

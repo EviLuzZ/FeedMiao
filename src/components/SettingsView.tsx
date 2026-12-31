@@ -716,17 +716,13 @@ export function SettingsView({
     );
   }
 
-  if (subView === 'newsMenu' || subView === 'deviceMenu') {
-    const news = subView === 'newsMenu';
-    const rows = news ? [
-      { icon: <Rss className="w-5 h-5"/>, title: 'Preferenze feed', subtitle: 'Contenuti, frequenza e filtri', target: 'feedPreferences' as const },
-      { icon: <Bell className="w-5 h-5"/>, title: 'Tag e notifiche', subtitle: 'Avvisi, parole chiave e digest', target: 'notifications' as const },
-    ] : [
+  if (subView === 'deviceMenu') {
+    const rows = [
       { icon: <BatteryCharging className="w-5 h-5"/>, title: 'Prestazioni e batteria', subtitle: 'Attività, rete e autonomia', target: 'performance' as const },
       { icon: <Database className="w-5 h-5"/>, title: 'Archiviazione e cache', subtitle: 'Spazio, archivio e pulizia', target: 'dataPrivacy' as const },
     ];
     return <section className="max-w-2xl mx-auto space-y-3 pb-6" data-settings-submenu={subView}>
-      <MinimalSubHeader title={news ? 'Feed e notifiche' : 'Prestazioni e spazio'} onBack={handleBackFromChild}/>
+      <MinimalSubHeader title="Prestazioni e spazio" onBack={handleBackFromChild}/>
       <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
         {rows.map(row => <SettingsMenuRow key={row.target} icon={row.icon} title={row.title} subtitle={row.subtitle} onClick={() => navigateTo(row.target, subView)}/>)}
       </div>

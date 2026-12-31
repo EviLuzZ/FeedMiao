@@ -886,7 +886,7 @@ export function NotificationsView({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <span className="text-[13px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac/80">
-                {settings.tags.length}
+                {settings.tags.length+(settings.feedTags?.length??0)+(settings.telegramGlobalTags?.length??0)}
               </span>
               <ChevronRight className="w-4 h-4 text-pal-subtle dark:text-pal-lilac/65" />
             </div>

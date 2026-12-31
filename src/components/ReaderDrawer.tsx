@@ -1,3 +1,4 @@
+import {validatedArticleLinks} from '../lib/readerLinks';
 import {duplicatedReaderImageIndexes,loadedImageFingerprint,nearlyIdenticalImages} from '../lib/readerImages';
 import {readReaderPosition,saveReaderPosition} from '../lib/readerPosition';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -92,11 +93,9 @@ const FULL_DATE_FORMATTER = new Intl.DateTimeFormat('it-IT', {
 
 function LinkedText({text,links=[]}:{text:string;links?:ArticleLink[]}){
   let cursor=0;const parts=[];
-  for(const link of links){
-    if(!link.text||!isSafeHttpUrl(link.href))continue;
-    const index=text.indexOf(link.text,cursor);if(index<0)continue;
-    parts.push(text.slice(cursor,index),<a key={index} href={link.href} target="_blank" rel="noopener noreferrer" onClick={e=>e.stopPropagation()} className="underline underline-offset-2 text-pal-royal dark:text-pal-amethyst">{link.text}</a>);
-    cursor=index+link.text.length;
+  for(const link of validatedArticleLinks(text,links)){
+    const index=link.start!;parts.push(text.slice(cursor,index),<a key={index} href={link.href} target="_blank" rel="noopener noreferrer" onClick={e=>e.stopPropagation()} className="underline underline-offset-2 text-pal-royal dark:text-pal-amethyst">{link.text}</a>);
+    cursor=link.end!;
   }
   parts.push(text.slice(cursor));return <>{parts}</>;
 }
@@ -173,18 +172,20 @@ export function ReaderDrawer({
   const restoredKey = useRef<string|null>(null);
   const [focusMode,setFocusMode]=useState(false);
   const [moreOpen,setMoreOpen]=useState(false);
-  const fingerprints=useRef(new Map<string,Uint8ClampedArray>());
-  const [visualDuplicates,setVisualDuplicates]=useState<Set<string>>(new Set());
-  useEffect(()=>{fingerprints.current.clear();setVisualDuplicates(new Set());},[article?.articleKey]);
-  const checkLoadedImage=(src:string,image:HTMLImageElement,hero=false)=>{
+  const fingerprints=useRef(new Map<number,{src:string;signature:Uint8ClampedArray}>());
+  const [visualDuplicates,setVisualDuplicates]=useState<Set<number>>(new Set());
+  const [loadedHero,setLoadedHero]=useState('');
+  useEffect(()=>{fingerprints.current.clear();setVisualDuplicates(new Set());setLoadedHero('');},[article?.articleKey]);
+  const checkLoadedImage=(idx:number,src:string,image:HTMLImageElement)=>{
+    if(idx===-1)setLoadedHero(src);
     const signature=loadedImageFingerprint(image);if(!signature)return;
-    const next=new Set<string>();
-    for(const [key,previous] of fingerprints.current){
-      if(key===src)continue;
-      if(nearlyIdenticalImages(signature,previous)){if(hero)next.add(key);else next.add(src);}
+    fingerprints.current.set(idx,{src,signature});
+    const ordered=[...fingerprints.current.entries()].sort((a,b)=>a[0]-b[0]);const duplicates=new Set<number>();
+    for(let i=1;i<ordered.length;i++)for(let j=0;j<i;j++){
+      if(duplicates.has(ordered[j][0]))continue;
+      if(nearlyIdenticalImages(ordered[i][1].signature,ordered[j][1].signature)){duplicates.add(ordered[i][0]);break;}
     }
-    fingerprints.current.set(src,signature);
-    if(next.size)setVisualDuplicates(old=>new Set([...old,...next]));
+    setVisualDuplicates(duplicates);
   };
 
   const [fullContent, setFullContent] = useState<FullArticleContent | null>(null);
@@ -524,7 +525,7 @@ export function ReaderDrawer({
 
   const displayAuthor = article.author || fullContent?.author || '';
   const displayHeroImage = article.imageUrl || fullContent?.leadImageUrl || '';
-  const duplicateImageIndexes = duplicatedReaderImageIndexes(renderedBlocks, displayHeroImage);
+  const duplicateImageIndexes = duplicatedReaderImageIndexes(renderedBlocks, loadedHero===displayHeroImage?displayHeroImage:'');
 
   const handleShare = async () => {
     if (!safeHref) return;
@@ -596,7 +597,7 @@ export function ReaderDrawer({
 
           <div className="mt-5 aspect-[16/9] w-full overflow-hidden rounded-2xl bg-pal-lilac/30 dark:bg-pal-deep">
             <ArticleImage
-              onPrimaryLoad={image=>checkLoadedImage(displayHeroImage,image,true)}
+              onPrimaryLoad={image=>checkLoadedImage(-1,displayHeroImage,image)}
               src={displayHeroImage}
               alt={article.title}
               category={article.category}
@@ -895,7 +896,7 @@ export function ReaderDrawer({
                       key={key}
                       className="pt-3 font-editorial text-lg sm:text-xl font-semibold leading-snug text-pal-deep dark:text-pal-mist"
                     >
-                      {block.text}
+                      <LinkedText text={block.text} links={block.links}/>
                     </h2>
                   );
                 }
@@ -905,7 +906,7 @@ export function ReaderDrawer({
                       key={key}
                       className="my-4 border-l-3 border-pal-royal dark:border-pal-amethyst pl-4 py-0.5 italic text-pal-deep/90 dark:text-pal-mist/90"
                     >
-                      {block.text}
+                      <LinkedText text={block.text} links={block.links}/>
                     </blockquote>
                   );
                 }
@@ -916,20 +917,20 @@ export function ReaderDrawer({
                       className="list-disc pl-5 space-y-2 marker:text-pal-royal dark:marker:text-pal-lilac"
                     >
                       {block.items.map((item, liIdx) => (
-                        <li key={`${key}_li_${liIdx}`}>{item}</li>
+                        <li key={`${key}_li_${liIdx}`}><LinkedText text={item} links={block.itemLinks?.[liIdx]}/></li>
                       ))}
                     </ul>
                   );
                 }
                 if (block.type === 'image') {
-                  if (duplicateImageIndexes.has(idx)||visualDuplicates.has(block.src)) return block.caption ? <p key={key} className="text-xs text-pal-muted dark:text-pal-lilac italic">{block.caption}</p> : null;
+                  if (duplicateImageIndexes.has(idx)||visualDuplicates.has(idx)) return block.caption ? <p key={key} className="text-xs text-pal-muted dark:text-pal-lilac italic">{block.caption}</p> : null;
                   return (
                     <InlineArticleImage
                       key={key}
                       src={block.src}
                       alt={block.alt || article.title}
                       caption={block.caption}
-                      onImageLoad={image=>checkLoadedImage(block.src,image)}
+                      onImageLoad={image=>checkLoadedImage(idx,block.src,image)}
                     />
                   );
                 }

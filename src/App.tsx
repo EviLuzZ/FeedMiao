@@ -441,6 +441,7 @@ export default function App() {
   const cloudPreferences = useMemo<CloudPreferencesPayload>(
     () => ({
       personalPalettes,
+      feedTags:notificationSettings.feedTags??[],
       dashboard:dashboardPrefs,
       weather:weatherAccountPrefs,
       feedView: {platform:unifiedPlatformFilter,category:selectedCategory,unreadOnly,order:feedOrder},
@@ -514,7 +515,7 @@ export default function App() {
         library.replaceDismissedSiteIds(prefs.dismissedSiteIds);
         // Battery-saver policy is device-local, not a cloud preference.
         const localNotifications=readNotificationSettings();
-        const nextNotifications={...prefs.notificationSettings,feedTags:localNotifications.feedTags,respectBatterySaver:localNotifications.respectBatterySaver!==false,telegramSilentTags:localNotifications.telegramSilentTags,quietHoursEnabled:localNotifications.quietHoursEnabled,quietHoursStart:localNotifications.quietHoursStart,quietHoursEnd:localNotifications.quietHoursEnd};
+        const nextNotifications={...prefs.notificationSettings,feedTags:prefs.feedTags??prefs.notificationSettings.feedTags??localNotifications.feedTags,respectBatterySaver:localNotifications.respectBatterySaver!==false,telegramSilentTags:localNotifications.telegramSilentTags,quietHoursEnabled:localNotifications.quietHoursEnabled,quietHoursStart:localNotifications.quietHoursStart,quietHoursEnd:localNotifications.quietHoursEnd};
         setNotificationSettings(nextNotifications);
         writeNotificationSettings(nextNotifications);
         readingStats.setTrackingEnabled(prefs.trackingEnabled);
@@ -3523,6 +3524,7 @@ export default function App() {
         )}
         {readerArticle && (
           <ReaderDrawer
+            key={readerArticle.articleKey}
             article={readerArticle}
             onClose={handleCloseReader}
             onReadingComplete={handleReadingComplete}

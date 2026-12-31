@@ -1,3 +1,4 @@
+import {normalizeSectionTags} from './notifications.ts';
 import {mergeReadingSync,normalizeReadingSync,packReadingSync,unpackReadingSync,type ReadingSyncState} from './readingStatsSync.ts';
 import {sanitizeDashboardPrefs,type DashboardPreferences} from './dashboardPrefs.ts';
 import {decodeWeatherAccountPrefs,type WeatherAccountPrefs} from './miaoWeather.ts';
@@ -13,6 +14,7 @@ export interface CloudPreferenceExtras {
   dashboard?: DashboardPreferences;
   weather?: WeatherAccountPrefs;
   reading?:ReadingSyncState;
+  feedTags?:string[];
 }
 export function encodeCloudPalettes(value: PersonalPaletteStore): string | undefined {
   const json=JSON.stringify(sanitizePaletteStore(value));
@@ -41,7 +43,7 @@ export function withLegacyPreferenceFallback<T extends CloudPreferenceExtras>(re
   const dashboard=remote.dashboard??local.dashboard;
   const weather=remote.weather??local.weather;
   const reading=mergeReadingSync(local.reading,remote.reading);
-  return {...remote,personalPalettes:remote.personalPalettes??local.personalPalettes,feedView:remote.feedView??local.feedView,...(dashboard?{dashboard}:{}),...(weather?{weather}:{}),...(reading?{reading}:{})};
+  return {...remote,...(remote.feedTags!==undefined||local.feedTags!==undefined?{feedTags:remote.feedTags??local.feedTags}:{}),personalPalettes:remote.personalPalettes??local.personalPalettes,feedView:remote.feedView??local.feedView,...(dashboard?{dashboard}:{}),...(weather?{weather}:{}),...(reading?{reading}:{})};
 }
 
 /**
@@ -51,11 +53,11 @@ export function withLegacyPreferenceFallback<T extends CloudPreferenceExtras>(re
  * snapshots lacking today never reset the local dashboard or weather choice.
  */
 export function encodeCloudPreferenceEnvelope(value:CloudPreferenceExtras):string|undefined{
-  if(!value.personalPalettes&&!value.dashboard&&!value.weather&&!value.reading)return undefined;
+  if(!value.personalPalettes&&!value.dashboard&&!value.weather&&!value.reading&&value.feedTags===undefined)return undefined;
   const palettes=sanitizePaletteStore(value.personalPalettes??{palettes:[],activeId:null});
   const today={schema:1,...(value.dashboard?{dashboard:sanitizeDashboardPrefs(value.dashboard)}:{}),
     ...(value.weather?{weather:decodeWeatherAccountPrefs(value.weather)}:{})};
-  const base={...palettes,...(value.dashboard||value.weather?{today}:{})};
+  const base={...palettes,...(value.dashboard||value.weather?{today}:{}),...(value.feedTags!==undefined?{feedTags:normalizeSectionTags(value.feedTags)}:{})};
   const reading=mergeReadingSync(undefined,normalizeReadingSync(value.reading));
   const encode=(count:number)=>JSON.stringify({...base,...(reading?{reading:packReadingSync({...reading,sessions:reading.sessions.slice(0,count)})}:{})});
   const fits=(json:string)=>new TextEncoder().encode(json).length<=MAX_CLOUD_PALETTE_JSON;
@@ -109,4 +111,9 @@ export function hasMigratedCloudPalettes(uid:string):boolean{
 }
 export function markCloudPalettesMigrated(uid:string):void{
   try{window.localStorage.setItem(migrationKey(uid),'1');}catch{/* local storage unavailable */}
+}
+
+export function decodeCloudFeedTags(value:unknown):string[]|undefined{
+  if(typeof value!=='string'||new TextEncoder().encode(value).length>MAX_CLOUD_PALETTE_JSON)return undefined;
+  try{const tags=JSON.parse(value)?.feedTags;return Array.isArray(tags)?normalizeSectionTags(tags):undefined;}catch{return undefined;}
 }

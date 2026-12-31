@@ -13,9 +13,18 @@ test('account menu renders local backup even without an authenticated user and a
     const {SettingsPrivacySection}=await server.ssrLoadModule('/src/components/SettingsPrivacySection.tsx');
     const nop=()=>{};
     const backupSection=React.createElement(SettingsBackupSection,{feeds:[],onExportBackup:nop,onImportBackupText:nop});
-    const account=renderToStaticMarkup(React.createElement(CloudSyncView,{onBack:nop,authReady:true,user:null,emailVerified:false,status:'idle',autoSyncEnabled:false,counts:{},backupSection}));
+    const account=renderToStaticMarkup(React.createElement(CloudSyncView,{onBack:nop,authReady:true,user:null,emailVerified:false,status:'idle',autoSyncEnabled:false,indicators:{},backupSection}));
     assert.match(account,/Account e sincronizzazione/);
     assert.match(account,/Non collegato/);
+    const indicators=renderToStaticMarkup(React.createElement(CloudSyncView,{
+      onBack:nop,initialSection:'profile',authReady:true,user:{uid:'test-account',email:'test@example.invalid',emailVerified:true,providerData:[],metadata:{}},emailVerified:true,status:'synced',autoSyncEnabled:true,lastSyncedAt:'2026-12-31T12:00:00Z',indicators:{feeds:'synced',saved:'pending',telegram:'syncing',amazon:'error',tags:'unverified'},questStatus:'Sincronizzato'
+    }));
+    assert.match(indicators,/Siti RSS[\s\S]*?aria-label="Sincronizzato"/);
+    assert.match(indicators,/Articoli salvati[\s\S]*?aria-label="Modifiche in attesa di sincronizzazione"/);
+    assert.match(indicators,/Canali Telegram[\s\S]*?aria-label="Sincronizzazione in corso"/);
+    assert.match(indicators,/Prodotti Amazon[\s\S]*?aria-label="Sincronizzazione non verificata: errore"/);
+    assert.match(indicators,/Tag seguiti[\s\S]*?aria-label="Non ancora verificato"/);
+
     assert.match(account,/id="account-backup"/);
     assert.match(account,/Backup JSON/);
     assert.match(account,/Esporta OPML/);

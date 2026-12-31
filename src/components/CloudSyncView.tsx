@@ -1,3 +1,5 @@
+import {CloudIndicatorIcon} from './CloudIndicatorIcon';
+import type {CloudCollectionIndicators} from '../lib/cloudSyncIndicators';
 import {MiaoAvatar,MiaoAvatarPicker} from './MiaoAvatar';
 import { canUseGoogleSignIn } from '../lib/googleSignIn';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
@@ -48,13 +50,7 @@ interface CloudSyncViewProps {
   onSignOut: () => void;
   onSyncNow: () => void;
   onDeleteAccount: (options?: { password?: string }) => Promise<boolean>;
-  counts: {
-    feeds: number;
-    saved: number;
-    telegram: number;
-    amazon: number;
-    tags: number;
-  };
+  indicators: CloudCollectionIndicators;
 }
 
 function AccountHeader({
@@ -211,7 +207,7 @@ export function CloudSyncView({
   onSignOut,
   onSyncNow,
   onDeleteAccount,
-  counts,
+  indicators,
 }: CloudSyncViewProps) {
   const [section, setSection] = useState<AccountSubSection>(initialSection);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -673,15 +669,15 @@ export function CloudSyncView({
 
                 <div className="space-y-1.5">
                   <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-                    Elementi sincronizzati
+                    Stato degli elementi
                   </h2>
                   <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
                     {[
-                      { label: 'Siti RSS', value: counts.feeds },
-                      { label: 'Articoli salvati', value: counts.saved },
-                      { label: 'Canali Telegram', value: counts.telegram },
-                      { label: 'Prodotti Amazon', value: counts.amazon },
-                      { label: 'Tag seguiti', value: counts.tags },
+                      { label: 'Siti RSS', value: indicators?.feeds??'unverified' as const },
+                      { label: 'Articoli salvati', value: indicators?.saved??'unverified' as const },
+                      { label: 'Canali Telegram', value: indicators?.telegram??'unverified' as const },
+                      { label: 'Prodotti Amazon', value: indicators?.amazon??'unverified' as const },
+                      { label: 'Tag seguiti', value: indicators?.tags??'unverified' as const },
                     ].map((row) => (
                       <div
                         key={row.label}
@@ -690,9 +686,7 @@ export function CloudSyncView({
                         <span className="text-sm text-pal-deep dark:text-pal-mist">
                           {row.label}
                         </span>
-                        <span className="text-sm font-mono tabular-nums font-medium text-pal-muted dark:text-pal-lilac/85">
-                          {row.value}
-                        </span>
+                        <CloudIndicatorIcon state={row.value}/>
                       </div>
                     ))}
                   </div>

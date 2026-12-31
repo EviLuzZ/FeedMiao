@@ -207,6 +207,7 @@ import {
   type AmazonProductStatus,
 } from './lib/amazon';
 import {
+  normalizedAlertUrl,
   dispatchSystemPriceDropNotification,
   dispatchSystemTagNotification,
   drainNativeBackgroundEvents,
@@ -649,6 +650,8 @@ export default function App() {
     }
 
     const seenSet = new Set(notifiedKeysRef.current);
+    const alreadyRead=new Set(loadReadArticleKeys());
+    const deliveredUrls=new Set(readNotificationHistory().filter(n=>n.kind!=='amazon_price').map(n=>normalizedAlertUrl(n.link)).filter(Boolean));
     const created: TagNotificationItem[] = [];
     const nowIso = new Date().toISOString();
 
@@ -661,6 +664,8 @@ export default function App() {
       seenSet.add(art.articleKey);
       notifiedKeysRef.current.push(art.articleKey);
 
+      const normalized=normalizedAlertUrl(art.link);
+      if(alreadyRead.has(art.articleKey)||(normalized&&deliveredUrls.has(normalized)))continue;
       const isTg = isTelegramFeedId(art.feedId);
       if (isTg && settings.telegramPushEnabled === false) continue;
 
@@ -671,6 +676,7 @@ export default function App() {
       const matchedTags = matchArticleAgainstTags(art, isTg?filterTelegramAlertTags(effectiveTags,settings.telegramSilentTags):effectiveTags);
       if (matchedTags.length === 0) continue;
 
+      if(normalized)deliveredUrls.add(normalized);
       created.push({
         id: `notif_${art.articleKey}_${Date.now().toString(36)}`,
         articleKey: art.articleKey,
@@ -1382,7 +1388,13 @@ export default function App() {
       if (drained.notifications.length > 0) {
         setNotificationHistory((prev) => {
           const existingIds = new Set(prev.map((n) => n.id));
-          const fresh = drained.notifications.filter((n) => !existingIds.has(n.id));
+          const urls=new Set(prev.filter(n=>n.kind!=='amazon_price').map(n=>normalizedAlertUrl(n.link)).filter(Boolean));
+          const fresh = drained.notifications.filter(n=>{
+            if(existingIds.has(n.id))return false;existingIds.add(n.id);
+            if(n.kind==='amazon_price')return true;
+            const url=normalizedAlertUrl(n.link);if(url&&urls.has(url))return false;if(url)urls.add(url);
+            return true;
+          });
           if (fresh.length === 0) return prev;
           const next = [...fresh.reverse(), ...prev].slice(0, 40);
           writeNotificationHistory(next);
@@ -2177,9 +2189,9 @@ export default function App() {
       }
       if (action === 'open_article' && payload?.url) {
         const targetUrl = payload.url.trim();
-        const found = articlesRef.current.find(
-          (a) => a.link.trim() === targetUrl
-        );
+        const normalized=normalizedAlertUrl(targetUrl);
+        setNotificationHistory(prev=>{const next=prev.map(n=>n.kind!=='amazon_price'&&normalized&&normalizedAlertUrl(n.link)===normalized?{...n,read:true}:n);writeNotificationHistory(next);return next;});
+        const found = [...articlesRef.current,...Object.values(telegramPostsRef.current).flat()].find(a=>a.link.trim()===targetUrl||(normalized&&normalizedAlertUrl(a.link)===normalized));
         if (found) {
           handleOpenReader(found);
           return;
@@ -2469,11 +2481,11 @@ export default function App() {
         .flat()
         .find((a) => a.articleKey === item.articleKey);
     if (existing) {
-      setReaderArticle(existing);
+      handleOpenReader(existing);
       return;
     }
 
-    setReaderArticle({
+    handleOpenReader({
       id: item.articleKey,
       articleKey: item.articleKey,
       feedId: '',
@@ -2490,7 +2502,7 @@ export default function App() {
       imageUrl: '',
       readMinutes: 2,
     });
-  }, []);
+  }, [handleOpenReader,handleSelectAmazonProduct]);
 
   const unreadNotificationsCount = useMemo(
     () => notificationHistory.filter((n) => !n.read).length,

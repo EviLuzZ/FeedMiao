@@ -704,6 +704,7 @@ public class BackgroundCheckJobService extends JobService {
             if (!k.isEmpty()) seenSet.add(k);
         }
         boolean wasSeeded = !seenSet.isEmpty();
+        Set<String> alreadyRead = new LinkedHashSet<>(readStringList(cfg.optJSONArray("digestReadKeys"), 2000));
 
         JSONObject retries = readJsonObject(prefs.getString(KEY_RETRY_JSON, "{}"));
         JSONObject cacheHeaders = readJsonObject(prefs.getString(KEY_ETAGS_JSON, "{}"));
@@ -775,7 +776,7 @@ public class BackgroundCheckJobService extends JobService {
                     if (seenSet.contains(art.articleKey)) continue;
                     seenSet.add(art.articleKey);
                     dirtySeen = true;
-                    if (!wasSeeded) continue; // Silent baseline seeding on first run
+                    if (!wasSeeded || alreadyRead.contains(art.articleKey)) continue; // Silent baseline and read articles
 
                     List<String> matched = matchTags(art, rssTags);
                     if (matched.isEmpty()) continue;
@@ -852,7 +853,7 @@ public class BackgroundCheckJobService extends JobService {
                     if (seenSet.contains(post.articleKey)) continue;
                     seenSet.add(post.articleKey);
                     dirtySeen = true;
-                    if (!wasSeeded) continue;
+                    if (!wasSeeded || alreadyRead.contains(post.articleKey)) continue;
 
                     List<String> matched = matchTags(post, effectiveTags);
                     Set<String> silentTags = new LinkedHashSet<>();

@@ -1,3 +1,5 @@
+import {Fragment} from 'react';
+import {AdMobSlot} from './AdMobSlot';
 import {useMiaoWeather,WeatherInfo} from './MiaoWeather';
 import {weatherMascot} from '../lib/miaoWeather';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -212,7 +214,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     </div>
     {!v.highlights&&warningDetails}
     <div className="grid grid-cols-2 gap-2 items-stretch">
-      {prefs.sectionOrder.filter(id=>v[id]).map(id=><div key={id} data-module={id} className={`min-w-0 ${prefs.sizes[id]==='half'?'col-span-1':'col-span-2'}`} style={{contentVisibility:'auto',containIntrinsicSize:'auto 180px'}}>{renderSection(id)}</div>)}
+      {prefs.sectionOrder.filter(id=>v[id]).map((id,index,all)=><Fragment key={id}><div data-module={id} className={`min-w-0 ${prefs.sizes[id]==='half'?'col-span-1':'col-span-2'}`} style={{contentVisibility:'auto',containIntrinsicSize:'auto 180px'}}>{renderSection(id)}</div>{index===1&&all.length>2&&<div className="col-span-2"><AdMobSlot placement="today"/></div>}</Fragment>)}
     </div>
     {!prefs.sectionOrder.some(id=>v[id])&&<Empty>Nessun modulo visibile. Personalizza Oggi per aggiungerne uno.</Empty>}
 

@@ -144,6 +144,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(FeedMiaoServicesPlugin.class);
+        registerPlugin(FeedMiaoAdsPlugin.class);
         SplashScreen.installSplashScreen(this);
         super.onCreate(savedInstanceState);
 
@@ -459,7 +460,33 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private static boolean postWatchFriendlyNotification(
+    // Persist the actual delivered article URL independently of the rotating feed seen cache.
+    static String articleAlertKey(String link) {
+        if (!FeedWidgetStore.isSafeHttpUrl(link)) return "";
+        try {
+            Uri url=Uri.parse(link.trim());
+            String host=url.getHost().toLowerCase(Locale.ROOT);
+            String path=url.getEncodedPath();
+            if(path==null||path.isEmpty())path="/";
+            if(path.length()>1)path=path.replaceAll("/+$","");
+            String key=host+(url.getPort()<0?"":":"+url.getPort())+path;
+            List<String> names=new ArrayList<>(url.getQueryParameterNames());
+            Collections.sort(names);
+            Uri.Builder query=new Uri.Builder();
+            for(String name:names){
+                String lower=name.toLowerCase(Locale.ROOT);
+                if(lower.startsWith("utm_")||lower.equals("fbclid")||lower.equals("gclid")||lower.equals("igshid"))continue;
+                for(String value:url.getQueryParameters(name))query.appendQueryParameter(name,value);
+            }
+            String q=query.build().getEncodedQuery();
+            if(q!=null&&!q.isEmpty())key+="?"+q;
+            byte[] hash=MessageDigest.getInstance("SHA-256").digest(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder out=new StringBuilder();for(byte b:hash)out.append(String.format(Locale.ROOT,"%02x",b&255));
+            return out.toString();
+        }catch(Exception e){return "";}
+    }
+
+    private static synchronized boolean postWatchFriendlyNotification(
         Context context,
         int notifId,
         String title,
@@ -480,8 +507,17 @@ public class MainActivity extends BridgeActivity {
             ? body.trim().substring(0, Math.min(body.trim().length(), 280))
             : "Nuovo articolo per i tuoi tag.";
 
+        android.content.SharedPreferences delivered=null;
+        String deliveredKey="";
         try {
             Context appCtx = context.getApplicationContext();
+            if(!isPromo&&digestPayload==null){
+                deliveredKey=articleAlertKey(linkUrl);
+                if(!deliveredKey.isEmpty()){
+                    delivered=appCtx.getSharedPreferences("feedmiao_delivered_article_alerts",Context.MODE_PRIVATE);
+                    if(delivered.getBoolean(deliveredKey,false))return false;
+                }
+            }
             ensureNotificationChannel(appCtx);
             int safeId = Math.abs(notifId);
             int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
@@ -491,6 +527,13 @@ public class MainActivity extends BridgeActivity {
             if (digestPayload != null) {
                 openIntent.setAction(ACTION_OPEN_DIGEST);
                 openIntent.putExtra(EXTRA_DIGEST_PAYLOAD, digestPayload);
+            } else if(!isPromo&&FeedWidgetStore.isSafeHttpUrl(linkUrl)){
+                openIntent.setAction("app.sfoglia.rss.OPEN_NOTIFICATION_ARTICLE");
+                openIntent.setData(Uri.parse(linkUrl.trim()));
+                openIntent.putExtra(FeedWidgetProvider.EXTRA_MAIN_WIDGET_ACTION,"open_article");
+                openIntent.putExtra(FeedWidgetProvider.EXTRA_MAIN_WIDGET_URL,linkUrl.trim());
+                openIntent.putExtra(FeedWidgetProvider.EXTRA_MAIN_WIDGET_TITLE,safeBody);
+                openIntent.putExtra(FeedWidgetProvider.EXTRA_MAIN_WIDGET_SOURCE,safeTitle);
             }
             PendingIntent contentPending = PendingIntent.getActivity(
                 appCtx,
@@ -539,13 +582,15 @@ public class MainActivity extends BridgeActivity {
                 builder.addAction(
                     R.drawable.ic_stat_notification,
                     isPromo ? "Apri offerta" : "Apri articolo",
-                    openLinkPending
+                    isPromo ? openLinkPending : contentPending
                 );
             }
 
+            if(delivered!=null&&!delivered.edit().putBoolean(deliveredKey,true).commit())return false;
             NotificationManagerCompat.from(appCtx).notify(safeId, builder.build());
             return true;
         } catch (Exception ex) {
+            if(delivered!=null)delivered.edit().remove(deliveredKey).apply();
             return false;
         }
     }
@@ -1396,6 +1441,45 @@ public class MainActivity extends BridgeActivity {
         return (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
     }
 
+    // Draw an opaque protection only under the three-button Android navigation bar.
+    // Read root insets without consuming them: Capacitor still owns layout and IME padding.
+    private final View[] navProtections = new View[3];
+    private int navProtectionColor = Color.WHITE;
+    private boolean navProtectionInstalled = false;
+    private void updateNavProtection() {
+        View decor = getWindow().getDecorView();
+        if (!(decor instanceof android.widget.FrameLayout)) return;
+        android.widget.FrameLayout host = (android.widget.FrameLayout) decor;
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(decor);
+        if (insets == null) return;
+        Insets buttons = insets.getInsets(WindowInsetsCompat.Type.tappableElement());
+        Insets bars = insets.getInsets(WindowInsetsCompat.Type.navigationBars());
+        boolean keyboard = insets.isVisible(WindowInsetsCompat.Type.ime());
+        int[] sizes = {keyboard || buttons.bottom == 0 ? 0 : bars.bottom,
+                       keyboard || buttons.left == 0 ? 0 : bars.left,
+                       keyboard || buttons.right == 0 ? 0 : bars.right};
+        int[] gravity = {Gravity.BOTTOM, Gravity.LEFT, Gravity.RIGHT};
+        for (int i = 0; i < sizes.length; i++) {
+            View strip = navProtections[i];
+            if (sizes[i] <= 0) { if (strip != null) strip.setVisibility(View.GONE); continue; }
+            if (strip == null) {
+                strip = new View(this); strip.setClickable(false); strip.setFocusable(false);
+                strip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                navProtections[i] = strip;
+                host.addView(strip);
+            }
+            int width = i == 0 ? -1 : sizes[i], height = i == 0 ? sizes[i] : -1;
+            android.widget.FrameLayout.LayoutParams lp =
+                strip.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams
+                ? (android.widget.FrameLayout.LayoutParams) strip.getLayoutParams() : null;
+            if (lp == null || lp.width != width || lp.height != height || lp.gravity != gravity[i]) {
+                strip.setLayoutParams(new android.widget.FrameLayout.LayoutParams(width, height, gravity[i]));
+            }
+            strip.setBackgroundColor(navProtectionColor);
+            strip.setVisibility(View.VISIBLE);
+        }
+    }
+
     private void applySystemBarsStyle(String hexColor, boolean isDark) {
         if (hexColor == null || !hexColor.matches("^#[0-9A-Fa-f]{6}$")) {
             return;
@@ -1407,6 +1491,14 @@ public class MainActivity extends BridgeActivity {
         }
         View decorView = window.getDecorView();
         decorView.setBackgroundColor(parsedColor);
+        navProtectionColor = parsedColor;
+        window.setNavigationBarColor(parsedColor);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.setNavigationBarContrastEnforced(true);
+        if (!navProtectionInstalled) {
+            navProtectionInstalled = true;
+            decorView.getViewTreeObserver().addOnGlobalLayoutListener(this::updateNavProtection);
+        }
+        decorView.post(this::updateNavProtection);
 
         View contentView = findViewById(android.R.id.content);
         if (contentView != null) {

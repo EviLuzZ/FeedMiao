@@ -470,6 +470,7 @@ export function SettingsReadingView({
               </div>
             </div>
 
+            <details className="group"><summary className="px-4 py-3 cursor-pointer text-sm font-semibold text-pal-royal dark:text-pal-amethyst">Scegli voce · {displayedDeviceVoices.find(v=>v.uri===selectedDeviceUri)?.name??'Predefinita'}</summary><div className="divide-y divide-pal-lilac/40 dark:divide-white/[0.06]">
             {displayedDeviceVoices.map((dv) => {
               const sampleKey = dv.uri || 'device-default';
               const active = selectedDeviceUri === dv.uri;
@@ -521,6 +522,7 @@ export function SettingsReadingView({
                 </div>
               );
             })}
+            </div></details>
           </div>
 
           {voicePreview.status === 'error' && voicePreview.errorMessage && (

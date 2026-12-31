@@ -1,3 +1,4 @@
+import {AdMobTestSettings} from './AdMobSlot';
 import {MiaoAvatar} from './MiaoAvatar';
 import {getUpdateChannel} from '../lib/updateChannel';
 import {PersonalPaletteEditor} from './PersonalPaletteEditor';
@@ -5,6 +6,7 @@ import {activePersonalPalette,usePersonalPalettes} from '../lib/customPalettes';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  BookOpen,
   ArrowLeft,
   RefreshCw,
   Bug,
@@ -444,19 +446,7 @@ export function SettingsView({
     );
   }
 
-  const appearanceReadingHeader = (
-    <>
-      <MinimalSubHeader title="Aspetto e lettura" onBack={() => setSubView('main')} />
-      <div role="group" aria-label="Aspetto e lettura" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-pal-lilac/30 dark:bg-pal-dark-card">
-        {(['appearance', 'reading'] as const).map(tab => (
-          <button key={tab} type="button" aria-pressed={subView === tab} onClick={() => navigateTo(tab)}
-            className={`min-h-[40px] rounded-lg text-sm font-semibold ${subView === tab ? 'bg-pal-royal text-white dark:bg-pal-amethyst dark:text-pal-dark-bg' : 'text-pal-muted dark:text-pal-lilac'}`}>
-            {tab === 'appearance' ? 'Aspetto' : 'Lettura'}
-          </button>
-        ))}
-      </div>
-    </>
-  );
+  const appearanceReadingHeader = <MinimalSubHeader title={subView==='reading'?'Lettura':'Aspetto'} onBack={()=>setSubView('main')}/>;
 
   if(subView==='weather')return <section className="max-w-2xl mx-auto space-y-3 pb-6"><MinimalSubHeader title="MiaoMeteo" onBack={handleBackFromChild}/><div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/50 p-4"><WeatherPreferencesPanel/></div></section>;
   if (subView === 'appearance') {
@@ -935,7 +925,8 @@ export function SettingsView({
           <div className="space-y-1.5" data-settings-group="preferences">
             <h2 className="px-1 text-xs font-semibold text-pal-muted dark:text-pal-lilac/85">Preferenze</h2>
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-              <SettingsMenuRow icon={<Palette className="w-5 h-5" strokeWidth={1.8}/>} title="Aspetto e lettura" subtitle="Temi, testo e gesture" onClick={() => navigateTo('appearance')}/>
+              <SettingsMenuRow icon={<Palette className="w-5 h-5" strokeWidth={1.8}/>} title="Aspetto" subtitle="Tema, colori e personalizzazione" onClick={() => navigateTo('appearance')}/>
+              <SettingsMenuRow icon={<BookOpen className="w-5 h-5" strokeWidth={1.8}/>} title="Lettura" subtitle="Testo, gesture e sintesi vocale" onClick={() => navigateTo('reading')}/>
               <SettingsMenuRow icon={<Rss className="w-5 h-5" strokeWidth={1.8}/>} title="Preferenze feed" subtitle="Contenuti, frequenza e filtri" onClick={()=>navigateTo('feedPreferences')}/>
               <SettingsMenuRow icon={<Bell className="w-5 h-5" strokeWidth={1.8}/>} title="Tag e notifiche" subtitle="Avvisi, parole chiave e digest" rightText={unreadNotifCount>0?String(unreadNotifCount):undefined} showDot={unreadNotifCount>0} onClick={()=>navigateTo('notifications')}/>
               <SettingsMenuRow icon={<CloudSun className="w-5 h-5" strokeWidth={1.8}/>} title="MiaoMeteo" subtitle="Località e meteo in Oggi" onClick={()=>navigateTo('weather')}/>
@@ -946,6 +937,7 @@ export function SettingsView({
           <div className="space-y-1.5" data-settings-group="device">
             <h2 className="px-1 text-xs font-semibold text-pal-muted dark:text-pal-lilac/85">App e dispositivo</h2>
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
+              <AdMobTestSettings/>
               <SettingsMenuRow icon={<Database className="w-5 h-5" strokeWidth={1.8}/>} title="Archiviazione" subtitle="Memoria, archivio e cache" onClick={() => navigateTo('dataPrivacy')}/>
               {IS_MIGRATION_PREVIEW?<p className="p-3 text-xs text-pal-muted dark:text-pal-lilac">Copia di migrazione: gli aggiornamenti sono disattivati.</p>:<SettingsMenuRow icon={<RefreshCw className="w-5 h-5" strokeWidth={1.8}/>} title="Aggiornamenti" subtitle={'Versione '+installedVersion} rightText={hasUpdateAvailable?updateCheck?.release?.version:undefined} showDot={hasUpdateAvailable} onClick={() => navigateTo('updates')}/>}
             </div>

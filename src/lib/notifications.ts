@@ -742,3 +742,12 @@ export function dispatchSystemPriceDropNotification(params: {
 }
 
 
+
+/** Match the article URL independently of tracking parameters, title and fragment. */
+export function normalizedAlertUrl(link:string):string {
+ try{
+  const u=new URL(link);if(u.protocol!=='http:'&&u.protocol!=='https:')return '';
+  const params=new URLSearchParams(u.search);for(const name of Array.from(params.keys()))if(/^utm_/i.test(name)||/^(fbclid|gclid|igshid)$/i.test(name))params.delete(name);
+  params.sort();const q=params.toString();return u.host.toLowerCase()+(u.pathname.replace(/\/+$/,'')||'/')+(q?'?'+q:'');
+ }catch{return '';}
+}

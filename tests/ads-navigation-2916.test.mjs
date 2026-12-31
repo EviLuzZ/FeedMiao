@@ -5,9 +5,15 @@ test('ads test mode only, native slots, privacy gate',()=>{
  const js=read('src/components/AdMobSlot.tsx','utf8');
  const java=read('android/app/src/main/java/app/sfoglia/rss/FeedMiaoAdsPlugin.java','utf8');
  assert.match(js,/localStorage.getItem\(KEY\)==='true'/);
+ assert.doesNotMatch(js,/hit\(b\.left\+4,b\.top\+4\)/);
+ assert.match(js,/Math\.min\(20,b\.width\/4\)/);
  assert.match(java,/ca-app-pub-3940256099942544\/2247696110/);
- assert.match(java,/info.canRequestAds\(\)/);
- assert.match(java,/ad.destroy\(\)/);
+ assert.match(java,/info\.canRequestAds\(\)/);
+ assert.match(java,/ad\.destroy\(\)/);
+ assert.match(java,/pendingPrepare\.add\(call\)/);
+ assert.match(java,/app\.sfoglia\.rss\.validation/);
+ assert.match(java,/Gravity\.TOP \| Gravity\.LEFT/);
+ assert.match(java,/e\.view\.bringToFront\(\)/);
  for(const [file,place] of [['UnifiedFeedView','feed'],['TodayView','today'],['ReaderDrawer','reader'],['MiaoQuestView','quest']])assert.ok(read('src/components/'+file+'.tsx','utf8').includes('placement="'+place+'"'));
 });
 test('Android three-button opacity without consuming Capacitor insets',()=>{

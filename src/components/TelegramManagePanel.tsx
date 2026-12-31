@@ -47,7 +47,6 @@ interface TelegramManagePanelProps {
   initialChannelInput?: string;
 }
 
-const MAX_CHANNEL_TAGS = 20;
 const MAX_GLOBAL_TG_TAGS = 30;
 
 export function TelegramManagePanel({
@@ -65,12 +64,10 @@ export function TelegramManagePanel({
   initialChannelInput,
 }: TelegramManagePanelProps) {
   const [channelInput, setChannelInput] = useState(initialChannelInput ?? '');
-  const [initialTagsInput, setInitialTagsInput] = useState('');
   const [globalTagDraft, setGlobalTagDraft] = useState('');
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const [addSuccess, setAddSuccess] = useState<string | null>(null);
-  const [tagDrafts, setTagDrafts] = useState<Record<string, string>>({});
   const [expandedChannelId, setExpandedChannelId] = useState<string | null>(selectedChannelId ?? null);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [testNotice, setTestNotice] = useState<string | null>(null);
@@ -188,15 +185,6 @@ export function TelegramManagePanel({
         category: 'Telegram',
       });
 
-      const parsedTags = Array.from(
-        new Set(
-          initialTagsInput
-            .split(',')
-            .map(normalizeTagLabel)
-            .filter(Boolean)
-        )
-      ).slice(0, MAX_CHANNEL_TAGS);
-
       const newChannel: TelegramChannel = {
         id: `tg_${result.username}`,
         username: result.username,
@@ -205,7 +193,7 @@ export function TelegramManagePanel({
         avatarUrl: result.avatarUrl || '',
         channelUrl: result.channelUrl || `https://t.me/${result.username}`,
         category: 'Telegram',
-        tags: parsedTags,
+        tags: [],
         enabled: true,
         showInFeed: false,
         addedAt: new Date().toISOString(),
@@ -213,7 +201,6 @@ export function TelegramManagePanel({
 
       onAddChannel(newChannel, result.articles);
       setChannelInput('');
-      setInitialTagsInput('');
       setAddSuccess(
         `«${newChannel.name}» aggiunto (${result.articles.length} post letti).`
       );
@@ -226,18 +213,6 @@ export function TelegramManagePanel({
     } finally {
       setAdding(false);
     }
-  };
-
-  const handleAddTagToChannel = (ch: TelegramChannel, rawTag: string) => {
-    const clean = normalizeTagLabel(rawTag);
-    if (!clean) return;
-    if (ch.tags.some((t) => t.toLowerCase() === clean.toLowerCase())) {
-      setTagDrafts((prev) => ({ ...prev, [ch.id]: '' }));
-      return;
-    }
-    if (ch.tags.length >= MAX_CHANNEL_TAGS) return;
-    onUpdateChannel(ch.id, { tags: [...ch.tags, clean] });
-    setTagDrafts((prev) => ({ ...prev, [ch.id]: '' }));
   };
 
   const handleRemoveTagFromChannel = (ch: TelegramChannel, target: string) => {
@@ -496,14 +471,7 @@ export function TelegramManagePanel({
             className="w-full h-10 px-3.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
           />
 
-          <input
-            type="text"
-            value={initialTagsInput}
-            onChange={(e) => setInitialTagsInput(e.target.value)}
-            placeholder="Tag opzionali (es. Apple, Offerte)"
-            aria-label="Tag iniziali separati da virgola"
-            className="w-full h-10 px-3.5 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
-          />
+
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -588,7 +556,6 @@ export function TelegramManagePanel({
           <div className="divide-y divide-pal-lilac/45 dark:divide-pal-amethyst/18">
             {channels.filter(ch => variant !== 'channel' || ch.id === selectedChannelId).map((ch) => {
               const st = statuses[ch.id];
-              const draft = tagDrafts[ch.id] ?? '';
               const expanded = expandedChannelId === ch.id;
               const safeChannelUrl = isSafeHttpUrl(ch.channelUrl)
                 ? ch.channelUrl
@@ -647,7 +614,7 @@ export function TelegramManagePanel({
                           )
                         }
                         aria-expanded={expanded}
-                        aria-label={`Gestisci tag di ${ch.name}`}
+                        aria-label={`Dettagli di ${ch.name}`}
                         className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
                           expanded || ch.tags.length > 0
                             ? 'bg-pal-royal/10 dark:bg-pal-amethyst/20 text-pal-royal dark:text-pal-lilac'
@@ -655,7 +622,7 @@ export function TelegramManagePanel({
                         }`}
                       >
                         <Tag className="w-3 h-3" />
-                        <span className="font-mono tabular-nums">{ch.tags.length}</span>
+                        {ch.tags.length>0&&<span className="font-mono tabular-nums">{ch.tags.length}</span>}
                         {expanded ? (
                           <ChevronUp className="w-3 h-3" />
                         ) : (
@@ -741,36 +708,7 @@ export function TelegramManagePanel({
                         </div>
                       )}
 
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          handleAddTagToChannel(ch, draft);
-                        }}
-                        className="flex items-center gap-2"
-                      >
-                        <input
-                          type="text"
-                          value={draft}
-                          onChange={(e) =>
-                            setTagDrafts((prev) => ({
-                              ...prev,
-                              [ch.id]: e.target.value,
-                            }))
-                          }
-                          placeholder="Parola chiave per avvisi…"
-                          aria-label={`Aggiungi tag per ${ch.name}`}
-                          maxLength={36}
-                          className="flex-1 min-w-0 h-9 px-3 rounded-lg bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 text-xs text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
-                        />
-                        <button
-                          type="submit"
-                          disabled={!draft.trim() || ch.tags.length >= MAX_CHANNEL_TAGS}
-                          className="inline-flex items-center gap-1 h-9 px-3 rounded-lg bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac disabled:opacity-50 text-xs font-semibold text-pal-mist dark:text-pal-dark-bg transition-colors shrink-0"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Aggiungi</span>
-                        </button>
-                      </form>
+
                     </div>
                   )}
                 </div>

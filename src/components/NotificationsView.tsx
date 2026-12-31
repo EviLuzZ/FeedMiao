@@ -414,12 +414,12 @@ export function NotificationsView({
           ) : (
             <div className="space-y-3">
               <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-                {alertFilter!=='all' ? 'Nessun avviso in questa categoria.' : settings.tags.length === 0 && (settings.telegramGlobalTags?.length ?? 0) === 0
+                {alertFilter!=='all' ? 'Nessun avviso in questa categoria.' : settings.tags.length === 0 && (settings.feedTags?.length ?? 0) === 0 && (settings.telegramGlobalTags?.length ?? 0) === 0
                   ? 'Non hai ancora impostato nessun tag. Aggiungili nelle opzioni per ricevere gli avvisi qui.'
                   : 'Quando usciranno nuovi articoli che corrispondono ai tuoi tag, li troverai elencati anche qui.'}
               </p>
               {alertFilter==='all' && onOpenNotificationSettings &&
-                settings.tags.length === 0 &&
+                settings.tags.length === 0 && (settings.feedTags?.length ?? 0) === 0 &&
                 (settings.telegramGlobalTags?.length ?? 0) === 0 && (
                   <button
                     type="button"

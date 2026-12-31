@@ -27,10 +27,11 @@ export interface Article {
   readMinutes: number;
 }
 
+export type ArticleLink = {text:string;href:string};
 export type ArticleBlock =
-  | { type: 'heading'; text: string }
-  | { type: 'paragraph'; text: string }
-  | { type: 'quote'; text: string }
+  | { type: 'heading'; text: string; links?:ArticleLink[] }
+  | { type: 'paragraph'; text: string; links?:ArticleLink[] }
+  | { type: 'quote'; text: string; links?:ArticleLink[] }
   | { type: 'list'; items: string[] }
   | { type: 'image'; src: string; alt: string; caption?: string };
 

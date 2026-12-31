@@ -1,4 +1,4 @@
-import {duplicatedReaderImageIndexes} from '../lib/readerImages';
+import {duplicatedReaderImageIndexes,loadedImageFingerprint,nearlyIdenticalImages} from '../lib/readerImages';
 import {readReaderPosition,saveReaderPosition} from '../lib/readerPosition';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -19,6 +19,7 @@ import {
   Share2,
   StickyNote,
   Volume2,
+  MoreHorizontal,
   X,
 } from 'lucide-react';
 import type { ArticleAnnotation } from '../lib/articleAnnotations';
@@ -46,6 +47,7 @@ import {
   isSafeHttpUrl,
   type Article,
   type ArticleBlock,
+  type ArticleLink,
   type FullArticleContent,
 } from '../types/feed';
 import {useImageLoadingPolicy} from '../lib/performancePrefs';
@@ -88,14 +90,26 @@ const FULL_DATE_FORMATTER = new Intl.DateTimeFormat('it-IT', {
   minute: '2-digit',
 });
 
+function LinkedText({text,links=[]}:{text:string;links?:ArticleLink[]}){
+  let cursor=0;const parts=[];
+  for(const link of links){
+    if(!link.text||!isSafeHttpUrl(link.href))continue;
+    const index=text.indexOf(link.text,cursor);if(index<0)continue;
+    parts.push(text.slice(cursor,index),<a key={index} href={link.href} target="_blank" rel="noopener noreferrer" onClick={e=>e.stopPropagation()} className="underline underline-offset-2 text-pal-royal dark:text-pal-amethyst">{link.text}</a>);
+    cursor=index+link.text.length;
+  }
+  parts.push(text.slice(cursor));return <>{parts}</>;
+}
 function InlineArticleImage({
   src,
   alt,
   caption,
+  onImageLoad,
 }: {
   src: string;
   alt: string;
   caption?: string;
+  onImageLoad?:(image:HTMLImageElement)=>void;
 }) {
   const {autoLoad,network}=useImageLoadingPolicy();
   const [manual,setManual]=useState(false);
@@ -114,7 +128,7 @@ function InlineArticleImage({
         loading={manual?'eager':'lazy'}
         decoding="async"
         referrerPolicy="no-referrer"
-        onLoad={()=>imageFailureCache.retry(src)}
+        onLoad={e=>{imageFailureCache.retry(src);onImageLoad?.(e.currentTarget);}}
         onError={() => {const online=network.online&&isNetworkOnline();failedOffline.current=!online;imageFailureCache.failed(src,online);setFailed(true);}}
         className="w-full rounded-xl object-cover max-h-[420px] bg-pal-lilac/25 dark:bg-pal-deep"
       />}
@@ -158,6 +172,20 @@ export function ReaderDrawer({
   const panelsRef = useRef<HTMLDivElement | null>(null);
   const restoredKey = useRef<string|null>(null);
   const [focusMode,setFocusMode]=useState(false);
+  const [moreOpen,setMoreOpen]=useState(false);
+  const fingerprints=useRef(new Map<string,Uint8ClampedArray>());
+  const [visualDuplicates,setVisualDuplicates]=useState<Set<string>>(new Set());
+  useEffect(()=>{fingerprints.current.clear();setVisualDuplicates(new Set());},[article?.articleKey]);
+  const checkLoadedImage=(src:string,image:HTMLImageElement,hero=false)=>{
+    const signature=loadedImageFingerprint(image);if(!signature)return;
+    const next=new Set<string>();
+    for(const [key,previous] of fingerprints.current){
+      if(key===src)continue;
+      if(nearlyIdenticalImages(signature,previous)){if(hero)next.add(key);else next.add(src);}
+    }
+    fingerprints.current.set(src,signature);
+    if(next.size)setVisualDuplicates(old=>new Set([...old,...next]));
+  };
 
   const [fullContent, setFullContent] = useState<FullArticleContent | null>(null);
   const [loadingFull, setLoadingFull] = useState(false);
@@ -209,6 +237,7 @@ export function ReaderDrawer({
   }, [ttsDeviceVoiceUri]);
 
   useEffect(() => {
+    setMoreOpen(false);
     setCopied(false);
     setSummary(null);
     setSummaryOpen(false);
@@ -226,6 +255,7 @@ export function ReaderDrawer({
   }, [article?.articleKey]);
 
   useBackHandler(Boolean(article), 90, () => {
+    if(moreOpen){setMoreOpen(false);return true;}
     onClose();
     return true;
   });
@@ -566,6 +596,7 @@ export function ReaderDrawer({
 
           <div className="mt-5 aspect-[16/9] w-full overflow-hidden rounded-2xl bg-pal-lilac/30 dark:bg-pal-deep">
             <ArticleImage
+              onPrimaryLoad={image=>checkLoadedImage(displayHeroImage,image,true)}
               src={displayHeroImage}
               alt={article.title}
               category={article.category}
@@ -891,13 +922,14 @@ export function ReaderDrawer({
                   );
                 }
                 if (block.type === 'image') {
-                  if (duplicateImageIndexes.has(idx)) return block.caption ? <p key={key} className="text-xs text-pal-muted dark:text-pal-lilac italic">{block.caption}</p> : null;
+                  if (duplicateImageIndexes.has(idx)||visualDuplicates.has(block.src)) return block.caption ? <p key={key} className="text-xs text-pal-muted dark:text-pal-lilac italic">{block.caption}</p> : null;
                   return (
                     <InlineArticleImage
                       key={key}
                       src={block.src}
                       alt={block.alt || article.title}
                       caption={block.caption}
+                      onImageLoad={image=>checkLoadedImage(block.src,image)}
                     />
                   );
                 }
@@ -937,7 +969,7 @@ export function ReaderDrawer({
                           : ''
                     }`}
                   >
-                    {textValue}
+                    <LinkedText text={textValue} links={block.links}/>
                   </p>
                 );
               })
@@ -975,21 +1007,7 @@ export function ReaderDrawer({
             </div>
           )}
 
-          {!isTelegramPost && !loadingFull && !showingFullArticle && safeHref && (
-            <div className="mt-6">
-              <a
-                href={safeHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => onExternalRead?.(article)}
-                className="inline-flex items-center justify-center gap-2 min-h-[42px] px-5 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-pal-mist dark:text-pal-dark-bg text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
-              >
-                <span>Apri articolo</span>
-                <ExternalLink className="w-4 h-4" />
-              </a>
-            </div>
-          )}
-
+          {!isTelegramPost && !loadingFull && !showingFullArticle && safeHref && <p className="mt-6 text-sm text-pal-muted dark:text-pal-lilac">Per continuare la lettura, usa Fonte nella barra in basso.</p>}
           <div className="mt-8 pt-5 border-t border-pal-lilac/60 dark:border-pal-amethyst/20 flex flex-col gap-3">
             <span className="inline-flex items-center gap-1.5 text-xs text-pal-muted dark:text-pal-lilac">
               <BookOpen className="w-4 h-4 text-pal-royal dark:text-pal-lilac" />
@@ -1002,186 +1020,22 @@ export function ReaderDrawer({
                 · {article.sourceName}
               </span>
             </span>
-            {(onToggleSave || safeHref) && (
-              <div data-reader-footer-actions className="flex items-stretch overflow-hidden rounded-2xl border border-pal-lilac/60 dark:border-pal-amethyst/30 bg-white dark:bg-pal-dark-bg divide-x divide-pal-lilac/60 dark:divide-white/10">
-                {onToggleSave && (
-                  <button
-                    type="button"
-                    onClick={() => onToggleSave(article)}
-                    aria-pressed={isSaved}
-                    className={`flex flex-1 min-w-0 flex-col items-center justify-center gap-1 px-1 py-3 text-xs font-semibold text-center transition-colors ${
-                      isSaved
-                        ? 'bg-pal-royal border-pal-royal text-pal-mist dark:bg-pal-amethyst dark:border-pal-amethyst dark:text-pal-dark-bg'
-                        : 'bg-white dark:bg-pal-dark-bg border-pal-lilac/80 dark:border-pal-amethyst/30 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-pal-royal dark:text-pal-lilac'
-                    }`}
-                  >
-                    <Bookmark
-                      className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`}
-                    />
-                    <span>{isSaved ? 'Salvato' : 'Salva'}</span>
-                  </button>
-                )}
-                {safeHref && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={handleShare}
-                      className="flex flex-1 min-w-0 flex-col items-center justify-center gap-1 px-1 py-3 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-xs font-semibold text-center text-pal-royal dark:text-pal-lilac transition-colors"
-                    >
-                      {copied ? (
-                        <Check className="w-4 h-4" />
-                      ) : (
-                        <Share2 className="w-4 h-4" />
-                      )}
-                      <span>{copied ? 'Link copiato' : 'Condividi'}</span>
-                    </button>
-                    <a
-                      href={safeHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => onExternalRead?.(article)}
-                      className="flex flex-1 min-w-0 flex-col items-center justify-center gap-1 px-1 py-3 hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/50 text-xs font-semibold text-center text-pal-royal dark:text-pal-lilac transition-colors"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                      <span>{isTelegramPost ? 'Telegram' : 'Apri fonte'}</span>
-                    </a>
-                  </>
-                )}
-              </div>
-            )}
           </div>
         </article>
         </div>
-        <div data-reader-toolbar className="shrink-0 safe-pb safe-px bg-pal-mist dark:bg-pal-dark-card border-t border-pal-lilac/60 dark:border-pal-amethyst/20">
-          <div className="flex items-center justify-between gap-0 w-full">
-            <button
-              type="button"
-              onClick={handleToggleListen}
-              aria-pressed={audioPanelOpen}
-              aria-label={audioPanelOpen ? 'Ferma ascolto articolo' : 'Ascolta articolo'}
-              title={audioPanelOpen ? 'Ferma ascolto' : `Ascolta (${deviceVoiceLabel})`}
-              className={`inline-flex items-center justify-center min-h-12 flex-1 min-w-0 rounded-xl transition-colors ${
-                audioPanelOpen
-                  ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
-                  : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
-              }`}
-            >
-              {speech.status === 'loading' ? (
-                <Loader2 className="w-[18px] h-[18px] animate-spin" />
-              ) : (
-                <Volume2 className="w-[18px] h-[18px]" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={handleToggleSummary}
-              aria-pressed={summaryOpen}
-              aria-label={summaryOpen ? 'Nascondi punti chiave' : 'Mostra punti chiave'}
-              title={summaryOpen ? 'Nascondi punti chiave' : 'Punti chiave'}
-              className={`inline-flex items-center justify-center min-h-12 flex-1 min-w-0 rounded-xl transition-colors ${
-                summaryOpen
-                  ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
-                  : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
-              }`}
-            >
-              <ListCollapse className="w-[18px] h-[18px]" />
-            </button>
-            {onToggleRead && (
-              <button
-                type="button"
-                onClick={() => onToggleRead(article)}
-                aria-pressed={isRead}
-                aria-label={isRead ? 'Segna come non letto' : 'Segna come letto'}
-                title={isRead ? 'Segna come non letto' : 'Segna come letto'}
-                className={`inline-flex items-center justify-center min-h-12 flex-1 min-w-0 rounded-xl transition-colors ${
-                  isRead
-                    ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
-                    : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
-                }`}
-              >
-                {isRead ? (
-                  <CheckCheck className="w-[18px] h-[18px]" />
-                ) : (
-                  <CircleDot className="w-[18px] h-[18px]" />
-                )}
-              </button>
-            )}
-            {onUpdateAnnotation && (
-              <button
-                type="button"
-                onClick={() => setNotesPanelOpen((prev) => !prev)}
-                aria-pressed={notesPanelOpen}
-                aria-label="Appunti ed evidenziazioni"
-                title="Appunti ed evidenziazioni"
-                className={`inline-flex items-center justify-center min-h-12 flex-1 min-w-0 rounded-xl transition-colors ${
-                  notesPanelOpen || (annotation && (annotation.note.trim() || annotation.highlights.length > 0 || annotation.collection))
-                    ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
-                    : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
-                }`}
-              >
-                <StickyNote className="w-[18px] h-[18px]" />
-              </button>
-            )}
-            {onToggleSave && (
-              <button
-                type="button"
-                onClick={() => onToggleSave(article)}
-                aria-pressed={isSaved}
-                aria-label={
-                  isSaved
-                    ? 'Rimuovi dagli articoli salvati'
-                    : 'Salva articolo'
-                }
-                title={isSaved ? 'Rimuovi dai salvati' : 'Salva articolo'}
-                className={`inline-flex items-center justify-center min-h-12 flex-1 min-w-0 rounded-xl transition-colors ${
-                  isSaved
-                    ? 'text-pal-deep dark:text-pal-mist bg-pal-lilac/40 dark:bg-pal-amethyst/25 hover:bg-pal-lilac/55 dark:hover:bg-pal-amethyst/35'
-                    : 'text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20'
-                }`}
-              >
-                <Bookmark
-                  className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`}
-                />
-              </button>
-            )}
-            {safeHref && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleShare}
-                  aria-label={
-                    copied ? 'Link copiato negli appunti' : 'Condividi articolo'
-                  }
-                  title={copied ? 'Link copiato' : 'Condividi articolo'}
-                  className="inline-flex items-center justify-center min-h-12 flex-1 min-w-0 rounded-xl text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20 transition-colors"
-                >
-                  {copied ? (
-                    <Check className="w-[18px] h-[18px] text-pal-royal dark:text-pal-lilac" />
-                  ) : (
-                    <Share2 className="w-[18px] h-[18px]" />
-                  )}
-                </button>
-                <a
-                  href={safeHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => onExternalRead?.(article)}
-                  aria-label="Apri sul sito originale"
-                  title="Apri sul sito originale"
-                  className="inline-flex items-center justify-center min-h-12 flex-1 min-w-0 rounded-xl text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20 transition-colors"
-                >
-                  <ExternalLink className="w-[18px] h-[18px]" />
-                </a>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Chiudi articolo"
-              className="inline-flex items-center justify-center min-h-12 flex-1 min-w-0 rounded-xl text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist hover:bg-pal-lilac/40 dark:hover:bg-pal-amethyst/20 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
+        <div data-reader-toolbar className="shrink-0 safe-pb safe-px bg-pal-mist dark:bg-pal-dark-card relative">
+          {moreOpen && <div className="absolute bottom-full left-4 right-4 sm:left-auto sm:w-64 mb-2 p-2 rounded-2xl bg-white dark:bg-pal-dark-bg shadow-lg border border-pal-lilac/60 dark:border-pal-amethyst/30">
+            <button type="button" className="flex items-center gap-3 min-h-11 w-full px-3 text-left" onClick={()=>{setMoreOpen(false);handleToggleListen();}}><Volume2 className="w-5 h-5"/>{speech.status==='loading'?'Caricamento…':audioPanelOpen?'Ferma ascolto':'Ascolta articolo'}</button>
+            {onToggleRead&&<button type="button" className="flex items-center gap-3 min-h-11 w-full px-3 text-left" onClick={()=>{onToggleRead(article);setMoreOpen(false);}}>{isRead?<CheckCheck className="w-5 h-5"/>:<CircleDot className="w-5 h-5"/>}{isRead?'Segna come non letto':'Segna come letto'}</button>}
+            <button type="button" className="flex items-center gap-3 min-h-11 w-full px-3 text-left" onClick={()=>{setMoreOpen(false);handleToggleSummary();}}><ListCollapse className="w-5 h-5"/>{summaryOpen?'Nascondi punti chiave':'Punti chiave'}</button>
+            {onUpdateAnnotation&&<button type="button" className="flex items-center gap-3 min-h-11 w-full px-3 text-left" onClick={()=>{setMoreOpen(false);setNotesPanelOpen(v=>!v);}}><StickyNote className="w-5 h-5"/>Appunti</button>}
+          </div>}
+          <div className="mx-3 my-2 p-1 rounded-full bg-white dark:bg-pal-dark-bg border border-pal-lilac/60 dark:border-pal-amethyst/25 shadow-sm flex items-center justify-between gap-1">
+            {safeHref&&<a href={safeHref} target="_blank" rel="noopener noreferrer" onClick={()=>onExternalRead?.(article)} aria-label="Apri fonte originale" className="flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 min-h-12 rounded-full text-pal-royal dark:text-pal-lilac"><ExternalLink className="w-5 h-5"/><span className="text-[10px]">Fonte</span></a>}
+            {safeHref&&<button type="button" onClick={handleShare} aria-label="Condividi articolo" className="flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 min-h-12 rounded-full text-pal-royal dark:text-pal-lilac">{copied?<Check className="w-5 h-5"/>:<Share2 className="w-5 h-5"/>}<span className="text-[10px]">{copied?'Copiato':'Condividi'}</span></button>}
+            {onToggleSave&&<button type="button" onClick={()=>onToggleSave(article)} aria-pressed={isSaved} className={'flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 min-h-12 rounded-full text-pal-royal dark:text-pal-lilac '+(isSaved?'bg-pal-lilac/40 dark:bg-pal-amethyst/25':'')}><Bookmark className={'w-5 h-5 '+(isSaved?'fill-current':'')}/><span className="text-[10px]">{isSaved?'Salvato':'Salva'}</span></button>}
+            <button type="button" aria-expanded={moreOpen} onClick={()=>setMoreOpen(v=>!v)} className="flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 min-h-12 rounded-full text-pal-royal dark:text-pal-lilac"><MoreHorizontal className="w-5 h-5"/><span className="text-[10px]">Altro</span></button>
+            <button type="button" onClick={onClose} className="flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 min-h-12 rounded-full text-pal-royal dark:text-pal-lilac"><X className="w-5 h-5"/><span className="text-[10px]">Chiudi</span></button>
           </div>
         </div>
 

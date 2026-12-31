@@ -27,7 +27,7 @@ interface TodayViewProps {
   savedArticles: readonly Article[];
   savedKeySet: Set<string>;
   readKeySet: Set<string>;
-  highlightTags: readonly string[];
+  highlightTags: readonly string[] | Record<NewsPlatform,readonly string[]>;
   latestDigest: DigestSnapshot | null;
   onOpenDigest: (digest: DigestSnapshot) => void;
   onToggleRead: (article: Article) => void;
@@ -197,7 +197,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     if(id==='saved')return renderArticleList(id,savedContent.saved,'Nessun articolo salvato.',p.onOpenSaved);
     if(id==='youtube')return renderArticleList(id,videos,'Nessun video disponibile.',()=>p.onOpenFeed('youtube'));
     if(id==='telegram')return renderArticleList(id,telegram,'Nessun messaggio disponibile.',()=>p.onOpenFeed('telegram'));
-    if(id==='topics')return renderArticleList(id,topics,p.highlightTags.length?'Nessuna notizia per i tuoi argomenti.':'Aggiungi i tag che segui nelle opzioni.');
+    if(id==='topics')return renderArticleList(id,topics,(Array.isArray(p.highlightTags)?p.highlightTags.length:Object.values(p.highlightTags).some(t=>t.length))?'Nessuna notizia per i tuoi argomenti.':'Aggiungi i tag che segui nelle opzioni.');
     if(id==='shortcuts')return <section className="space-y-1"><SectionHeading label="Fonti preferite" half={half} onOpen={()=>p.onOpenSources('rss')}/>{enabledRss.length?<div className={half?'grid gap-1.5':'flex flex-wrap gap-2'}>{enabledRss.slice(0,prefs.limits.shortcuts).map(feed=><button type="button" key={feed.id} onClick={()=>p.onSelectSourceShortcut(feed.id)} className={`min-h-[42px] min-w-0 max-w-full truncate px-3 rounded-xl text-sm text-left ${CARD}`}>{feed.name}</button>)}</div>:<Empty>Nessuna fonte disponibile.</Empty>}</section>;
     if(id==='amazon')return <section className="space-y-1"><SectionHeading label="Offerte Amazon" half={half} onOpen={()=>p.onOpenSources('amazon')}/>{drops.length?<div className={DIVIDED}>{drops.slice(0,prefs.limits.amazon).map(({product,currentPrice,discountPercent})=><button type="button" key={product.id} onClick={()=>p.onOpenAmazonProduct(product.id)} className={`w-full min-h-[48px] text-left flex gap-2 items-center ${compact||half?'p-2.5':'p-3'}`}>{!half&&!compact&&<span className="shrink-0 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 p-2"><Tag className="w-4 h-4"/></span>}<span className="flex-1 min-w-0"><span className={`block font-semibold break-words line-clamp-2 ${half?'text-xs':'text-sm'}`}>{product.title}</span><span className="block text-xs mt-1 text-emerald-700 dark:text-emerald-300 font-semibold">{formatAmazonPrice(currentPrice,product.currency)}{discountPercent?' · −'+discountPercent+'%':''}</span></span>{!half&&<ChevronRight className="w-4 h-4 shrink-0"/>}</button>)}</div>:<Empty>Nessun prezzo in calo.</Empty>}</section>;
     return null;

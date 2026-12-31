@@ -1,3 +1,4 @@
+import {effectiveSectionTags} from "./lib/notifications";
 import {TagControlDialog} from './components/TagControlDialog';
 import {filterTelegramAlertTags} from './lib/notifications';
 import {openYouTubeNative,installYouTubeLinkHandler} from './lib/openYouTube';
@@ -513,7 +514,7 @@ export default function App() {
         library.replaceDismissedSiteIds(prefs.dismissedSiteIds);
         // Battery-saver policy is device-local, not a cloud preference.
         const localNotifications=readNotificationSettings();
-        const nextNotifications={...prefs.notificationSettings,respectBatterySaver:localNotifications.respectBatterySaver!==false,telegramSilentTags:localNotifications.telegramSilentTags,quietHoursEnabled:localNotifications.quietHoursEnabled,quietHoursStart:localNotifications.quietHoursStart,quietHoursEnd:localNotifications.quietHoursEnd};
+        const nextNotifications={...prefs.notificationSettings,feedTags:localNotifications.feedTags,respectBatterySaver:localNotifications.respectBatterySaver!==false,telegramSilentTags:localNotifications.telegramSilentTags,quietHoursEnabled:localNotifications.quietHoursEnabled,quietHoursStart:localNotifications.quietHoursStart,quietHoursEnd:localNotifications.quietHoursEnd};
         setNotificationSettings(nextNotifications);
         writeNotificationSettings(nextNotifications);
         readingStats.setTrackingEnabled(prefs.trackingEnabled);
@@ -659,12 +660,7 @@ export default function App() {
       if (isTg && settings.telegramPushEnabled === false) continue;
 
       const tgChannel = isTg ? channelById.get(art.feedId) : undefined;
-      const tgGlobalTags = isTg ? (settings.telegramGlobalTags ?? []) : [];
-      const globalTags = settings.enabled ? settings.tags : [];
-      const channelTags = tgChannel?.enabled ? tgChannel.tags : [];
-      const effectiveTags = Array.from(
-        new Set([...tgGlobalTags, ...globalTags, ...channelTags])
-      );
+      const effectiveTags=effectiveSectionTags(settings,isTg,tgChannel?.enabled?tgChannel.tags:[]);
       if (effectiveTags.length === 0) continue;
 
       const matchedTags = matchArticleAgainstTags(art, isTg?filterTelegramAlertTags(effectiveTags,settings.telegramSilentTags):effectiveTags);
@@ -1475,6 +1471,7 @@ export default function App() {
         quietHoursStart: notificationSettings.quietHoursStart,
         quietHoursEnd: notificationSettings.quietHoursEnd,
         tags: notificationSettings.tags,
+        feedTags: notificationSettings.feedTags??[],
         telegramGlobalTags: notificationSettings.telegramGlobalTags ?? [],
         telegramSilentTags: notificationSettings.telegramSilentTags ?? [],
         feeds: enabledFeeds.slice(0, 20).map((f) => ({
@@ -2403,7 +2400,7 @@ export default function App() {
     writeNotificationSettings(next);
     // When adding tags for the first time, mark currently visible articles as seen so only future ones notify
     if (
-      (next.tags.length > 0 || (next.telegramGlobalTags ?? []).length > 0) &&
+      (next.tags.length > 0 || (next.feedTags??[]).length > 0 || (next.telegramGlobalTags ?? []).length > 0) &&
       !hasSeededKeysRef.current
     ) {
       hasSeededKeysRef.current = true;
@@ -2569,16 +2566,7 @@ export default function App() {
   const visibleYouTube = useMemo(() => youtubeAsArticles.filter(a => !hiddenKeys.has(a.articleKey)), [youtubeAsArticles, hiddenKeys]);
   const visibleSavedToday = useMemo(() => savedArticles.filter(a => !hiddenKeys.has(a.articleKey)), [savedArticles, hiddenKeys]);
 
-  const highlightTags = useMemo(
-    () =>
-      Array.from(
-        new Set([
-          ...(notificationSettings.enabled ? notificationSettings.tags : []),
-          ...(notificationSettings.telegramGlobalTags ?? []),
-        ])
-      ),
-    [notificationSettings.enabled, notificationSettings.tags, notificationSettings.telegramGlobalTags]
-  );
+  const highlightTags=useMemo(()=>({rss:effectiveSectionTags(notificationSettings,false),telegram:effectiveSectionTags(notificationSettings,true),youtube:notificationSettings.enabled?notificationSettings.tags:[]}),[notificationSettings]);
 
   const needsFeedModel=activeView==='feed'||Boolean(readerArticle);
   const readFilter=activeView==='feed'&&unreadOnly?readKeySet:NO_READ_FILTER;
@@ -3475,7 +3463,7 @@ export default function App() {
                 telegram: telegramChannels.length,
                 amazon: amazonProducts.length,
                 tags:
-                  notificationSettings.tags.length +
+                  notificationSettings.tags.length + (notificationSettings.feedTags??[]).length +
                   (notificationSettings.telegramGlobalTags ?? []).length,
               },
             }}

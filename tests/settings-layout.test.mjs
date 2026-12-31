@@ -73,7 +73,9 @@ test('diagnostics and direct bug reports are available with legacy channel prefe
       assert.equal((menu.match(/Segnala un bug/g)||[]).length,1);
       assert.match(menu,/aria-label="Cerca impostazioni" aria-expanded="false"/);
       assert.doesNotMatch(menu,/type="search"/);
-      assert.match(menu,/Feed e notifiche/);
+      assert.doesNotMatch(menu,/Feed e notifiche/);
+      assert.match(menu,/Preferenze feed/);
+      assert.match(menu,/Tag e notifiche/);
       assert.match(menu,/Prestazioni e spazio/);
       const news=renderToStaticMarkup(React.createElement(SettingsView,{initialSubView:'newsMenu',theme:'light'}));
       assert.match(news,/Preferenze feed/);

@@ -190,6 +190,7 @@ interface FeedCacheEntry {
 interface ServerArticleBlock {
   type: 'heading' | 'paragraph' | 'quote' | 'list' | 'image';
   text?: string;
+  links?: {text:string;href:string}[];
   items?: string[];
   src?: string;
   alt?: string;
@@ -1560,7 +1561,7 @@ export function extractFullArticleFromHtml(html: string, finalUrl: string): Serv
 
         if (!seenTexts.has(text)) {
           seenTexts.add(text);
-          blocks.push({ type: 'paragraph', text: text.slice(0, 2000) });
+          blocks.push({ type: 'paragraph', text: text.slice(0, 2000), links: el.find('a').toArray().map(a=>({text:$(a).text().replace(/\s+/g,' ').trim(),href:sanitizeHttpUrl($(a).attr('href'),finalUrl)})).filter(a=>a.text&&a.href).slice(0,30) });
         }
         return;
       }

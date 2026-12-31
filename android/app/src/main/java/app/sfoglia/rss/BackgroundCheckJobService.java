@@ -215,7 +215,7 @@ public class BackgroundCheckJobService extends JobService {
         boolean bgEnabled = cfg.optBoolean("backgroundEnabled", true);
         boolean hasRssWork =
             cfg.optBoolean("tagsEnabled", true)
-                && hasNonEmptyArray(cfg, "tags")
+                && (hasNonEmptyArray(cfg, "tags") || hasNonEmptyArray(cfg, "feedTags"))
                 && hasNonEmptyArray(cfg, "feeds");
         boolean hasTgWork =
             cfg.optBoolean("telegramPushEnabled", true)
@@ -663,7 +663,9 @@ public class BackgroundCheckJobService extends JobService {
         boolean collectDigest = digestDue(cfg, prefs, nowMs)
             && (lastDigestAttempt <= 0L || nowMs - lastDigestAttempt >= 60L * 60L * 1000L
                 || !localDateKey(nowMs).equals(localDateKey(lastDigestAttempt)));
-        boolean rssTagWork = !globalTags.isEmpty();
+        List<String> rssTags = new ArrayList<>(globalTags);
+        if (tagsEnabled) rssTags.addAll(readStringList(cfg.optJSONArray("feedTags"), 30));
+        boolean rssTagWork = !rssTags.isEmpty();
         boolean tgTagWork = tgPushEnabled && (!tgGlobalTags.isEmpty() || !globalTags.isEmpty()
             || anyTelegramChannelHasTags(tgChannels));
         boolean checkRss = feeds != null && feeds.length() > 0 && (rssTagWork || collectDigest);
@@ -775,7 +777,7 @@ public class BackgroundCheckJobService extends JobService {
                     dirtySeen = true;
                     if (!wasSeeded) continue; // Silent baseline seeding on first run
 
-                    List<String> matched = matchTags(art, globalTags);
+                    List<String> matched = matchTags(art, rssTags);
                     if (matched.isEmpty()) continue;
 
                     JSONObject notif = buildNotificationJson(art, matched, nowIso, "tag", "");
@@ -1262,7 +1264,7 @@ public class BackgroundCheckJobService extends JobService {
         if (haystack.isEmpty()) return matched;
         for (String tag : tags) {
             String norm = normalizeForMatch(tag);
-            if (norm.isEmpty()) continue;
+            if (norm.isEmpty() || matched.stream().anyMatch(t -> normalizeForMatch(t).equals(norm))) continue;
             if (norm.length() <= 3) {
                 Pattern re = Pattern.compile(
                     "(?:^|[^a-z0-9])" + Pattern.quote(norm) + "(?:$|[^a-z0-9])",

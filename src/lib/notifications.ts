@@ -12,6 +12,7 @@ export interface NotificationSettings {
   backgroundWifiOnly?: boolean;
   respectBatterySaver?: boolean;
   tags: string[];
+  feedTags?: string[];
   telegramGlobalTags: string[];
   telegramSilentTags?: string[];
   quietHoursEnabled?: boolean;
@@ -52,6 +53,7 @@ export interface BackgroundSyncConfigPayload {
   tagsEnabled: boolean;
   telegramPushEnabled: boolean;
   tags: string[];
+  feedTags?: string[];
   telegramGlobalTags: string[];
   telegramSilentTags?: string[];
   feeds: Array<{ name: string; url: string; category: string }>;
@@ -138,6 +140,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   backgroundWifiOnly: false,
   respectBatterySaver: true,
   tags: [],
+  feedTags: [],
   telegramGlobalTags: [],
   quietHoursEnabled: false,
   quietHoursStart: '22:30',
@@ -200,6 +203,15 @@ function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+export function normalizeSectionTags(raw:unknown):string[]{
+  return Array.isArray(raw)?Array.from(new Map(raw.filter((x):x is string=>typeof x==='string').map(normalizeTagLabel).filter(Boolean).map(x=>[x.toLowerCase(),x])).values()).slice(0,30):[];
+}
+export function effectiveSectionTags(settings:NotificationSettings,isTelegram:boolean,legacy:readonly string[]=[]):string[]{
+  if(isTelegram&&settings.telegramPushEnabled===false)return [];
+  const all=settings.enabled?settings.tags:[];
+  const scoped=isTelegram?settings.telegramGlobalTags:settings.enabled?(settings.feedTags??[]):[];
+  return Array.from(new Map([...all,...scoped,...(isTelegram?legacy:[])].map(x=>[x.toLowerCase(),x])).values());
+}
 export function matchArticleAgainstTags(
   article: Pick<Article, 'title' | 'excerpt' | 'category' | 'sourceName'>,
   tags: readonly string[]
@@ -280,6 +292,7 @@ export function readNotificationSettings(): NotificationSettings {
       backgroundWifiOnly: parsed.backgroundWifiOnly === true,
       respectBatterySaver: parsed.respectBatterySaver !== false,
       tags,
+      feedTags: normalizeSectionTags(parsed.feedTags),
       telegramGlobalTags,
       telegramSilentTags: normalizeTelegramSilentTags(parsed.telegramSilentTags),
       quietHoursEnabled: parsed.quietHoursEnabled === true,
@@ -317,6 +330,7 @@ export function writeNotificationSettings(settings: NotificationSettings): void 
         backgroundWifiOnly: settings.backgroundWifiOnly === true,
         respectBatterySaver: settings.respectBatterySaver !== false,
         tags: settings.tags.slice(0, MAX_TAGS),
+        feedTags: normalizeSectionTags(settings.feedTags),
         telegramGlobalTags: (settings.telegramGlobalTags ?? []).slice(0, MAX_TAGS),
         telegramSilentTags: normalizeTelegramSilentTags(settings.telegramSilentTags),
         quietHoursEnabled: settings.quietHoursEnabled === true,
@@ -455,6 +469,7 @@ export function sanitizeNotificationSettingsInput(raw: unknown): NotificationSet
     backgroundWifiOnly: rec.backgroundWifiOnly === true,
     respectBatterySaver: rec.respectBatterySaver !== false,
     tags,
+    feedTags: normalizeSectionTags(rec.feedTags),
     telegramGlobalTags,
     telegramSilentTags: normalizeTelegramSilentTags(rec.telegramSilentTags),
     quietHoursEnabled: rec.quietHoursEnabled === true,

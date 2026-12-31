@@ -1282,7 +1282,7 @@ export function extractFullArticleFromDom(html: string, finalUrl: string): FullA
 
         if (!seenTexts.has(text)) {
           seenTexts.add(text);
-          blocks.push({ type: 'paragraph', text: text.slice(0, 2000) });
+          blocks.push({ type: 'paragraph', text: text.slice(0, 2000), links: Array.from(el.querySelectorAll('a')).map(a=>({text:(a.textContent||'').replace(/\s+/g,' ').trim(),href:sanitizeHttpUrl(a.getAttribute('href'),finalUrl)})).filter(a=>a.text&&a.href).slice(0,30) });
         }
         continue;
       }
@@ -1349,7 +1349,7 @@ function sanitizeServerArticlePayload(
       if (b.type === 'heading' && typeof b.text === 'string' && b.text.trim()) {
         cleanBlocks.push({ type: 'heading', text: b.text.trim().slice(0, 240) });
       } else if (b.type === 'paragraph' && typeof b.text === 'string' && b.text.trim()) {
-        cleanBlocks.push({ type: 'paragraph', text: b.text.trim().slice(0, 2000) });
+        cleanBlocks.push({ type: 'paragraph', text: b.text.trim().slice(0, 2000), links: Array.isArray(b.links)?b.links.slice(0,30).filter(a=>a&&typeof a.text==='string'&&typeof a.href==='string'&&isSafeHttpUrl(a.href)).map(a=>({text:a.text.slice(0,2000),href:a.href})):undefined });
       } else if (b.type === 'quote' && typeof b.text === 'string' && b.text.trim()) {
         cleanBlocks.push({ type: 'quote', text: b.text.trim().slice(0, 1200) });
       } else if (b.type === 'list' && Array.isArray(b.items)) {

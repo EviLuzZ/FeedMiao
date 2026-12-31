@@ -47,7 +47,8 @@ test('Telegram: azioni separate, ricerca anche con un canale, modalità aggiunta
     assert.doesNotMatch(render('add'),/Notifiche push Telegram|Canali collegati/);
     const one=render('channel');
     assert.match(one,/Metti in pausa/);
-    assert.match(one,/Aggiungi tag per Canale esempio/);
+    assert.doesNotMatch(one,/Aggiungi tag per Canale esempio/);
+    assert.match(one,/Rimuovi tag offerte/);
     assert.doesNotMatch(one,/Altro canale|Aggiungi un canale pubblico/);
     const shared=renderToStaticMarkup(React.createElement(TelegramManagePanel,{...common,variant:'add',initialChannelInput:'https://t.me/example'}));
     assert.match(shared,/value="https:\/\/t.me\/example"/);

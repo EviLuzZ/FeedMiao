@@ -1,8 +1,9 @@
 import {useEffect,useRef,useState} from 'react';
 import {isNativeAndroid} from '../lib/nativeServices';
 type Placement='feed'|'today'|'reader'|'quest';
+type ConsentResult={allowed:boolean;stage?:string;errorCode?:number;privacyRequired?:boolean};
 type AdsPlugin={
- prepare():Promise<{allowed:boolean}>;
+ prepare():Promise<ConsentResult>;
  privacy():Promise<void>;
  loadAd(o:{id:string;placement:Placement}):Promise<{loaded:boolean}>;
  positionAd(o:{id:string;x:number;y:number;width:number;height:number;viewport:number;dark:boolean}):Promise<void>;
@@ -16,20 +17,48 @@ function bridge():AdsPlugin|undefined {
  return c?.isPluginAvailable?.('FeedMiaoAds')?c.Plugins?.FeedMiaoAds:undefined;
 }
 function enabled(){try{return !!bridge()&&localStorage.getItem(KEY)==='true';}catch{return false;}}
-let seq=0, preparing:Promise<{allowed:boolean}>|undefined;
-function prepare(p:AdsPlugin){if(!preparing)preparing=p.prepare().catch(()=>({allowed:false})).then(r=>{if(!r.allowed)preparing=undefined;return r;});return preparing;}
+let seq=0, preparing:Promise<ConsentResult>|undefined;
+function prepare(p:AdsPlugin){
+ if(!preparing)preparing=p.prepare().catch(()=>({allowed:false,stage:'bridge'}));
+ return preparing;
+}
+function consentMessage(r:ConsentResult){
+ if(r.allowed)return 'Annunci di test abilitati.';
+ const code=typeof r.errorCode==='number'&&r.errorCode>0?' (codice Google '+r.errorCode+')':'';
+ switch(r.stage){
+  case 'update':return 'Google non ha aggiornato il consenso'+code+'. Controlla la connessione o la configurazione AdMob.';
+  case 'form':return 'Modulo di consenso non disponibile'+code+'. Nessun annuncio.';
+  case 'not_allowed':return 'Google non autorizza le richieste pubblicitarie. Nessun annuncio.';
+  case 'initialize':return 'Impossibile inizializzare AdMob. Nessun annuncio.';
+  default:return 'Consenso non verificato. Nessun annuncio.';
+ }
+}
 export function AdMobTestSettings(){
- const [on,setOn]=useState(enabled),[message,setMessage]=useState('');
+ const [on,setOn]=useState(enabled),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[privacyRequired,setPrivacyRequired]=useState(false);
+ const verify=async(retry:boolean)=>{
+  const p=bridge();if(!p)return;
+  setBusy(true);setMessage('Verifica consenso…');
+  if(retry&&preparing){await preparing;preparing=undefined;}
+  const result=await prepare(p);
+  setPrivacyRequired(result.privacyRequired===true);setMessage(consentMessage(result));setBusy(false);
+  // Refresh previously mounted slots even when the opt-in flag did not change.
+  window.dispatchEvent(new Event('feedmiao-ads-change'));
+ };
+ useEffect(()=>{if(on&&preparing)void preparing.then(r=>{setPrivacyRequired(r.privacyRequired===true);setMessage(consentMessage(r));});},[on]);
  if(!bridge())return null;
- return <div className="p-3 space-y-2"><label className="flex items-center justify-between gap-3 text-sm font-semibold">Prova annunci AdMob<input type="checkbox" checked={on} onChange={e=>{const next=e.target.checked;try{localStorage.setItem(KEY,String(next));}catch{return;}setOn(next);preparing=undefined;window.dispatchEvent(new Event('feedmiao-ads-change'));if(next){setMessage('Verifica consenso…');const p=bridge();if(p)void prepare(p).then(r=>setMessage(r.allowed?'Annunci di test abilitati.':'Consenso non disponibile. Nessun annuncio.'));}else setMessage('');}}/></label><p className="text-xs text-pal-muted dark:text-pal-lilac">Solo annunci dimostrativi Google, senza ricavi. Disattivabile in ogni momento.</p>{on&&<button type="button" className="text-sm text-pal-royal dark:text-pal-amethyst min-h-11" onClick={()=>{void bridge()?.privacy().then(()=>{preparing=undefined;window.dispatchEvent(new Event('feedmiao-ads-change'));}).catch((err:unknown)=>setMessage(err instanceof Error?err.message:'Preferenze non disponibili'));}}>Preferenze pubblicitarie</button>}{message&&<p role="status" className="text-xs">{message}</p>}</div>;
+ return <div className="p-3 space-y-2"><label className="flex items-center justify-between gap-3 text-sm font-semibold">Prova annunci AdMob<input type="checkbox" checked={on} disabled={busy} onChange={e=>{const next=e.target.checked;try{localStorage.setItem(KEY,String(next));}catch{return;}setOn(next);if(next){void verify(true);}else{setMessage('');window.dispatchEvent(new Event('feedmiao-ads-change'));}}}/></label>
+ <p className="text-xs text-pal-muted dark:text-pal-lilac">Solo annunci dimostrativi Google, senza ricavi. Disattivabile in ogni momento.</p>
+ {on&&<div className="flex flex-wrap gap-2"><button type="button" disabled={busy} className="text-sm text-pal-royal dark:text-pal-amethyst min-h-11 disabled:opacity-50" onClick={()=>void verify(true)}>Riprova verifica consenso</button>
+ {privacyRequired&&<button type="button" disabled={busy} className="text-sm text-pal-royal dark:text-pal-amethyst min-h-11 disabled:opacity-50" onClick={()=>{setBusy(true);void bridge()?.privacy().then(()=>verify(true)).catch((err:unknown)=>{setBusy(false);setMessage(err instanceof Error?err.message:'Preferenze non disponibili');});}}>Preferenze pubblicitarie</button>}</div>}
+ {message&&<p role="status" className="text-xs">{message}</p>}</div>;
 }
 export function AdMobSlot({placement}:{placement:Placement}){
- const ref=useRef<HTMLDivElement>(null),[on,setOn]=useState(enabled),[loaded,setLoaded]=useState(false);
- const id=useRef('ad-'+(++seq)).current;
- useEffect(()=>{const update=()=>{setOn(enabled());};window.addEventListener('feedmiao-ads-change',update);return()=>window.removeEventListener('feedmiao-ads-change',update);},[]);
+ const ref=useRef<HTMLDivElement>(null),[on,setOn]=useState(enabled),[loaded,setLoaded]=useState(false),[generation,setGeneration]=useState(0);
+ useEffect(()=>{const update=()=>{setOn(enabled());setGeneration(n=>n+1);};window.addEventListener('feedmiao-ads-change',update);return()=>window.removeEventListener('feedmiao-ads-change',update);},[]);
  useEffect(()=>{
   if(!on||!ref.current)return;
   const p=bridge(),el=ref.current;if(!p)return;
+  const id='ad-'+(++seq);
   let disposed=false,requested=false,ready=false,timeout=0,frame=0,last='',scrollUntil=0;
   const hide=()=>{if(last!=='hidden'){last='hidden';void p.hideAd({id}).catch(()=>{});}};
   const update=()=>{
@@ -55,7 +84,7 @@ export function AdMobSlot({placement}:{placement:Placement}){
   // Detect overlays and transitions without constantly repositioning native views.
   const safety=window.setInterval(schedule,350);
   return()=>{disposed=true;observer.disconnect();resize.disconnect();mutations.disconnect();window.clearInterval(safety);window.clearTimeout(timeout);cancelAnimationFrame(frame);void p.releaseAd({id}).catch(()=>{});setLoaded(false);window.removeEventListener('scroll',moved,true);window.removeEventListener('resize',moved);window.removeEventListener('focus',visibility);document.removeEventListener('visibilitychange',visibility);};
- },[on,id,placement]);
+ },[on,placement,generation]);
  if(!on)return null;
  return <div ref={ref} data-feedmiao-ad={placement} className={loaded?'relative w-full rounded-2xl bg-white dark:bg-pal-dark-card overflow-hidden':'w-full'} style={{height:loaded?168:1}} aria-label={loaded?'Annuncio di test sponsorizzato':undefined}/>;
 }

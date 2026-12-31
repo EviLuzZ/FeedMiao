@@ -1,3 +1,4 @@
+import { feedEndpointKey } from './feedUrl';
 import type { ReadingSession } from '../hooks/useReadingStats';
 import { formatDurationIt, type FeedSource } from '../types/feed';
 
@@ -514,7 +515,7 @@ export function getRecommendedSites(
   limit = 6,
   dismissedIds: readonly string[] = []
 ): SiteRecommendation[] {
-  const existingUrls = new Set(existingFeeds.map((f) => f.url.toLowerCase().trim()));
+  const existingUrls = new Set(existingFeeds.map((f) => feedEndpointKey(f.url)));
   const existingHosts = new Set(
     existingFeeds.flatMap((f) => [normalizeHost(f.url), normalizeHost(f.siteUrl)])
   );
@@ -522,7 +523,7 @@ export function getRecommendedSites(
 
   const candidates = DISCOVERY_CATALOG.filter((pub) => {
     if (dismissedSet.has(pub.id)) return false;
-    if (existingUrls.has(pub.url.toLowerCase())) return false;
+    if (existingUrls.has(feedEndpointKey(pub.url))) return false;
     if (existingHosts.has(normalizeHost(pub.siteUrl))) return false;
     return true;
   });

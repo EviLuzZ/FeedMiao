@@ -3,7 +3,7 @@ import {AdMobSlot} from './AdMobSlot';
 import {useMiaoWeather,WeatherInfo} from './MiaoWeather';
 import {weatherMascot} from '../lib/miaoWeather';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AlertTriangle, ArrowRight, BarChart3, Bookmark, ChevronRight, MoreHorizontal, Newspaper, Play, Rss, Search, Send, Settings, SlidersHorizontal, Tag } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BarChart3, Bookmark, ChevronRight, MoreHorizontal, Newspaper, Play, RefreshCw, Rss, Search, Send, Settings, SlidersHorizontal, Tag } from 'lucide-react';
 import { recordScrollFrame } from '../lib/diagnosticCounters';
 import { useImageLoadingPolicy } from '../lib/performancePrefs';
 import { DASHBOARD_SECTION_META, PLATFORM_LABELS, selectDashboardArticles, selectAmazonPriceDrops, summarizeFeedHealth, summarizeTodayNews, type DashboardPreferences, type DashboardSectionId, type DashboardPlatform, type NewsPlatform, type TodayHighlight } from '../lib/dashboardPrefs';
@@ -49,6 +49,7 @@ interface TodayViewProps {
   onToggleSave: (article: Article) => void;
   onSelectSourceShortcut: (feedId: string) => void;
   onRetryFeeds: () => void;
+  highlightsRefreshing?:boolean;
 }
 
 const TILE_STYLE: Record<DashboardPlatform,string> = {
@@ -85,10 +86,10 @@ const MUTED='text-xs text-pal-muted dark:text-pal-lilac/85';
 const DIVIDED=`rounded-2xl overflow-hidden divide-y divide-black/[0.06] dark:divide-white/[0.08] ${CARD}`;
 const EMPTY_NEWS:Record<NewsPlatform,readonly Article[]>={rss:[],telegram:[],youtube:[]};
 
-function SectionHeading({label,onOpen,half=false,warning}:{label:string;onOpen?:()=>void;half?:boolean;warning?:ReactNode}){
+function SectionHeading({label,onOpen,half=false,warning,refresh}:{label:string;onOpen?:()=>void;half?:boolean;warning?:ReactNode;refresh?:ReactNode}){
   return <div className="flex items-center justify-between gap-1 px-1 min-h-[32px]">
     <h2 className={`font-editorial font-semibold min-w-0 break-words ${half?'text-[15px]':'text-[18px]'}`}>{label}</h2>
-    <div className="flex items-center gap-1">{warning}{onOpen&&<button type="button" onClick={onOpen} aria-label={`Apri ${label}`} className="text-xs font-semibold min-h-[40px] min-w-[36px] text-pal-royal dark:text-pal-amethyst shrink-0">{!half&&'Tutti '}<ChevronRight className="inline w-4 h-4"/></button>}</div>
+    <div className="flex items-center gap-1">{warning}{refresh}{onOpen&&<button type="button" onClick={onOpen} aria-label={`Apri ${label}`} className="text-xs font-semibold min-h-[40px] min-w-[36px] text-pal-royal dark:text-pal-amethyst shrink-0">{!half&&'Tutti '}<ChevronRight className="inline w-4 h-4"/></button>}</div>
   </div>;
 }
 function Empty({children}:{children:ReactNode}){
@@ -134,7 +135,8 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     return()=>{window.removeEventListener('scroll',scroll);if(raf)cancelAnimationFrame(raf);};
   },[]);
   const news=useMemo(()=>({rss:p.articles,telegram:p.telegramPosts,youtube:p.youtubeVideos}),[p.articles,p.telegramPosts,p.youtubeVideos]);
-  const summary=useMemo(()=>v.unread||v.sources||v.highlights?summarizeTodayNews(news,readKeySet,p.highlightTags,v.highlights):{unreadCount:0,counts:{rss:0,telegram:0,youtube:0},highlights:[]},[news,readKeySet,p.highlightTags,v.unread,v.sources,v.highlights]);
+  const [previousHighlights,setPreviousHighlights]=useState<ReadonlySet<string>>(()=>new Set());
+  const summary=useMemo(()=>v.unread||v.sources||v.highlights?summarizeTodayNews(news,readKeySet,p.highlightTags,v.highlights,previousHighlights):{unreadCount:0,counts:{rss:0,telegram:0,youtube:0},highlights:[]},[news,readKeySet,p.highlightTags,v.unread,v.sources,v.highlights,previousHighlights]);
   const health=useMemo(()=>summarizeFeedHealth(p.feeds,p.feedStatuses),[p.feeds,p.feedStatuses]);
   const drops=useMemo(()=>(v.amazon||(v.sources&&prefs.visiblePlatforms.amazon))?selectAmazonPriceDrops(p.amazonProducts):[],[p.amazonProducts,v.amazon,v.sources,prefs.visiblePlatforms.amazon]);
   const enabledRss=useMemo(()=>v.sources||v.shortcuts?p.feeds.filter(f=>f.enabled):[],[p.feeds,v.sources,v.shortcuts]);
@@ -176,7 +178,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
   const renderArticleList=(id:DashboardSectionId,items:TodayHighlight[],empty:string,onOpen?:()=>void)=>{
     const half=prefs.sizes[id]==='half',compact=prefs.sizes[id]!=='full';
     return <section aria-label={DASHBOARD_SECTION_META[id].label} className="space-y-1">
-      <SectionHeading label={DASHBOARD_SECTION_META[id].label} onOpen={onOpen} half={half} warning={id==='highlights'?warning:undefined}/>
+      <SectionHeading label={DASHBOARD_SECTION_META[id].label} onOpen={onOpen} half={half} warning={id==='highlights'?warning:undefined} refresh={id==='highlights'?<button type="button" aria-label="Aggiorna in evidenza" title="Aggiorna in evidenza" disabled={p.highlightsRefreshing} className="w-10 h-10 inline-flex items-center justify-center rounded-xl text-pal-royal dark:text-pal-amethyst disabled:opacity-60" onClick={()=>{setPreviousHighlights(new Set(summary.highlights.map(x=>x.article.link||x.article.articleKey)));p.onRetryFeeds();}}><RefreshCw className={`w-5 h-5 ${p.highlightsRefreshing?'animate-spin':''}`}/></button>:undefined}/>
       {id==='highlights'&&warningDetails}
       {items.length?<div className={DIVIDED}>{items.map(item=>half
         ? <button key={item.article.articleKey} type="button" onClick={()=>p.onOpenArticle(item.article)} className="w-full min-h-[48px] px-3 py-2 text-left"><span className={`block truncate ${MUTED}`}>{item.article.sourceName}</span><span className="block text-xs leading-snug font-semibold line-clamp-3 break-words">{item.article.title}</span></button>

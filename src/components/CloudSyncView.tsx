@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { CloudSyncStatus } from '../hooks/useCloudSync';
+import type {AccountDevices} from '../hooks/useAccountDevices';
 import { useBackHandler } from '../lib/backNavigation';
 import type { AccountSubSection } from '../lib/settingsPrefs';
 import { formatRelativeTimeIt } from '../types/feed';
@@ -37,6 +38,7 @@ interface CloudSyncViewProps {
   errorMessage: string | null;
   infoMessage: string | null;
   lastSyncedAt: string | null;
+  accountDevices?:AccountDevices;
   autoSyncEnabled: boolean;
   onToggleAutoSync: (enabled: boolean) => void;
   onSignInGoogle: () => void;
@@ -200,6 +202,7 @@ export function CloudSyncView({
   errorMessage,
   infoMessage,
   lastSyncedAt,
+  accountDevices,
   autoSyncEnabled,
   onToggleAutoSync,
   onSignInGoogle,
@@ -220,7 +223,9 @@ export function CloudSyncView({
   const [showPassword, setShowPassword] = useState(false);
 
   const [confirmSignOut, setConfirmSignOut] = useState(false);
-  const [localNotice, setLocalNotice] = useState<string | null>(null);
+  const [confirmDevice,setConfirmDevice]=useState<string|null>(null);
+  const [deviceBusy,setDeviceBusy]=useState(false);
+  const [deviceMessage,setDeviceMessage]=useState('');
 
   const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
   const [deletePassword, setDeletePassword] = useState('');
@@ -230,7 +235,6 @@ export function CloudSyncView({
   useEffect(() => {
     setSection(initialSection);
     setConfirmSignOut(false);
-    setLocalNotice(null);
     setDeleteStep(1);
     setDeletePassword('');
     setDeleteConfirmText('');
@@ -240,8 +244,8 @@ export function CloudSyncView({
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [section]);
 
-  useBackHandler(section !== 'menu', 70, () => {
-    setSection('menu');
+  useBackHandler(section === 'devices' || section === 'delete', 70, () => {
+    setSection('profile');
     return true;
   });
 
@@ -534,21 +538,21 @@ export function CloudSyncView({
   /* -------------------------------------------------------------------------- */
   /* SUB-VIEW: PROFILO E SINCRONIZZAZIONE                                       */
   /* -------------------------------------------------------------------------- */
-  if (section === 'profile') {
+  if (section === 'profile'||section==='menu') {
     const createdLabel = formatCreationDateIt(user?.metadata?.creationTime);
 
     return (
       <section className="max-w-2xl mx-auto space-y-5 pb-6">
         <AccountHeader
-          title="Profilo e sincronizzazione"
-          backLabel="Torna ad Account"
-          onBack={() => setSection('menu')}
+          title="Account e sincronizzazione"
+          backLabel="Torna alle opzioni"
+          onBack={onBack}
         />
 
         {renderFeedbackBanners()}
 
         {!user ? (
-          <><MiaoAvatarPicker user={null}/>{renderAuthFormCard()}</>
+          <><p className="text-xs text-pal-muted dark:text-pal-lilac/80">{statusLabel}</p><MiaoAvatarPicker user={null}/>{renderAuthFormCard()}</>
         ) : (
           <div className="space-y-5">
             {!emailVerified && renderVerifyEmailCard()}
@@ -704,6 +708,28 @@ export function CloudSyncView({
             )}
           </div>
         )}
+        {user&&<div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden">
+          <AccountMenuRow icon={<Smartphone className="w-[19px] h-[19px]"/>} title="Dispositivi associati" rightText={accountDevices?.status==='ready'?String(accountDevices.devices.length):undefined} onClick={()=>{setConfirmDevice(null);setDeviceMessage('');setSection('devices');}}/>
+        </div>}
+        {backupSection}
+        {user&&<div className="space-y-2">
+          <h2 className="px-1 text-[11px] font-semibold uppercase text-pal-muted dark:text-pal-lilac/75">Gestione account</h2>
+          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden">
+            <AccountMenuRow icon={<UserCircle2 className="w-[19px] h-[19px]"/>} title="Cambia account" onClick={()=>setConfirmSignOut(true)}/>
+            <AccountMenuRow icon={<LogOut className="w-[19px] h-[19px]"/>} title="Esci dall’account" onClick={()=>setConfirmSignOut(true)}/>
+          </div>
+          {confirmSignOut&&<div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 p-4 space-y-3">
+            <p className="text-sm">Disconnetti {user.email||'questo account'}? I dati cloud restano salvati. Potrai accedere con un altro account.</p>
+            <div className="flex gap-2"><button type="button" className="flex-1 rounded-xl min-h-[44px] bg-pal-royal text-white font-semibold" onClick={()=>{setConfirmSignOut(false);onSignOut();}}>Conferma</button><button type="button" className="px-4 min-h-[44px]" onClick={()=>setConfirmSignOut(false)}>Annulla</button></div>
+          </div>}
+          <div className="pt-6 space-y-1">
+            <h2 className="px-1 text-[11px] font-semibold uppercase text-rose-600 dark:text-rose-400">Operazioni irreversibili</h2>
+            <div className="rounded-2xl border border-rose-300/70 dark:border-rose-500/35 overflow-hidden">
+              <AccountMenuRow icon={<Trash2 className="w-[19px] h-[19px]"/>} title="Elimina account" danger onClick={()=>{setConfirmSignOut(false);setDeleteStep(1);setDeletePassword('');setDeleteConfirmText('');setSection('delete');}}/>
+              <p className="px-4 pb-3 text-xs text-pal-muted dark:text-pal-lilac/80">Elimina definitivamente l’account e i dati associati.</p>
+            </div>
+          </div>
+        </div>}
       </section>
     );
   }
@@ -712,56 +738,22 @@ export function CloudSyncView({
   /* SUB-VIEW: DISPOSITIVI ASSOCIATI                                            */
   /* -------------------------------------------------------------------------- */
   if (section === 'devices') {
-    const currentDevice = detectCurrentDevice();
-    const DeviceIcon = currentDevice.isMobile ? Smartphone : Monitor;
-
-    return (
-      <section className="max-w-2xl mx-auto space-y-5 pb-6">
-        <AccountHeader
-          title="Dispositivi associati"
-          backLabel="Torna ad Account"
-          onBack={() => setSection('menu')}
-        />
-
-        <div className="space-y-1.5">
-          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-            Dispositivo attuale
-          </h2>
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-            <div className="px-4 py-3.5 min-h-[58px] flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3.5 min-w-0">
-                <DeviceIcon
-                  className="w-[19px] h-[19px] text-pal-royal dark:text-pal-amethyst shrink-0"
-                  strokeWidth={1.8}
-                />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-pal-deep dark:text-pal-mist truncate">
-                    {currentDevice.label}
-                  </p>
-                  <p className="text-xs text-pal-muted dark:text-pal-lilac/80 truncate">
-                    {currentDevice.runtime} · {user ? statusLabel : 'Sessione solo locale'}
-                  </p>
-                </div>
-              </div>
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-pal-royal/10 dark:bg-pal-amethyst/18 text-pal-royal dark:text-pal-amethyst shrink-0">
-                Attuale
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-4 space-y-2">
-          <p className="text-xs leading-relaxed text-pal-deep dark:text-pal-mist">
-            {user
-              ? 'Accedendo con lo stesso account su altri smartphone, tablet o PC, FeedMiao sincronizza automaticamente fonti, salvati e preferenze.'
-              : 'Collega un account nella sezione Profilo e sincronizzazione per allineare più dispositivi.'}
-          </p>
-          <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac/80">
-            L’elenco completo degli altri dispositivi connessi e la disconnessione da remoto non sono attualmente gestiti dal backend di autenticazione. Per revocare accessi precedenti, cambia la password dell’account o disconnettiti dal dispositivo interessato.
-          </p>
-        </div>
-      </section>
-    );
+    const currentDevice=detectCurrentDevice();
+    const rows=accountDevices?.devices??[];
+    return <section className="max-w-2xl mx-auto space-y-4 pb-6">
+      <AccountHeader title="Dispositivi associati" backLabel="Torna al profilo" onBack={()=>setSection('profile')}/>
+      {accountDevices?.status!=='ready'&&<div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 p-4 space-y-2">
+        <p className="text-sm">{accountDevices?.status==='loading'?'Registro in aggiornamento…':'Registro cloud non disponibile. Il dispositivo attuale è indicato qui sotto.'}</p>
+        <button type="button" className="text-sm font-semibold text-pal-royal dark:text-pal-amethyst min-h-[40px]" onClick={()=>accountDevices?.retry()}>Riprova</button>
+      </div>}
+      {!rows.some(d=>d.id===accountDevices?.id)&&<div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 p-4 flex gap-3 items-center"><Smartphone className="w-5 h-5"/><div><p className="font-semibold">{currentDevice.label}</p><p className="text-xs text-pal-muted">Questo dispositivo · non ancora registrato</p></div></div>}
+      {rows.map(d=><div key={d.id} className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-4 space-y-3">
+        <div className="flex gap-3 items-start">{d.platform==='Android'||d.platform==='iOS'?<Smartphone className="w-5 h-5 shrink-0 text-pal-royal dark:text-pal-amethyst"/>:<Monitor className="w-5 h-5 shrink-0"/>}<div className="min-w-0 flex-1"><p className="font-semibold break-words">{d.label}</p><p className="text-xs text-pal-muted dark:text-pal-lilac/80">{d.id===accountDevices?.id?'Questo dispositivo · ':''}FeedMiao {d.appVersion}</p><p className="text-xs text-pal-muted dark:text-pal-lilac/80">Ultima attività: {formatRelativeTimeIt(new Date(d.lastSeen).toISOString())}</p><p className="text-xs text-pal-muted dark:text-pal-lilac/80">Ultima sincronizzazione: {d.lastSync?formatRelativeTimeIt(new Date(d.lastSync).toISOString()):'non registrata'}</p></div></div>
+        {d.id!==accountDevices?.id&&(confirmDevice===d.id?<><p className="text-xs">Disconnettere FeedMiao su questo dispositivo al prossimo collegamento?</p><div className="flex gap-2"><button type="button" disabled={deviceBusy} className="min-h-[44px] flex-1 rounded-xl bg-rose-600 text-white font-semibold disabled:opacity-50" onClick={async()=>{setDeviceBusy(true);try{const ok=await accountDevices?.dissociate(d.id);setDeviceMessage(ok?'Richiesta di disconnessione inviata.':'Impossibile dissociare. Riprova.');setConfirmDevice(null);}finally{setDeviceBusy(false);}}}>Conferma</button><button type="button" className="px-3" onClick={()=>setConfirmDevice(null)}>Annulla</button></div></>:<button type="button" className="w-full min-h-[44px] border-t border-pal-lilac/40 text-rose-600 dark:text-rose-400 font-semibold text-sm" onClick={()=>setConfirmDevice(d.id)}>Dissocia dispositivo</button>)}
+      </div>)}
+      {deviceMessage&&<p role="status" className="text-sm">{deviceMessage}</p>}
+      <p className="text-xs text-pal-muted dark:text-pal-lilac/80">La dissociazione disconnette le versioni compatibili di FeedMiao quando tornano online. Non revoca il token di accesso Firebase e non elimina i dati offline già scaricati.</p>
+    </section>;
   }
 
   /* -------------------------------------------------------------------------- */
@@ -986,138 +978,5 @@ export function CloudSyncView({
     );
   }
 
-  /* -------------------------------------------------------------------------- */
-  /* MAIN ACCOUNT MENU (PROFILO + GESTIONE ACCOUNT)                             */
-  /* -------------------------------------------------------------------------- */
-  return (
-    <section className="max-w-2xl mx-auto space-y-5 pb-6">
-      <AccountHeader
-        title="Account e sincronizzazione"
-        backLabel="Torna alle opzioni"
-        onBack={onBack}
-      />
-
-      {renderFeedbackBanners()}
-
-      {/* PROFILO */}
-      <div className="space-y-1.5">
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-          Profilo
-        </h2>
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-          <AccountMenuRow
-            icon={<UserCircle2 className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-            title="Profilo e sincronizzazione"
-            rightText={
-              !authReady
-                ? undefined
-                : !user
-                  ? 'Non collegato'
-                  : !emailVerified
-                    ? 'Da verificare'
-                    : autoSyncEnabled
-                      ? 'Attiva'
-                      : 'In pausa'
-            }
-            onClick={() => {
-              setConfirmSignOut(false);
-              setLocalNotice(null);
-              setSection('profile');
-            }}
-          />
-          <AccountMenuRow
-            icon={<Smartphone className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-            title="Dispositivi associati"
-            onClick={() => {
-              setConfirmSignOut(false);
-              setLocalNotice(null);
-              setSection('devices');
-            }}
-          />
-        </div>
-      </div>
-
-      {backupSection}
-
-      {/* GESTIONE ACCOUNT */}
-      <div className="space-y-1.5">
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-          Gestione account
-        </h2>
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-          <AccountMenuRow
-            icon={<LogOut className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-            title="Disconnetti"
-            onClick={() => {
-              setLocalNotice(null);
-              if (!user) {
-                setLocalNotice('Nessun account collegato su questo dispositivo.');
-                return;
-              }
-              setConfirmSignOut((prev) => !prev);
-            }}
-          />
-          <AccountMenuRow
-            icon={<Trash2 className="w-[19px] h-[19px]" strokeWidth={1.8} />}
-            title="Elimina account"
-            danger
-            onClick={() => {
-              setConfirmSignOut(false);
-              setLocalNotice(null);
-              setDeleteStep(1);
-              setDeletePassword('');
-              setDeleteConfirmText('');
-              setSection('delete');
-            }}
-          />
-        </div>
-
-        {confirmSignOut && user && (
-          <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-4 space-y-3">
-            <p className="text-xs leading-relaxed text-pal-deep dark:text-pal-mist">
-              Vuoi disconnettere <strong className="font-semibold">{user.email || 'questo account'}</strong> da questo dispositivo? I dati già salvati nel cloud resteranno al sicuro.
-            </p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmSignOut(false);
-                  onSignOut();
-                }}
-                className="flex-1 inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-white dark:text-pal-dark-bg text-xs font-semibold transition-colors"
-              >
-                Conferma disconnessione
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmSignOut(false)}
-                className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-pal-mist dark:bg-pal-dark-bg/70 border border-pal-lilac/70 dark:border-white/[0.1] text-xs font-medium text-pal-deep dark:text-pal-mist"
-              >
-                Annulla
-              </button>
-            </div>
-          </div>
-        )}
-
-        {localNotice && (
-          <div
-            role="status"
-            className="rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] px-3.5 py-2.5 text-xs text-pal-muted dark:text-pal-lilac flex items-center justify-between gap-3"
-          >
-            <span>{localNotice}</span>
-            <button
-              type="button"
-              onClick={() => {
-                setLocalNotice(null);
-                setSection('profile');
-              }}
-              className="font-semibold text-pal-royal dark:text-pal-amethyst hover:underline shrink-0"
-            >
-              Accedi
-            </button>
-          </div>
-        )}
-      </div>
-    </section>
-  );
+  return null;
 }

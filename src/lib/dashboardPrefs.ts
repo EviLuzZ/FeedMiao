@@ -150,14 +150,17 @@ export function moveDashboardPlatform(prefs:DashboardPreferences,id:DashboardPla
 export interface TodayHighlight { article: Article; platform: NewsPlatform; keywordBoost: boolean; ts:number }
 export const TODAY_HIGHLIGHT_LIMIT = 5;
 export function summarizeTodayNews(
-  sources: Record<NewsPlatform, readonly Article[]>, readKeys: ReadonlySet<string>, tags: readonly string[] | Record<NewsPlatform,readonly string[]>, includeHighlights = true
+  sources: Record<NewsPlatform, readonly Article[]>, readKeys: ReadonlySet<string>, tags: readonly string[] | Record<NewsPlatform,readonly string[]>, includeHighlights = true, previous:ReadonlySet<string>=new Set()
 ): { unreadCount:number; counts:Record<NewsPlatform,number>; highlights:TodayHighlight[] } {
   const counts = {rss:0, telegram:0, youtube:0};
   const seen = new Set<string>();
 
   const overall: TodayHighlight[] = [];
   const bestByPlatform = new Map<NewsPlatform,TodayHighlight>();
-  const compare = (a:TodayHighlight,b:TodayHighlight) => Number(b.keywordBoost)-Number(a.keywordBoost) || b.ts-a.ts;
+  const recentAfter=Date.now()-48*60*60*1000;
+  const isRecent=(x:TodayHighlight)=>Number(x.ts>=recentAfter);
+  const repeated=(x:TodayHighlight)=>Number(previous.has(x.article.link||x.article.articleKey));
+  const compare = (a:TodayHighlight,b:TodayHighlight) => isRecent(b)-isRecent(a) || repeated(a)-repeated(b) || Number(b.keywordBoost)-Number(a.keywordBoost) || b.ts-a.ts;
   for (const platform of ['rss','telegram','youtube'] as const) {
     const normalizedTags=Array.isArray(tags)?tags:(tags as Record<NewsPlatform,readonly string[]>)[platform];
     for (const article of sources[platform]) {
@@ -175,7 +178,8 @@ export function summarizeTodayNews(
       }
     }
   }
-  const highlights = [...bestByPlatform.values()];
+  const hasRecentSet=overall.length>=TODAY_HIGHLIGHT_LIMIT&&overall.every(x=>isRecent(x));
+  const highlights = [...bestByPlatform.values()].filter(item=>!hasRecentSet||isRecent(item));
   for (const item of overall) {
     if (highlights.length>=TODAY_HIGHLIGHT_LIMIT) break;
     if (!highlights.some(h=>h.article.articleKey===item.article.articleKey)) highlights.push(item);

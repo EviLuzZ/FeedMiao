@@ -208,7 +208,7 @@
           <li>Canali Telegram pubblici seguiti e cache recente dei messaggi letti.</li>
           <li>Prodotti Amazon monitorati e storico locale dei prezzi.</li>
           <li>Impostazioni grafiche (tema, palette, font, dimensione testo), voce e velocità di lettura vocale, impostazioni e cronologia notifiche.</li>
-          <li>Statistiche di lettura (disattivabili nelle impostazioni) e registro locale degli errori tecnici.</li>
+          <li>Registro privato dei dispositivi associati: identificativo casuale dell’installazione, modello o piattaforma, versione dell’app, ultima attività, ultima sincronizzazione e stato di dissociazione. La dissociazione opera nell’app quando torna online e non revoca i token Firebase.</li>\n          <li>Statistiche di lettura (disattivabili nelle impostazioni) e registro locale degli errori tecnici.</li>
         </ul>
         <p>
           Su Android il backup automatico di sistema (<code>android:allowBackup="false"</code>) è disattivato.
@@ -259,7 +259,7 @@
           <li><strong>Via web (anche dopo aver disinstallato l'app):</strong> dalla <a href="/delete-account.html">pagina web di eliminazione account</a>.</li>
         </ul>
         <p>
-          L'eliminazione rimuove il profilo utente, feed, preferiti, canali Telegram, prodotti Amazon, preferenze, tombstone, segnalazioni bug associate all'account e i dati locali dell'app sul dispositivo utilizzato.
+          L'eliminazione rimuove il profilo utente, feed, preferiti, canali Telegram, prodotti Amazon, preferenze, tombstone, MiaoQuest, registro dispositivi, segnalazioni bug associate all'account e i dati locali dell'app sul dispositivo utilizzato.
         </p>
 
         <h2>8. Diritti dell'utente (GDPR)</h2>
@@ -309,7 +309,7 @@
         <ul>
           <li>Firebase user ID (UID), email address, and — if you sign in with Google — display name and profile photo URL.</li>
           <li>RSS/YouTube feeds, saved article metadata and short excerpts (not the full offline archive), public Telegram channels, tracked Amazon products (with up to the 60 most recent price points), and related settings.</li>
-          <li>Reading statistics (title, source, category, article identifier, session date and duration) are synced with your account if cloud sync is enabled. Older sessions may remain on your device due to storage limits. They are not included in automatic diagnostics. You can delete them or disable recording in Settings.</li>
+          <li>Private device registry: random installation identifier, model or platform, app version, last activity, last sync and disassociation status. Disassociation operates in the app when it returns online and does not revoke Firebase tokens.</li>\n          <li>Reading statistics (title, source, category, article identifier, session date and duration) are synced with your account if cloud sync is enabled. Older sessions may remain on your device due to storage limits. They are not included in automatic diagnostics. You can delete them or disable recording in Settings.</li>
           <li>App preferences (theme, layout, palette, font, text size, notification settings and tags, TTS voice preferences) and a compact list of recent deletions (tombstones) so deleted items do not reappear across devices.</li>
         </ul>
         <p>

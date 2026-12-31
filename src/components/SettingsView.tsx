@@ -66,6 +66,7 @@ import type { TtsRate, TtsVoiceId } from '../lib/tts';
 import { AppUpdateView } from './AppUpdateView';
 import { BugReportView } from './BugReportView';
 import { CloudSyncView } from './CloudSyncView';
+import type {AccountDevices} from '../hooks/useAccountDevices';
 import { AppIcon } from './FeedMiaoLogo';
 import { MainSectionHeader } from './MainSectionHeader';
 import { NotificationsView } from './NotificationsView';
@@ -144,6 +145,7 @@ interface SettingsViewProps {
     errorMessage: string | null;
     infoMessage: string | null;
     lastSyncedAt: string | null;
+    accountDevices?:AccountDevices;
     autoSyncEnabled: boolean;
     onToggleAutoSync: (enabled: boolean) => void;
     onSignInGoogle: () => void;
@@ -430,6 +432,7 @@ export function SettingsView({
         errorMessage={cloudSync.errorMessage}
         infoMessage={cloudSync.infoMessage}
         lastSyncedAt={cloudSync.lastSyncedAt}
+        accountDevices={cloudSync.accountDevices}
         autoSyncEnabled={cloudSync.autoSyncEnabled}
         onToggleAutoSync={cloudSync.onToggleAutoSync}
         onSignInGoogle={cloudSync.onSignInGoogle}

@@ -49,6 +49,7 @@ import {
   type SyncCollectionName,
 } from '../lib/cloudSync';
 import { auth } from '../lib/firebase';
+import {useAccountDevices} from './useAccountDevices';
 import { signInGoogleAccount, reauthenticateGoogleAccount } from '../lib/googleSignIn';
 import type { SavedArticle } from '../lib/savedArticles';
 import type { TelegramChannel } from '../lib/telegram';
@@ -330,6 +331,7 @@ export function useCloudSync(
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const accountDevices=useAccountDevices(user,emailVerified,lastSyncedAt);
 
   const localStateRef = useRef(localState);
   localStateRef.current = localState;
@@ -1209,18 +1211,23 @@ export function useCloudSync(
   }, []);
 
   const signOutCloud = useCallback(async () => {
+    const currentUid=auth.currentUser?.uid;
+    if(currentUid&&!saveLocalAccountSnapshot(currentUid,localStateRef.current)){
+      setErrorMessage('Spazio locale insufficiente: impossibile proteggere i dati prima della disconnessione.');return;
+    }
     readyToPushRef.current = false;
     setErrorMessage(null);
     setInfoMessage(null);
     try {
-      await signOut(auth);
+      if(accountDevices.id&&accountDevices.status==='ready'&&navigator.onLine){await Promise.race([accountDevices.dissociate(accountDevices.id),new Promise(resolve=>setTimeout(resolve,2000))]);}
+      if(auth.currentUser?.uid===currentUid)await signOut(auth);
       setEmailVerified(false);
       setStatus('signed_out');
       setLastSyncedAt(null);
     } catch (err) {
       setErrorMessage(formatUserError(err));
     }
-  }, []);
+  }, [accountDevices.id,accountDevices.status,accountDevices.dissociate]);
 
   const syncNow = useCallback(async () => {
     if (!uid || !emailVerified || !readyToPushRef.current) return;
@@ -1349,6 +1356,7 @@ export function useCloudSync(
     checkEmailVerified,
     sendPasswordReset,
     signOutCloud,
+    accountDevices,
     syncNow,
     deleteAccount,
   };

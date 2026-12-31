@@ -3030,6 +3030,7 @@ export default function App() {
             onToggleSave={handleToggleSaveArticle}
             onSelectSourceShortcut={feedId=>openFilteredSource(feedId,'rss')}
             onRetryFeeds={handleRefreshFeeds}
+            highlightsRefreshing={refreshingVisibleView}
           />
         )}
 
@@ -3456,6 +3457,7 @@ export default function App() {
               errorMessage: cloudSync.errorMessage,
               infoMessage: cloudSync.infoMessage,
               lastSyncedAt: cloudSync.lastSyncedAt,
+              accountDevices: cloudSync.accountDevices,
               autoSyncEnabled: cloudSync.autoSyncEnabled,
               onToggleAutoSync: cloudSync.setAutoSyncEnabled,
               onSignInGoogle: () => {

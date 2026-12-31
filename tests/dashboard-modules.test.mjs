@@ -98,3 +98,11 @@ test('Oggi renders chosen grid order and only enabled modules, five highlights a
     assert.doesNotMatch(hiddenModules,/data-module="(?:youtube|telegram|amazon)"/);
   }finally{await server.close();}
 });
+
+test('Oggi prioritizes recent unread news and rotates displayed results on manual refresh',()=>{
+ const now=Date.now();const news=(n,age,title)=>({...art(n,'rss',title),publishedAt:new Date(now-age*3600000).toISOString()});
+ const newer=Array.from({length:11},(_,n)=>news(n+10,n,'Notizia '+n));const old=news(99,100,'AI vecchia');
+ const data={rss:[old,...newer],telegram:[],youtube:[]};
+ const first=summarizeTodayNews(data,new Set(),['AI']);assert.equal(first.highlights.length,5);assert.ok(first.highlights.every(x=>x.article.articleKey!==old.articleKey));
+ const second=summarizeTodayNews(data,new Set(),['AI'],true,new Set(first.highlights.map(x=>x.article.link)));assert.equal(second.highlights.length,5);assert.ok(second.highlights.every(x=>!first.highlights.some(y=>y.article.articleKey===x.article.articleKey)));
+});

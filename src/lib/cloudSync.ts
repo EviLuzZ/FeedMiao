@@ -1332,7 +1332,7 @@ export async function deleteAllUserCloudData(uid: string): Promise<void> {
   }
 
   // Delete sync documents (preferences & tombstones)
-  for (const docId of ['preferences', 'tombstones', 'quest'] as const) {
+  for (const docId of ['preferences', 'tombstones', 'quest', 'devices'] as const) {
     const syncPath = `users/${uid}/sync/${docId}`;
     try {
       await deleteDoc(doc(db, 'users', uid, 'sync', docId));

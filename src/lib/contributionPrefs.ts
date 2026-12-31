@@ -1,8 +1,8 @@
 import { nativeServices } from './nativeServices.ts';
 export type ContributionPrefs={ decided:boolean; crashes:boolean; weekly:boolean; wifiOnly:boolean };
-const PREMIUM_BETA=import.meta.env?.VITE_FEEDMIAO_PREMIUM_BETA==='true';
-export function canReportCrashes(){return !PREMIUM_BETA&&!!nativeServices();}
-const crashService=()=>PREMIUM_BETA?undefined:nativeServices();
+import {IS_TEST_CHANNEL} from './questFlags.ts';
+export function canReportCrashes(){return !IS_TEST_CHANNEL&&!!nativeServices();}
+const crashService=()=>IS_TEST_CHANNEL?undefined:nativeServices();
 const KEY='feedmiao-contribution-v1';
 export const CONTRIBUTION_EVENT='feedmiao-contribution-changed';
 export const DEFAULT_CONTRIBUTION:ContributionPrefs={decided:false,crashes:false,weekly:false,wifiOnly:true};
@@ -10,16 +10,16 @@ export function readContribution():ContributionPrefs {
   try {const d=JSON.parse(window.localStorage.getItem(KEY)||'null');
     if(d?.decided===true){
       const reconfirm=d.weekly===true&&d.diagnosticScope!==3;
-      return {decided:!reconfirm,crashes:!PREMIUM_BETA&&d.crashes===true,weekly:d.weekly===true&&!reconfirm,wifiOnly:d.wifiOnly!==false};
+      return {decided:!reconfirm,crashes:!IS_TEST_CHANNEL&&d.crashes===true,weekly:d.weekly===true&&!reconfirm,wifiOnly:d.wifiOnly!==false};
     }
   }catch{/* No access to storage = no consent. */}
   return {...DEFAULT_CONTRIBUTION};
 }
 export async function saveContribution(next:ContributionPrefs):Promise<boolean>{
-  const prefs={diagnosticScope:3,decided:true,crashes:!PREMIUM_BETA&&next.crashes===true,weekly:next.weekly===true,wifiOnly:next.wifiOnly!==false};
+  const prefs={diagnosticScope:3,decided:true,crashes:!IS_TEST_CHANNEL&&next.crashes===true,weekly:next.weekly===true,wifiOnly:next.wifiOnly!==false};
   const plugin=crashService();
   const notify=()=>window.dispatchEvent(new Event(CONTRIBUTION_EVENT));
-  let nativeOk=!(PREMIUM_BETA&&next.crashes===true);
+  let nativeOk=!(IS_TEST_CHANNEL&&next.crashes===true);
   // Persist revocation before contacting the native bridge.
   try {
     if(!prefs.crashes) window.localStorage.setItem(KEY,JSON.stringify(prefs));

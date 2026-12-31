@@ -1,4 +1,4 @@
-import {IS_PREMIUM_BETA} from './questFlags.ts';
+import {IS_TEST_CHANNEL} from './questFlags.ts';
 import { APP_VERSION, DEFAULT_GITHUB_REPO, IS_MIGRATION_PREVIEW } from './appInfo.ts';
 
 import { getUpdateChannel, isBetaVersion, isStableVersion, isChannelVersion, compareReleaseVersions, type UpdateChannel } from './updateChannel.ts';
@@ -274,7 +274,7 @@ export function saveGitHubRepo(raw: string): string | null {
 }
 
 export function getCachedUpdateCheck(expectedRepo?: string, channel=getUpdateChannel()): UpdateCheckResult | null {
-  if (IS_MIGRATION_PREVIEW || IS_PREMIUM_BETA) return null;
+  if (IS_MIGRATION_PREVIEW || IS_TEST_CHANNEL) return null;
   if (typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(channel==='beta'?STORAGE_LAST_CHECK_KEY+'-beta':STORAGE_LAST_CHECK_KEY);
@@ -315,7 +315,7 @@ export function saveCachedUpdateCheck(result: UpdateCheckResult): void {
 }
 
 export function shouldAutoCheckUpdates(repo: string,channel=getUpdateChannel()): boolean {
-  if (IS_MIGRATION_PREVIEW || IS_PREMIUM_BETA) return false;
+  if (IS_MIGRATION_PREVIEW || IS_TEST_CHANNEL) return false;
   if (!normalizeGitHubRepo(repo)) return false;
   const cached = getCachedUpdateCheck(repo,channel);
   if (!cached) return true;
@@ -417,7 +417,7 @@ export async function checkGitHubUpdate(
   signal?: AbortSignal,
   channel:UpdateChannel=getUpdateChannel()
 ): Promise<UpdateCheckResult> {
-  if (IS_PREMIUM_BETA) throw new Error('Aggiorna Premium Beta dal suo canale separato.');
+  if (IS_TEST_CHANNEL) throw new Error('Aggiorna questa app dal suo canale Alpha o Beta separato.');
   if (IS_MIGRATION_PREVIEW) throw new Error('Aggiornamenti disattivati nella copia di migrazione.');
   if(channel!=='stable')throw new Error('Il canale Beta non è più disponibile.');
   const repo = normalizeGitHubRepo(rawRepo);
@@ -503,14 +503,14 @@ export async function checkGitHubUpdate(
 }
 
 export function canInstallNativeUpdate(): boolean {
-  if (IS_MIGRATION_PREVIEW || IS_PREMIUM_BETA) return false;
+  if (IS_MIGRATION_PREVIEW || IS_TEST_CHANNEL) return false;
   if (typeof window === 'undefined') return false;
   const win = window as unknown as SfogliaUpdateBridgeGlobal;
   return typeof win.SfogliaNative?.downloadAndInstallApk === 'function';
 }
 
 export function openNativeInstallPermissionSettings(): boolean {
-  if (IS_MIGRATION_PREVIEW || IS_PREMIUM_BETA) return false;
+  if (IS_MIGRATION_PREVIEW || IS_TEST_CHANNEL) return false;
   if (typeof window === 'undefined') return false;
   try {
     const win = window as unknown as SfogliaUpdateBridgeGlobal;
@@ -525,7 +525,7 @@ export function downloadAndInstallNativeApk(
   apkName: string | null,
   onProgress?: (progress: UpdateDownloadProgress) => void
 ): Promise<NativeInstallResult> {
-  if (IS_PREMIUM_BETA) return Promise.resolve({ok:false,error:'Usa il canale Premium Beta.'});
+  if (IS_TEST_CHANNEL) return Promise.resolve({ok:false,error:'Usa il canale di distribuzione di questa app.'});
   if (IS_MIGRATION_PREVIEW) return Promise.resolve({ ok: false, error: 'Aggiornamenti disattivati nella copia di migrazione.' });
   if (typeof window === 'undefined') return Promise.resolve({ok:false,error:'Funzione non disponibile nel browser.'});
   return new Promise((resolve) => {
@@ -583,7 +583,7 @@ export function downloadAndInstallNativeApk(
 
 export function installCachedNativeApk(fileName: string): NativeInstallResult {
   if (getUpdateChannel()==='stable' && /-beta\.[1-9]\d{0,5}\.apk$/i.test(fileName)) return {ok:false,error:'Il pacchetto Beta non è compatibile con il canale Stabile selezionato.'};
-  if (IS_PREMIUM_BETA) return {ok:false,error:'Usa il canale Premium Beta.'};
+  if (IS_TEST_CHANNEL) return {ok:false,error:'Usa il canale di distribuzione di questa app.'};
   if (IS_MIGRATION_PREVIEW) return { ok: false, error: 'Aggiornamenti disattivati nella copia di migrazione.' };
   if (typeof window === 'undefined') {
     return { ok: false, error: 'Funzione non disponibile nel browser.' };

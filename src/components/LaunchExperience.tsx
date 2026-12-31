@@ -1,4 +1,4 @@
-import {IS_PREMIUM_BETA} from '../lib/questFlags';
+import {IS_TEST_CHANNEL,QUEST_COLLECTIBLES} from '../lib/questFlags';
 import {QuestIntro} from './MiaoQuestView';
 import {useState,type ReactNode} from 'react';
 import {ArrowRight,Check,CloudSun,Palette,Rss,Sparkles,X} from 'lucide-react';
@@ -25,7 +25,7 @@ function Modal({title,onClose,children}:{title:string;onClose:()=>void;children:
 const primary='w-full min-h-12 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold text-sm flex items-center justify-center gap-2';
 export function ChangelogDialog({onClose}:{onClose:()=>void}){
   const entries=[
-    ...(IS_PREMIUM_BETA?[{Icon:Sparkles,title:'MiaoQuest',detail:'Sfide reali, 50 armature, uovo quotidiano e album stagionali nella Premium Beta.'}]:[]),
+    ...(IS_TEST_CHANNEL?[{Icon:Sparkles,title:'MiaoQuest',detail:QUEST_COLLECTIBLES?'Sfide reali, 50 armature e anteprima Alpha delle carte Premium.':'Sfide reali, 50 armature e profilo. Le carte sono riservate alla futura Premium.'}]:[]),
     {Icon:CloudSun,title:'Lettura più affidabile',detail:'Link anche nelle liste e immagini conservate se la copertina non si carica.'},
     {Icon:Palette,title:'Tag sincronizzati',detail:'Tag Feed sincronizzati con l’account tramite le preferenze cloud.'},
     {Icon:Sparkles,title:'Ricerca coerente',detail:'Stesse regole per parole chiave e notifiche.'},

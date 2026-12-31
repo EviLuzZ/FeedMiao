@@ -15,6 +15,9 @@ def releaseStoreFile = releaseStorePath
     : null
 def hasReleaseSigning = releaseStoreFile != null && releaseStoreFile.exists() && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
 
+if (project.hasProperty("feedmiaoAlpha") && project.hasProperty("feedmiaoBeta")) {
+    throw new GradleException("Choose exactly one test channel")
+}
 android {
     namespace "app.sfoglia.rss"
     compileSdk rootProject.ext.compileSdkVersion
@@ -23,7 +26,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 123
-        if (project.hasProperty("feedmiaoPremiumBeta")) versionCode 124
+        if (project.hasProperty("feedmiaoAlpha")) versionCode 125
+        if (project.hasProperty("feedmiaoBeta")) versionCode 126
         versionName "2.9.13"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -69,12 +73,20 @@ android {
                 resValue "string", "app_name", "FeedMiao Migrazione"
                 resValue "string", "title_activity_main", "FeedMiao Migrazione"
             }
-            if (project.hasProperty("feedmiaoPremiumBeta")) {
-                if (!hasReleaseSigning) throw new GradleException("Premium Beta requires persistent release signing")
+            if (project.hasProperty("feedmiaoAlpha")) {
+                if (!hasReleaseSigning) throw new GradleException("Alpha requires persistent release signing")
+                // Preserve previous Premium Beta installation and data.
                 applicationIdSuffix ".premium"
-                versionNameSuffix "-premium-beta.2"
-                resValue "string", "app_name", "FeedMiao Premium Beta"
-                resValue "string", "title_activity_main", "FeedMiao Premium Beta"
+                versionNameSuffix "-alpha.1"
+                resValue "string", "app_name", "FeedMiao Alpha"
+                resValue "string", "title_activity_main", "FeedMiao Alpha"
+            }
+            if (project.hasProperty("feedmiaoBeta")) {
+                if (!hasReleaseSigning) throw new GradleException("Beta requires persistent release signing")
+                applicationIdSuffix ".beta"
+                versionNameSuffix "-beta.1"
+                resValue "string", "app_name", "FeedMiao Beta"
+                resValue "string", "title_activity_main", "FeedMiao Beta"
             }
             if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
@@ -121,7 +133,7 @@ dependencies {
 apply from: 'capacitor.build.gradle'
 
 // Isolated validation/migration IDs must not register as production Firebase apps.
-if (!project.hasProperty("feedmiaoValidation") && !project.hasProperty("feedmiaoMigrationPreview") && !project.hasProperty("feedmiaoPremiumBeta")) {
+if (!project.hasProperty("feedmiaoValidation") && !project.hasProperty("feedmiaoMigrationPreview") && !project.hasProperty("feedmiaoAlpha") && !project.hasProperty("feedmiaoBeta")) {
     if (!file('google-services.json').exists()) throw new GradleException('Missing Firebase Android configuration')
     apply plugin: 'com.google.gms.google-services'
     apply plugin: 'com.google.firebase.crashlytics'

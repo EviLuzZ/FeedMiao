@@ -1,3 +1,4 @@
+import {BUILD_CHANNEL} from '../lib/questFlags';
 import {FeedAdDemo} from './FeedAdDemo';
 import {buildFeedRows,feedRowFocusIndex,type FeedAdInterval} from '../lib/feedAdSlots';
 import { useEffect, useState } from 'react';
@@ -135,7 +136,7 @@ export function UnifiedFeedView({
 
   const {clusters,unreadKeys:unreadVisibleKeys}=model;
   const visibleClusters=clusters.slice(0,visibleCount);
-  const adsDemo=import.meta.env.VITE_FEED_ADS_DEMO==='true';
+  const adsDemo=BUILD_CHANNEL==='alpha'&&import.meta.env.VITE_FEED_ADS_DEMO==='true';
   const [adInterval,setAdInterval]=useState<FeedAdInterval>(()=>{try{const n=Number(localStorage.getItem('feedmiao-lab-ad-interval')??0);return n===8||n===10||n===12?n:0;}catch{return 0;}});
   useEffect(()=>{if(adsDemo)try{localStorage.setItem('feedmiao-lab-ad-interval',String(adInterval));}catch{}},[adInterval,adsDemo]);
   const feedRows=buildFeedRows(visibleClusters,adsDemo?adInterval:0);

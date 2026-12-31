@@ -103,6 +103,9 @@ jobs:
           VITE_GITHUB_REPO: ${{ github.repository }}
         run: npm run build
 
+      - name: Check shared header geometry with Chromium
+        run: node scripts/test-header-browser.mjs
+
       - name: Install Capacitor 8 Android tooling
         run: npm install --legacy-peer-deps @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
 

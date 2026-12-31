@@ -1,4 +1,4 @@
-import {stripFeedUrlFragment,canonicalFeedEndpoint} from './feedUrl.ts';
+import {stripFeedUrlFragment,canonicalFeedEndpoint,feedEndpointKey} from './feedUrl.ts';
 import type { FeedFetchStatus, FeedSource } from '../types/feed.ts';
 import { isYouTubeFeed, isYouTubeUrl } from './youtube.ts';
 
@@ -26,7 +26,7 @@ export function normalizeEditableFeedUrl(raw: string): string {
 }
 
 function duplicateKey(raw: string): string {
-  try { return normalizeEditableFeedUrl(raw).toLowerCase(); } catch { return raw.trim().toLowerCase(); }
+  try { return feedEndpointKey(normalizeEditableFeedUrl(raw)); } catch { return feedEndpointKey(raw); }
 }
 
 /** Recheck the latest collection on commit, not only the snapshot used by the form.

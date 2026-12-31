@@ -1,3 +1,4 @@
+import { feedEndpointKey } from '../lib/feedUrl';
 import { useBackHandler } from '../lib/backNavigation';
 import { FollowedFilter } from './FollowedFilter';
 import { FollowedToolbar } from './FollowedToolbar';
@@ -120,16 +121,16 @@ export function YouTubeView({
   const followedFeedUrlSet = useMemo(() => {
     const set = new Set<string>();
     for (const f of youtubeFeeds) {
-      set.add(f.url.toLowerCase());
-      if (f.siteUrl) set.add(f.siteUrl.toLowerCase());
+      set.add(feedEndpointKey(f.url));
+      if (f.siteUrl) set.add(feedEndpointKey(f.siteUrl));
     }
     return set;
   }, [youtubeFeeds]);
 
   const isChannelFollowed = useCallback(
     (ch: SuggestedYouTubeChannel) =>
-      followedFeedUrlSet.has(ch.feedUrl.toLowerCase()) ||
-      followedFeedUrlSet.has(ch.siteUrl.toLowerCase()) ||
+      followedFeedUrlSet.has(feedEndpointKey(ch.feedUrl)) ||
+      followedFeedUrlSet.has(feedEndpointKey(ch.siteUrl)) ||
       youtubeFeeds.some((f) => f.id === `yt_${ch.channelId}`),
     [followedFeedUrlSet, youtubeFeeds]
   );

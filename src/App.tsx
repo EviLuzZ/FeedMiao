@@ -6,8 +6,8 @@ import {TagControlDialog} from './components/TagControlDialog';
 import {filterTelegramAlertTags} from './lib/notifications';
 import {openYouTubeNative,installYouTubeLinkHandler} from './lib/openYouTube';
 import {loadWeatherAccountPrefs,applyWeatherAccountPrefs,WEATHER_CHANGED} from './lib/miaoWeather';
-import {ChangelogDialog,SetupWizard} from './components/LaunchExperience';
-import {initialLaunchExperience,completeLaunchExperience,markSetupPending} from './lib/launchExperience';
+import {ChangelogDialog,SetupWizard,NotificationSetupDialog} from './components/LaunchExperience';
+import {initialLaunchExperience,completeLaunchExperience,markSetupPending,needsNotificationSetup,markNotificationSetup} from './lib/launchExperience';
 import { useContribution } from './hooks/useContribution';
 import { ContributionConsent } from './components/ContributionConsent';
 import { readErrorLogs } from './lib/errorLogger';
@@ -242,6 +242,7 @@ import {
 const INFINITE_PAGE_SIZE = 24;
 
 export default function App() {
+  const [notificationIntro,setNotificationIntro]=useState(false);
   const [launchExperience,setLaunchExperience]=useState(()=>IS_MIGRATION_PREVIEW?null:initialLaunchExperience(APP_VERSION));
   useEffect(()=>{if(launchExperience==='setup')markSetupPending();},[launchExperience]);
   const library = useFeedLibrary();
@@ -517,9 +518,9 @@ export default function App() {
         syncNativeWidgetTextSize(prefs.widgetTextSize);
         library.replaceCustomCategories(prefs.customCategories);
         library.replaceDismissedSiteIds(prefs.dismissedSiteIds);
-        // Battery-saver policy is device-local, not a cloud preference.
+        // Notification master switch and battery-saver policy are device-local.
         const localNotifications=readNotificationSettings();
-        const nextNotifications={...prefs.notificationSettings,feedTags:prefs.feedTags??prefs.notificationSettings.feedTags??localNotifications.feedTags,respectBatterySaver:localNotifications.respectBatterySaver!==false,telegramSilentTags:localNotifications.telegramSilentTags,quietHoursEnabled:localNotifications.quietHoursEnabled,quietHoursStart:localNotifications.quietHoursStart,quietHoursEnd:localNotifications.quietHoursEnd};
+        const nextNotifications={...prefs.notificationSettings,enabled:localNotifications.enabled,feedTags:prefs.feedTags??prefs.notificationSettings.feedTags??localNotifications.feedTags,respectBatterySaver:localNotifications.respectBatterySaver!==false,telegramSilentTags:localNotifications.telegramSilentTags,quietHoursEnabled:localNotifications.quietHoursEnabled,quietHoursStart:localNotifications.quietHoursStart,quietHoursEnd:localNotifications.quietHoursEnd};
         setNotificationSettings(nextNotifications);
         writeNotificationSettings(nextNotifications);
         readingStats.setTrackingEnabled(prefs.trackingEnabled);
@@ -3458,6 +3459,7 @@ export default function App() {
               infoMessage: cloudSync.infoMessage,
               lastSyncedAt: cloudSync.lastSyncedAt,
               accountDevices: cloudSync.accountDevices,
+              questStatus: QUEST_ENABLED?(!quest.state.profile&&quest.sync==='synced'?'Da configurare':quest.sync==='synced'?'Sincronizzato':quest.sync==='syncing'?'In corso…':quest.sync==='unavailable'?'Non disponibile':quest.state.profile?'Progressi locali':'Da configurare'):undefined,
               autoSyncEnabled: cloudSync.autoSyncEnabled,
               onToggleAutoSync: cloudSync.setAutoSyncEnabled,
               onSignInGoogle: () => {
@@ -3477,6 +3479,7 @@ export default function App() {
               },
               onSyncNow: () => {
                 void cloudSync.syncNow();
+                if(QUEST_ENABLED)quest.retry();
               },
               onDeleteAccount: cloudSync.deleteAccount,
               counts: {
@@ -3519,7 +3522,8 @@ export default function App() {
         {/* Modals */}
         {launchExperience==='changelog'&&<ChangelogDialog onClose={()=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);}}/>}
         {tagControl&&<TagControlDialog key={tagControl} initialTelegram={tagControl==='telegram'} settings={notificationSettings} channels={telegramChannels} onSettings={handleUpdateNotificationSettings} onChannel={handleUpdateTelegramChannel} onClose={()=>setTagControl(null)}/>}
-        {launchExperience==='setup'&&<SetupWizard user={cloudSync.user} theme={library.theme} onTheme={library.setTheme} onAddFeeds={handleAddStarterFeeds} prefs={dashboardPrefs} onPrefs={handleUpdateDashboardPrefs} onQuestProfile={QUEST_ENABLED?quest.profile:undefined} onClose={()=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);markGestureTutorialSeen();setGestureTutorialSeen(true);}}/>}
+        {launchExperience==='setup'&&<SetupWizard user={cloudSync.user} theme={library.theme} onTheme={library.setTheme} onAddFeeds={handleAddStarterFeeds} prefs={dashboardPrefs} onPrefs={handleUpdateDashboardPrefs} onQuestProfile={QUEST_ENABLED?quest.profile:undefined} onClose={()=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);markGestureTutorialSeen();setGestureTutorialSeen(true);if(needsNotificationSetup())setNotificationIntro(true);}}/>}
+        {notificationIntro&&<NotificationSetupDialog onChoice={enabled=>{handleUpdateNotificationSettings({...notificationSettings,enabled});markNotificationSetup();setNotificationIntro(false);}}/>}
         {gestureTutorialMode && <GestureTutorial preferences={gesturePrefs} onClose={closeGestureTutorial}/>}
         {contribution.show && <ContributionConsent onClose={contribution.close}/>}
         {actionArticle && <ArticleActionsDialog key={actionArticle.articleKey} article={actionArticle}

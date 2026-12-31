@@ -17,3 +17,7 @@ export function markSetupPending(storage:Pick<Storage,'getItem'|'setItem'>=local
 export function completeLaunchExperience(version:string,storage:Pick<Storage,'setItem'>=localStorage){
   try{storage.setItem(SETUP,'1');storage.setItem(KEY,version);}catch{/* app remains usable */}
 }
+
+const NOTIFICATION_CHOICE='feedmiao-notification-setup-v1';
+export function needsNotificationSetup(storage:Pick<Storage,'getItem'>=localStorage){try{return storage.getItem(NOTIFICATION_CHOICE)===null;}catch{return false;}}
+export function markNotificationSetup(storage:Pick<Storage,'setItem'>=localStorage){try{storage.setItem(NOTIFICATION_CHOICE,'1');}catch{/* optional */}}

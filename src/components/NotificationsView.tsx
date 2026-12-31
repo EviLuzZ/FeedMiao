@@ -168,9 +168,11 @@ export function NotificationsView({
         setPermNotice(null);
       }
     };
+    const permissionPoll=window.setInterval(()=>{if(document.visibilityState==='visible')syncPerm();},1500);
     window.addEventListener('focus', syncPerm);
     document.addEventListener('visibilitychange', syncPerm);
     return () => {
+      window.clearInterval(permissionPoll);
       window.removeEventListener('focus', syncPerm);
       document.removeEventListener('visibilitychange', syncPerm);
     };
@@ -255,13 +257,7 @@ export function NotificationsView({
       nativeAttemptedRef.current = true;
       const result = await requestNotificationPermission();
       setPermState(result);
-      if (result !== 'granted') {
-        window.setTimeout(() => {
-          if (document.hasFocus() && getNotificationPermissionState() !== 'granted') {
-            openNativeNotificationSettings();
-          }
-        }, 450);
-      }
+      if (result !== 'granted') setPermNotice('Se non compare la richiesta Android, tocca di nuovo per aprire le impostazioni del dispositivo.');
       return;
     }
 

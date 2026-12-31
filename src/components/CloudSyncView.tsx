@@ -7,6 +7,8 @@ import {
   ArrowLeft,
   CheckCircle2,
   ChevronRight,
+  ChevronDown,
+  Pencil,
   Cloud,
   ExternalLink,
   Eye,
@@ -39,6 +41,7 @@ interface CloudSyncViewProps {
   infoMessage: string | null;
   lastSyncedAt: string | null;
   accountDevices?:AccountDevices;
+  questStatus?: string;
   autoSyncEnabled: boolean;
   onToggleAutoSync: (enabled: boolean) => void;
   onSignInGoogle: () => void;
@@ -203,6 +206,7 @@ export function CloudSyncView({
   infoMessage,
   lastSyncedAt,
   accountDevices,
+  questStatus,
   autoSyncEnabled,
   onToggleAutoSync,
   onSignInGoogle,
@@ -222,6 +226,7 @@ export function CloudSyncView({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
+  const [editAvatar,setEditAvatar]=useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [confirmDevice,setConfirmDevice]=useState<string|null>(null);
   const [deviceBusy,setDeviceBusy]=useState(false);
@@ -232,6 +237,7 @@ export function CloudSyncView({
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
 
+  useEffect(()=>setEditAvatar(false),[user?.uid]);
   useEffect(() => {
     setSection(initialSection);
     setConfirmSignOut(false);
@@ -270,13 +276,12 @@ export function CloudSyncView({
     if (!authReady) return 'Verifica accesso in corso…';
     if (!user) return 'Non collegato';
     if (!emailVerified) return 'Email da confermare';
-    if (!autoSyncEnabled) return 'Sincronizzazione in pausa';
     if (status === 'connecting') return 'Collegamento al cloud…';
     if (status === 'syncing') return 'Sincronizzazione in corso…';
     if (status === 'error') return 'Errore di sincronizzazione';
     return lastSyncedAt
       ? `Sincronizzato · ${formatRelativeTimeIt(lastSyncedAt)}`
-      : 'Collegato e pronto';
+      : autoSyncEnabled?'Collegato e pronto':'Non ancora sincronizzato';
   })();
 
   const providerLabel = (() => {
@@ -565,7 +570,7 @@ export function CloudSyncView({
               <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
                 <div className="px-4 py-4 flex items-center gap-3.5">
                   <MiaoAvatar user={user} className="h-12 w-12"/>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-[15px] font-semibold text-pal-deep dark:text-pal-mist truncate">
                       {user.displayName || 'Account FeedMiao'}
                     </p>
@@ -575,7 +580,9 @@ export function CloudSyncView({
                       </p>
                     )}
                   </div>
+                  <button type="button" aria-label="Modifica avatar" aria-expanded={editAvatar} onClick={()=>setEditAvatar(v=>!v)} className="min-w-11 min-h-11 flex items-center justify-center text-pal-royal dark:text-pal-amethyst"><Pencil size={18}/></button>
                 </div>
+                {editAvatar&&<MiaoAvatarPicker user={user} inline/>}
 
                 <div className="px-4 py-3 min-h-[48px] flex items-center justify-between gap-3">
                   <span className="text-sm text-pal-muted dark:text-pal-lilac/85">Email</span>
@@ -611,7 +618,6 @@ export function CloudSyncView({
               </div>
             </div>
 
-            <MiaoAvatarPicker user={user}/>
             {/* SINCRONIZZAZIONE CLOUD */}
             {emailVerified && (
               <>
@@ -650,7 +656,7 @@ export function CloudSyncView({
                           Sincronizzazione automatica
                         </p>
                         <p className="text-xs text-pal-muted dark:text-pal-lilac/80">
-                          Allinea automaticamente modifiche a fonti, salvati e preferenze.
+                          {autoSyncEnabled?'Attiva':'Disattivata'} · Fonti, salvati, preferenze e MiaoQuest.
                         </p>
                       </div>
                       <button
@@ -673,19 +679,14 @@ export function CloudSyncView({
                       </button>
                     </div>
                   </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-pal-muted dark:text-pal-lilac/75">
-                    Elementi sincronizzati
-                  </h2>
-                  <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
+                  <details className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden"><summary className="flex items-center justify-between px-4 py-3 min-h-12 cursor-pointer text-sm font-semibold">Elementi sincronizzati <ChevronDown size={18}/></summary><div className="divide-y divide-pal-lilac/40 dark:divide-white/[0.07]">
                     {[
                       { label: 'Siti RSS', value: counts.feeds },
                       { label: 'Articoli salvati', value: counts.saved },
                       { label: 'Canali Telegram', value: counts.telegram },
                       { label: 'Prodotti Amazon', value: counts.amazon },
                       { label: 'Tag seguiti', value: counts.tags },
+                      ...(questStatus?[{label:'MiaoQuest',value:questStatus}]:[]),
                     ].map((row) => (
                       <div
                         key={row.label}
@@ -701,8 +702,8 @@ export function CloudSyncView({
                     ))}
                   </div>
                   <p className="px-1 pt-0.5 text-[12px] leading-relaxed text-pal-muted dark:text-pal-lilac/75">
-                    Tema, palette, font, voce di lettura e impostazioni notifiche si sincronizzano automaticamente. L’archivio articoli offline resta locale su ogni dispositivo.
-                  </p>
+                    Tema, palette, font, voce di lettura e tag si sincronizzano con l’account. L’attivazione principale delle notifiche e l’archivio offline restano locali.
+                  </p></details>
                 </div>
               </>
             )}

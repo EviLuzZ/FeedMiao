@@ -1,7 +1,8 @@
 import {useState,type ReactNode} from 'react';
-import {ArrowRight,Check,Palette,Rss,Sparkles,X} from 'lucide-react';
+import {ArrowRight,Bell,Check,Palette,Rss,Sparkles,X} from 'lucide-react';
 import type {User} from 'firebase/auth';
 import {useBackHandler} from '../lib/backNavigation';
+import {getNotificationPermissionState,requestNotificationPermission} from '../lib/notifications';
 import {APP_VERSION} from '../lib/appInfo';
 import type {ThemeMode} from '../types/feed';
 import {StarterFeedPicker} from './StarterFeedPicker';
@@ -24,9 +25,9 @@ function Modal({title,onClose,children}:{title:string;onClose:()=>void;children:
 const primary='w-full min-h-12 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold text-sm flex items-center justify-center gap-2';
 export function ChangelogDialog({onClose}:{onClose:()=>void}){
   const entries=[
-    {Icon:Sparkles,title:'MiaoQuest',detail:'Sfide giornaliere, settimanali e mensili; 50 livelli e armature da sbloccare.'},
-    {Icon:Rss,title:'Salvati nel Feed',detail:'L’icona del segnalibro nella testata del Feed apre gli articoli salvati.'},
-    {Icon:Palette,title:'Icona più grande',detail:'Il gatto del logo è leggermente più grande nell’icona Android.'},
+    {Icon:Sparkles,title:'MiaoQuest',detail:'Mostra le armature sbloccate e soltanto la prossima.'},
+    {Icon:Rss,title:'Notifiche',detail:'Attivazione guidata al primo avvio e preferenze del dispositivo preservate.'},
+    {Icon:Palette,title:'Account',detail:'Modifica rapida dell’avatar e stato MiaoQuest nella sincronizzazione cloud.'},
   ];
   return <Modal title={'Novità di FeedMiao '+APP_VERSION} onClose={onClose}><div className="space-y-3">{entries.map(({Icon,title,detail})=><div key={title} className="flex gap-3 items-start"><span className="w-10 h-10 rounded-xl bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-amethyst flex items-center justify-center shrink-0"><Icon className="w-5 h-5"/></span><div><h3 className="font-semibold text-sm">{title}</h3><p className="text-sm text-pal-muted dark:text-pal-lilac">{detail}</p></div></div>)}</div><button type="button" className={primary} onClick={onClose}>Fantastico, iniziamo <ArrowRight className="w-4 h-4"/></button></Modal>;
 }
@@ -51,3 +52,8 @@ export function SetupWizard({user,theme,onTheme,onAddFeeds,prefs,onPrefs,onQuest
   </Modal>;
 }
 
+
+export function NotificationSetupDialog({onChoice}:{onChoice:(enabled:boolean)=>void}){
+ const choose=(enabled:boolean)=>{if(enabled&&getNotificationPermissionState()!=='granted')void requestNotificationPermission();onChoice(enabled);};
+ return <Modal title="Attiva le notifiche" onClose={()=>choose(false)}><div className="flex items-center gap-3"><Bell size={32} className="text-pal-royal dark:text-pal-amethyst shrink-0"/><p className="text-sm text-pal-muted dark:text-pal-lilac">Ricevi avvisi per le notizie, i tag e le offerte che segui. Puoi cambiare scelta nelle Opzioni.</p></div><button type="button" className={primary} onClick={()=>choose(true)}>Attiva notifiche</button><button type="button" className="w-full min-h-11 text-sm" onClick={()=>choose(false)}>Non ora</button></Modal>;
+}

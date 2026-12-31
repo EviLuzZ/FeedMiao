@@ -68,6 +68,8 @@ public class FeedMiaoAdsPlugin extends Plugin {
     @PluginMethod public void privacy(PluginCall call){
         getActivity().runOnUiThread(()->{
             if(!trusted()){call.reject("Non disponibile");return;}
+            ConsentInformation info=UserMessagingPlatform.getConsentInformation(getContext());
+            if(info.getPrivacyOptionsRequirementStatus()!=ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED){call.reject("Nessun modulo di preferenze richiesto al momento");return;}
             hideAll();allowed=false;destroyAll();
             UserMessagingPlatform.showPrivacyOptionsForm(getActivity(),error->{
                 if(error!=null){call.reject("Preferenze non disponibili");return;}

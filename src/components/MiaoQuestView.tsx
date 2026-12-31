@@ -1,6 +1,6 @@
 import {AdMobSlot} from './AdMobSlot';
 import {useEffect,useState} from 'react';
-import {Check,ChevronRight,Clock,Cloud,CloudOff,Lock,Pencil,Shield,Swords,Trophy,UserRound} from 'lucide-react';
+import {Check,ChevronRight,Clock,Lock,Pencil,Shield,Swords,Trophy,UserRound} from 'lucide-react';
 import {MainSectionHeader} from './MainSectionHeader';
 import {sectionIconClass,sectionTabClass,sectionTabsClass} from './SectionControls';
 import {levelOf,MISSIONS,missionStatus,normalizeNickname,threshold,totalXP,validNickname,type Period} from '../lib/miaoQuest';
@@ -21,13 +21,12 @@ function Progress({value,max,label}:{value:number;max:number;label:string}){
 }
 type Tab='missions'|'avatars';
 const periods:readonly {id:Period;name:string}[]=[{id:'daily',name:'Giornaliere'},{id:'weekly',name:'Settimanali'},{id:'monthly',name:'Mensili'}];
-export function MiaoQuestView({quest,onAccount}:{quest:QuestController;onAccount:()=>void}){
+export function MiaoQuestView({quest}:{quest:QuestController;onAccount?:()=>void}){
  const state=quest.state,profile=state.profile,xp=totalXP(state),level=levelOf(xp),avatar=Math.min(level,profile?.avatar||level);
  const [tab,setTab]=useState<Tab>('missions'),[period,setPeriod]=useState<Period>('daily'),[editing,setEditing]=useState(false),[nick,setNick]=useState('');
  const [now,setNow]=useState(()=>new Date());
  useEffect(()=>{const refresh=()=>setNow(new Date());const timer=setInterval(refresh,30_000);document.addEventListener('visibilitychange',refresh);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};},[]);
  const tabs:readonly {id:Tab;name:string;icon:typeof Trophy}[]=[{id:'missions',name:'Sfide',icon:Trophy},{id:'avatars',name:'Avatar',icon:Shield}];
- const syncLabel=quest.sync==='synced'?'Progressi sincronizzati':quest.sync==='syncing'?'Sincronizzazione…':quest.sync==='guest'?'Progressi su questo dispositivo':quest.sync==='unavailable'?'Cloud Quest non disponibile · progressi locali':'Progressi locali';
  const showEditor=()=>{setNick(profile?.nickname??'');setEditing(true);};
  function selectTab(value:Tab){setTab(value);}
  return <section className="space-y-2.5 pb-2 max-w-3xl mx-auto">
@@ -43,14 +42,13 @@ export function MiaoQuestView({quest,onAccount}:{quest:QuestController;onAccount
  <div className="flex items-center gap-3"><Warrior level={avatar}/><div className="flex-1 min-w-0"><div className="flex items-center gap-1"><span className={muted+' block truncate'}>{profile.nickname}</span><button type="button" className="min-w-11 min-h-11 flex items-center justify-center text-pal-royal dark:text-pal-amethyst" aria-label="Modifica nickname" onClick={showEditor}><Pencil size={14}/></button></div><div className="font-editorial text-2xl font-bold">Livello {level}</div><div className="text-pal-royal dark:text-pal-amethyst font-semibold">{fmt(xp)} XP totali</div></div><button type="button" className={sectionIconClass} onClick={()=>selectTab('avatars')} aria-label="Armature"><ChevronRight size={22}/></button></div>
  <Progress value={xp-threshold(level)} max={threshold(Math.min(50,level+1))-threshold(level)} label="Esperienza per il prossimo livello"/>
  <p className={muted}>{level===50?'Livello massimo raggiunto':fmt(threshold(level+1)-xp)+' XP al livello '+(level+1)}</p>
- <div className="flex items-center gap-2 text-xs text-pal-muted dark:text-pal-lilac">{quest.sync==='synced'?<Cloud size={16}/>:<CloudOff size={16}/>} <span className="flex-1">{syncLabel}</span>{(quest.sync==='guest'||!quest.cloudEnabled)?<button className="min-h-10 text-pal-royal dark:text-pal-amethyst font-semibold" onClick={onAccount}>Account</button>:(quest.sync==='unavailable'||quest.sync==='synced'||quest.sync==='local')?<button className="min-h-10 text-pal-royal dark:text-pal-amethyst font-semibold" onClick={quest.retry}>{quest.sync==='unavailable'?'Riprova':'Sincronizza'}</button>:null}</div>
  {quest.storageError&&<p role="alert" className="text-sm text-red-600 dark:text-red-300">Impossibile salvare i progressi. Libera spazio e riprova.</p>}
  </div>
  {tab==='missions'&&<><AdMobSlot placement="quest"/><div className={sectionTabsClass.replace('grid-cols-4','grid-cols-3')} aria-label="Periodo delle sfide">{periods.map(p=><button key={p.id} type="button" aria-pressed={period===p.id} className={sectionTabClass(period===p.id)} onClick={()=>setPeriod(p.id)}>{p.name}</button>)}</div>
  <div className={cardClass}><div className="flex items-center justify-between"><h2 className="font-editorial text-lg font-bold">Sfide {periods.find(p=>p.id===period)?.name.toLowerCase()}</h2><Clock size={17} className="text-pal-muted"/></div>
  {MISSIONS.filter(m=>m.period===period).map(m=>{const p=missionStatus(state,m,now);return <div key={m.id} className="space-y-2 border-t border-pal-lilac/40 dark:border-white/10 pt-3"><div className="flex justify-between gap-2 items-start"><strong className="text-sm">{m.label}</strong><span className={muted+' tabular-nums whitespace-nowrap'}>{Math.min(p.progress,m.target)}/{m.target}</span></div><Progress value={p.progress} max={m.target} label={m.label}/><div className="flex items-center justify-between"><span className="text-sm font-bold text-pal-royal dark:text-pal-amethyst">+{m.xp} XP</span><button type="button" disabled={!p.ready||p.claimed} onClick={()=>quest.claim(m.id)} className={primary+' flex items-center gap-1'}>{p.claimed?<><Check size={16}/>Riscattata</>:'Riscatta'}</button></div></div>;})}
  <p className="text-xs text-pal-muted dark:text-pal-lilac">Si contano letture in-app di almeno 30 secondi. Pause e background non contano (dopo 45 s senza interazione). Massimo 3 minuti per articolo e 20 minuti al giorno. Rinnovo a mezzanotte UTC.</p></div></>}
- {tab==='avatars'&&<div className={cardClass}><div className="flex justify-between items-center"><h2 className="font-editorial text-lg font-bold">Armature MiaoWarrior</h2><strong>{level}/50</strong></div><p className={muted}>Sblocca una nuova armatura ad ogni livello.</p><div className="grid grid-cols-4 sm:grid-cols-6 gap-2">{Array.from({length:50},(_,i)=>{const n=i+1,locked=n>level;return <button key={n} type="button" disabled={locked} aria-pressed={n===avatar} aria-label={'Livello '+n+(locked?' bloccato':'')} onClick={()=>quest.profile(profile.nickname,n===level?0:n)} className={'relative flex flex-col gap-1 items-center rounded-xl p-1.5 border text-xs '+(n===avatar?'border-pal-royal dark:border-pal-amethyst bg-pal-lilac/25':locked?'border-transparent opacity-50':'border-pal-lilac/50 dark:border-white/10')}><Warrior level={n} className="w-full"/><span className="flex items-center gap-1">Lv. {n}{locked&&<Lock size={11}/>}</span></button>;})}</div></div>}
+ {tab==='avatars'&&<div className={cardClass}><div className="flex justify-between items-center"><h2 className="font-editorial text-lg font-bold">Armature MiaoWarrior</h2><strong>{level}/50</strong></div><p className={muted}>Sblocca una nuova armatura ad ogni livello.</p><div className="grid grid-cols-4 sm:grid-cols-6 gap-2">{Array.from({length:Math.min(50,level+1)},(_,i)=>{const n=i+1,locked=n>level;return <button key={n} type="button" disabled={locked} aria-pressed={n===avatar} aria-label={'Livello '+n+(locked?' bloccato':'')} onClick={()=>quest.profile(profile.nickname,n===level?0:n)} className={'relative flex flex-col gap-1 items-center rounded-xl p-1.5 border text-xs '+(n===avatar?'border-pal-royal dark:border-pal-amethyst bg-pal-lilac/25':locked?'border-transparent opacity-50':'border-pal-lilac/50 dark:border-white/10')}><Warrior level={n} className="w-full"/><span className="flex items-center gap-1">Lv. {n}{locked&&<Lock size={11}/>}</span></button>;})}</div></div>}
  </>}</>}
 
  </section>;

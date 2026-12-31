@@ -146,6 +146,7 @@ interface SettingsViewProps {
     infoMessage: string | null;
     lastSyncedAt: string | null;
     accountDevices?:AccountDevices;
+    questStatus?:string;
     autoSyncEnabled: boolean;
     onToggleAutoSync: (enabled: boolean) => void;
     onSignInGoogle: () => void;
@@ -433,6 +434,7 @@ export function SettingsView({
         infoMessage={cloudSync.infoMessage}
         lastSyncedAt={cloudSync.lastSyncedAt}
         accountDevices={cloudSync.accountDevices}
+        questStatus={cloudSync.questStatus}
         autoSyncEnabled={cloudSync.autoSyncEnabled}
         onToggleAutoSync={cloudSync.onToggleAutoSync}
         onSignInGoogle={cloudSync.onSignInGoogle}

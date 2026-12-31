@@ -27,7 +27,7 @@ export function MiaoAvatar({user,className='w-11 h-11'}:{user?:User|null;classNa
   const id=useAvatar(user);
   return <img src={'/miaoavatars/'+id+'.webp'} alt="" className={className+' rounded-full shrink-0 object-cover'}/>;
 }
-export function MiaoAvatarPicker({user,expanded=false}:{user?:User|null;expanded?:boolean}){
+export function MiaoAvatarPicker({user,expanded=false,inline=false}:{user?:User|null;expanded?:boolean;inline?:boolean}){
   const id=useAvatar(user);
   const [open,setOpen]=useState(expanded),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
   async function choose(next:AvatarId){
@@ -38,8 +38,8 @@ export function MiaoAvatarPicker({user,expanded=false}:{user?:User|null;expanded
     }catch{setNotice('Impossibile salvare l’avatar. Riprova.');}finally{setBusy(false);}
   }
   return <section className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-3 space-y-3">
-    <button type="button" aria-expanded={open} onClick={()=>setOpen(!open)} className="w-full min-h-12 flex items-center gap-3 text-left"><MiaoAvatar user={user}/><span className="flex-1 min-w-0"><strong className="block text-sm">MiaoAvatar</strong><span className="text-xs text-pal-muted dark:text-pal-lilac">{user?'Personalizza la foto del tuo account':'Scegli il tuo gattino'}</span></span><ChevronDown className={'w-5 h-5 shrink-0 '+(open?'rotate-180':'')}/></button>
-    {open&&<div className="grid grid-cols-3 sm:grid-cols-6 gap-2">{MIAO_AVATARS.map(([key,label])=><button type="button" disabled={busy} key={key} aria-pressed={id===key} onClick={()=>void choose(key)} className={'relative rounded-xl p-1.5 flex flex-col items-center gap-1 min-w-0 border '+(id===key?'border-pal-royal bg-pal-lilac/30 dark:border-pal-amethyst':'border-transparent')}><img src={'/miaoavatars/'+key+'.webp'} alt="" className="w-full max-w-[78px] aspect-square rounded-full"/>{id===key&&<Check className="absolute top-1 right-1 w-5 h-5 rounded-full bg-pal-royal text-white p-0.5"/>}<span className="text-[11px] break-words text-center">{label}</span></button>)}</div>}
+    {!inline&&<button type="button" aria-expanded={open} onClick={()=>setOpen(!open)} className="w-full min-h-12 flex items-center gap-3 text-left"><MiaoAvatar user={user}/><span className="flex-1 min-w-0"><strong className="block text-sm">MiaoAvatar</strong><span className="text-xs text-pal-muted dark:text-pal-lilac">{user?'Personalizza la foto del tuo account':'Scegli il tuo gattino'}</span></span><ChevronDown className={'w-5 h-5 shrink-0 '+(open?'rotate-180':'')}/></button>}
+    {(inline||open)&&<div className="grid grid-cols-3 sm:grid-cols-6 gap-2">{MIAO_AVATARS.map(([key,label])=><button type="button" disabled={busy} key={key} aria-pressed={id===key} onClick={()=>void choose(key)} className={'relative rounded-xl p-1.5 flex flex-col items-center gap-1 min-w-0 border '+(id===key?'border-pal-royal bg-pal-lilac/30 dark:border-pal-amethyst':'border-transparent')}><img src={'/miaoavatars/'+key+'.webp'} alt="" className="w-full max-w-[78px] aspect-square rounded-full"/>{id===key&&<Check className="absolute top-1 right-1 w-5 h-5 rounded-full bg-pal-royal text-white p-0.5"/>}<span className="text-[11px] break-words text-center">{label}</span></button>)}</div>}
     {notice&&<p role="status" className="text-xs text-pal-muted dark:text-pal-lilac">{notice}</p>}
   </section>;
 }

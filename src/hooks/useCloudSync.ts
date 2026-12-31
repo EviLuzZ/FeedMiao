@@ -327,6 +327,7 @@ export function useCloudSync(
   const [autoSyncEnabled, setAutoSyncEnabledState] = useState<boolean>(() =>
     readCloudEnabledPref()
   );
+  const [manualUid,setManualUid]=useState<string|null>(null);
   const [status, setStatus] = useState<CloudSyncStatus>('signed_out');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
@@ -602,13 +603,11 @@ export function useCloudSync(
   // Initial merge + live onSnapshot listeners (strictly gated on authReady && user && emailVerified && autoSyncEnabled)
   const uid = user?.uid ?? null;
   useEffect(() => {
-    if (!authReady || !uid || !user || !emailVerified || !autoSyncEnabled) {
+    if (!authReady || !uid || !user || !emailVerified || (!autoSyncEnabled&&manualUid!==uid)) {
       readyToPushRef.current = false;
       if (authReady && uid && !emailVerified) {
         setStatus('unverified_email');
-      } else if (authReady && uid && !autoSyncEnabled) {
-        setStatus('synced');
-      }
+      } else if(authReady&&uid&&!autoSyncEnabled){setStatus(prev=>prev==='connecting'||prev==='syncing'?'synced':prev);}
       return;
     }
 
@@ -840,6 +839,7 @@ export function useCloudSync(
           clearLocalAccountSnapshot(uid);
         }
 
+        if(!autoSyncEnabled)return;
         readyToPushRef.current = true;
 
         // Subscribe to real-time updates from other devices (never writes back inside onSnapshot)
@@ -946,7 +946,7 @@ export function useCloudSync(
         if (cancelled) return;
         setErrorMessage(formatUserError(err));
         setStatus('error');
-      }
+      } finally {if(!cancelled&&manualUid===uid)setManualUid(null);}
     };
 
     void bootstrap();
@@ -960,7 +960,7 @@ export function useCloudSync(
       }
       if (unsubSnapshots) unsubSnapshots();
     };
-  }, [authReady, uid, user, emailVerified, autoSyncEnabled, pushChangesNow]);
+  }, [authReady, uid, user, emailVerified, autoSyncEnabled, manualUid, pushChangesNow]);
 
   // Track local deletions/re-adds (strictly scoped to the owning account UID)
   useEffect(() => {
@@ -1230,10 +1230,12 @@ export function useCloudSync(
   }, [accountDevices.id,accountDevices.status,accountDevices.dissociate]);
 
   const syncNow = useCallback(async () => {
-    if (!uid || !emailVerified || !readyToPushRef.current) return;
+    if (!uid || !emailVerified) return;
+    if(!autoSyncEnabled){setManualUid(uid);return;}
+    if(!readyToPushRef.current)return;
     rejectedExtrasSigRef.current = '';
     await pushChangesNow(uid);
-  }, [uid, emailVerified, pushChangesNow]);
+  }, [uid, emailVerified, autoSyncEnabled, pushChangesNow]);
 
   const deleteAccount = useCallback(
     async (options?: { password?: string }): Promise<boolean> => {

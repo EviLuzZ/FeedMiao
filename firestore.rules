@@ -254,6 +254,17 @@ service cloud.firestore {
       allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
 
       // --- 2. Global Preferences & Tags (docId: 'preferences') ---
+      // MiaoQuest private account state. Never trust client XP as a public ranking.
+      match /sync/quest {
+        allow get: if isValidId(userId) && isOwner(userId);
+        allow create, update: if isVerifiedUser() && isValidId(userId) && isOwner(userId)
+          && hasUserProfile(userId) && incoming().ownerId == userId
+          && incoming().keys().hasOnly(['ownerId', 'stateJson', 'updatedAt'])
+          && incoming().keys().hasAll(['ownerId', 'stateJson', 'updatedAt'])
+          && isStringBounded(incoming().stateJson, 1, 240000)
+          && incoming().updatedAt == request.time;
+        allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+      }
       match /sync/{docId} {
         allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
         allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;

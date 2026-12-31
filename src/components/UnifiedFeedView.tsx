@@ -64,6 +64,7 @@ interface UnifiedFeedViewProps {
   errorMessage?: string | null;
   onRefresh: () => void;
   onOpenSearch: () => void;
+  onOpenSaved?: () => void;
   onOpenArticle: (article: Article) => void;
   onImageResolved?:(key:string,url:string)=>void;
   onToggleSave: (article: Article) => void;
@@ -120,6 +121,7 @@ export function UnifiedFeedView({
   errorMessage,
   onRefresh,
   onOpenSearch,
+  onOpenSaved,
   onOpenArticle, onImageResolved,
   onToggleSave,
   onMarkAllRead, onToggleRead, onSwipeRead, swipedReadCount,onRestoreSwipedRead,onArticleActions, hiddenCount, onRestoreHidden,
@@ -160,6 +162,7 @@ export function UnifiedFeedView({
   return (
     <div className="space-y-2.5 pb-2 max-w-3xl mx-auto">
       <MainSectionHeader title="Feed" actions={<>
+          {onOpenSaved&&<button type="button" aria-label="Salvati" title="Salvati" className={sectionIconClass} onClick={onOpenSaved}><Bookmark className="w-5 h-5"/></button>}
           <button
             type="button"
             onClick={onRefresh}

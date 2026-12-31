@@ -1,3 +1,6 @@
+import {QUEST_ENABLED} from './lib/questFlags';
+import {useMiaoQuest} from './hooks/useMiaoQuest';
+import {MiaoQuestView} from './components/MiaoQuestView';
 import {effectiveSectionTags} from "./lib/notifications";
 import {TagControlDialog} from './components/TagControlDialog';
 import {filterTelegramAlertTags} from './lib/notifications';
@@ -553,6 +556,7 @@ export default function App() {
   );
 
   const cloudSync = useCloudSync(cloudSyncLocalState, cloudSyncHandlers);
+  const quest = useMiaoQuest(cloudSync.user?.uid??null,cloudSync.user?.emailVerified===true,cloudSync.authReady,cloudSync.autoSyncEnabled);
 
   const recommendedProposals = useMemo(
     () =>
@@ -2331,7 +2335,7 @@ export default function App() {
       activeView === 'telegram' ||
       activeView === 'youtube' ||
       activeView === 'amazon' ||
-      activeView === 'alerts'
+      activeView === 'alerts' || activeView === 'quest'
     ) {
       setActiveView('today');
       return true;
@@ -2925,7 +2929,7 @@ export default function App() {
           activeView !== 'settings' &&
           activeView !== 'alerts' &&
           activeView !== 'readingStats' &&
-          activeView !== 'digest' && (
+          activeView !== 'digest' && activeView !== 'quest' && (
           <button type="button" onClick={() => setGlobalSearchOpen(true)} className="mb-4 w-full flex items-center gap-2 h-10 px-3 rounded-xl border border-pal-lilac/80 dark:border-pal-amethyst/30 bg-white dark:bg-pal-dark-card text-sm text-pal-muted dark:text-pal-lilac">
             <Search className="w-4 h-4 text-pal-amethyst" /> Cerca in FeedMiao
           </button>
@@ -3049,6 +3053,7 @@ export default function App() {
             errorMessage={fetchError ? formatFriendlyError(fetchError) : null}
             onRefresh={handleRefreshFeeds}
             onOpenSearch={() => setGlobalSearchOpen(true)}
+            onOpenSaved={QUEST_ENABLED?handleOpenSavedView:undefined}
             onOpenArticle={handleOpenReader}
             onImageResolved={handleArticleImageResolved}
             onToggleSave={handleToggleSaveArticle}
@@ -3061,6 +3066,8 @@ export default function App() {
             onRestoreHidden={() => restoreHidden()}
           />
         )}
+
+        {QUEST_ENABLED&&activeView==='quest'&&<MiaoQuestView quest={quest} onAccount={()=>{setSettingsNav(prev=>({subView:'cloud',nonce:prev.nonce+1}));setActiveView('settings');window.scrollTo({top:0,behavior:'auto'});}}/>}
 
         {activeView === 'saved' && (
           <Suspense
@@ -3485,6 +3492,7 @@ export default function App() {
           if (view === 'today') handleOpenTodayView();
           else if (view === 'feed') handleOpenFeedView();
           else if (view === 'sources') handleOpenSourcesView(sourcesHubTab);
+          else if (view === 'quest' && QUEST_ENABLED) {setActiveView('quest');window.scrollTo({top:0,behavior:'auto'});}
           else if (view === 'saved') {
 
             setActiveView('saved');
@@ -3497,7 +3505,7 @@ export default function App() {
         {/* Modals */}
         {launchExperience==='changelog'&&<ChangelogDialog onClose={()=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);}}/>}
         {tagControl&&<TagControlDialog key={tagControl} initialTelegram={tagControl==='telegram'} settings={notificationSettings} channels={telegramChannels} onSettings={handleUpdateNotificationSettings} onChannel={handleUpdateTelegramChannel} onClose={()=>setTagControl(null)}/>}
-        {launchExperience==='setup'&&<SetupWizard user={cloudSync.user} theme={library.theme} onTheme={library.setTheme} onAddFeeds={handleAddStarterFeeds} prefs={dashboardPrefs} onPrefs={handleUpdateDashboardPrefs} onClose={()=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);markGestureTutorialSeen();setGestureTutorialSeen(true);}}/>}
+        {launchExperience==='setup'&&<SetupWizard user={cloudSync.user} theme={library.theme} onTheme={library.setTheme} onAddFeeds={handleAddStarterFeeds} prefs={dashboardPrefs} onPrefs={handleUpdateDashboardPrefs} onQuestProfile={QUEST_ENABLED?quest.profile:undefined} onClose={()=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);markGestureTutorialSeen();setGestureTutorialSeen(true);}}/>}
         {gestureTutorialMode && <GestureTutorial preferences={gesturePrefs} onClose={closeGestureTutorial}/>}
         {contribution.show && <ContributionConsent onClose={contribution.close}/>}
         {actionArticle && <ArticleActionsDialog key={actionArticle.articleKey} article={actionArticle}
@@ -3528,6 +3536,7 @@ export default function App() {
             article={readerArticle}
             onClose={handleCloseReader}
             onReadingComplete={handleReadingComplete}
+            onQuestReadingComplete={QUEST_ENABLED?(art,sec)=>quest.read(art.articleKey,art.feedId||art.sourceName,sec):undefined}
             onExternalRead={(art) => {
               readingStats.recordExternalOpen(art);
               handleMarkArticleRead(art.articleKey);

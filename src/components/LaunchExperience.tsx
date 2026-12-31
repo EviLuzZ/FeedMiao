@@ -1,11 +1,12 @@
 import {useState,type ReactNode} from 'react';
-import {ArrowRight,Check,CloudSun,Palette,Rss,Sparkles,X} from 'lucide-react';
+import {ArrowRight,Check,Palette,Rss,Sparkles,X} from 'lucide-react';
 import type {User} from 'firebase/auth';
 import {useBackHandler} from '../lib/backNavigation';
 import {APP_VERSION} from '../lib/appInfo';
 import type {ThemeMode} from '../types/feed';
 import {StarterFeedPicker} from './StarterFeedPicker';
 import type {StarterFeedInput} from './WelcomeOnboarding';
+import {QuestIntro} from './MiaoQuestView';
 import {AppIcon} from './FeedMiaoLogo';
 import {MiaoAvatarPicker} from './MiaoAvatar';
 import {DashboardModuleOrder} from './DashboardModuleOrder';
@@ -23,14 +24,13 @@ function Modal({title,onClose,children}:{title:string;onClose:()=>void;children:
 const primary='w-full min-h-12 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold text-sm flex items-center justify-center gap-2';
 export function ChangelogDialog({onClose}:{onClose:()=>void}){
   const entries=[
-    {Icon:Sparkles,title:'Nuovo logo FeedMiao',detail:'Nuova icona e schermata di avvio, in tema chiaro e scuro.'},
-    {Icon:CloudSun,title:'MiaoMeteo',detail:'Icone meteo trasparenti e nuovo logo in Oggi quando la località non è configurata.'},
-    {Icon:Palette,title:'Opzioni più semplici',detail:'Gestione automatica delle immagini e dei consumi, senza profili manuali.'},
-    {Icon:Rss,title:'Tag, notifiche e archiviazione',detail:'Controlli in background in Tag e notifiche; memoria e cache in Archiviazione.'},
+    {Icon:Sparkles,title:'MiaoQuest',detail:'Sfide giornaliere, settimanali e mensili; 50 livelli e armature da sbloccare.'},
+    {Icon:Rss,title:'Salvati nel Feed',detail:'L’icona del segnalibro nella testata del Feed apre gli articoli salvati.'},
+    {Icon:Palette,title:'Icona più grande',detail:'Il gatto del logo è leggermente più grande nell’icona Android.'},
   ];
   return <Modal title={'Novità di FeedMiao '+APP_VERSION} onClose={onClose}><div className="space-y-3">{entries.map(({Icon,title,detail})=><div key={title} className="flex gap-3 items-start"><span className="w-10 h-10 rounded-xl bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-amethyst flex items-center justify-center shrink-0"><Icon className="w-5 h-5"/></span><div><h3 className="font-semibold text-sm">{title}</h3><p className="text-sm text-pal-muted dark:text-pal-lilac">{detail}</p></div></div>)}</div><button type="button" className={primary} onClick={onClose}>Fantastico, iniziamo <ArrowRight className="w-4 h-4"/></button></Modal>;
 }
-export function SetupWizard({user,theme,onTheme,onAddFeeds,prefs,onPrefs,onClose}:{user?:User|null;theme:ThemeMode;onTheme:(theme:ThemeMode)=>void;onAddFeeds:(feeds:StarterFeedInput[])=>void;prefs:DashboardPreferences;onPrefs:(next:DashboardPreferences)=>void;onClose:(skip:boolean)=>void}){
+export function SetupWizard({user,theme,onTheme,onAddFeeds,prefs,onPrefs,onQuestProfile,onClose}:{user?:User|null;theme:ThemeMode;onTheme:(theme:ThemeMode)=>void;onAddFeeds:(feeds:StarterFeedInput[])=>void;prefs:DashboardPreferences;onPrefs:(next:DashboardPreferences)=>void;onQuestProfile?:(nickname:string)=>void;onClose:(skip:boolean)=>void}){
   const [step,setStep]=useState(0);
   const [needsDiagnostic]=useState(()=>!readContribution().decided);
   const close=()=>onClose(true);
@@ -40,7 +40,7 @@ export function SetupWizard({user,theme,onTheme,onAddFeeds,prefs,onPrefs,onClose
   };
   return <Modal key={step} title={['Fai tuo FeedMiao','Le tue fonti','Personalizza Oggi','MiaoMeteo','Impara le gesture','Aiutaci a migliorare FeedMiao'][step]} onClose={close}>
     <div className="flex gap-1" aria-label={`Passaggio ${step+1} di ${needsDiagnostic?6:5}`}>{(needsDiagnostic?[0,1,2,3,4,5]:[0,1,2,3,4]).map(n=><span key={n} className={'flex-1 h-1.5 rounded-full '+(n<=step?'bg-pal-royal dark:bg-pal-amethyst':'bg-pal-lilac/50')}/>)}</div>
-    {step===0&&<div className="space-y-3"><p className="text-sm text-pal-muted dark:text-pal-lilac">Scegli il tema e, se vuoi, il tuo avatar.</p><div className="grid grid-cols-3 gap-1.5">{([['auto','Sistema'],['light','Chiaro'],['dark','Scuro']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={theme===id} onClick={()=>onTheme(id)} className={'min-h-12 px-1 rounded-xl border flex items-center justify-center gap-1 text-xs '+(theme===id?'border-pal-royal bg-pal-lilac/30 dark:border-pal-amethyst':'border-pal-lilac/50')}>{theme===id&&<Check className="w-4 h-4 shrink-0"/>}{label}</button>)}</div><MiaoAvatarPicker user={user}/></div>}
+    {step===0&&<div className="space-y-3"><p className="text-sm text-pal-muted dark:text-pal-lilac">Scegli il tema e, se vuoi, il tuo avatar.</p><div className="grid grid-cols-3 gap-1.5">{([['auto','Sistema'],['light','Chiaro'],['dark','Scuro']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={theme===id} onClick={()=>onTheme(id)} className={'min-h-12 px-1 rounded-xl border flex items-center justify-center gap-1 text-xs '+(theme===id?'border-pal-royal bg-pal-lilac/30 dark:border-pal-amethyst':'border-pal-lilac/50')}>{theme===id&&<Check className="w-4 h-4 shrink-0"/>}{label}</button>)}</div><MiaoAvatarPicker user={user}/>{onQuestProfile&&<QuestIntro onSave={onQuestProfile}/>}</div>}
     {step===1&&<StarterFeedPicker onAdd={onAddFeeds} onContinue={()=>setStep(2)}/>}
     {step===2&&<div className="space-y-3"><p className="text-sm text-pal-muted dark:text-pal-lilac">Scegli cosa vedere in Oggi. Puoi cambiare tutto in seguito con l’icona dei cursori.</p><div className="grid grid-cols-3 gap-1.5">{([['essential','Essenziale'],['reader','Lettura'],['multimedia','Multimedia']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={activeDashboardPreset(prefs)===id} onClick={()=>onPrefs(dashboardPreset(id))} className={`min-h-12 rounded-xl border text-xs font-medium ${activeDashboardPreset(prefs)===id?'border-pal-royal bg-pal-lilac/30 dark:border-pal-amethyst':'border-pal-lilac/50'}`}>{label}</button>)}</div><details className="rounded-xl border border-pal-lilac/50 p-3"><summary className="text-sm font-semibold cursor-pointer">Scegli e ordina i moduli</summary><DashboardModuleOrder prefs={prefs} onChange={onPrefs}/></details><p className="text-xs text-pal-muted dark:text-pal-lilac">L’account è configurabile in seguito.</p></div>}
     {step===3&&<WeatherPreferencesPanel/>}

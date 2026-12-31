@@ -1,23 +1,23 @@
-import { Bell, Bookmark, Home, Layers, Menu } from 'lucide-react';
+import {QUEST_ENABLED} from '../lib/questFlags';
+import { Bell, Bookmark, Home, Layers, Menu, Trophy } from 'lucide-react';
 import type { ActiveView } from '../types/feed';
 
 interface BottomNavV2Props {
   activeView: ActiveView;
   unreadAlertsCount: number;
   unreadDropsCount: number;
-  onSelect: (view: 'today' | 'feed' | 'sources' | 'saved' | 'alerts') => void;
+  onSelect: (view: 'today' | 'feed' | 'sources' | 'saved' | 'alerts' | 'quest') => void;
 }
 
 const TABS: ReadonlyArray<{
-  id: 'today' | 'feed' | 'sources' | 'saved' | 'alerts';
+  id: 'today' | 'feed' | 'sources' | 'saved' | 'alerts' | 'quest';
   label: string;
   Icon: typeof Home;
 }> = [
   { id: 'today', label: 'Oggi', Icon: Home },
   { id: 'feed', label: 'Feed', Icon: Menu },
   { id: 'sources', label: 'Seguiti', Icon: Layers },
-  { id: 'saved', label: 'Salvati', Icon: Bookmark },
-  { id: 'alerts', label: 'Avvisi', Icon: Bell },
+  ...(QUEST_ENABLED ? [{id:'alerts' as const,label:'Avvisi',Icon:Bell},{id:'quest' as const,label:'Quest',Icon:Trophy}] : [{id:'saved' as const,label:'Salvati',Icon:Bookmark},{id:'alerts' as const,label:'Avvisi',Icon:Bell}]),
 ];
 
 export function BottomNavV2({
@@ -26,10 +26,10 @@ export function BottomNavV2({
   unreadDropsCount,
   onSelect,
 }: BottomNavV2Props) {
-  const resolvedTab: 'today' | 'feed' | 'sources' | 'saved' | 'alerts' | null =
+  const resolvedTab: 'today' | 'feed' | 'sources' | 'saved' | 'alerts' | 'quest' | null =
     (activeView === 'today' || activeView === 'readingStats')
       ? 'today'
-      : activeView === 'feed'
+      : (activeView === 'feed' || (activeView==='saved'&&QUEST_ENABLED))
         ? 'feed'
         : activeView === 'sources' ||
             activeView === 'telegram' ||
@@ -38,7 +38,7 @@ export function BottomNavV2({
           ? 'sources'
           : activeView === 'saved'
             ? 'saved'
-            : (activeView === 'alerts' || activeView === 'digest')
+            : activeView==='quest'?'quest': (activeView === 'alerts' || activeView === 'digest')
               ? 'alerts'
               : null;
 

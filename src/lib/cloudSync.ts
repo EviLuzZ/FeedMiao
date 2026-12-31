@@ -1332,7 +1332,7 @@ export async function deleteAllUserCloudData(uid: string): Promise<void> {
   }
 
   // Delete sync documents (preferences & tombstones)
-  for (const docId of ['preferences', 'tombstones'] as const) {
+  for (const docId of ['preferences', 'tombstones', 'quest'] as const) {
     const syncPath = `users/${uid}/sync/${docId}`;
     try {
       await deleteDoc(doc(db, 'users', uid, 'sync', docId));
@@ -1368,7 +1368,7 @@ export function clearAllLocalAppData(): void {
     const keysToRemove: string[] = [];
     for (let i = 0; i < window.localStorage.length; i += 1) {
       const key = window.localStorage.key(i);
-      if (key && (key.startsWith('feedmiao_') || key.startsWith('sfoglia_') || key === 'feedmiao-github-repo-v1' || key === 'feedmiao-update-check-v1')) {
+      if (key && (key.startsWith('feedmiao_') || key.startsWith('sfoglia_') || key === 'feedmiao-github-repo-v1' || key === 'feedmiao-update-check-v1' || key === 'feedmiao-quest-profile-v1' || key === 'feedmiao-preview-297')) {
         keysToRemove.push(key);
       }
     }

@@ -1,3 +1,4 @@
+import {createQuestReadingClock} from '../lib/miaoQuest';
 import {validatedArticleLinks} from '../lib/readerLinks';
 import {duplicatedReaderImageIndexes,loadedImageFingerprint,nearlyIdenticalImages} from '../lib/readerImages';
 import {readReaderPosition,saveReaderPosition} from '../lib/readerPosition';
@@ -60,6 +61,7 @@ interface ReaderDrawerProps {
   article: Article | null;
   onClose: () => void;
   onReadingComplete?: (article: Article, durationSec: number) => void;
+  onQuestReadingComplete?: (article:Article,durationSec:number)=>void;
   onExternalRead?: (article: Article) => void;
   onImageResolved?: (articleKey: string, imageUrl: string) => void;
   isSaved?: boolean;
@@ -143,7 +145,7 @@ function InlineArticleImage({
 export function ReaderDrawer({
   article,
   onClose,
-  onReadingComplete,
+  onReadingComplete,onQuestReadingComplete,
   onExternalRead,
   onImageResolved,
   isSaved = false,
@@ -165,6 +167,7 @@ export function ReaderDrawer({
 }: ReaderDrawerProps) {
   const onCompleteRef = useRef(onReadingComplete);
   onCompleteRef.current = onReadingComplete;
+  const onQuestCompleteRef=useRef(onQuestReadingComplete);onQuestCompleteRef.current=onQuestReadingComplete;
   const onImageResolvedRef = useRef(onImageResolved);
   onImageResolvedRef.current = onImageResolved;
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -343,6 +346,20 @@ export function ReaderDrawer({
     };
   }, [article?.articleKey, article?.link]);
 
+  // Quest time excludes long inactivity and all background time. Ordinary reading stats are unchanged.
+  useEffect(()=>{
+    if(!article||!onQuestCompleteRef.current)return;
+    const clock=createQuestReadingClock(performance.now(),document.visibilityState==='visible');
+    const activity=()=>clock.activity(performance.now());
+    const visibility=()=>clock.visibility(performance.now(),document.visibilityState==='visible');
+    for(const event of ['scroll','pointerdown','keydown'] as const)document.addEventListener(event,activity,true);
+    document.addEventListener('visibilitychange',visibility);
+    return()=>{
+      for(const event of ['scroll','pointerdown','keydown'] as const)document.removeEventListener(event,activity,true);
+      document.removeEventListener('visibilitychange',visibility);
+      onQuestCompleteRef.current?.(article,clock.finish(performance.now()));
+    };
+  },[article]);
   // Measure active foreground reading duration while drawer is open
   useEffect(() => {
     if (!article) return;

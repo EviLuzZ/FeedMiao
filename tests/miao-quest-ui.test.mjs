@@ -31,7 +31,7 @@ test('isolated premium release and private quest cloud rules, not a public score
  assert.match(block,/isVerifiedUser/);assert.match(block,/240000/);
  assert.doesNotMatch(rules,/match \/questLeaderboard/);
  const gradle=readFileSync('android/app/build.gradle','utf8');
- assert.match(gradle,/applicationIdSuffix "\.premium"/);assert.match(gradle,/versionCode 124/);
+ assert.match(gradle,/applicationIdSuffix "\.premium"/);assert.match(gradle,/versionCode 125/);
  const workflow=readFileSync('.github/workflows/premium-beta.yml','utf8');
  assert.match(workflow,/branches: \[premium-beta\]/);assert.match(workflow,/--prerelease --latest=false/);
 });

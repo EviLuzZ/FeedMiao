@@ -1,17 +1,20 @@
 name: FeedMiao Premium Beta (isolated APK)
-
 on:
   push:
     branches: [premium-beta]
   workflow_dispatch:
-
 permissions:
   contents: write
-
+concurrency:
+  group: feedmiao-premium-beta
+  cancel-in-progress: false
 jobs:
   preview:
     if: github.ref == 'refs/heads/premium-beta'
     runs-on: ubuntu-latest
+    env:
+      PREMIUM_TAG: premium-v2.9.13-beta.2
+      PREMIUM_APK: FeedMiao-Premium-Beta-2.9.13-beta.2.apk
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -27,7 +30,7 @@ jobs:
         run: |
           npm run lint
           node --test tests/*.test.mjs
-      - name: Build demo web assets
+      - name: Build Premium Beta web assets
         env:
           VITE_FEED_ADS_DEMO: 'true'
           VITE_FEEDMIAO_PREMIUM_BETA: 'true'
@@ -66,27 +69,46 @@ jobs:
           chmod +x gradlew
           ./gradlew testDebugUnitTest assembleRelease -PfeedmiaoPremiumBeta --no-daemon
       - name: Verify isolation and prepare artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           AAPT="$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt"
+          SIGNER="$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
           APK=$(find android/app/build/outputs/apk/release -name '*.apk' -print -quit)
           test -f "$APK"
-          "$AAPT" dump badging "$APK" | grep -q "^package: name='app.sfoglia.rss.premium'"
-          "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify "$APK"
-          cp "$APK" FeedMiao-Premium-Beta-2.9.8.apk
+          BADGING=$("$AAPT" dump badging "$APK")
+          grep -q "^package: name='app.sfoglia.rss.premium' versionCode='124' versionName='2.9.13-premium-beta.2'" <<< "$BADGING"
+          if grep -q "^application-debuggable" <<< "$BADGING"; then exit 1; fi
+          "$SIGNER" verify "$APK"
+          # The existing signed preview should be upgradable without removing Premium.
+          if gh release view premium-v2.9.8-beta.1 >/dev/null 2>&1; then
+            mkdir -p "$RUNNER_TEMP/old-premium"
+            gh release download premium-v2.9.8-beta.1 --pattern '*.apk' --dir "$RUNNER_TEMP/old-premium"
+            OLD=$(find "$RUNNER_TEMP/old-premium" -name '*.apk' -print -quit)
+            OLD_BADGING=$("$AAPT" dump badging "$OLD")
+            grep -q "^package: name='app.sfoglia.rss.premium'" <<< "$OLD_BADGING"
+            OLD_CODE=$(sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p" <<< "$OLD_BADGING")
+            test "$OLD_CODE" -lt 124
+            cert(){ "$SIGNER" verify --print-certs "$1" | grep -i 'SHA-256 digest:' | head -n1; }
+            test "$(cert "$OLD")" = "$(cert "$APK")"
+            echo "Upgrade Premium verified: $OLD_CODE -> 124"
+          fi
+          cp "$APK" "$PREMIUM_APK"
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - uses: actions/upload-artifact@v6
         with:
-          name: FeedMiao-Premium-Beta-2.9.8
-          path: FeedMiao-Premium-Beta-2.9.8.apk
+          name: FeedMiao-Premium-Beta-2.9.13-beta.2
+          path: FeedMiao-Premium-Beta-2.9.13-beta.2.apk
           retention-days: 30
       - name: Publish isolated prerelease
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG=premium-v2.9.8-beta.1
-          if gh release view "$TAG" >/dev/null 2>&1; then echo 'Release already exists'; exit 1; fi
-          gh release create "$TAG" FeedMiao-Premium-Beta-2.9.8.apk --target "$GITHUB_SHA" --prerelease --latest=false --title 'FeedMiao Premium Beta 2.9.8' --notes 'Canale sperimentale separato dalla Stabile. MiaoQuest e album dimostrativi, MiaoLab con annunci fittizi opzionali. Nessun acquisto. La precedente preview con firma debug richiede una reinstallazione della sola Premium. Non installare al posto della Stabile.'
+          if gh release view "$PREMIUM_TAG" >/dev/null 2>&1; then echo 'Release already exists'; exit 1; fi
+          gh release create "$PREMIUM_TAG" "$PREMIUM_APK" --target "$GITHUB_SHA" --prerelease --latest=false --title 'FeedMiao Premium Beta 2.9.13 · MiaoQuest' --notes-file release-notes/premium-v2.9.13-beta.2.md
       - name: Clean key
         if: always()
         run: rm -f "$RUNNER_TEMP/premium-signing.jks"

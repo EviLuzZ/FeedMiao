@@ -2,7 +2,7 @@ import {mergeReadingSync} from './readingStatsSync';
 import {sanitizeDashboardPrefs} from './dashboardPrefs';
 import {canonicalFeedEndpoint} from './feedUrl';
 import {saveContribution,DEFAULT_CONTRIBUTION} from './contributionPrefs';
-import {decodeCloudPalettes,decodeCloudFeedView,decodeCloudToday,decodeCloudReading,encodeCloudPreferenceEnvelope,type CloudPreferenceExtras} from './cloudPreferenceExtras';
+import {decodeCloudPalettes,decodeCloudFeedView,decodeCloudToday,decodeCloudReading,decodeCloudFeedTags,encodeCloudPreferenceEnvelope,type CloudPreferenceExtras} from './cloudPreferenceExtras';
 import {DEFAULT_FEED_VIEW} from './feedViewPrefs';
 import type { User } from 'firebase/auth';
 import {
@@ -382,6 +382,7 @@ export function createDefaultCloudPreferences(): CloudPreferencesPayload {
     dashboard:sanitizeDashboardPrefs(null),
     weather:{sync:false,place:null},
     reading:{schema:1,clearedAt:0,sessions:[]},
+    feedTags:[],
     theme: 'light',
     designStyle: 'minimal',
     colorPalette: 'violet',
@@ -586,6 +587,7 @@ export function deserializePreferences(raw: Record<string, unknown>): CloudPrefe
 
   return {
     ...decodeCloudToday(raw.personalPalettesJson),
+    feedTags:decodeCloudFeedTags(raw.personalPalettesJson),
     reading:decodeCloudReading(raw.personalPalettesJson),
     personalPalettes: decodeCloudPalettes(raw.personalPalettesJson),
     feedView: decodeCloudFeedView(raw.feedView),
@@ -608,6 +610,7 @@ export function deserializePreferences(raw: Record<string, unknown>): CloudPrefe
       backgroundIntervalMinutes,
       backgroundWifiOnly: raw.notifBgWifiOnly === true,
       tags: clampStringList(raw.notifTags, LIMITS.maxTags, 36, true),
+      feedTags:decodeCloudFeedTags(raw.personalPalettesJson),
       telegramGlobalTags: clampStringList(
         raw.notifTelegramGlobalTags,
         LIMITS.maxTags,
@@ -1019,12 +1022,12 @@ export async function writePreferencesToCloud(
   try {
     try {
       const ok=await write(true);
-      return ok&&(!(prefs.personalPalettes||prefs.dashboard||prefs.weather||prefs.reading) || encodeCloudPreferenceEnvelope(prefs)!==undefined);
+      return ok&&(!(prefs.personalPalettes||prefs.dashboard||prefs.weather||prefs.reading||prefs.feedTags!==undefined) || encodeCloudPreferenceEnvelope(prefs)!==undefined);
     } catch (error) {
       // Older deployed rules reject the additional fields. Preserve basic sync
       // and the local extras until the updated rules are deployed.
       if (!(error && typeof error==='object' && 'code' in error && error.code==='permission-denied') ||
-          (!prefs.personalPalettes && !prefs.feedView && !prefs.dashboard && !prefs.weather && !prefs.reading)) throw error;
+          (!prefs.personalPalettes && !prefs.feedView && !prefs.dashboard && !prefs.weather && !prefs.reading && prefs.feedTags===undefined)) throw error;
       await write(false);
       return false;
     }
@@ -1329,7 +1332,7 @@ export async function deleteAllUserCloudData(uid: string): Promise<void> {
   }
 
   // Delete sync documents (preferences & tombstones)
-  for (const docId of ['preferences', 'tombstones'] as const) {
+  for (const docId of ['preferences', 'tombstones', 'quest'] as const) {
     const syncPath = `users/${uid}/sync/${docId}`;
     try {
       await deleteDoc(doc(db, 'users', uid, 'sync', docId));
@@ -1365,7 +1368,7 @@ export function clearAllLocalAppData(): void {
     const keysToRemove: string[] = [];
     for (let i = 0; i < window.localStorage.length; i += 1) {
       const key = window.localStorage.key(i);
-      if (key && (key.startsWith('feedmiao_') || key.startsWith('sfoglia_') || key === 'feedmiao-github-repo-v1' || key === 'feedmiao-update-check-v1')) {
+      if (key && (key.startsWith('feedmiao_') || key.startsWith('sfoglia_') || key === 'feedmiao-github-repo-v1' || key === 'feedmiao-update-check-v1' || key === 'feedmiao-quest-profile-v1' || key === 'feedmiao-preview-297')) {
         keysToRemove.push(key);
       }
     }

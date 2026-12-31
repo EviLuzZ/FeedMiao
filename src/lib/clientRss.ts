@@ -1,3 +1,5 @@
+import {normalizeLinkedText,validatedArticleLinks,type TextSegment} from './readerLinks';
+import {imageKey} from './readerImages';
 import {stripFeedUrlFragment,canonicalFeedEndpoint,withoutFeedFragment,tryFeedSlash,InvalidRssEndpoint} from './feedUrl';
 import { assertNetworkOnline, isNetworkOnline } from './networkAvailability';
 import {collectCoverCandidates,jsonLdCoverValues,automaticCoverBudget,MAX_COVER_CANDIDATES} from './coverRecovery';
@@ -1154,9 +1156,21 @@ export function extractFullArticleFromDom(html: string, finalUrl: string): FullA
   const blocks: ArticleBlock[] = [];
   const seenTexts = new Set<string>();
   const seenImages = new Set<string>();
-  if (leadImageUrl) seenImages.add(leadImageUrl);
+
   const normalizedTitle = metaTitle.replace(/\s+/g, ' ').trim().toLowerCase();
 
+  const linkedText=(node:Element,limit:number)=>{
+    const segments:TextSegment[]=[];
+    const visit=(n:Node,href?:string)=>{
+      if(n.nodeType===3){segments.push({text:n.textContent??'',href});return;}
+      if(n.nodeType!==1)return;
+      const element=n as Element;
+      const tag=element.tagName.toLowerCase();if(tag==='script'||tag==='style')return;
+      const next=tag==='a'?sanitizeHttpUrl(element.getAttribute('href'),finalUrl)||undefined:href;
+      for(const child of Array.from(n.childNodes))visit(child,next);
+    };
+    visit(node);return normalizeLinkedText(segments,limit);
+  };
   const walk = (container: Element) => {
     for (let i = 0; i < container.children.length; i++) {
       if (blocks.length >= 160) return;
@@ -1165,8 +1179,10 @@ export function extractFullArticleFromDom(html: string, finalUrl: string): FullA
       const ident=`${el.getAttribute('class')||''} ${el.getAttribute('id')||''}`.replace(/([a-z])([A-Z])/g,'$1-$2').replace(/_/g,'-');
       if(['div','section','article','span','figure','ul','ol'].includes(tag)){
         const prose=Array.from(el.querySelectorAll('p')).reduce((n,p)=>n+(p.textContent||'').trim().length,0);
-        const linkedCard=el.querySelector('a[href] img')&&el.querySelector('h2,h3,h4')&&prose<120;
-        if((CLIENT_NEGATIVE_NODE_RE.test(ident)&&prose<1200)||linkedCard)continue;
+        const linkedCard=el.querySelector('a[href] img')&&el.querySelector('h2,h3,h4')&&prose<160;
+        const promoTitle=el.querySelector('h2,h3,h4')?.textContent?.trim()||'';
+        const promoBlock=/^(ansa newsroom|video del giorno|foto del giorno|contenuti consigliati|notizie consigliate|da non perdere)(?:\s|[|:–-]|$)/i.test(promoTitle)&&prose<500;
+        if((CLIENT_NEGATIVE_NODE_RE.test(ident)&&prose<1200)||linkedCard||promoBlock)continue;
       }
 
       if (tag === 'h2' || tag === 'h3' || tag === 'h4') {
@@ -1179,7 +1195,7 @@ export function extractFullArticleFromDom(html: string, finalUrl: string): FullA
           !seenTexts.has(text)
         ) {
           seenTexts.add(text);
-          blocks.push({ type: 'heading', text });
+          blocks.push({ type: 'heading', ...linkedText(el,240) });
         }
         continue;
       }
@@ -1188,28 +1204,19 @@ export function extractFullArticleFromDom(html: string, finalUrl: string): FullA
         const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
         if (text.length >= 20 && !seenTexts.has(text)) {
           seenTexts.add(text);
-          blocks.push({ type: 'quote', text: text.slice(0, 1200) });
+          blocks.push({ type: 'quote', ...linkedText(el,1200) });
         }
         continue;
       }
 
       if (tag === 'ul' || tag === 'ol') {
-        const items: string[] = [];
-        for (let j = 0; j < el.children.length; j++) {
-          const li = el.children[j];
-          if (li.tagName.toLowerCase() !== 'li') continue;
-          const text = (li.textContent || '').replace(/\s+/g, ' ').trim();
-          let linkLen = 0;
-          li.querySelectorAll('a').forEach((a) => {
-            linkLen += (a.textContent || '').trim().length;
-          });
-          if (text.length >= 18 && linkLen / Math.max(1, text.length) < 0.75) {
-            items.push(text.slice(0, 600));
-          }
+        const items:string[]=[];const itemLinks:import('../types/feed').ArticleLink[][]=[];
+        for(const li of Array.from(el.children)){
+          if(li.tagName.toLowerCase()!=='li'||items.length>=20)continue;
+          const item=linkedText(li,600);
+          if(item.text.length>=18||item.links.length){items.push(item.text);itemLinks.push(item.links);}
         }
-        if (items.length >= 2 && items.length <= 20) {
-          blocks.push({ type: 'list', items });
-        }
+        if(items.length>=1)blocks.push({type:'list',items,itemLinks});
         continue;
       }
 
@@ -1228,8 +1235,8 @@ export function extractFullArticleFromDom(html: string, finalUrl: string): FullA
             continue;
           }
           const safeSrc = sanitizeHttpUrl(rawSrc, finalUrl);
-          if (safeSrc && isUsefulClientImage(safeSrc) && !seenImages.has(safeSrc)) {
-            seenImages.add(safeSrc);
+          if (safeSrc && isUsefulClientImage(safeSrc) && !seenImages.has(imageKey(safeSrc))) {
+            seenImages.add(imageKey(safeSrc));
             const alt = (imgEl.getAttribute('alt') || '').replace(/\s+/g, ' ').trim().slice(0, 200);
             const caption =
               tag === 'figure'
@@ -1249,7 +1256,7 @@ export function extractFullArticleFromDom(html: string, finalUrl: string): FullA
         continue;
       }
 
-      if (tag === 'p') {
+      if (tag === 'p' || tag === 'a') {
         const nestedImg = el.querySelector('img');
         const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
         if (nestedImg && text.length < 25) {
@@ -1259,8 +1266,8 @@ export function extractFullArticleFromDom(html: string, finalUrl: string): FullA
             nestedImg.getAttribute('data-lazy-src') ||
             '';
           const safeSrc = sanitizeHttpUrl(rawSrc, finalUrl);
-          if (safeSrc && isUsefulClientImage(safeSrc) && !seenImages.has(safeSrc)) {
-            seenImages.add(safeSrc);
+          if (safeSrc && isUsefulClientImage(safeSrc) && !seenImages.has(imageKey(safeSrc))) {
+            seenImages.add(imageKey(safeSrc));
             blocks.push({
               type: 'image',
               src: safeSrc,
@@ -1270,17 +1277,9 @@ export function extractFullArticleFromDom(html: string, finalUrl: string): FullA
           continue;
         }
 
-        if (text.length < 12 || CLIENT_BOILERPLATE_TEXT_RE.test(text)) continue;
-        let linkLen = 0;
-        el.querySelectorAll('a').forEach((a) => {
-          linkLen += (a.textContent || '').trim().length;
-        });
-        if (text.length < 130 && linkLen / text.length > 0.85) continue;
-
-        if (!seenTexts.has(text)) {
-          seenTexts.add(text);
-          blocks.push({ type: 'paragraph', text: text.slice(0, 2000) });
-        }
+        const linked=linkedText(el,2000);
+        if ((!linked.links.length&&text.length<12)||CLIENT_BOILERPLATE_TEXT_RE.test(text)||!linked.text)continue;
+        if(!seenTexts.has(text)){seenTexts.add(text);blocks.push({type:'paragraph',...linked});}
         continue;
       }
 
@@ -1300,7 +1299,7 @@ export function extractFullArticleFromDom(html: string, finalUrl: string): FullA
     return acc + b.text.length;
   }, 0);
 
-  if (ldBody && ldBody.length > Math.max(240, extractedCharCount * 1.4)) {
+  if (ldBody && !blocks.some(b=>b.type==='image'||('links' in b&&b.links?.length)||(b.type==='list'&&b.itemLinks?.some(l=>l.length))) && ldBody.length > Math.max(240, extractedCharCount * 1.4)) {
     const ldParagraphs = ldBody
       .split(/\n{2,}|\r\n\r\n/)
       .map((chunk) => chunk.replace(/\s+/g, ' ').trim())
@@ -1344,19 +1343,18 @@ function sanitizeServerArticlePayload(
     for (const b of raw.blocks.slice(0, 160)) {
       if (!b || typeof b !== 'object') continue;
       if (b.type === 'heading' && typeof b.text === 'string' && b.text.trim()) {
-        cleanBlocks.push({ type: 'heading', text: b.text.trim().slice(0, 240) });
+        const text=b.text.trim().slice(0,240);cleanBlocks.push({type:'heading',text,links:validatedArticleLinks(text,b.links)});
       } else if (b.type === 'paragraph' && typeof b.text === 'string' && b.text.trim()) {
-        cleanBlocks.push({ type: 'paragraph', text: b.text.trim().slice(0, 2000) });
+        const text=b.text.trim().slice(0,2000);cleanBlocks.push({type:'paragraph',text,links:validatedArticleLinks(text,b.links)});
       } else if (b.type === 'quote' && typeof b.text === 'string' && b.text.trim()) {
-        cleanBlocks.push({ type: 'quote', text: b.text.trim().slice(0, 1200) });
+        const text=b.text.trim().slice(0,1200);cleanBlocks.push({type:'quote',text,links:validatedArticleLinks(text,b.links)});
       } else if (b.type === 'list' && Array.isArray(b.items)) {
-        const items = b.items
-          .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-          .map((item) => item.trim().slice(0, 600))
-          .slice(0, 20);
-        if (items.length > 0) {
-          cleanBlocks.push({ type: 'list', items });
+        const items:string[]=[];const itemLinks:import('../types/feed').ArticleLink[][]=[];
+        for(const [index,item] of b.items.slice(0,20).entries()){
+          if(typeof item!=='string'||!item.trim())continue;
+          const text=item.trim().slice(0,600);items.push(text);itemLinks.push(validatedArticleLinks(text,b.itemLinks?.[index]));
         }
+        if(items.length)cleanBlocks.push({type:'list',items,itemLinks});
       } else if (b.type === 'image' && typeof b.src === 'string' && isSafeHttpUrl(b.src)) {
         cleanBlocks.push({
           type: 'image',

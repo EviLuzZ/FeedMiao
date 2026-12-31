@@ -48,3 +48,21 @@ test('existing weekly consent requires reconfirmation for the expanded report, e
     assert.equal(readContribution().weekly,false);
   }finally{delete globalThis.window;}
 });
+
+test('native crash bridge failure does not erase explicitly enabled weekly consent',async()=>{
+  const storage=new Map();
+  globalThis.window={localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},dispatchEvent:()=>true,SfogliaNative:{},Capacitor:{getPlatform:()=> 'android',isPluginAvailable:()=>true,Plugins:{FeedMiaoServices:{setCrashConsent:async()=>{throw Error('native unavailable')}}}}};
+  try{
+    assert.equal(await saveContribution({decided:true,crashes:true,weekly:true,wifiOnly:true}),false);
+    assert.deepEqual(readContribution(),{decided:true,crashes:false,weekly:true,wifiOnly:true});
+  }finally{delete globalThis.window;}
+});
+test('setup separates diagnostics and preserves opt-in defaults',()=>{
+ const wizard=read('src/components/LaunchExperience.tsx'), consent=read('src/components/ContributionConsent.tsx');
+ assert.match(wizard,/step===5&&<ContributionConsent embedded onboarding/);
+ assert.doesNotMatch(wizard,/Diagnostica facoltativa<\/summary>/);
+ assert.match(consent,/Attiva diagnostica/);
+ assert.match(consent,/No, grazie/);
+ assert.equal(DEFAULT_CONTRIBUTION.crashes,false);
+ assert.equal(DEFAULT_CONTRIBUTION.weekly,false);
+});

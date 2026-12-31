@@ -813,3 +813,18 @@
 .feedmiao-color-range { appearance:none; -webkit-appearance:none; height:18px; border-radius:999px; }
 .feedmiao-color-range::-webkit-slider-thumb { appearance:none; -webkit-appearance:none; width:24px; height:24px; border-radius:50%; background:#fff; border:2px solid #6c4a91; box-shadow:0 1px 5px #0005; }
 .feedmiao-color-range::-moz-range-thumb { width:21px; height:21px; border-radius:50%; background:#fff; border:2px solid #6c4a91; }
+
+/* Shared main navigation visual baseline, including actions portaled from Seguiti. */
+.fm-main-header .fm-section-actions button:not([role="group"] button):not([data-preserve-action]) {
+  inline-size:44px; block-size:44px; min-inline-size:44px; min-block-size:44px;
+  max-inline-size:44px; padding:0; border-radius:12px; display:inline-flex; align-items:center; justify-content:center;
+  gap:0; border:0; background:transparent; color:var(--pal-royal);
+}
+.dark .fm-main-header .fm-section-actions button:not([role="group"] button):not([data-preserve-action]) {color:var(--pal-amethyst); background:transparent;}
+.fm-main-header .fm-section-actions button:hover {background:color-mix(in srgb,var(--pal-amethyst) 16%,transparent);}
+.fm-main-header .fm-section-actions button:not([role="group"] button) svg {width:20px;height:20px;flex-shrink:0;}
+
+
+/* FeedMiao floating navigation: leave the system gesture region and content clear. */
+.fm-floating-nav { padding-bottom:calc(10px + env(safe-area-inset-bottom,0px)); }
+.fm-floating-nav > div { margin-inline:max(12px,calc((100% - 36rem)/2)); }

@@ -1,4 +1,7 @@
-import {PremiumQuestView} from './components/PremiumQuestView';
+import {QUEST_ENABLED} from './lib/questFlags';
+import {useMiaoQuest} from './hooks/useMiaoQuest';
+import {MiaoQuestView} from './components/MiaoQuestView';
+import {effectiveSectionTags} from "./lib/notifications";
 import {TagControlDialog} from './components/TagControlDialog';
 import {filterTelegramAlertTags} from './lib/notifications';
 import {openYouTubeNative,installYouTubeLinkHandler} from './lib/openYouTube';
@@ -8,7 +11,7 @@ import {initialLaunchExperience,completeLaunchExperience,markSetupPending} from 
 import { useContribution } from './hooks/useContribution';
 import { ContributionConsent } from './components/ContributionConsent';
 import { readErrorLogs } from './lib/errorLogger';
-import { APP_VERSION, IS_MIGRATION_PREVIEW } from './lib/appInfo';
+import { APP_VERSION, BUILD_DISPLAY_VERSION, IS_MIGRATION_PREVIEW } from './lib/appInfo';
 import { nextDigestDelay } from './lib/digestSchedule';
 import { isNetworkOnline, OfflineError, createForegroundRefreshScheduler } from './lib/networkAvailability';
 import { advanceVerifiedTimestamp } from './lib/statusFormatting';
@@ -238,7 +241,7 @@ import {
 const INFINITE_PAGE_SIZE = 24;
 
 export default function App() {
-  const [launchExperience,setLaunchExperience]=useState(()=>IS_MIGRATION_PREVIEW?null:initialLaunchExperience(APP_VERSION));
+  const [launchExperience,setLaunchExperience]=useState(()=>IS_MIGRATION_PREVIEW?null:initialLaunchExperience(BUILD_DISPLAY_VERSION));
   useEffect(()=>{if(launchExperience==='setup')markSetupPending();},[launchExperience]);
   const library = useFeedLibrary();
   const readingStats = useReadingStats();
@@ -366,6 +369,7 @@ export default function App() {
   const [selectedCategory, setSelectedCategory] = useState<string>(()=>loadFeedView().category);
   useEffect(()=>saveFeedView({platform:unifiedPlatformFilter,category:selectedCategory,unreadOnly,order:feedOrder}),[unifiedPlatformFilter,selectedCategory,unreadOnly,feedOrder]);
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
+  const [swipedReadKeys,setSwipedReadKeys]=useState<ReadonlySet<string>>(()=>new Set());
   const [visibleCount, setVisibleCount] = useState<number>(INFINITE_PAGE_SIZE);
 
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(
@@ -440,6 +444,7 @@ export default function App() {
   const cloudPreferences = useMemo<CloudPreferencesPayload>(
     () => ({
       personalPalettes,
+      feedTags:notificationSettings.feedTags??[],
       dashboard:dashboardPrefs,
       weather:weatherAccountPrefs,
       feedView: {platform:unifiedPlatformFilter,category:selectedCategory,unreadOnly,order:feedOrder},
@@ -513,7 +518,7 @@ export default function App() {
         library.replaceDismissedSiteIds(prefs.dismissedSiteIds);
         // Battery-saver policy is device-local, not a cloud preference.
         const localNotifications=readNotificationSettings();
-        const nextNotifications={...prefs.notificationSettings,respectBatterySaver:localNotifications.respectBatterySaver!==false,telegramSilentTags:localNotifications.telegramSilentTags,quietHoursEnabled:localNotifications.quietHoursEnabled,quietHoursStart:localNotifications.quietHoursStart,quietHoursEnd:localNotifications.quietHoursEnd};
+        const nextNotifications={...prefs.notificationSettings,feedTags:prefs.feedTags??prefs.notificationSettings.feedTags??localNotifications.feedTags,respectBatterySaver:localNotifications.respectBatterySaver!==false,telegramSilentTags:localNotifications.telegramSilentTags,quietHoursEnabled:localNotifications.quietHoursEnabled,quietHoursStart:localNotifications.quietHoursStart,quietHoursEnd:localNotifications.quietHoursEnd};
         setNotificationSettings(nextNotifications);
         writeNotificationSettings(nextNotifications);
         readingStats.setTrackingEnabled(prefs.trackingEnabled);
@@ -551,6 +556,7 @@ export default function App() {
   );
 
   const cloudSync = useCloudSync(cloudSyncLocalState, cloudSyncHandlers);
+  const quest = useMiaoQuest(cloudSync.user?.uid??null,cloudSync.user?.emailVerified===true,cloudSync.authReady);
 
   const recommendedProposals = useMemo(
     () =>
@@ -659,12 +665,7 @@ export default function App() {
       if (isTg && settings.telegramPushEnabled === false) continue;
 
       const tgChannel = isTg ? channelById.get(art.feedId) : undefined;
-      const tgGlobalTags = isTg ? (settings.telegramGlobalTags ?? []) : [];
-      const globalTags = settings.enabled ? settings.tags : [];
-      const channelTags = tgChannel?.enabled ? tgChannel.tags : [];
-      const effectiveTags = Array.from(
-        new Set([...tgGlobalTags, ...globalTags, ...channelTags])
-      );
+      const effectiveTags=effectiveSectionTags(settings,isTg,tgChannel?.enabled?tgChannel.tags:[]);
       if (effectiveTags.length === 0) continue;
 
       const matchedTags = matchArticleAgainstTags(art, isTg?filterTelegramAlertTags(effectiveTags,settings.telegramSilentTags):effectiveTags);
@@ -681,6 +682,7 @@ export default function App() {
         publishedAt: art.publishedAt,
         receivedAt: nowIso,
         read: false,
+        platform: isTg ? 'telegram' : 'feed',
       });
     }
 
@@ -1474,6 +1476,7 @@ export default function App() {
         quietHoursStart: notificationSettings.quietHoursStart,
         quietHoursEnd: notificationSettings.quietHoursEnd,
         tags: notificationSettings.tags,
+        feedTags: notificationSettings.feedTags??[],
         telegramGlobalTags: notificationSettings.telegramGlobalTags ?? [],
         telegramSilentTags: notificationSettings.telegramSilentTags ?? [],
         feeds: enabledFeeds.slice(0, 20).map((f) => ({
@@ -1526,12 +1529,17 @@ export default function App() {
     return Array.from(set);
   }, [enabledFeeds]);
 
+  const feedSources=useMemo(()=>[
+    ...enabledFeeds.map(f=>({id:f.id,name:f.name,category:f.category,faviconUrl:f.faviconUrl,platform:'rss' as const})),
+    ...enabledTelegramChannels.map(c=>({id:c.id,name:c.name,category:'Telegram',platform:'telegram' as const})),
+    ...youtubeFeeds.filter(f=>f.enabled).map(f=>({id:f.id,name:f.name,category:'YouTube',platform:'youtube' as const})),
+  ],[enabledFeeds,enabledTelegramChannels,youtubeFeeds]);
   // Clear stale filters if the user removes or pauses the currently filtered source/category
   useEffect(() => {
-    if (selectedSourceId && !enabledFeeds.some((f) => f.id === selectedSourceId)) {
+    if (selectedSourceId && !feedSources.some(f=>f.id===selectedSourceId&&f.platform===unifiedPlatformFilter)) {
       setSelectedSourceId(null);
     }
-  }, [enabledFeeds, selectedSourceId]);
+  }, [feedSources, selectedSourceId,unifiedPlatformFilter]);
 
   useEffect(() => {
     if (
@@ -1571,6 +1579,10 @@ export default function App() {
     setActiveView('readingStats');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
+
+  const openFilteredSource=useCallback((id:string,platform:'rss'|'telegram'|'youtube')=>{
+    setUnifiedPlatformFilter(platform);setSelectedCategory('Tutti');setSelectedSourceId(id);setUnreadOnly(false);setSwipedReadKeys(new Set());setActiveView('feed');window.scrollTo({top:0,behavior:'auto'});
+  },[]);
 
   const handleOpenFeedView = useCallback(() => {
 
@@ -1921,6 +1933,12 @@ export default function App() {
       return next;
     });
   }, []);
+
+  const handleFeedSwipeRead=useCallback((article:Article)=>{
+    if(!readKeySet.has(article.articleKey))setSwipedReadKeys(prev=>new Set([...prev,article.articleKey]));
+    else setSwipedReadKeys(prev=>{const next=new Set(prev);next.delete(article.articleKey);return next;});
+    handleToggleReadArticle(article);
+  },[readKeySet,handleToggleReadArticle]);
 
   const handleUpdateMutedKeywords = useCallback((next: string[]) => {
     setMutedKeywords(next);
@@ -2387,7 +2405,7 @@ export default function App() {
     writeNotificationSettings(next);
     // When adding tags for the first time, mark currently visible articles as seen so only future ones notify
     if (
-      (next.tags.length > 0 || (next.telegramGlobalTags ?? []).length > 0) &&
+      (next.tags.length > 0 || (next.feedTags??[]).length > 0 || (next.telegramGlobalTags ?? []).length > 0) &&
       !hasSeededKeysRef.current
     ) {
       hasSeededKeysRef.current = true;
@@ -2474,14 +2492,9 @@ export default function App() {
     });
   }, []);
 
-  const tagNotificationHistory = useMemo(
-    () => notificationHistory.filter((n) => n.kind !== 'amazon_price'),
-    [notificationHistory]
-  );
-
   const unreadNotificationsCount = useMemo(
-    () => tagNotificationHistory.filter((n) => !n.read).length,
-    [tagNotificationHistory]
+    () => notificationHistory.filter((n) => !n.read).length,
+    [notificationHistory]
   );
 
   const unreadAmazonDropsCount = useMemo(
@@ -2558,16 +2571,7 @@ export default function App() {
   const visibleYouTube = useMemo(() => youtubeAsArticles.filter(a => !hiddenKeys.has(a.articleKey)), [youtubeAsArticles, hiddenKeys]);
   const visibleSavedToday = useMemo(() => savedArticles.filter(a => !hiddenKeys.has(a.articleKey)), [savedArticles, hiddenKeys]);
 
-  const highlightTags = useMemo(
-    () =>
-      Array.from(
-        new Set([
-          ...(notificationSettings.enabled ? notificationSettings.tags : []),
-          ...(notificationSettings.telegramGlobalTags ?? []),
-        ])
-      ),
-    [notificationSettings.enabled, notificationSettings.tags, notificationSettings.telegramGlobalTags]
-  );
+  const highlightTags=useMemo(()=>({rss:effectiveSectionTags(notificationSettings,false),telegram:effectiveSectionTags(notificationSettings,true),youtube:notificationSettings.enabled?notificationSettings.tags:[]}),[notificationSettings]);
 
   const needsFeedModel=activeView==='feed'||Boolean(readerArticle);
   const readFilter=activeView==='feed'&&unreadOnly?readKeySet:NO_READ_FILTER;
@@ -2576,11 +2580,12 @@ export default function App() {
     return buildUnifiedFeed({rss:visibleRss,telegram:visibleTelegram,youtube:visibleYouTube},{
       platform:activeView==='feed'?unifiedPlatformFilter:'all',
       sourceId:activeView==='feed'?selectedSourceId:null,
+      dismissedReadKeys:activeView==='feed'?swipedReadKeys:undefined,
       category:activeView==='feed'?selectedCategory:'Tutti',
       unreadOnly:activeView==='feed'&&unreadOnly,
       groupDuplicates,showTelegram:true,showYouTube:true,
     },readFilter);
-  },[activeView,needsFeedModel,visibleRss,visibleTelegram,visibleYouTube,unifiedPlatformFilter,selectedSourceId,selectedCategory,unreadOnly,groupDuplicates,readFilter]);
+  },[activeView,needsFeedModel,visibleRss,visibleTelegram,visibleYouTube,unifiedPlatformFilter,selectedSourceId,selectedCategory,unreadOnly,groupDuplicates,readFilter,swipedReadKeys]);
   const feedModel=useMemo(()=>({...baseFeedModel,clusters:orderFeedClusters(baseFeedModel.clusters,feedOrder,readKeySet),unreadKeys:baseFeedModel.unreadKeys.filter(key=>!readKeySet.has(key))}),[baseFeedModel,readKeySet,feedOrder]);
   const filteredArticles=useMemo(()=>feedModel.clusters.map(c=>c.primary),[feedModel.clusters]);
   const relatedArticles=useMemo(()=>{
@@ -2594,6 +2599,7 @@ export default function App() {
   useEffect(() => {
     setVisibleCount(INFINITE_PAGE_SIZE);
     setFocusedArticleIndex(-1);
+    setSwipedReadKeys(prev=>prev.size?new Set():prev);
   }, [activeView, selectedCategory, selectedSourceId, unifiedPlatformFilter, unreadOnly, groupDuplicates, feedOrder]);
 
   // Web & Desktop keyboard shortcuts (j/k, Enter, s, m, o, u, r, /, ?)
@@ -2684,9 +2690,7 @@ export default function App() {
     handleToggleReadArticle,
   ]);
 
-  const selectedSourceObj = selectedSourceId
-    ? library.feeds.find((f) => f.id === selectedSourceId) || null
-    : null;
+  const selectedSourceObj=feedSources.find(f=>f.id===selectedSourceId&&f.platform===unifiedPlatformFilter)??null;
 
   // Proposed sites block: 2 cards at the bottom with dismiss-for-new-suggestion, undo & "Mostra altri" toggle
   const proposedSitesBlock = (recommendedProposals.length > 0 ||
@@ -3012,19 +3016,11 @@ export default function App() {
             onOpenArticle={handleOpenReader}
             onImageResolved={handleArticleImageResolved}
             onToggleSave={handleToggleSaveArticle}
-            onSelectSourceShortcut={(feedId) => {
-              setUnifiedPlatformFilter('rss');
-
-              setSelectedCategory('Tutti');
-              setSelectedSourceId(feedId);
-              setActiveView('feed');
-              window.scrollTo({ top: 0, behavior: 'auto' });
-            }}
+            onSelectSourceShortcut={feedId=>openFilteredSource(feedId,'rss')}
             onRetryFeeds={handleRefreshFeeds}
           />
         )}
 
-        {activeView === 'quest' && <PremiumQuestView />}
         {activeView === 'feed' && (
           <UnifiedFeedView
             model={feedModel}
@@ -3032,19 +3028,22 @@ export default function App() {
             onLoadMore={()=>setVisibleCount(n=>n+INFINITE_PAGE_SIZE)}
             focusedIndex={focusedArticleIndex}
             availableCategories={availableCategories}
+            sources={feedSources}
+            onSelectSource={(source)=>openFilteredSource(source.id,source.platform)}
             selectedCategory={selectedCategory}
             onSelectCategory={(cat) => {
               setSelectedCategory(cat);
               setSelectedSourceId(null);
+              if(cat!=='Tutti')setUnifiedPlatformFilter('rss');
             }}
             selectedSource={selectedSourceObj}
-            onClearSelectedSource={() => setSelectedSourceId(null)}
+            onClearSelectedSource={() => {setSelectedSourceId(null);setSelectedCategory('Tutti');setSwipedReadKeys(new Set());}}
             unreadOnly={unreadOnly}
             onToggleUnreadOnly={() => setUnreadOnly((prev) => !prev)}
             groupDuplicates={groupDuplicates}
             onToggleGroupDuplicates={() => handleToggleGroupDuplicates(!groupDuplicates)}
             platformFilter={unifiedPlatformFilter}
-            onChangePlatformFilter={(platform)=>{setUnifiedPlatformFilter(platform);setSelectedSourceId(null);}}
+            onChangePlatformFilter={(platform)=>{setUnifiedPlatformFilter(platform);setSelectedSourceId(null);setSelectedCategory('Tutti');}}
             order={feedOrder}
             onChangeOrder={setFeedOrder}
             savedKeySet={savedKeySet}
@@ -3054,17 +3053,21 @@ export default function App() {
             errorMessage={fetchError ? formatFriendlyError(fetchError) : null}
             onRefresh={handleRefreshFeeds}
             onOpenSearch={() => setGlobalSearchOpen(true)}
-            onOpenSaved={()=>{setActiveView('saved');window.scrollTo({top:0,behavior:'auto'});}}
+            onOpenSaved={QUEST_ENABLED?handleOpenSavedView:undefined}
             onOpenArticle={handleOpenReader}
             onImageResolved={handleArticleImageResolved}
             onToggleSave={handleToggleSaveArticle}
             onMarkAllRead={handleBulkMarkRead}
             onToggleRead={handleToggleReadArticle}
+            onSwipeRead={handleFeedSwipeRead}
+            swipedReadCount={swipedReadKeys.size} onRestoreSwipedRead={()=>{setSwipedReadKeys(new Set());setUnreadOnly(false);}}
             onArticleActions={setActionArticle}
             hiddenCount={hiddenArticleKeys.length}
             onRestoreHidden={() => restoreHidden()}
           />
         )}
+
+        {QUEST_ENABLED&&activeView==='quest'&&<MiaoQuestView quest={quest} onAccount={()=>{setSettingsNav(prev=>({subView:'cloud',nonce:prev.nonce+1}));setActiveView('settings');window.scrollTo({top:0,behavior:'auto'});}}/>}
 
         {activeView === 'saved' && (
           <Suspense
@@ -3081,9 +3084,11 @@ export default function App() {
               selectedCollection={selectedCollection}
               onSelectCollection={setSelectedCollection}
               onCreateCollection={handleCreateCollection}
+              onOpenSearch={()=>setGlobalSearchOpen(true)} readKeySet={readKeySet} onToggleRead={handleToggleReadArticle}
               onOpenArticle={handleOpenReader}
               onImageResolved={handleArticleImageResolved}
               onToggleSave={handleToggleSaveArticle}
+              onArticleActions={setActionArticle}
             />
           </Suspense>
         )}
@@ -3130,6 +3135,7 @@ export default function App() {
                     onRemoveCustomCategory={library.removeCustomCategory}
                     onUpdateCategory={library.requestUpdateCategory}
                     onEditFeed={handleEditFeed}
+                    onOpenFeedArticles={feed=>openFilteredSource(feed.id,'rss')}
                     onToggleFeed={library.requestToggleFeed}
                     onRemoveFeed={library.requestRemoveFeed}
                     proposedSitesBlock={proposedSitesBlock}
@@ -3343,7 +3349,9 @@ export default function App() {
             onOpenNotificationSettings={handleOpenNotificationSettings}
             settings={notificationSettings}
             onUpdateSettings={handleUpdateNotificationSettings}
-            history={tagNotificationHistory}
+            history={notificationHistory}
+            latestDigest={latestDigest}
+            onOpenDigest={digest=>handleOpenDigest(digest)}
             onMarkAllRead={handleMarkAllNotificationsRead}
             onClearHistory={handleClearNotificationHistory}
             onOpenNotification={handleOpenNotificationItem}
@@ -3463,7 +3471,7 @@ export default function App() {
                 telegram: telegramChannels.length,
                 amazon: amazonProducts.length,
                 tags:
-                  notificationSettings.tags.length +
+                  notificationSettings.tags.length + (notificationSettings.feedTags??[]).length +
                   (notificationSettings.telegramGlobalTags ?? []).length,
               },
             }}
@@ -3484,8 +3492,8 @@ export default function App() {
           if (view === 'today') handleOpenTodayView();
           else if (view === 'feed') handleOpenFeedView();
           else if (view === 'sources') handleOpenSourcesView(sourcesHubTab);
-          else if (view === 'quest') {setActiveView('quest');window.scrollTo({top:0,behavior:'auto'});}
-           else if (view === 'saved') {
+          else if (view === 'quest' && QUEST_ENABLED) {setActiveView('quest');window.scrollTo({top:0,behavior:'auto'});}
+          else if (view === 'saved') {
 
             setActiveView('saved');
             window.scrollTo({ top: 0, behavior: 'auto' });
@@ -3495,9 +3503,9 @@ export default function App() {
 
       <Suspense fallback={null}>
         {/* Modals */}
-        {launchExperience==='changelog'&&<ChangelogDialog onClose={()=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);}}/>}
+        {launchExperience==='changelog'&&<ChangelogDialog onClose={()=>{completeLaunchExperience(BUILD_DISPLAY_VERSION);setLaunchExperience(null);}}/>}
         {tagControl&&<TagControlDialog key={tagControl} initialTelegram={tagControl==='telegram'} settings={notificationSettings} channels={telegramChannels} onSettings={handleUpdateNotificationSettings} onChannel={handleUpdateTelegramChannel} onClose={()=>setTagControl(null)}/>}
-        {launchExperience==='setup'&&<SetupWizard user={cloudSync.user} theme={library.theme} onTheme={library.setTheme} onAddFeeds={handleAddStarterFeeds} prefs={dashboardPrefs} onPrefs={handleUpdateDashboardPrefs} onClose={skip=>{completeLaunchExperience(APP_VERSION);setLaunchExperience(null);if(skip){markGestureTutorialSeen();setGestureTutorialSeen(true);}}}/>}
+        {launchExperience==='setup'&&<SetupWizard user={cloudSync.user} theme={library.theme} onTheme={library.setTheme} onAddFeeds={handleAddStarterFeeds} prefs={dashboardPrefs} onPrefs={handleUpdateDashboardPrefs} onQuestProfile={QUEST_ENABLED?quest.profile:undefined} onClose={()=>{completeLaunchExperience(BUILD_DISPLAY_VERSION);setLaunchExperience(null);markGestureTutorialSeen();setGestureTutorialSeen(true);}}/>}
         {gestureTutorialMode && <GestureTutorial preferences={gesturePrefs} onClose={closeGestureTutorial}/>}
         {contribution.show && <ContributionConsent onClose={contribution.close}/>}
         {actionArticle && <ArticleActionsDialog key={actionArticle.articleKey} article={actionArticle}
@@ -3508,7 +3516,7 @@ export default function App() {
           onHide={hiddenKeys.has(actionArticle.articleKey) ? undefined : () => hideArticle(actionArticle)}
           onExternalRead={() => { readingStats.recordExternalOpen(actionArticle); handleMarkArticleRead(actionArticle.articleKey); }}
         />}
-        {hiddenUndoKey && (activeView === 'today' || activeView === 'feed') && <div role="status" className="fixed bottom-[calc(82px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-md z-[55] flex items-center gap-3 justify-between px-4 py-2 rounded-2xl bg-pal-deep text-white dark:bg-pal-lilac dark:text-pal-dark-bg shadow-lg text-sm"><span>Articolo nascosto</span><button type="button" onClick={() => restoreHidden(hiddenUndoKey)} className="min-h-[40px] font-semibold">Annulla</button></div>}
+        {hiddenUndoKey && (activeView === 'today' || activeView === 'feed') && <div role="status" className="fixed bottom-[calc(94px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-md z-[55] flex items-center gap-3 justify-between px-4 py-2 rounded-2xl bg-pal-deep text-white dark:bg-pal-lilac dark:text-pal-dark-bg shadow-lg text-sm"><span>Articolo nascosto</span><button type="button" onClick={() => restoreHidden(hiddenUndoKey)} className="min-h-[40px] font-semibold">Annulla</button></div>}
         {globalSearchOpen && (
           <GlobalSearchDialog
             rss={rssOnlyArticles}
@@ -3524,9 +3532,11 @@ export default function App() {
         )}
         {readerArticle && (
           <ReaderDrawer
+            key={readerArticle.articleKey}
             article={readerArticle}
             onClose={handleCloseReader}
             onReadingComplete={handleReadingComplete}
+            onQuestReadingComplete={QUEST_ENABLED?(art,sec)=>quest.read(art.articleKey,art.feedId||art.sourceName,sec):undefined}
             onExternalRead={(art) => {
               readingStats.recordExternalOpen(art);
               handleMarkArticleRead(art.articleKey);

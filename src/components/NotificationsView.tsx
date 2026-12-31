@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Rss, Send, ShoppingBag, LayoutGrid,
   Bell,
   Calendar,
   CheckCheck,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useBackHandler } from '../lib/backNavigation';
 import {
+  alertCategory, type AlertCategory,
   getNotificationPermissionState,
   hasNativeBackgroundDigest,
   hasNativeNotifications,
@@ -29,6 +31,8 @@ import {
 } from '../lib/notifications';
 import { formatDigestTime, type DigestSettings } from '../lib/readerTools';
 import type { NotificationSubSection } from '../lib/settingsPrefs';
+import {sectionTabsClass,sectionTabClass} from './SectionControls';
+import type {DigestSnapshot} from '../lib/digestNotification';
 import { MainSectionHeader } from './MainSectionHeader';
 import { formatRelativeTimeIt } from '../types/feed';
 
@@ -42,6 +46,8 @@ interface NotificationsViewProps {
   settings: NotificationSettings;
   onUpdateSettings: (next: NotificationSettings) => void;
   history: TagNotificationItem[];
+  latestDigest?:DigestSnapshot|null;
+  onOpenDigest?:(digest:DigestSnapshot)=>void;
   onMarkAllRead: () => void;
   onClearHistory: () => void;
   onOpenNotification: (item: TagNotificationItem) => void;
@@ -120,7 +126,7 @@ export function NotificationsView({
   onOpenSearch,
   settings,
   onUpdateSettings,
-  history,
+  history, latestDigest, onOpenDigest,
   onMarkAllRead,
   onClearHistory,
   onOpenNotification,
@@ -170,6 +176,8 @@ export function NotificationsView({
     };
   }, []);
 
+  const [alertFilter,setAlertFilter]=useState<AlertCategory|'all'>('all');
+  const visibleHistory=useMemo(()=>history.filter(n=>alertFilter==='all'||alertCategory(n)===alertFilter),[history,alertFilter]);
   const unreadCount = useMemo(
     () => history.filter((item) => !item.read).length,
     [history]
@@ -307,12 +315,13 @@ export function NotificationsView({
               title="Gestisci tag e notifiche"
               className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/70 dark:border-white/[0.1] text-xs font-semibold text-pal-royal dark:text-pal-amethyst hover:bg-pal-mist dark:hover:bg-white/[0.06] shrink-0 transition-colors"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Imposta</span>
+              <SlidersHorizontal className="w-5 h-5" />
             </button>
           )}
         </>} />
 
+        <div className={sectionTabsClass}>{([{id:'all',label:'Tutti',Icon:LayoutGrid},{id:'feed',label:'Feed',Icon:Rss},{id:'telegram',label:'Telegram',Icon:Send},{id:'amazon',label:'Amazon',Icon:ShoppingBag}] as const).map(({id,label,Icon})=>{const count=history.filter(n=>!n.read&&(id==='all'||alertCategory(n)===id)).length;return <button key={id} type="button" aria-pressed={alertFilter===id} className={sectionTabClass(alertFilter===id)} onClick={()=>setAlertFilter(id)}><Icon className="w-4 h-4 shrink-0"/><span>{label}</span>{count>0&&<span className="rounded-full bg-pal-royal text-white px-1 text-[9px]">{count>99?'99+':count}</span>}</button>})}</div>
+        {latestDigest&&onOpenDigest&&(alertFilter==='all'||alertFilter==='feed')&&<button type="button" onClick={()=>onOpenDigest(latestDigest)} className="w-full flex items-center gap-3 p-3 rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 text-left"><Calendar className="w-5 h-5 text-pal-royal dark:text-pal-amethyst"/><span className="flex-1 min-w-0"><strong className="block text-sm">Ultimo digest</strong><span className="text-xs text-pal-muted dark:text-pal-lilac">{formatRelativeTimeIt(new Date(latestDigest.createdAt).toISOString())}</span></span><ChevronRight className="w-4 h-4"/></button>}
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-editorial text-sm font-semibold text-pal-deep dark:text-pal-mist">
@@ -333,7 +342,7 @@ export function NotificationsView({
                     className="inline-flex items-center gap-1 min-h-[36px] text-xs font-semibold text-pal-royal dark:text-pal-amethyst hover:underline"
                   >
                     <CheckCheck className="w-3.5 h-3.5" />
-                    <span>Segna letti</span>
+                    <span>Leggi tutti</span>
                   </button>
                 )}
                 {confirmClear ? (
@@ -363,16 +372,16 @@ export function NotificationsView({
                     className="inline-flex items-center gap-1 min-h-[36px] text-xs font-medium text-pal-muted dark:text-pal-lilac hover:text-pal-deep dark:hover:text-pal-mist"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    <span>Svuota</span>
+                    <span>Svuota tutto</span>
                   </button>
                 )}
               </div>
             )}
           </div>
 
-          {history.length > 0 ? (
+          {visibleHistory.length > 0 ? (
             <div className="divide-y divide-pal-lilac/45 dark:divide-white/[0.07]">
-              {history.map((item) => (
+              {visibleHistory.map((item) => (
                 <button
                   key={item.id}
                   type="button"
@@ -389,7 +398,7 @@ export function NotificationsView({
                   />
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <p className="text-[11px] font-semibold text-pal-royal dark:text-pal-amethyst truncate">
-                      {item.matchedTags.map((t) => `#${t}`).join(' · ')}
+                      {item.matchedTags.map((t) => item.kind==='amazon_price'?t:`#${t}`).join(' · ')}
                       <span className="font-normal text-pal-muted dark:text-pal-lilac">
                         {' '}
                         · {item.sourceName} · {formatRelativeTimeIt(item.receivedAt)}
@@ -405,12 +414,12 @@ export function NotificationsView({
           ) : (
             <div className="space-y-3">
               <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-                {settings.tags.length === 0 && (settings.telegramGlobalTags?.length ?? 0) === 0
+                {alertFilter!=='all' ? 'Nessun avviso in questa categoria.' : settings.tags.length === 0 && (settings.feedTags?.length ?? 0) === 0 && (settings.telegramGlobalTags?.length ?? 0) === 0
                   ? 'Non hai ancora impostato nessun tag. Aggiungili nelle opzioni per ricevere gli avvisi qui.'
                   : 'Quando usciranno nuovi articoli che corrispondono ai tuoi tag, li troverai elencati anche qui.'}
               </p>
-              {onOpenNotificationSettings &&
-                settings.tags.length === 0 &&
+              {alertFilter==='all' && onOpenNotificationSettings &&
+                settings.tags.length === 0 && (settings.feedTags?.length ?? 0) === 0 &&
                 (settings.telegramGlobalTags?.length ?? 0) === 0 && (
                   <button
                     type="button"
@@ -877,7 +886,7 @@ export function NotificationsView({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <span className="text-[13px] font-mono tabular-nums text-pal-muted dark:text-pal-lilac/80">
-                {settings.tags.length}
+                {settings.tags.length+(settings.feedTags?.length??0)+(settings.telegramGlobalTags?.length??0)}
               </span>
               <ChevronRight className="w-4 h-4 text-pal-subtle dark:text-pal-lilac/65" />
             </div>
@@ -977,3 +986,4 @@ export function NotificationsView({
     </section>
   );
 }
+

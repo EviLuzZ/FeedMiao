@@ -71,13 +71,14 @@ test('unified RSS feed identifies its source by the site favicon or initial, wit
     const clusters=Object.entries(names).map(([platform,name])=>({platform,primary:article(platform,name),related:[]}));
     const no=()=>{};
     const props={model:{clusters,unreadKeys:[]},visibleCount:3,onLoadMore:no,focusedIndex:-1,
-      availableCategories:['News'],selectedCategory:'Tutti',onSelectCategory:no,selectedSource:null,onClearSelectedSource:no,
+      availableCategories:['News'],selectedCategory:'Tutti',onSelectCategory:no,selectedSource:null,sources:[{id:'rss',name:'DDay.it',category:'News',platform:'rss'}],onSelectSource:no,onClearSelectedSource:no,
       unreadOnly:false,onToggleUnreadOnly:no,groupDuplicates:false,onToggleGroupDuplicates:no,platformFilter:'all',
       onChangePlatformFilter:no,order:'recent',onChangeOrder:no,onHideArticle:no,savedKeySet:new Set(),readKeySet:new Set(),
       loading:false,onRefresh:no,onOpenSearch:no,onOpenArticle:no,onToggleSave:no,onMarkAllRead:no,onToggleRead:no,
-      onArticleActions:no,hiddenCount:0,onRestoreHidden:no};
+      onSwipeRead:no,swipedReadCount:0,onRestoreSwipedRead:no,onArticleActions:no,hiddenCount:0,onRestoreHidden:no};
     const cards=renderToStaticMarkup(React.createElement(UnifiedFeedView,props)).match(/<article\b[\s\S]*?<\/article>/g);
     assert.equal(cards?.length,3);
+    assert.match(renderToStaticMarkup(React.createElement(UnifiedFeedView,props)),/aria-label="Categorie e fonti: Tutti"/);
     assert.doesNotMatch(cards[0],/aria-label="RSS"|lucide-rss/);
     assert.match(cards[0],/DDay\.it/);
     assert.match(cards[0],/favicon\.png|>D<\/span>/);

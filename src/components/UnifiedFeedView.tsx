@@ -1,3 +1,5 @@
+import {FeedAdDemo} from './FeedAdDemo';
+import {buildFeedRows,feedRowFocusIndex,type FeedAdInterval} from '../lib/feedAdSlots';
 import { useEffect, useState } from 'react';
 import {
   Bookmark,
@@ -7,21 +9,19 @@ import {
   Layers,
   MoreHorizontal,
   ImageOff,
-  Folder,
+  LayoutGrid,
+  Youtube,
   SlidersHorizontal,
   Play,
   RefreshCw,
   Rss,
   Search,
   Send,
-  X,
 } from 'lucide-react';
 import { useImageLoadingPolicy } from '../lib/performancePrefs';
 import { ArticleCover } from './ArticleCover';
 import { SourceFavicon } from './ArticleImage';
 import { WindowedGrid } from './WindowedGrid';
-import { FeedAdDemo } from './FeedAdDemo';
-import {buildFeedRows,feedRowFocusIndex,type FeedAdInterval} from '../lib/feedAdSlots';
 import type {UnifiedFeedModel,UnifiedPlatformFilter} from '../lib/unifiedFeed';
 export type {UnifiedPlatformFilter} from '../lib/unifiedFeed';
 import { useFeedDensity } from '../lib/settingsPrefs';
@@ -30,13 +30,15 @@ import type {FeedOrder} from '../lib/feedViewPrefs';
 import {
   formatRelativeTimeIt,
   type Article,
-  type FeedSource,
+
 } from '../types/feed';
+import {SectionPicker,sectionTabsClass,sectionTabClass,sectionFilterClass,sectionIconClass,type PickerGroup} from './SectionControls';
 import { MainSectionHeader } from './MainSectionHeader';
 import { SectionErrorBanner } from './SectionState';
 import type { MediaPlatform } from './TodayView';
 import { SwipeArticleCard } from './SwipeArticleCard';
 
+export type FeedSourceOption={id:string;name:string;category:string;faviconUrl?:string;platform:'rss'|'telegram'|'youtube'};
 interface UnifiedFeedViewProps {
   model:UnifiedFeedModel;
   visibleCount:number;
@@ -45,7 +47,9 @@ interface UnifiedFeedViewProps {
   availableCategories: readonly string[];
   selectedCategory: string;
   onSelectCategory: (cat: string) => void;
-  selectedSource: FeedSource | null;
+  selectedSource: FeedSourceOption | null;
+  sources:readonly FeedSourceOption[];
+  onSelectSource:(source:FeedSourceOption)=>void;
   onClearSelectedSource: () => void;
   unreadOnly: boolean;
   onToggleUnreadOnly: () => void;
@@ -68,6 +72,8 @@ interface UnifiedFeedViewProps {
   onToggleSave: (article: Article) => void;
   onMarkAllRead: (keys: string[]) => void;
   onToggleRead: (article: Article) => void;
+  onSwipeRead:(article:Article)=>void;
+  swipedReadCount:number;onRestoreSwipedRead:()=>void;
   onArticleActions: (article: Article) => void;
   hiddenCount: number;
   onRestoreHidden: () => void;
@@ -101,7 +107,7 @@ export function UnifiedFeedView({
   availableCategories,
   selectedCategory,
   onSelectCategory,
-  selectedSource,
+  selectedSource,sources,onSelectSource,
   onClearSelectedSource,
   unreadOnly,
   onToggleUnreadOnly,
@@ -116,24 +122,24 @@ export function UnifiedFeedView({
   refreshing,
   errorMessage,
   onRefresh,
-  onOpenSearch,
-  onOpenSaved,
+  onOpenSearch,onOpenSaved,
   onOpenArticle, onImageResolved,
   onToggleSave,
-  onMarkAllRead, onToggleRead, onArticleActions, hiddenCount, onRestoreHidden,
+  onMarkAllRead, onToggleRead, onSwipeRead, swipedReadCount,onRestoreSwipedRead,onArticleActions, hiddenCount, onRestoreHidden,
 }: UnifiedFeedViewProps) {
   const [expandedClusterKey, setExpandedClusterKey] = useState<string | null>(null);
   const [filtersOpen,setFiltersOpen]=useState(false);
-  const adsDemo=import.meta.env.VITE_FEED_ADS_DEMO==='true';
-  const [adInterval,setAdInterval]=useState<FeedAdInterval>(()=>{try{const n=Number(localStorage.getItem('feedmiao-lab-ad-interval')??0);return n===8||n===10||n===12?n:0;}catch{return 0;}});
-  useEffect(()=>{try{localStorage.setItem('feedmiao-lab-ad-interval',String(adInterval));}catch{}},[adInterval]);
   const feedDensity = useFeedDensity();
   const {autoLoad} = useImageLoadingPolicy();
   const isRefreshing = refreshing ?? loading;
 
   const {clusters,unreadKeys:unreadVisibleKeys}=model;
   const visibleClusters=clusters.slice(0,visibleCount);
+  const adsDemo=import.meta.env.VITE_FEED_ADS_DEMO==='true';
+  const [adInterval,setAdInterval]=useState<FeedAdInterval>(()=>{try{const n=Number(localStorage.getItem('feedmiao-lab-ad-interval')??0);return n===8||n===10||n===12?n:0;}catch{return 0;}});
+  useEffect(()=>{if(adsDemo)try{localStorage.setItem('feedmiao-lab-ad-interval',String(adInterval));}catch{}},[adInterval,adsDemo]);
   const feedRows=buildFeedRows(visibleClusters,adsDemo?adInterval:0);
+
   useEffect(()=>{
     if(focusedIndex<0)return;
     const frame=requestAnimationFrame(()=>document.querySelector('[data-feed-index="'+focusedIndex+'"]')?.scrollIntoView({block:'nearest'}));
@@ -149,89 +155,56 @@ export function UnifiedFeedView({
     { id: 'youtube', label: 'YouTube' },
   ];
 
+  const pickerGroups:PickerGroup[]=[
+    ...((platformFilter==='all'||platformFilter==='rss')?availableCategories.filter(c=>c!=='Tutti').map(cat=>({label:cat,items:[{id:'category:'+cat,label:'Tutti'},...sources.filter(f=>f.platform==='rss'&&f.category===cat).map(f=>({id:'source:'+f.platform+':'+f.id,label:f.name,faviconUrl:f.faviconUrl}))]})):[]),
+    ...(['telegram','youtube'] as const).filter(kind=>platformFilter==='all'||platformFilter===kind).map(kind=>({label:kind==='telegram'?'Telegram':'YouTube',items:sources.filter(f=>f.platform===kind).map(f=>({id:'source:'+f.platform+':'+f.id,label:f.name,faviconUrl:f.faviconUrl}))}))
+  ];
+  const pickerValue=selectedSource?'source:'+selectedSource.platform+':'+selectedSource.id:selectedCategory!=='Tutti'?'category:'+selectedCategory:'all';
+  const selectPicker=(value:string)=>{
+    if(value==='all'){onClearSelectedSource();onSelectCategory('Tutti');return;}
+    if(value.startsWith('category:')){onSelectCategory(value.slice(9));return;}
+    const source=sources.find(f=>'source:'+f.platform+':'+f.id===value);if(source)onSelectSource(source);
+  };
   return (
-    <div className="space-y-2 pb-2">
+    <div className="space-y-2.5 pb-2 max-w-3xl mx-auto">
       <MainSectionHeader title="Feed" actions={<>
-          {import.meta.env.VITE_FEEDMIAO_PREMIUM_BETA==='true'&&onOpenSaved&&<button type="button" aria-label="Salvati" title="Salvati" onClick={onOpenSaved} className="min-w-11 min-h-11 grid place-items-center text-pal-royal dark:text-pal-lilac"><Bookmark size={21}/></button>}
+          {onOpenSaved&&<button type="button" aria-label="Salvati" title="Salvati" className={sectionIconClass} onClick={onOpenSaved}><Bookmark className="w-5 h-5"/></button>}
           <button
             type="button"
             onClick={onRefresh}
             disabled={isRefreshing}
             aria-label="Aggiorna feed"
             title="Aggiorna feed"
-            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-2xl text-pal-muted dark:text-[#CFC8DA] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] disabled:opacity-45 transition-colors"
+            className={sectionIconClass}
           >
-            <RefreshCw className={`w-[19px] h-[19px] ${isRefreshing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-5 h-5 ${isRefreshing ? 'animate-spin' : ''}`} />
           </button>
           <button
             type="button"
             onClick={onOpenSearch}
             aria-label="Cerca in FeedMiao"
             title="Ricerca universale"
-            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-2xl text-pal-deep dark:text-pal-mist hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
+            className={sectionIconClass}
           >
-            <Search className="w-[21px] h-[21px]" strokeWidth={1.9} />
+            <Search className="w-5 h-5" strokeWidth={1.9} />
           </button>
       </>} />
 
-      {/* Platform Filter Tabs matching mockup */}
-      <div className="grid grid-cols-4 gap-0.5 p-0.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/50 dark:border-white/10">
-        {filterButtons.map(({ id, label }) => {
-          const isActive = platformFilter === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => {
-                onChangePlatformFilter(id);
-              }}
-              aria-pressed={isActive}
-              className={`flex items-center justify-center flex-wrap gap-1 min-h-[40px] px-0.5 rounded-lg text-[12px] sm:text-[13px] font-semibold min-w-0 transition-colors ${
-                isActive
-                  ? 'fm-nav-selected bg-pal-lilac text-pal-deep dark:bg-pal-amethyst dark:text-pal-dark-bg'
-                  : 'text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30'
-              }`}
-            >
-              {id !== 'all' && <PlatformBadgeIcon platform={id} className="w-3.5 h-3.5" />}
-              <span>{label}</span>
-            </button>
-          );
-        })}
+      <div role="group" aria-label="Piattaforma" className={sectionTabsClass}>
+        {filterButtons.map(({id,label}) => {const Icon=id==='all'?LayoutGrid:id==='rss'?Rss:id==='telegram'?Send:Youtube;return <button key={id} type="button" onClick={()=>onChangePlatformFilter(id)} aria-pressed={platformFilter===id} className={sectionTabClass(platformFilter===id)}><Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true"/><span>{label}</span></button>;})}
       </div>
 
       {errorMessage && (
         <SectionErrorBanner message={errorMessage} onRetry={onRefresh} />
       )}
 
-      {/* Selected source filter notice */}
-      {selectedSource && (
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#E9DDFB]/70 dark:bg-[#D2B2F8]/15 text-[13px] font-medium text-[#28124D] dark:text-[#E5D3FB]">
-          <span className="truncate">Fonte: {selectedSource.name}</span>
-          <button
-            type="button"
-            onClick={onClearSelectedSource}
-            className="inline-flex items-center gap-1 text-xs font-semibold hover:underline whitespace-nowrap"
-          >
-            <X className="w-3.5 h-3.5" />
-            <span>Mostra tutte</span>
-          </button>
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-1">
-        {platformFilter !== 'telegram' && platformFilter !== 'youtube' && <label className="flex flex-1 min-w-[100px] max-w-full items-center gap-1.5 px-2.5 rounded-xl min-h-[44px] bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10">
-          <Folder className="w-4 h-4 shrink-0 text-pal-royal dark:text-pal-amethyst" aria-hidden="true"/>
-          <select aria-label="Categorie RSS" value={selectedCategory} onChange={e=>onSelectCategory(e.target.value)} className="w-full min-w-0 min-h-[44px] text-sm bg-transparent text-pal-deep dark:text-pal-mist">
-            {['Tutti',...availableCategories.filter(c=>c!=='Tutti')].map(cat=><option key={cat} value={cat}>{cat==='Tutti'?'Tutte le categorie':cat}</option>)}
-          </select>
-        </label>}
-        <button type="button" onClick={onToggleUnreadOnly} aria-pressed={unreadOnly} className={`min-h-[44px] px-2 rounded-xl text-xs font-semibold whitespace-nowrap border ${unreadOnly?'bg-pal-lilac text-pal-deep border-transparent dark:bg-pal-amethyst dark:text-pal-dark-bg':'bg-white dark:bg-pal-dark-card border-pal-lilac/60 dark:border-white/10'}`}>Non letti</button>
-        <button type="button" onClick={()=>setFiltersOpen(true)} aria-label="Filtri e visualizzazione" aria-expanded={filtersOpen} className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10 text-pal-royal dark:text-pal-amethyst"><SlidersHorizontal className="w-5 h-5"/></button>
-        <span className="ml-auto text-xs text-pal-muted dark:text-pal-lilac whitespace-nowrap" aria-label={`${clusters.length} notizie`}>{clusters.length}</span>
-        <button type="button" onClick={()=>setFiltersOpen(true)} className="min-h-[44px] flex items-center gap-1 text-xs whitespace-nowrap font-semibold text-pal-royal dark:text-pal-amethyst">{FEED_ORDER_LABELS[order]} <ChevronDown className="w-4 h-4"/></button>
+      <div className="flex items-center gap-2">
+        <SectionPicker label={selectedSource?.name??(selectedCategory==='Tutti'?'Tutti':selectedCategory)} title="Categorie e fonti" selected={pickerValue} groups={pickerGroups} onChange={selectPicker} compact/>
+        <button type="button" onClick={()=>setFiltersOpen(true)} aria-label="Filtri e visualizzazione" aria-expanded={filtersOpen} className={sectionFilterClass+' w-11 shrink-0'}><SlidersHorizontal className="w-5 h-5"/></button>
       </div>
-      {filtersOpen&&<FeedFilterSheet order={order} onChangeOrder={onChangeOrder} density={feedDensity} groupDuplicates={groupDuplicates} onToggleGroupDuplicates={onToggleGroupDuplicates} unreadCount={unreadVisibleKeys.length} onMarkAllRead={()=>onMarkAllRead(unreadVisibleKeys)} hiddenCount={hiddenCount} onRestoreHidden={onRestoreHidden} onClose={()=>setFiltersOpen(false)}/>}
-      {adsDemo&&<label className="flex items-center justify-between gap-2 text-xs text-pal-muted dark:text-pal-lilac px-1" data-no-pull-refresh><span>MiaoLab · Annunci demo</span><select aria-label="Frequenza annunci di prova" className="min-h-11 rounded-xl border border-pal-lilac/60 dark:border-white/10 px-2 bg-white dark:bg-pal-dark-card text-pal-royal dark:text-pal-amethyst" value={adInterval} onChange={e=>{const value=Number(e.target.value);if(value===0||value===8||value===10||value===12)setAdInterval(value);}}><option value={0}>Nessuno</option><option value={8}>Ogni 8</option><option value={10}>Ogni 10</option><option value={12}>Ogni 12</option></select></label>}
+      <div className="flex items-center justify-between gap-2 text-xs"><span className="text-pal-muted dark:text-pal-lilac" aria-label={`${clusters.length} notizie`}>{clusters.length} notizie</span><button type="button" onClick={()=>setFiltersOpen(true)} className="min-h-8 flex items-center gap-1 font-semibold text-pal-royal dark:text-pal-amethyst">{FEED_ORDER_LABELS[order]} <ChevronDown className="w-4 h-4"/></button></div>
+      {filtersOpen&&<FeedFilterSheet unreadOnly={unreadOnly} onToggleUnreadOnly={onToggleUnreadOnly} swipedReadCount={swipedReadCount} onRestoreSwipedRead={onRestoreSwipedRead} order={order} onChangeOrder={onChangeOrder} density={feedDensity} groupDuplicates={groupDuplicates} onToggleGroupDuplicates={onToggleGroupDuplicates} unreadCount={unreadVisibleKeys.length} onMarkAllRead={()=>onMarkAllRead(unreadVisibleKeys)} hiddenCount={hiddenCount} onRestoreHidden={onRestoreHidden} onClose={()=>setFiltersOpen(false)}/>}
+      {adsDemo&&<div className="space-y-1 px-1" data-no-pull-refresh><span className="text-xs text-pal-muted dark:text-pal-lilac">MiaoLab · Annunci demo</span><div className={sectionTabsClass} aria-label="Frequenza annunci di prova">{([0,8,10,12] as const).map(n=><button type="button" key={n} aria-pressed={adInterval===n} className={sectionTabClass(adInterval===n)} onClick={()=>setAdInterval(n)}>{n?'Ogni '+n:'Nessuno'}</button>)}</div></div>}
       {/* Feed Cards matching mockup */}
       {visibleClusters.length === 0 ? (
         <div className="rounded-3xl bg-white dark:bg-pal-dark-card border border-black/[0.06] dark:border-white/[0.06] p-8 text-center">
@@ -240,8 +213,8 @@ export function UnifiedFeedView({
           </p>
           <p className="mt-1.5 text-sm text-pal-muted dark:text-[#B9B0C7]">
             {unreadOnly
-              ? 'Hai letto tutto in questa vista. Disattiva «Solo non lette» per rivedere gli articoli recenti.'
-              : 'Aggiungi una fonte RSS, un canale Telegram o YouTube dalla scheda Seguiti.'}
+              ? 'Hai letto tutto in questa vista. Disattiva «Solo non letti» nei filtri per rivedere gli articoli recenti.'
+              : swipedReadCount?'Puoi rivedere le notizie segnate come lette dal menu dei filtri.':'Aggiungi una fonte RSS, un canale Telegram o YouTube dalla scheda Seguiti.'}
           </p>
         </div>
       ) : (
@@ -251,8 +224,7 @@ export function UnifiedFeedView({
           estimatedRowHeight={feedDensity==='large'?350:feedDensity==='compact'?108:138} focusIndex={feedRowFocusIndex(feedRows,focusedIndex)}
           renderItem={(row)=>{
             if(row.kind==='ad')return <FeedAdDemo key={'demo-ad-'+row.afterArticle} slot={row.afterArticle}/>;
-            const {primary,platform,related}=row.item;
-            const index=row.articleIndex;
+            const {primary,platform,related}=row.item,index=row.articleIndex;
             const isSaved = savedKeySet.has(primary.articleKey);
             const isRead = readKeySet.has(primary.articleKey);
             const isExpanded = expandedClusterKey === primary.articleKey;
@@ -260,7 +232,7 @@ export function UnifiedFeedView({
             const isCompact = feedDensity === 'compact';
 
             return (
-              <SwipeArticleCard key={primary.articleKey} read={isRead} saved={isSaved} onToggleRead={() => onToggleRead(primary)} onToggleSave={() => onToggleSave(primary)} onLongPress={() => onArticleActions(primary)}>
+              <SwipeArticleCard key={primary.articleKey} read={isRead} saved={isSaved} onToggleRead={() => onSwipeRead(primary)} onToggleSave={() => onToggleSave(primary)} onLongPress={() => onArticleActions(primary)}>
               <article data-feed-index={index}
                 className={`${
                   isCompact ? 'rounded-2xl p-2 sm:p-2.5' : isLarge ? 'rounded-3xl p-3 sm:p-3.5' : 'rounded-2xl p-2.5 sm:p-3'
@@ -361,3 +333,4 @@ export function UnifiedFeedView({
     </div>
   );
 }
+

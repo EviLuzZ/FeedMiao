@@ -1,3 +1,4 @@
+import {IS_PREMIUM_BETA} from '../lib/questFlags';
 import {ChangelogDialog} from './LaunchExperience';
 import { type FormEvent, useEffect, useState } from 'react';
 import {
@@ -97,7 +98,7 @@ export function AppUpdateView({
   };
 
   useEffect(() => {
-    if (savedRepo && !checkResult) {
+    if (!IS_PREMIUM_BETA && savedRepo && !checkResult) {
       void runCheck(savedRepo);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -239,6 +240,7 @@ export function AppUpdateView({
   const awaitingStable=checkResult?.status==='awaiting-stable'||(channel==='stable'&&isBetaVersion(currentVersion)&&!hasUpdate);
   const noReleasesYet = checkResult?.status === 'no-releases';
 
+  if(IS_PREMIUM_BETA)return <section className="max-w-2xl mx-auto space-y-3"><button type="button" className="min-h-11 flex items-center gap-2" onClick={onBack}><ArrowLeft size={20}/> Aggiornamenti</button><div className="rounded-2xl border border-pal-lilac/60 dark:border-white/10 p-4 bg-white dark:bg-pal-dark-card space-y-3"><h2 className="font-editorial text-xl font-bold">Premium Beta</h2><p className="text-sm">Gli aggiornamenti di questa app sono separati dalla versione stabile.</p><a href="https://github.com/EviLuzZ/FeedMiao/releases" target="_blank" rel="noopener noreferrer" className="min-h-11 flex items-center gap-2 text-pal-royal dark:text-pal-amethyst font-semibold"><ExternalLink size={18}/> Apri le release Premium Beta</a></div></section>;
   return (
     <section className="max-w-2xl mx-auto space-y-5 pb-6">
       <header className="flex items-center gap-1.5 min-w-0">

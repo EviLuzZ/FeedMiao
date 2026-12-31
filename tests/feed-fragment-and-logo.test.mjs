@@ -55,8 +55,8 @@ test('Seguiti renders the same exact logo dimensions as Feed; compact layout rem
     const hub=renderToStaticMarkup(React.createElement(SourcesHubView,{activeTab:'rss',feeds:[],telegramCount:0,youtubeCount:0,amazonCount:0,unreadDropsCount:0,onChangeTab(){},renderRss:()=>null,renderTelegram:()=>null,renderYouTube:()=>null,renderAmazon:()=>null}));
     const feed=renderToStaticMarkup(React.createElement(MainSectionHeader,{title:'Feed'}));
     for(const html of [hub,feed]){
-      const logo=html.match(/<svg[^>]*width="44"[^>]*height="44"[^>]*>/)?.[0];
-      assert.ok(logo,'44px logo');assert.match(logo,/w-11 h-11/);
+      const logo=html.match(/<img[^>]*width="44"[^>]*height="44"[^>]*>/)?.[0];
+      assert.ok(logo,'44px logo');assert.match(html,/fm-miaoicon w-11 h-11/);assert.match(logo,/\/miaoicons\//);
     }
     assert.ok(hub.includes('data-followed-header-actions'));
   }finally{await server.close();}

@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {CloudSun,MapPin,Pencil,Search,X} from 'lucide-react';
+import {CloudSun,MapPin,Search,X} from 'lucide-react';
 import {useBackHandler} from '../lib/backNavigation';
 import {nativeServices,isNativeAndroid} from '../lib/nativeServices';
 import {approximatePlace,fetchWeather,loadWeatherPlace,readWeatherCache,saveWeatherPlace,searchWeatherPlaces,weatherMascot,writeWeatherCache,loadWeatherAccountPrefs,setWeatherAccountSync,WEATHER_CHANGED,WEATHER_TTL,weatherRefreshDelay,type WeatherPlace,type WeatherSnapshot} from '../lib/miaoWeather';
@@ -51,15 +51,15 @@ export function useMiaoWeather(){
   const choose=(next:WeatherPlace|null)=>{saveWeatherPlace(next);};
   return {place,snapshot,error,choose};
 }
-export function WeatherSettings({place,onChoose,onClose}:{place:WeatherPlace|null;onChoose:(place:WeatherPlace|null)=>void;onClose:()=>void}){
+export function WeatherSettings({place,onChoose,onClose,embedded=false}:{place:WeatherPlace|null;onChoose:(place:WeatherPlace|null)=>void;onClose:()=>void;embedded?:boolean}){
   const [query,setQuery]=useState(''),[results,setResults]=useState<WeatherPlace[]>([]),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
   const [sync,setSync]=useState(()=>loadWeatherAccountPrefs()?.sync===true);
   useEffect(()=>{const update=()=>setSync(loadWeatherAccountPrefs()?.sync===true);window.addEventListener(WEATHER_CHANGED,update);return()=>window.removeEventListener(WEATHER_CHANGED,update);},[]);
   const request=useRef<AbortController|null>(null);
   const alive=useRef(true);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;request.current?.abort();};},[]);
-  useBackHandler(true,125,()=>{onClose();return true;});
-  function choose(p:WeatherPlace|null){try{onChoose(p);onClose();}catch{setNotice('Impossibile salvare la preferenza.');}}
+  useBackHandler(!embedded,125,()=>{onClose();return true;});
+  function choose(p:WeatherPlace|null){try{onChoose(p);if(!embedded)onClose();setQuery('');setResults([]);}catch{setNotice('Impossibile salvare la preferenza.');}}
   async function search(){
     if(busy||query.trim().length<2)return;setBusy(true);setNotice('');setResults([]);
     const controller=new AbortController();request.current=controller;const timer=window.setTimeout(()=>controller.abort(),12000);
@@ -75,8 +75,7 @@ export function WeatherSettings({place,onChoose,onClose}:{place:WeatherPlace|nul
       if(alive.current)choose(p);
     }catch{if(alive.current)setNotice('Posizione non disponibile. Cerca una città manualmente.');}finally{if(alive.current)setBusy(false);}
   }
-  return <div className="fixed inset-0 z-[82] bg-black/45 flex items-center justify-center p-4" data-no-pull-refresh><section role="dialog" aria-modal="true" aria-label="MiaoMeteo" className="w-full max-w-[420px] max-h-[85dvh] overflow-y-auto rounded-3xl bg-white dark:bg-pal-dark-card p-5 space-y-4">
-    <header className="flex items-center gap-2"><CloudSun className="w-6 h-6 text-pal-royal dark:text-pal-amethyst"/><h2 className="font-editorial text-xl font-semibold flex-1">MiaoMeteo</h2><button aria-label="Chiudi" type="button" onClick={onClose} className="w-11 h-11 flex items-center justify-center"><X className="w-5 h-5"/></button></header>
+  const body=<div className="space-y-3">
     <p className="text-sm text-pal-muted dark:text-pal-lilac">Il gattino di Oggi cambia con il tempo. Scegli una città o usa una volta la posizione approssimativa. La posizione resta in questo dispositivo, salvo tua scelta di sincronizzare la località con l’account.</p>
     {place&&<p className="text-sm font-semibold">Località: {place.name}</p>}
     <form className="flex gap-2" onSubmit={e=>{e.preventDefault();void search();}}><input aria-label="Città" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Cerca città" maxLength={80} className="min-w-0 flex-1 rounded-xl border border-pal-lilac/70 bg-transparent px-3 min-h-11"/><button type="submit" disabled={busy||query.trim().length<2} aria-label="Cerca città" className="w-11 h-11 rounded-xl bg-pal-royal text-white flex items-center justify-center disabled:opacity-40"><Search className="w-5 h-5"/></button></form>
@@ -86,13 +85,19 @@ export function WeatherSettings({place,onChoose,onClose}:{place:WeatherPlace|nul
     <label className="flex items-start gap-3 text-sm p-3 rounded-xl border border-pal-lilac/60"><input type="checkbox" checked={sync} onChange={e=>{try{setWeatherAccountSync(e.target.checked);}catch{setNotice('Impossibile salvare la preferenza.');}}}/><span><strong className="block">Sincronizza località con account</strong><span className="text-xs text-pal-muted dark:text-pal-lilac">Facoltativo. Se accedi a FeedMiao, salva la città e le coordinate arrotondate nel tuo account Firebase, non nei report diagnostici.</span></span></label>
     {place&&<button type="button" onClick={()=>choose(null)} className="w-full min-h-11 rounded-xl border border-pal-lilac/70 text-sm">Disattiva meteo</button>}
     <p className="text-xs text-pal-muted dark:text-pal-lilac">Dati meteo: <a className="underline" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>. Aggiornamento ogni 30 minuti mentre Oggi è aperto.</p>
-  </section></div>;
+  </div>;
+  if(embedded)return body;
+  return <div className="fixed inset-0 z-[82] bg-black/45 flex items-center justify-center p-4" data-no-pull-refresh><section role="dialog" aria-modal="true" aria-label="MiaoMeteo" className="w-full max-w-[420px] max-h-[85dvh] overflow-y-auto rounded-3xl bg-white dark:bg-pal-dark-card p-5 space-y-4"><header className="flex items-center gap-2"><CloudSun className="w-6 h-6 text-pal-royal dark:text-pal-amethyst"/><h2 className="font-editorial text-xl font-semibold flex-1">MiaoMeteo</h2><button aria-label="Chiudi" type="button" onClick={onClose} className="w-11 h-11 flex items-center justify-center"><X className="w-5 h-5"/></button></header>{body}</section></div>;
 }
-export function WeatherInfo({weather,onOpen}:{weather:ReturnType<typeof useMiaoWeather>;onOpen:()=>void}){
+export function WeatherPreferencesPanel(){
+  const [place,setPlace]=useState(loadWeatherPlace);
+  useEffect(()=>{const update=()=>setPlace(loadWeatherPlace());window.addEventListener(WEATHER_CHANGED,update);return()=>window.removeEventListener(WEATHER_CHANGED,update);},[]);
+  return <WeatherSettings embedded place={place} onChoose={saveWeatherPlace} onClose={()=>{}}/>;
+}
+export function WeatherInfo({weather}:{weather:ReturnType<typeof useMiaoWeather>}){
   const s=weather.snapshot;const mascot=s?weatherMascot(s.code,s.day,s.wind):null;
-  if(!weather.place)return <button type="button" onClick={onOpen} className="inline-flex items-center gap-1 min-h-11 px-1 text-pal-royal dark:text-pal-amethyst text-sm font-medium"><CloudSun className="w-4 h-4 shrink-0"/> Imposta meteo <Pencil className="w-3.5 h-3.5 shrink-0"/></button>;
+  if(!weather.place)return <span className="flex-1"/>;
   return <div className="flex items-center justify-center gap-1 min-w-0 flex-1">
     {s&&mascot?<><strong className="font-editorial text-lg text-pal-deep dark:text-pal-mist whitespace-nowrap">{Math.round(s.temperature)}°</strong><span className="min-w-0 truncate text-xs text-pal-muted dark:text-pal-lilac" title={weather.place.name}>{weather.place.name.split(',')[0]} · {mascot.label}{Date.now()-s.at>=WEATHER_TTL?' · Non aggiornato':''}</span></>:<span className="min-w-0 truncate text-xs text-pal-muted dark:text-pal-lilac" title={weather.place.name}>{weather.place.name.split(',')[0]} · {weather.error?'Non disponibile':'Meteo'}</span>}
-    <button type="button" onClick={onOpen} className="w-11 h-11 shrink-0 flex items-center justify-center text-pal-royal dark:text-pal-amethyst" aria-label="Modifica meteo"><Pencil className="w-3.5 h-3.5"/></button>
   </div>;
 }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
+import {readFileSync} from 'node:fs';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createServer} from 'vite';
 
@@ -39,13 +40,15 @@ test('Telegram: azioni separate, ricerca anche con un canale, modalità aggiunta
     const html=renderToStaticMarkup(React.createElement(TelegramView,{...common,postsByChannel:{},loading:false,globalTags:[],savedKeySet:new Set(),onToggleSave:nop,onSummarize:nop,onExternalRead:nop,onRefreshAll:nop,onOpenPost:nop}));
     assert.match(html,/Cerca tra i canali Telegram/);
     assert.match(html,/Gestisci Canale esempio/);
-    assert.match(html,/In pausa/);
+    assert.match(html,/aria-label="Filtra canali Telegram: Tutti"/);
+    assert.match(readFileSync('src/components/TelegramView.tsx','utf8'),/id:'paused',label:'In pausa'/);
     const render=variant=>renderToStaticMarkup(React.createElement(TelegramManagePanel,{...common,channels:[channel,other],variant,selectedChannelId:channel.id}));
     assert.match(render('add'),/Aggiungi un canale pubblico/);
     assert.doesNotMatch(render('add'),/Notifiche push Telegram|Canali collegati/);
     const one=render('channel');
     assert.match(one,/Metti in pausa/);
-    assert.match(one,/Aggiungi tag per Canale esempio/);
+    assert.doesNotMatch(one,/Aggiungi tag per Canale esempio/);
+    assert.match(one,/Rimuovi tag offerte/);
     assert.doesNotMatch(one,/Altro canale|Aggiungi un canale pubblico/);
     const shared=renderToStaticMarkup(React.createElement(TelegramManagePanel,{...common,variant:'add',initialChannelInput:'https://t.me/example'}));
     assert.match(shared,/value="https:\/\/t.me\/example"/);
@@ -100,13 +103,14 @@ test('Seguiti: ricerca compatta comune, nessun titolo duplicato e azioni conserv
     assert.match(rss,/Scopri siti/);
     assert.doesNotMatch(rss,/fonti verificate/);
     assert.match(rss,/Stato fonti/);
-    assert.match(rss,/aria-label="Filtra i tuoi siti per categoria"/);
+    assert.match(rss,/aria-label="Filtra i tuoi siti per categoria: Tutti"/);
     assert.match(rss,/Altre azioni/);
     assert.doesNotMatch(amz,/Altre azioni/);
     for(const html of [rss,yt,amz,tg]) assert.equal((html.match(/data-followed-toolbar/g)||[]).length,1);
     assert.doesNotMatch(rss,/Cerca un sito o incolla un indirizzo web/);
     assert.match(yt,/Gestisci canali/);
-    assert.match(amz,/In calo/);
+    assert.match(amz,/aria-label="Filtra prodotti Amazon: Tutti"/);
+    assert.match(readFileSync('src/components/AmazonView.tsx','utf8'),/id:'dropped',label:`In calo/);
     assert.match(tg,/Tag e notifiche/);
     assert.match(tg,/Aggiungi o gestisci tag Telegram/);
   } finally {await server.close();}

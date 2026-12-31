@@ -14,6 +14,7 @@ import {
   Bell,
   Check,
   ChevronRight,
+  CloudSun,
   Circle,
   Database,
   Info,
@@ -78,6 +79,7 @@ import { SettingsReadingView } from './SettingsReadingView';
 import { GestureSettingsView } from './GestureSettingsView';
 import type { GesturePreferences } from '../lib/articleGestures';
 import { FeedPreferencesView } from './FeedPreferencesView';
+import {WeatherPreferencesPanel} from './MiaoWeather';
 import { SettingsWidgetView } from './SettingsWidgetView';
 
 interface SettingsViewProps {
@@ -459,6 +461,7 @@ export function SettingsView({
     </>
   );
 
+  if(subView==='weather')return <section className="max-w-2xl mx-auto space-y-3 pb-6"><MinimalSubHeader title="MiaoMeteo" onBack={handleBackFromChild}/><div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/50 p-4"><WeatherPreferencesPanel/></div></section>;
   if (subView === 'appearance') {
     type VisualThemeId = 'light' | 'dark' | 'amoled' | 'auto';
     const activeVisualTheme: VisualThemeId =
@@ -713,17 +716,13 @@ export function SettingsView({
     );
   }
 
-  if (subView === 'newsMenu' || subView === 'deviceMenu') {
-    const news = subView === 'newsMenu';
-    const rows = news ? [
-      { icon: <Rss className="w-5 h-5"/>, title: 'Preferenze feed', subtitle: 'Contenuti, frequenza e filtri', target: 'feedPreferences' as const },
-      { icon: <Bell className="w-5 h-5"/>, title: 'Tag e notifiche', subtitle: 'Avvisi, parole chiave e digest', target: 'notifications' as const },
-    ] : [
+  if (subView === 'deviceMenu') {
+    const rows = [
       { icon: <BatteryCharging className="w-5 h-5"/>, title: 'Prestazioni e batteria', subtitle: 'Attività, rete e autonomia', target: 'performance' as const },
       { icon: <Database className="w-5 h-5"/>, title: 'Archiviazione e cache', subtitle: 'Spazio, archivio e pulizia', target: 'dataPrivacy' as const },
     ];
     return <section className="max-w-2xl mx-auto space-y-3 pb-6" data-settings-submenu={subView}>
-      <MinimalSubHeader title={news ? 'Feed e notifiche' : 'Prestazioni e spazio'} onBack={handleBackFromChild}/>
+      <MinimalSubHeader title="Prestazioni e spazio" onBack={handleBackFromChild}/>
       <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
         {rows.map(row => <SettingsMenuRow key={row.target} icon={row.icon} title={row.title} subtitle={row.subtitle} onClick={() => navigateTo(row.target, subView)}/>)}
       </div>
@@ -964,7 +963,9 @@ export function SettingsView({
             <h2 className="px-1 text-xs font-semibold text-pal-muted dark:text-pal-lilac/85">Preferenze</h2>
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
               <SettingsMenuRow icon={<Palette className="w-5 h-5" strokeWidth={1.8}/>} title="Aspetto e lettura" subtitle="Temi, testo e gesture" onClick={() => navigateTo('appearance')}/>
-              <SettingsMenuRow icon={<Bell className="w-5 h-5" strokeWidth={1.8}/>} title="Feed e notifiche" subtitle="Contenuti e avvisi" rightText={unreadNotifCount>0?String(unreadNotifCount):undefined} showDot={unreadNotifCount>0} onClick={() => navigateTo('newsMenu')}/>
+              <SettingsMenuRow icon={<Rss className="w-5 h-5" strokeWidth={1.8}/>} title="Preferenze feed" subtitle="Contenuti, frequenza e filtri" onClick={()=>navigateTo('feedPreferences')}/>
+              <SettingsMenuRow icon={<Bell className="w-5 h-5" strokeWidth={1.8}/>} title="Tag e notifiche" subtitle="Avvisi, parole chiave e digest" rightText={unreadNotifCount>0?String(unreadNotifCount):undefined} showDot={unreadNotifCount>0} onClick={()=>navigateTo('notifications')}/>
+              <SettingsMenuRow icon={<CloudSun className="w-5 h-5" strokeWidth={1.8}/>} title="MiaoMeteo" subtitle="Località e meteo in Oggi" onClick={()=>navigateTo('weather')}/>
               <SettingsMenuRow icon={<LayoutGrid className="w-5 h-5" strokeWidth={1.8}/>} title="Configurazione guidata" subtitle="Personalizza FeedMiao" onClick={onOpenSetup}/>
               <SettingsMenuRow icon={<LayoutGrid className="w-5 h-5" strokeWidth={1.8}/>} title="Widget" subtitle="Schermata Home" onClick={() => navigateTo('widget')}/>
             </div>

@@ -12,6 +12,7 @@ interface ArticleImageProps {
   category: string;
   sourceName: string;
   className?: string;
+  onPrimaryLoad?:(image:HTMLImageElement)=>void;
 }
 
 export function ArticleImage(props:ArticleImageProps) {
@@ -23,6 +24,7 @@ function ArticleImageContent({
   category,
   sourceName,
   className = 'w-full h-full object-cover',
+  onPrimaryLoad,
 }: ArticleImageProps) {
   const { autoLoad,network } = useImageLoadingPolicy();
   const validPrimary = src && isSafeHttpUrl(src) ? src : '';
@@ -85,7 +87,7 @@ function ArticleImageContent({
       decoding="async"
       referrerPolicy="no-referrer"
       className={className}
-      onLoad={()=>{if(stage==='primary')imageFailureCache.retry(validPrimary);}}
+      onLoad={e=>{if(stage==='primary'){imageFailureCache.retry(validPrimary);onPrimaryLoad?.(e.currentTarget);}}}
       onError={() => {
         if (stage === 'primary') {
           const online=network.online&&isNetworkOnline();

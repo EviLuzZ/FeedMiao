@@ -27,11 +27,12 @@ export interface Article {
   readMinutes: number;
 }
 
+export type ArticleLink = {text:string;href:string;start?:number;end?:number};
 export type ArticleBlock =
-  | { type: 'heading'; text: string }
-  | { type: 'paragraph'; text: string }
-  | { type: 'quote'; text: string }
-  | { type: 'list'; items: string[] }
+  | { type: 'heading'; text: string; links?:ArticleLink[] }
+  | { type: 'paragraph'; text: string; links?:ArticleLink[] }
+  | { type: 'quote'; text: string; links?:ArticleLink[] }
+  | { type: 'list'; items: string[]; itemLinks?:ArticleLink[][] }
   | { type: 'image'; src: string; alt: string; caption?: string };
 
 export interface FullArticleContent {
@@ -77,7 +78,8 @@ export type ActiveView =
   | 'alerts'
   | 'settings'
   | 'readingStats'
-  | 'digest' | 'quest';
+  | 'digest'
+  | 'quest';
 export type ThemeMode = 'light' | 'dark' | 'auto';
 export type DesignStyle = 'minimal' | 'drawer';
 export type ColorPalette =

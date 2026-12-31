@@ -94,3 +94,18 @@ export function GestureTutorial({ preferences, onClose }: Props) {
     </div>
   );
 }
+
+/** Two independent swipe exercises on mock articles; never writes article data. */
+export function GestureOverview({preferences}:{preferences:GesturePreferences}){
+ const [done,setDone]=useState<Record<string,boolean>>({});
+ return <div className="space-y-3"><p className="text-sm text-pal-muted dark:text-pal-lilac">Scorri le schede di prova per imparare le azioni rapide.</p>{(['right','left'] as const).map(direction=>{
+  const action=gestureActionForDirection(direction,preferences.inverted);
+  const practice=(value:'read'|'save')=>{if(value===action)setDone(prev=>({...prev,[direction]:true}));};
+  const Icon=action==='read'?CheckCheck:Bookmark;const Arrow=direction==='right'?ArrowRight:ArrowLeft;
+  return <section key={direction} className="space-y-1 rounded-xl border border-pal-lilac/60 p-2">
+    <SwipeArticleCard allowMouse preferences={{...preferences,enabled:true}} read={action==='read'&&!!done[direction]} saved={action==='save'&&!!done[direction]} onToggleRead={()=>practice('read')} onToggleSave={()=>practice('save')} onLongPress={()=>{}}>
+      <div className="bg-white dark:bg-pal-dark-card rounded-xl border border-pal-lilac/50 p-3 flex items-center gap-3"><Newspaper className="w-7 h-7 shrink-0 text-pal-muted"/><span className="flex-1 text-xs font-medium">Articolo di esempio</span><Arrow className="w-5 h-5 motion-safe:animate-pulse text-pal-royal dark:text-pal-amethyst"/><Icon className={'w-5 h-5 '+(action==='read'?'text-emerald-600 dark:text-emerald-300':'text-pal-royal dark:text-pal-amethyst')}/></div>
+    </SwipeArticleCard><p className="text-xs font-semibold px-1" aria-live="polite">{done[direction]?'Gesto riuscito!':`Verso ${direction==='right'?'destra':'sinistra'} · ${action==='read'?'Segna come letto':'Salva articolo'}`}</p>
+  </section>;
+ })}<p className="text-xs text-pal-muted dark:text-pal-lilac">Puoi invertire o disattivare le gesture dalle Opzioni. Tieni premuto un articolo per le altre azioni.</p></div>;
+}

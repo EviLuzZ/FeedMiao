@@ -1,7 +1,7 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "2.9.8",
+  "version": "2.9.13",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -19,7 +19,6 @@
     "css-what": "8.1.0",
     "domhandler": "6.0.1",
     "domutils": "4.1.2",
-    "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "firebase": "^13.5.1",
     "lucide-react": "^0.546.0",
@@ -44,6 +43,7 @@
     "typescript": "^7.0.2"
   },
   "overrides": {
-    "parse5": "8.1.1"
+    "parse5": "8.1.1",
+    "ws": "8.23.4"
   }
 }

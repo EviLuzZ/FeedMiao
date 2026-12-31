@@ -5,6 +5,7 @@ interface FeedMiaoMarkProps {
   width?: number;
   height?: number;
   label?: string;
+  section?:string;
 }
 
 function stripBoxFrameClasses(className: string): string {
@@ -29,7 +30,7 @@ function FeedMiaoMark({
   className = '',
   width,
   height,
-  label,
+  label,section,
 }: FeedMiaoMarkProps) {
   return (
     <svg
@@ -72,7 +73,12 @@ function FeedMiaoMark({
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      {/* Concentric broadcast signal waves */}
+      {section==='Feed'?<g className="stroke-pal-amethyst" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M37 9h20v17H37zM41 14h12M41 19h8"/></g>:
+       section==='Seguiti'?<g className="stroke-pal-amethyst" strokeWidth="2.6" strokeLinecap="round"><circle cx="42" cy="16" r="6"/><circle cx="55" cy="16" r="6"/><path d="M48 16h1M39 10l2-4M55 10l-2-4"/></g>:
+       section==='Salvati'?<g className="stroke-pal-amethyst" strokeWidth="2.6" strokeLinejoin="round"><path d="M41 7h15v23l-7.5-6-7.5 6z"/></g>:
+       section==='Avvisi'?<g className="stroke-pal-amethyst" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M38 23c4-3 3-7 4-11a7 7 0 0 1 14 0c1 4 0 8 4 11H38M46 27c1 3 5 3 6 0"/></g>:
+       section==='Opzioni'?<g className="stroke-pal-amethyst" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="49" cy="16" r="6"/><path d="M49 4v5m0 14v5M37 16h5m14 0h5M40.5 7.5l4 4m9 9 4 4M57.5 7.5l-4 4m-9 9-4 4"/></g>:
+       <>      {/* Concentric broadcast signal waves */}
       <path
         d="M43.2 17.6A11.4 11.4 0 0 1 51.4 27.4"
         className="stroke-pal-amethyst"
@@ -85,6 +91,7 @@ function FeedMiaoMark({
         strokeWidth="3.3"
         strokeLinecap="round"
       />
+</>}
     </svg>
   );
 }
@@ -121,6 +128,7 @@ interface AppIconProps {
   width?: number;
   height?: number;
   alt?: string;
+  section?:string;
 }
 
 /**
@@ -131,14 +139,14 @@ export function AppIcon({
   className = 'h-10 w-10 shrink-0 select-none',
   width = 40,
   height = 40,
-  alt = APP_NAME,
+  alt = APP_NAME,section,
 }: AppIconProps) {
   const cleanClassName = stripBoxFrameClasses(className);
   return (
     <FeedMiaoMark
       width={width}
       height={height}
-      label={alt}
+      label={alt} section={section}
       className={`shrink-0 select-none overflow-visible ${cleanClassName}`.trim()}
     />
   );

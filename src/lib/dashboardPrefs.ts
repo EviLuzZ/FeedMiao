@@ -1,3 +1,4 @@
+import {matchArticleAgainstTags} from './notifications.ts';
 import type { AmazonProduct } from './amazon';
 import type { Article, FeedFetchStatus, FeedSource } from '../types/feed';
 
@@ -149,23 +150,23 @@ export function moveDashboardPlatform(prefs:DashboardPreferences,id:DashboardPla
 export interface TodayHighlight { article: Article; platform: NewsPlatform; keywordBoost: boolean; ts:number }
 export const TODAY_HIGHLIGHT_LIMIT = 5;
 export function summarizeTodayNews(
-  sources: Record<NewsPlatform, readonly Article[]>, readKeys: ReadonlySet<string>, tags: readonly string[], includeHighlights = true
+  sources: Record<NewsPlatform, readonly Article[]>, readKeys: ReadonlySet<string>, tags: readonly string[] | Record<NewsPlatform,readonly string[]>, includeHighlights = true
 ): { unreadCount:number; counts:Record<NewsPlatform,number>; highlights:TodayHighlight[] } {
   const counts = {rss:0, telegram:0, youtube:0};
   const seen = new Set<string>();
-  const normalizedTags = tags.map(t=>t.toLowerCase().trim()).filter(t=>t.length>=2);
+
   const overall: TodayHighlight[] = [];
   const bestByPlatform = new Map<NewsPlatform,TodayHighlight>();
   const compare = (a:TodayHighlight,b:TodayHighlight) => Number(b.keywordBoost)-Number(a.keywordBoost) || b.ts-a.ts;
   for (const platform of ['rss','telegram','youtube'] as const) {
+    const normalizedTags=Array.isArray(tags)?tags:(tags as Record<NewsPlatform,readonly string[]>)[platform];
     for (const article of sources[platform]) {
       if (readKeys.has(article.articleKey)) continue;
       const key = article.link || article.articleKey;
       if (seen.has(key)) continue;
       seen.add(key); counts[platform]++;
       if(!includeHighlights)continue;
-      const hay = normalizedTags.length ? `${article.title} ${article.excerpt} ${article.sourceName}`.toLowerCase() : '';
-      const item = {article,platform,keywordBoost:normalizedTags.some(tag=>hay.includes(tag)),ts:Date.parse(article.publishedAt)||0};
+      const item = {article,platform,keywordBoost:matchArticleAgainstTags(article,normalizedTags).length>0,ts:Date.parse(article.publishedAt)||0};
       const best = bestByPlatform.get(platform);
       if (!best || compare(item,best)<0) bestByPlatform.set(platform,item);
       // Keep at most five candidates rather than sorting and retaining the whole archive.
@@ -184,14 +185,15 @@ export function summarizeTodayNews(
 }
 
 /** Bounded preview: no copy or sort of the full article archive. */
-export function selectDashboardArticles(sources:Record<NewsPlatform,readonly Article[]>,limit:number,tags?:readonly string[]):TodayHighlight[] {
-  const normalized=tags?.map(tag=>tag.trim().toLowerCase()).filter(tag=>tag.length>=2);
-  if(normalized?.length===0)return [];
+export function selectDashboardArticles(sources:Record<NewsPlatform,readonly Article[]>,limit:number,tags?:readonly string[]|Record<NewsPlatform,readonly string[]>):TodayHighlight[] {
+
   const selected:TodayHighlight[]=[];
   const max=Math.min(9,Math.max(0,Math.floor(limit)));
   if(!max)return [];
-  for(const platform of ['rss','telegram','youtube'] as const)for(const article of sources[platform]){
-    if(normalized){const text=`${article.title} ${article.excerpt} ${article.sourceName}`.toLowerCase();if(!normalized.some(tag=>text.includes(tag)))continue;}
+  for(const platform of ['rss','telegram','youtube'] as const){
+    const normalized=tags?(Array.isArray(tags)?tags:(tags as Record<NewsPlatform,readonly string[]>)[platform]):undefined;
+    for(const article of sources[platform]){
+    if(normalized&&!matchArticleAgainstTags(article,normalized).length)continue;
     const ts=Date.parse(article.publishedAt)||0;
     const duplicate=selected.findIndex(item=>(item.article.link||item.article.articleKey)===(article.link||article.articleKey));
     if(duplicate>=0){if(selected[duplicate].ts>=ts)continue;selected.splice(duplicate,1);}
@@ -199,6 +201,7 @@ export function selectDashboardArticles(sources:Record<NewsPlatform,readonly Art
     selected.push({article,platform,ts,keywordBoost:!!normalized});
     selected.sort((a,b)=>b.ts-a.ts);
     if(selected.length>max)selected.pop();
+  }
   }
   return selected;
 }
@@ -313,15 +316,3 @@ export function isWithinQuietHours(
   return current >= start || current < end;
 }
 
-export function formatItalianDateHeader(date: Date = new Date()): string {
-  try {
-    const formatted = new Intl.DateTimeFormat('it-IT', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-    }).format(date);
-    return formatted.charAt(0).toUpperCase() + formatted.slice(1);
-  } catch {
-    return date.toLocaleDateString('it-IT');
-  }
-}

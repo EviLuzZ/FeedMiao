@@ -1,3 +1,4 @@
+import { feedEndpointKey } from '../lib/feedUrl';
 import {withLegacyPreferenceFallback,mergeFirstCloudPalettes,hasMigratedCloudPalettes,markCloudPalettesMigrated,encodeCloudPalettes,encodeCloudPreferenceEnvelope} from '../lib/cloudPreferenceExtras';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -724,7 +725,7 @@ export function useCloudSync(
         const mergedFeeds = mergeByKey(
           remote.feeds,
           localFeedsForMerge,
-          (f) => f.url.toLowerCase(),
+          (f) => feedEndpointKey(f.url),
           100,
           {
             getDocId: feedDocId,

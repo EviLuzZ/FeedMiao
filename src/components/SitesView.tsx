@@ -1,3 +1,4 @@
+import { feedEndpointKey } from '../lib/feedUrl';
 import { useBackHandler } from '../lib/backNavigation';
 import { FollowedFilter } from './FollowedFilter';
 import { FollowedToolbar } from './FollowedToolbar';
@@ -140,7 +141,7 @@ export function SitesView({
   });
 
   const existingUrlSet = useMemo(
-    () => new Set(feeds.map((f) => f.url.toLowerCase().trim())),
+    () => new Set(feeds.map((f) => feedEndpointKey(f.url))),
     [feeds]
   );
 
@@ -155,7 +156,7 @@ export function SitesView({
   );
 
   const isCatalogSiteAdded = (pub: CatalogPublication): boolean => {
-    if (existingUrlSet.has(pub.url.toLowerCase())) return true;
+    if (existingUrlSet.has(feedEndpointKey(pub.url))) return true;
     const host = extractHostSafe(pub.siteUrl);
     return Boolean(host && existingHostSet.has(host));
   };

@@ -13,8 +13,8 @@ jobs:
     if: github.ref == 'refs/heads/premium-beta'
     runs-on: ubuntu-latest
     env:
-      PREMIUM_TAG: premium-v2.9.13-beta.2
-      PREMIUM_APK: FeedMiao-Premium-Beta-2.9.13-beta.2.apk
+      PREMIUM_TAG: premium-v2.9.14-beta.1
+      PREMIUM_APK: FeedMiao-Premium-Beta-2.9.14-beta.1.apk
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -36,6 +36,8 @@ jobs:
           VITE_FEEDMIAO_PREMIUM_BETA: 'true'
           VITE_GITHUB_REPO: ${{ github.repository }}
         run: npm run build
+      - name: Check shared header geometry with Chromium
+        run: node scripts/test-header-browser.mjs
       - name: Install Capacitor tooling
         run: npm install --legacy-peer-deps @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
       - name: Sync Android project
@@ -78,29 +80,30 @@ jobs:
           APK=$(find android/app/build/outputs/apk/release -name '*.apk' -print -quit)
           test -f "$APK"
           BADGING=$("$AAPT" dump badging "$APK")
-          grep -q "^package: name='app.sfoglia.rss.premium' versionCode='124' versionName='2.9.13-premium-beta.2'" <<< "$BADGING"
+          grep -q "^package: name='app.sfoglia.rss.premium' versionCode='125' versionName='2.9.14-premium-beta.1'" <<< "$BADGING"
           if grep -q "^application-debuggable" <<< "$BADGING"; then exit 1; fi
           "$SIGNER" verify "$APK"
           # The existing signed preview should be upgradable without removing Premium.
-          if gh release view premium-v2.9.8-beta.1 >/dev/null 2>&1; then
+          gh release view premium-v2.9.13-beta.2 >/dev/null
+          {
             mkdir -p "$RUNNER_TEMP/old-premium"
-            gh release download premium-v2.9.8-beta.1 --pattern '*.apk' --dir "$RUNNER_TEMP/old-premium"
+            gh release download premium-v2.9.13-beta.2 --pattern '*.apk' --dir "$RUNNER_TEMP/old-premium"
             OLD=$(find "$RUNNER_TEMP/old-premium" -name '*.apk' -print -quit)
             OLD_BADGING=$("$AAPT" dump badging "$OLD")
             grep -q "^package: name='app.sfoglia.rss.premium'" <<< "$OLD_BADGING"
             OLD_CODE=$(sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p" <<< "$OLD_BADGING")
-            test "$OLD_CODE" -lt 124
+            test "$OLD_CODE" -lt 125
             cert(){ "$SIGNER" verify --print-certs "$1" | grep -i 'SHA-256 digest:' | head -n1; }
             test "$(cert "$OLD")" = "$(cert "$APK")"
-            echo "Upgrade Premium verified: $OLD_CODE -> 124"
-          fi
+            echo "Upgrade Premium verified: $OLD_CODE -> 125"
+          }
           cp "$APK" "$PREMIUM_APK"
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - uses: actions/upload-artifact@v6
         with:
-          name: FeedMiao-Premium-Beta-2.9.13-beta.2
-          path: FeedMiao-Premium-Beta-2.9.13-beta.2.apk
+          name: FeedMiao-Premium-Beta-2.9.14-beta.1
+          path: FeedMiao-Premium-Beta-2.9.14-beta.1.apk
           retention-days: 30
       - name: Publish isolated prerelease
         env:
@@ -108,7 +111,7 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$PREMIUM_TAG" >/dev/null 2>&1; then echo 'Release already exists'; exit 1; fi
-          gh release create "$PREMIUM_TAG" "$PREMIUM_APK" --target "$GITHUB_SHA" --prerelease --latest=false --title 'FeedMiao Premium Beta 2.9.13 · MiaoQuest' --notes-file release-notes/premium-v2.9.13-beta.2.md
+          gh release create "$PREMIUM_TAG" "$PREMIUM_APK" --target "$GITHUB_SHA" --prerelease --latest=false --title 'FeedMiao Premium Beta 2.9.14 · Bugfix' --notes-file release-notes/premium-v2.9.14-beta.1.md
       - name: Clean key
         if: always()
         run: rm -f "$RUNNER_TEMP/premium-signing.jks"

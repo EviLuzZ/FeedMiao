@@ -27,7 +27,7 @@ function FeedMiaoMark({className = '', width, height, label}: FeedMiaoMarkProps)
     <span role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
       className={`inline-flex items-center justify-center ${className}`} style={{width,height}}>
       <img src="/brand/logo-light.webp" width={width} height={height} alt="" className="w-full h-full object-contain dark:hidden"/>
-      <img src="/brand/logo-dark.webp" width={width} height={height} alt="" className="hidden w-full h-full object-contain dark:block"/>
+      <img src="/brand/logo-dark.webp" width={width} height={height} alt="" className="hidden w-full h-full object-contain dark:block dark:scale-[1.055]"/>
     </span>
   );
 }

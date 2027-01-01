@@ -7,7 +7,14 @@ export const QUANTITY={common:1,rare:2,epic:3,legendary:5};
 export const FRAGMENTS={common:1,rare:3,epic:8,legendary:20};
 export const COST={common:5,rare:15,epic:40,legendary:100};
 export const ODDS={common:[75,20,4.5,.5],rare:[50,35,13,2],epic:[30,40,25,5],legendary:[15,30,40,15]};
-export const CARDS=['Neon','Pixel','Moka','Byte','Kira','Vanta','Nova','Onyx','Luna','Solaris'].map((name,i)=>({id:i+1,name,rarity:RARITIES[i<4?0:i<7?1:i<9?2:3]}));
+// Permanent IDs: adding categories must never change previously owned cards.
+export const CARD_CATEGORIES=[
+ {id:'cyberpunk',label:'Cyberpunk',names:['Neon','Pixel','Moka','Byte','Kira','Vanta','Nova','Onyx','Luna','Solaris']},
+ {id:'aldila',label:"L'Aldilà",names:['Vesper','Osso','Nebbia','Corvo','Lume','Cripta','Ombra','Mortis','Eclisse','Eterno']},
+ {id:'magia',label:'Magia',names:['Sigil','Fiora','Rune','Misu','Flux','Prisma','Brace','Kaori','Tempo','Arcanum']},
+] as const;
+export type CardCategory=(typeof CARD_CATEGORIES)[number]['id'];
+export const CARDS=CARD_CATEGORIES.flatMap((category,group)=>category.names.map((name,i)=>({id:group*10+i+1,name,category:category.id,rarity:RARITIES[i<4?0:i<7?1:i<9?2:3]})));
 export type ChestState={opened:Record<string,number[]>;crafts:number[];fragments:number;counts:Record<number,number>;cosmeticFrame?:boolean};
 export const blankChest=():ChestState=>({opened:{},crafts:[],fragments:0,counts:{}});
 type Reward={id:string;rarity:Rarity;label:string};

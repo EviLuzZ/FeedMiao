@@ -78,7 +78,7 @@ test('gateway accepts only weather endpoint, public health, allowed CORS and fre
  assert.equal((await gateway(req('/api/weather-lite?lat=40.7&lon=8.6'),{...env,MET_TERMS_ACCEPTED:'false'})).status,503);
  assert.equal(calls,0);
  const res=await gateway(req('/api/weather-lite?lat=40.73&lon=8.57',{headers:{Origin:'https://localhost',Cookie:'private',Authorization:'secret','CF-Connecting-IP':'192.0.2.3'}}),env);
- assert.equal(res.status,200);assert.equal(res.headers.get('Access-Control-Allow-Origin'),'https://localhost');assert.equal(calls,1);
+ assert.equal(res.status,200);assert.equal(res.headers.get('Access-Control-Allow-Origin'),'https://localhost');assert.equal(res.headers.get('Access-Control-Expose-Headers'),'Retry-After');assert.equal(calls,1);
 });
 test('SQLite storage persists real gate, entries and global block; expired rows pruned safely',async()=>{
  const {DatabaseSync}=await import('node:sqlite');

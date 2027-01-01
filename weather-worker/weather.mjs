@@ -139,6 +139,8 @@ function withCors(response,origin) {
   if(origin&&ORIGINS.has(origin))headers.set('Access-Control-Allow-Origin',origin);
   headers.set('Vary','Origin');
   headers.set('Access-Control-Allow-Methods','GET, OPTIONS');
+  // Retry-After is not a CORS-safelisted response header: allow Android WebView to honor it.
+  if(origin&&ORIGINS.has(origin))headers.set('Access-Control-Expose-Headers','Retry-After');
   return new Response(response.body,{status:response.status,headers});
 }
 // Public gateway only accepts weather requests, with no arbitrary URL or incoming header forwarding.
@@ -148,7 +150,7 @@ export async function gateway(request,env) {
   const reply=(value,status=200)=>withCors(json(value,status),origin);
   if(request.method==='OPTIONS')return withCors(new Response(null,{status:204}),origin);
   if(request.method!=='GET')return reply({error:'Metodo non consentito'},405);
-  if(url.pathname==='/health')return reply({status:'ok',service:'FeedMiao MiaoMeteo Lite',provider:'MET Norway',revision:'fetch-context-v2'});
+  if(url.pathname==='/health')return reply({status:'ok',service:'FeedMiao MiaoMeteo Lite',provider:'MET Norway',revision:'fetch-context-v3'});
   if(url.pathname!=='/api/weather-lite')return reply({error:'Endpoint non disponibile'},404);
   const p=coordinates(url);
   if(!p)return reply({error:'Coordinate non valide'},400);

@@ -1,4 +1,5 @@
-import {canFetchEditorialFeed,EDITORIAL_BLOCKED} from '../lib/editorialRegistry';
+import {openEditorialSite} from '../lib/openEditorialSite';
+import {canFetchEditorialFeed,EDITORIAL_BLOCKED,referenceDiscovery,isEditorialReferenceUrl} from '../lib/editorialRegistry';
 import { feedEndpointKey } from '../lib/feedUrl';
 import { useBackHandler } from '../lib/backNavigation';
 import { FollowedFilter } from './FollowedFilter';
@@ -37,7 +38,6 @@ import {
   CATEGORIES,
   formatRelativeTimeIt,
   getSwatchForCategory,
-  isSafeHttpUrl,
   type DiscoveredFeed,
   type FeedFetchStatus,
   type FeedSource,
@@ -303,7 +303,7 @@ export function SitesView({
         faviconUrl: pub.faviconUrl,
       },
       () => {
-        setAddedFeedback(`«${pub.name}» aggiunto ai tuoi siti.`);
+        setAddedFeedback(`«${pub.name}» aggiunto ai tuoi siti${canFetchEditorialFeed(pub.url)?'.':' come collegamento al sito originale.'}`);
         setSiteQuery('');
         setDiscovered(null);
         setSearchError(null);
@@ -330,14 +330,7 @@ export function SitesView({
       if (looksLikeDomainOrUrl) {
         data = await discoverFeed(trimmed);
       } else {
-        const slug = normalizeSearchText(trimmed).replace(/[^a-z0-9-]/g, '');
-        if (slug.length < 2) {
-          throw new Error('Inserisci il nome o l’indirizzo web di un sito (es. ilpost.it).');
-        }
-        data = await Promise.any([
-          discoverFeed(`https://www.${slug}.it`),
-          discoverFeed(`https://www.${slug}.com`),
-        ]);
+        throw new Error('Scegli un risultato dal catalogo oppure inserisci l’indirizzo web completo. Non indoviniamo domini.');
       }
 
       setDiscovered(data);
@@ -371,18 +364,9 @@ export function SitesView({
       ? trimmed
       : `https://${trimmed}`;
     try {
-      const parsed = new URL(normalizedUrl);
-      const cleanHost = parsed.hostname.replace(/^www\./, '');
-      setDiscovered({
-        feedUrl: parsed.toString(),
-        siteUrl: parsed.origin,
-        name: cleanHost,
-        description: '',
-        faviconUrl: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(parsed.hostname)}&sz=64`,
-        sampleCount: 0,
-        sampleTitle: '',
-      });
-      setDiscoveredName(cleanHost);
+      const data=referenceDiscovery(normalizedUrl);
+      setDiscovered(data);
+      setDiscoveredName(data.name);
       setDiscoveredCategory(
         effectiveCategory !== 'Tutte' ? effectiveCategory : 'Notizie'
       );
@@ -404,7 +388,7 @@ export function SitesView({
         faviconUrl: discovered.faviconUrl,
       },
       () => {
-        setAddedFeedback(`«${finalName}» aggiunto ai tuoi siti.`);
+        setAddedFeedback(`«${finalName}» aggiunto ai tuoi siti${canFetchEditorialFeed(discovered.feedUrl)?'.':' come collegamento al sito originale.'}`);
         setSiteQuery('');
         setDiscovered(null);
         setSearchError(null);
@@ -412,7 +396,7 @@ export function SitesView({
     );
   };
 
-  const health = useMemo(() => summarizeFeedHealth(feeds, feedStatuses), [feeds, feedStatuses]);
+  const health = useMemo(() => summarizeFeedHealth(feeds.filter(f=>canFetchEditorialFeed(f.url)), feedStatuses), [feeds, feedStatuses]);
   const failedEnabledFeeds = health.failing;
 
   const trimmedQuery = siteQuery.trim();
@@ -451,7 +435,7 @@ export function SitesView({
           <FollowedToolbar
             search={feeds.length > 0 && <FollowedSearch value={listFilter} onChange={setListFilter}
               label="Filtra tra i tuoi siti salvati" placeholder="Cerca tra i siti…" />}
-            refresh={{ label: 'Aggiorna feed RSS', onClick: () => onRetryAll?.(), disabled: !onRetryAll || !feeds.some(f => f.enabled), loading: refreshing }}
+            refresh={{ label: 'Aggiorna feed RSS', onClick: () => onRetryAll?.(), disabled: !onRetryAll || !feeds.some(f => f.enabled&&canFetchEditorialFeed(f.url)), loading: refreshing }}
             add={{ label: 'Aggiungi sito', onClick: () => setAddModalOpen(true) }}
             actions={[
               { label: 'Nuova categoria', icon: FolderPlus, onClick: () => setCreatingCategory(v => !v) },
@@ -650,7 +634,7 @@ export function SitesView({
               />
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold text-pal-deep dark:text-pal-mist truncate">
-                  Feed trovato
+                  {discovered.referenceOnly||!canFetchEditorialFeed(discovered.feedUrl)?'Collegamento al sito':'Feed trovato'}
                   {discovered.sampleCount > 0 && (
                     <span className="ml-1.5 font-mono tabular-nums font-normal text-pal-muted dark:text-pal-lilac">
                       · {discovered.sampleCount} articoli
@@ -660,6 +644,7 @@ export function SitesView({
                 <p className="text-[11px] text-pal-muted dark:text-pal-lilac truncate">
                   {discovered.feedUrl}
                 </p>
+                {(discovered.referenceOnly||!canFetchEditorialFeed(discovered.feedUrl))&&<p className="text-xs mt-1 text-pal-muted dark:text-pal-lilac">Salva il sito nei Seguiti e aprilo direttamente, senza scaricare notizie.</p>}
               </div>
             </div>
 
@@ -847,7 +832,7 @@ export function SitesView({
                       const status = feedStatuses[feed.id];
                       const referenceOnly = !canFetchEditorialFeed(feed.url);
                       const hasError = Boolean(!referenceOnly && status && feed.enabled && !status.ok);
-                      const safeSite = isSafeHttpUrl(feed.siteUrl)
+                      const safeSite = isEditorialReferenceUrl(feed.siteUrl)
                         ? feed.siteUrl
                         : '';
                       const isExpanded = expandedFeedId === feed.id;
@@ -864,8 +849,8 @@ export function SitesView({
                           <div className="flex items-center gap-2.5 pl-3.5 pr-2 py-2 min-h-[48px]">
                             <button
                               type="button"
-                              onClick={()=>feed.enabled&&onOpenFeedArticles?onOpenFeedArticles(feed):setExpandedFeedId(prev=>prev===feed.id?null:feed.id)}
-                              aria-label={feed.enabled&&onOpenFeedArticles?'Articoli di '+feed.name:'Gestisci '+feed.name}
+                              onClick={()=>referenceOnly&&safeSite?openEditorialSite(safeSite):feed.enabled&&onOpenFeedArticles?onOpenFeedArticles(feed):setExpandedFeedId(prev=>prev===feed.id?null:feed.id)}
+                              aria-label={referenceOnly?'Apri sito originale '+feed.name:feed.enabled&&onOpenFeedArticles?'Articoli di '+feed.name:'Gestisci '+feed.name}
                               className="flex items-center gap-2.5 min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-amethyst rounded-lg"
                             >
                               <SourceFavicon
@@ -882,7 +867,7 @@ export function SitesView({
                                     In pausa
                                   </span>
                                 ) : referenceOnly ? (
-                                  <span className="text-[11px] text-pal-muted dark:text-pal-lilac shrink-0">Solo collegamento</span>
+                                  <span className="text-[11px] text-pal-muted dark:text-pal-lilac shrink-0">Apri sito <ExternalLink className="inline w-3 h-3"/></span>
                                 ) : hasError ? (
                                   <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400 shrink-0">
                                     <AlertCircle className="w-3 h-3" />

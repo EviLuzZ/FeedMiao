@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Bookmark,
+  ExternalLink,
   Check,
   ChevronDown,
   ChevronUp,
@@ -36,7 +37,7 @@ import { SectionErrorBanner } from './SectionState';
 import type { MediaPlatform } from './TodayView';
 import { SwipeArticleCard } from './SwipeArticleCard';
 
-export type FeedSourceOption={id:string;name:string;category:string;faviconUrl?:string;platform:'rss'|'telegram'|'youtube'};
+export type FeedSourceOption={id:string;name:string;category:string;faviconUrl?:string;referenceOnly?:boolean;platform:'rss'|'telegram'|'youtube'};
 interface UnifiedFeedViewProps {
   model:UnifiedFeedModel;
   visibleCount:number;
@@ -153,6 +154,7 @@ export function UnifiedFeedView({
     ...((platformFilter==='all'||platformFilter==='rss')?availableCategories.filter(c=>c!=='Tutti').map(cat=>({label:cat,items:[{id:'category:'+cat,label:'Tutti'},...sources.filter(f=>f.platform==='rss'&&f.category===cat).map(f=>({id:'source:'+f.platform+':'+f.id,label:f.name,faviconUrl:f.faviconUrl}))]})):[]),
     ...(['telegram','youtube'] as const).filter(kind=>platformFilter==='all'||platformFilter===kind).map(kind=>({label:kind==='telegram'?'Telegram':'YouTube',items:sources.filter(f=>f.platform===kind).map(f=>({id:'source:'+f.platform+':'+f.id,label:f.name,faviconUrl:f.faviconUrl}))}))
   ];
+  const linkedSites=(platformFilter==='all'||platformFilter==='rss')?sources.filter(f=>f.referenceOnly&&(selectedCategory==='Tutti'||f.category===selectedCategory)):[];
   const pickerValue=selectedSource?'source:'+selectedSource.platform+':'+selectedSource.id:selectedCategory!=='Tutti'?'category:'+selectedCategory:'all';
   const selectPicker=(value:string)=>{
     if(value==='all'){onClearSelectedSource();onSelectCategory('Tutti');return;}
@@ -200,7 +202,12 @@ export function UnifiedFeedView({
       {filtersOpen&&<FeedFilterSheet unreadOnly={unreadOnly} onToggleUnreadOnly={onToggleUnreadOnly} swipedReadCount={swipedReadCount} onRestoreSwipedRead={onRestoreSwipedRead} order={order} onChangeOrder={onChangeOrder} density={feedDensity} groupDuplicates={groupDuplicates} onToggleGroupDuplicates={onToggleGroupDuplicates} unreadCount={unreadVisibleKeys.length} onMarkAllRead={()=>onMarkAllRead(unreadVisibleKeys)} hiddenCount={hiddenCount} onRestoreHidden={onRestoreHidden} onClose={()=>setFiltersOpen(false)}/>}
       {/* Feed Cards matching mockup */}
       {visibleClusters.length === 0 ? (
-        <div className="rounded-3xl bg-white dark:bg-pal-dark-card border border-black/[0.06] dark:border-white/[0.06] p-8 text-center">
+        linkedSites.length>0&&!unreadOnly?<section className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10 p-4 space-y-3">
+          <h2 className="font-editorial text-lg font-semibold">I tuoi siti seguiti</h2>
+          <p className="text-sm text-pal-muted dark:text-pal-lilac">Queste fonti si leggono sul sito originale. Nessuna notizia viene scaricata senza permessi verificati.</p>
+          <div className="divide-y divide-pal-lilac/45 dark:divide-white/10">{linkedSites.slice(0,12).map(site=><button type="button" key={site.id} onClick={()=>onSelectSource(site)} className="flex items-center gap-3 text-left w-full min-h-12"><SourceFavicon src={site.faviconUrl} name={site.name} size="sm"/><span className="flex-1 min-w-0 text-sm truncate">{site.name}</span><ExternalLink className="w-4 h-4 shrink-0 text-pal-royal dark:text-pal-amethyst"/></button>)}</div>
+          {linkedSites.length>12&&<p className="text-xs text-pal-muted">Tutti i {linkedSites.length} siti sono disponibili nei Seguiti.</p>}
+        </section>:<div className="rounded-3xl bg-white dark:bg-pal-dark-card border border-black/[0.06] dark:border-white/[0.06] p-8 text-center">
           <p className="font-editorial text-lg font-semibold text-pal-deep dark:text-white">
             Nessun contenuto da mostrare
           </p>

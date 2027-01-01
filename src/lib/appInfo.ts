@@ -1,5 +1,5 @@
 export const APP_NAME = 'FeedMiao Beta';
-export const APP_VERSION = '3.1.0-beta.2';
+export const APP_VERSION = '3.1.0-beta.3';
 export const DEFAULT_GITHUB_REPO = (
   (import.meta.env?.VITE_GITHUB_REPO as string | undefined) ?? ''
 ).trim();

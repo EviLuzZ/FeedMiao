@@ -1,3 +1,4 @@
+import {openEditorialSite} from './lib/openEditorialSite';
 import {canFetchEditorialFeed} from './lib/editorialRegistry';
 import {QUEST_ENABLED} from './lib/questFlags';
 import {useMiaoQuest} from './hooks/useMiaoQuest';
@@ -615,6 +616,7 @@ export default function App() {
     [enabledTelegramChannels]
   );
 
+  const refreshableFeeds=useMemo(()=>enabledFeeds.filter(f=>canFetchEditorialFeed(f.url)),[enabledFeeds]);
   const enabledFeedsSignature = useMemo(
     () =>
       enabledFeeds
@@ -739,7 +741,7 @@ export default function App() {
       fetchScopeRef.current = enabledFeedsSignature;
       const requestSeq = ++fetchSeqRef.current;
 
-      if (enabledFeeds.length === 0) {
+      if (refreshableFeeds.length === 0) {
         fetchAbortRef.current = null;
         setFeedStatuses({});
         setLoadingFeeds(false);
@@ -751,14 +753,14 @@ export default function App() {
       fetchAbortRef.current = controller;
 
       const finishMeasurement=beginMeasuredRefresh('rss');
-      let succeededCount=0, failedCount=enabledFeeds.length;
+      let succeededCount=0, failedCount=refreshableFeeds.length;
       setLoadingFeeds(true);
       if (!silent) {
         setFetchError(null);
       }
       try {
         const data = await fetchBatchFeeds(
-          enabledFeeds.map((f) => ({
+          refreshableFeeds.map((f) => ({
             id: f.id,
             url: f.url,
             name: f.name,
@@ -802,7 +804,7 @@ export default function App() {
             } else if (st.error) {
               recordDiagnosticError('rss',st.error);
               if(st.error.startsWith('Aggiornamento sospeso temporaneamente'))continue;
-              const failedFeed = enabledFeeds.find((f) => f.id === st.feedId);
+              const failedFeed = refreshableFeeds.find((f) => f.id === st.feedId);
               logAppError({
                 source: 'rss',
                 message: st.error,
@@ -811,7 +813,7 @@ export default function App() {
             }
           }
         }
-        failedCount=Math.max(0,enabledFeeds.length-succeededCount);
+        failedCount=Math.max(0,refreshableFeeds.length-succeededCount);
         setFeedStatuses(statusMap);
         if (Object.keys(okUpdates).length > 0) {
           setFeedLastSuccessMap((prev) => {
@@ -849,7 +851,7 @@ export default function App() {
         }
       }
     },
-    [enabledFeeds, enabledFeedsSignature, processTagNotifications, subscribedRssIds]
+    [enabledFeeds, refreshableFeeds, enabledFeedsSignature, processTagNotifications, subscribedRssIds]
   );
 
   const handleEditFeed = useCallback((original: FeedSource, edit: FeedEdit) => {
@@ -1281,7 +1283,7 @@ export default function App() {
     const intervalMs = minutes * 60 * 1000;
     const refreshNews = () => {
       lastForegroundRefreshRef.current = Date.now();
-      if (enabledFeeds.length) void fetchAllFeeds(false, true);
+      if (refreshableFeeds.length) void fetchAllFeeds(false, true);
       if (telegramChannelsRef.current.some((c) => c.enabled)) {
         void fetchTelegramChannels(false);
       }
@@ -1299,7 +1301,7 @@ export default function App() {
     const scheduler=createForegroundRefreshScheduler({
       intervalMs,now:Date.now,lastAttempt:()=>lastForegroundRefreshRef.current,
       visible:()=>document.visibilityState==='visible',online:isNetworkOnline,
-      hasNewsWork:()=>Boolean(enabledFeeds.length||enabledTelegramChannels.length||enabledYouTubeCount),
+      hasNewsWork:()=>Boolean(refreshableFeeds.length||enabledTelegramChannels.length||enabledYouTubeCount),
       nextAmazonAt:()=>!amazonProductsRef.current.some(p=>p.enabled)?null:amazonCheckingRef.current?Date.now()+30_000:(lastAmazonRefreshMsRef.current?lastAmazonRefreshMsRef.current+amazonInterval:firstAmazonScheduleRef.current),
       onWake:countBackgroundWake,
       refresh:refreshNews,checkAmazon,setTimer:(callback,delay)=>window.setTimeout(callback,delay),clearTimer:id=>window.clearTimeout(id),
@@ -1318,6 +1320,7 @@ export default function App() {
   }, [
     notificationSettings.autoRefreshMinutes,
     enabledFeeds.length,
+    refreshableFeeds.length,
     enabledTelegramChannels.length,
     enabledYouTubeCount,
     refreshYouTube,
@@ -1544,7 +1547,7 @@ export default function App() {
   }, [enabledFeeds]);
 
   const feedSources=useMemo(()=>[
-    ...enabledFeeds.map(f=>({id:f.id,name:f.name,category:f.category,faviconUrl:f.faviconUrl,platform:'rss' as const})),
+    ...enabledFeeds.map(f=>({id:f.id,name:f.name,category:f.category,faviconUrl:f.faviconUrl,platform:'rss' as const,referenceOnly:!canFetchEditorialFeed(f.url)})),
     ...enabledTelegramChannels.map(c=>({id:c.id,name:c.name,category:'Telegram',platform:'telegram' as const})),
     ...youtubeFeeds.filter(f=>f.enabled).map(f=>({id:f.id,name:f.name,category:'YouTube',platform:'youtube' as const})),
   ],[enabledFeeds,enabledTelegramChannels,youtubeFeeds]);
@@ -1595,8 +1598,9 @@ export default function App() {
   }, []);
 
   const openFilteredSource=useCallback((id:string,platform:'rss'|'telegram'|'youtube')=>{
+    if(platform==='rss'){const source=rssFollowedFeeds.find(f=>f.id===id);if(source&&!canFetchEditorialFeed(source.url)){openEditorialSite(source.siteUrl);return;}}
     setUnifiedPlatformFilter(platform);setSelectedCategory('Tutti');setSelectedSourceId(id);setUnreadOnly(false);setSwipedReadKeys(new Set());setActiveView('feed');window.scrollTo({top:0,behavior:'auto'});
-  },[]);
+  },[rssFollowedFeeds]);
 
   const handleOpenFeedView = useCallback(() => {
 
@@ -1910,7 +1914,7 @@ export default function App() {
   }, [fetchAllFeeds, fetchTelegramChannels, refreshYouTube, enabledFeeds.length, enabledYouTubeCount]);
 
   const sourceRefreshing=sourcesHubTab==='rss'?loadingFeeds:sourcesHubTab==='telegram'?loadingTelegram:sourcesHubTab==='youtube'?loadingYouTube:checkingAmazonAll;
-  const sourceRefreshEnabled=sourcesHubTab==='rss'?enabledFeeds.length>0:sourcesHubTab==='telegram'?enabledTelegramChannels.length>0:sourcesHubTab==='youtube'?enabledYouTubeCount>0:hasEnabledAmazonProducts&&!openedAmazonProductId;
+  const sourceRefreshEnabled=sourcesHubTab==='rss'?refreshableFeeds.length>0:sourcesHubTab==='telegram'?enabledTelegramChannels.length>0:sourcesHubTab==='youtube'?enabledYouTubeCount>0:hasEnabledAmazonProducts&&!openedAmazonProductId;
   const refreshActiveSource=()=>{
     if(!isNetworkOnline())return;
     if(sourcesHubTab==='rss')void fetchAllFeeds(true);

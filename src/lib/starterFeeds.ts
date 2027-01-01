@@ -1,3 +1,4 @@
+import {canFetchEditorialFeed} from './editorialRegistry.ts';
 import {SUGGESTED_FEEDS,type FeedSource,type FeedFetchStatus} from '../types/feed.ts';
 export type StarterFeedInput=Omit<FeedSource,'id'|'enabled'>&{id?:string};
 
@@ -26,4 +27,16 @@ export async function verifyStarterFeeds(ids:readonly string[],check:(feeds:Arra
   if(signal.aborted)throw new DOMException('Annullato','AbortError');
   const ok=new Set(result.feedStatuses.filter(s=>s.ok).map(s=>s.feedId));
   return {verified:feeds.filter(f=>ok.has(f.id)),unavailable:feeds.filter(f=>!ok.has(f.id))};
+}
+
+
+// Following a site is independent from permission to download or reproduce it.
+export async function prepareStarterSelection(ids:readonly string[],check:Parameters<typeof verifyStarterFeeds>[1],signal:AbortSignal){
+  if(signal.aborted)throw new DOMException('Annullato','AbortError');
+  const feeds=starterFeedsFor(ids);
+  const references=feeds.filter(f=>!canFetchEditorialFeed(f.url));
+  const eligible=feeds.filter(f=>canFetchEditorialFeed(f.url));
+  const {verified,unavailable}=await verifyStarterFeeds(eligible.map(f=>f.id),check,signal);
+  if(signal.aborted)throw new DOMException('Annullato','AbortError');
+  return {verified,references,unavailable};
 }

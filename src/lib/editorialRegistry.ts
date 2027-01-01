@@ -70,7 +70,12 @@ export function restrictArticle<T extends {link:string;excerpt:string;paragraphs
  return {...article,excerpt,paragraphs,imageUrl,faviconUrl};
 }
 export function referenceDiscovery(value:string){
- const u=url(value);if(!u)throw Error('Indirizzo non valido.');
- const record=feedRecord(value)??articleRecord(value);
- return {feedUrl:record?.feedUrl??u.href,siteUrl:record?.siteUrl??u.origin,name:record?.name??u.hostname,description:EDITORIAL_BLOCKED,faviconUrl:'',sampleCount:0,sampleTitle:''};
+ const raw=value.trim();
+ if(!raw||raw.length>1000||/[\s\\]/.test(raw)||(/^[a-z][a-z\d+.-]*:/i.test(raw)&&!/^https?:\/\//i.test(raw)))throw Error('Indirizzo non valido.');
+ const u=url(/^https?:\/\//i.test(raw)?raw:'https://'+raw);
+ if(!u||!u.hostname.includes('.')||u.username||u.password||(u.port&&!['80','443'].includes(u.port)))throw Error('Inserisci l’indirizzo completo di un sito web.');
+ u.hash='';
+ const host=(s:string)=>url(s)?.hostname.replace(/^www\./,'');
+ const record=feedRecord(u.href)??articleRecord(u.href)??EDITORIAL_REGISTRY.find(r=>host(r.siteUrl)===host(u.href));
+ return {feedUrl:record?.feedUrl??u.href,siteUrl:record?.siteUrl??u.origin,name:record?.name??u.hostname,description:EDITORIAL_BLOCKED,faviconUrl:'',sampleCount:0,sampleTitle:'',referenceOnly:true as const};
 }

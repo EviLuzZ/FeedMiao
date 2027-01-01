@@ -65,6 +65,7 @@ export interface DiscoveredFeed {
   faviconUrl: string;
   sampleCount: number;
   sampleTitle: string;
+  referenceOnly?: boolean;
 }
 
 export type ActiveView =

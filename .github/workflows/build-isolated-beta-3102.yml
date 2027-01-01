@@ -1,13 +1,13 @@
-name: Build isolated FeedMiao Beta 3.1.0-beta.2
+name: Build isolated FeedMiao Beta 3.1.0-beta.3
 on:
   push:
-    branches: [preview/miaoverse-3.1.0-beta.2]
+    branches: [preview/miaoverse-3.1.0-beta.3]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   beta:
-    if: github.ref == 'refs/heads/preview/miaoverse-3.1.0-beta.2'
+    if: github.ref == 'refs/heads/preview/miaoverse-3.1.0-beta.3'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -21,14 +21,14 @@ jobs:
           java-version: '21'
       - name: Verify isolated package
         run: |
-          test "$(node -p "require('./package.json').version")" = 3.1.0-beta.2
+          test "$(node -p "require('./package.json').version")" = 3.1.0-beta.3
           grep -q 'applicationId "app.sfoglia.rss.beta"' android/app/build.gradle
-          grep -q 'versionName "3.1.0-beta.2"' android/app/build.gradle
+          grep -q 'versionName "3.1.0-beta.3"' android/app/build.gradle
           test "$(node -p "require('./capacitor.config.json').appId")" = app.sfoglia.rss.beta
       - run: npm ci --legacy-peer-deps
       - name: Targeted tests and typecheck
         run: |
-          node --import tsx --test tests/beta-ad-policy.test.mjs tests/editorial-permissions.test.mjs tests/miaoverse-beta.test.mjs
+          node --import tsx --test tests/reference-follow-beta.test.mjs tests/beta-ad-policy.test.mjs tests/editorial-permissions.test.mjs tests/miaoverse-beta.test.mjs
           npm run lint
       - name: Full regression report (experimental beta; not a release gate waiver)
         run: |
@@ -61,7 +61,7 @@ jobs:
       - name: Verify APK and signature
         run: |
           mkdir -p beta-output
-          apk=beta-output/FeedMiao-3.1.0-beta.2-debug.apk
+          apk=beta-output/FeedMiao-3.1.0-beta.3-debug.apk
           cp android/app/build/outputs/apk/debug/app-debug.apk "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | head -1
@@ -70,7 +70,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: FeedMiao-3.1.0-beta.2-private-test
+          name: FeedMiao-3.1.0-beta.3-private-test
           path: beta-output/
           retention-days: 7
           if-no-files-found: warn

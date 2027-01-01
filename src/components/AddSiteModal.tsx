@@ -1,3 +1,4 @@
+import {canFetchEditorialFeed,referenceDiscovery} from '../lib/editorialRegistry';
 import {feedEndpointKey,stripFeedUrlFragment} from '../lib/feedUrl';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Globe, Loader2, Podcast, Plus, Search, Video, X } from 'lucide-react';
@@ -127,18 +128,9 @@ export function AddSiteModal({
       ? trimmed
       : `https://${trimmed}`;
     try {
-      const parsed = new URL(normalizedUrl);
-      const cleanHost = parsed.hostname.replace(/^www\./, '');
-      setDiscovered({
-        feedUrl: stripFeedUrlFragment(parsed.toString()),
-        siteUrl: parsed.origin,
-        name: cleanHost,
-        description: '',
-        faviconUrl: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(parsed.hostname)}&sz=64`,
-        sampleCount: 0,
-        sampleTitle: '',
-      });
-      setCustomName(cleanHost);
+      const data=referenceDiscovery(normalizedUrl);
+      setDiscovered(data);
+      setCustomName(data.name);
       setDiscoverError(null);
     } catch {
       setDiscoverError('Inserisci un indirizzo web valido (es. ilpost.it o https://sito.it/feed).');
@@ -194,7 +186,7 @@ export function AddSiteModal({
             <p className="mt-0.5 text-sm text-pal-muted dark:text-pal-lilac">
               {mode === 'youtube'
                 ? 'Incolla l’URL del canale o del feed RSS YouTube: apparirà solo nella sezione YouTube.'
-                : 'Inserisci l’indirizzo di un sito web o un link RSS: lo trovi subito nel tuo feed.'}
+                : 'Inserisci l’indirizzo del sito o il link RSS. Se i permessi non sono verificati, potrai seguirlo come collegamento.'}
             </p>
           </div>
           <button
@@ -307,7 +299,7 @@ export function AddSiteModal({
                     className="inline-flex items-center gap-1.5 text-xs font-semibold underline underline-offset-2 text-pal-royal dark:text-pal-lilac"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Usa comunque questo indirizzo come feed RSS</span>
+                    <span>Salva come collegamento al sito</span>
                   </button>
                 )}
               </div>
@@ -325,7 +317,7 @@ export function AddSiteModal({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
-                      Feed RSS pronto
+                      {discovered.referenceOnly||!canFetchEditorialFeed(discovered.feedUrl)?'Collegamento al sito originale':'Feed RSS pronto'}
                     </p>
                     {discovered.sampleCount > 0 && (
                       <span className="text-xs font-mono tabular-nums text-pal-muted dark:text-pal-lilac shrink-0">
@@ -336,6 +328,7 @@ export function AddSiteModal({
                   <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac truncate">
                     {discovered.feedUrl}
                   </p>
+                  {(discovered.referenceOnly||!canFetchEditorialFeed(discovered.feedUrl))&&<p className="mt-2 text-xs text-pal-muted dark:text-pal-lilac">Lo troverai nei Seguiti. Le notizie non vengono scaricate finché i permessi non sono verificati.</p>}
                   {discovered.sampleTitle && (
                     <p className="mt-2 text-xs text-pal-body dark:text-pal-dark-body line-clamp-1">
                       Ultimo articolo: {discovered.sampleTitle}

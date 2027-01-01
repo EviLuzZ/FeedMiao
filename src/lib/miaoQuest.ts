@@ -1,4 +1,5 @@
 /** Pure MiaoQuest rules. No network, UI or payment logic. Calendar periods use UTC. */
+export const MAX_QUEST_LEVEL=100;
 export type Period='daily'|'weekly'|'monthly';
 export type QuestProfile={nickname:string;avatar:number;updatedAt:number};
 type Read={source:string;seconds:number};
@@ -27,8 +28,8 @@ function periodKey(period:Period,day:string){
  if(period==='monthly')return day.slice(0,7);
  return dayOffset(day,-((new Date(day).getUTCDay()+6)%7));
 }
-export function threshold(level:number){let xp=0;for(let i=1;i<Math.max(1,Math.min(100,Math.floor(level)));i++)xp+=125+20*(i-1)+Math.floor(.55*(i-1)**2);return xp;}
-export function levelOf(xp:number){let l=1;while(l<100&&xp>=threshold(l+1))l++;return l;}
+export function threshold(level:number){let xp=0;for(let i=1;i<Math.max(1,Math.min(MAX_QUEST_LEVEL,Math.floor(level)));i++)xp+=125+20*(i-1)+Math.floor(.55*(i-1)**2);return xp;}
+export function levelOf(xp:number){let l=1;while(l<MAX_QUEST_LEVEL&&xp>=threshold(l+1))l++;return l;}
 export function normalizeNickname(value:unknown){return typeof value==='string'?value.normalize('NFKC').trim().replace(/\s+/g,' ').slice(0,24):'';}
 export function validNickname(value:string){return /^[\p{L}\p{N}][\p{L}\p{N} _.-]{1,23}$/u.test(value)&&!value.includes('@');}
 export function blankQuest():QuestState{return {schema:1,profile:null,days:{},claims:[],eggs:{},lastDay:''};}
@@ -41,7 +42,7 @@ export function normalizeQuest(value:unknown,now=new Date()):QuestState{
  const r=obj(value),s=blankQuest(),today=nowDay(now),cutoff=dayOffset(today,-45);
  if(r.schema!==1)return s;
  const p=obj(r.profile),nickname=normalizeNickname(p.nickname);
- if(validNickname(nickname))s.profile={nickname,avatar:Number.isInteger(p.avatar)&&Number(p.avatar)>=0&&Number(p.avatar)<=50?Number(p.avatar):0,updatedAt:Math.max(0,Math.min(now.getTime(),Number(p.updatedAt)||0))};
+ if(validNickname(nickname))s.profile={nickname,avatar:Number.isInteger(p.avatar)&&Number(p.avatar)>=0&&Number(p.avatar)<=MAX_QUEST_LEVEL?Number(p.avatar):0,updatedAt:Math.max(0,Math.min(now.getTime(),Number(p.updatedAt)||0))};
  s.lastDay=validDay(r.lastDay)?r.lastDay:'';
  for(const [day,entries] of Object.entries(obj(r.days)).filter(([d])=>validDay(d)&&d>=cutoff&&d<=today).sort()){
    const clean:Record<string,Read>={};
@@ -57,7 +58,7 @@ export function normalizeQuest(value:unknown,now=new Date()):QuestState{
 }
 export function setQuestProfile(s:QuestState,nickname:string,avatar=0,now=new Date()):QuestState{
  nickname=normalizeNickname(nickname);if(!validNickname(nickname))return s;
- return {...s,profile:{nickname,avatar:Math.min(50,levelOf(totalXP(s)),Math.max(0,Math.floor(avatar)||0)),updatedAt:now.getTime()}};
+ return {...s,profile:{nickname,avatar:Math.min(MAX_QUEST_LEVEL,levelOf(totalXP(s)),Math.max(0,Math.floor(avatar)||0)),updatedAt:now.getTime()}};
 }
 export function addQuestRead(s:QuestState,articleKey:string,sourceKey:string,duration:number,now=new Date()):QuestState{
  if(!s.profile||!articleKey||!sourceKey||!Number.isFinite(duration)||duration<30)return s;

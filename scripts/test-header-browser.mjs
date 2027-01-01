@@ -40,6 +40,9 @@ try {
     import {createRoot} from 'react-dom/client';
     import {flushSync} from 'react-dom';
     import {FollowedSearch} from './src/components/FollowedSearch';
+    import {MiaoQuestView} from './src/components/MiaoQuestView';
+    import {blankQuest,setQuestProfile} from './src/lib/miaoQuest';
+    import {blankChest,chestStorageKey} from './src/lib/miaoChest';
     import {FollowedToolbar} from './src/components/FollowedToolbar';
     import {SourcesHubView} from './src/components/SourcesHubView';
     import {FollowedFilter} from './src/components/FollowedFilter';
@@ -140,6 +143,53 @@ try {
       click(active);
       check(!host.querySelector('[role="dialog"]')&&host.querySelector('[data-hub-filter]').textContent==='active','Hub filter not applied or dialog did not close');
     };
+    window.checkQuestSandbox=()=>{
+      const host=document.getElementById('quest-live-fixture');
+      const root=createRoot(host), scope='browser-test-real';
+      const original=JSON.stringify({...blankChest(),fragments:7});
+      localStorage.setItem(chestStorageKey(scope),original);
+      const real=setQuestProfile(blankQuest(),'Miao Reale');
+      const before=JSON.stringify(real);let realWrites=0,localWrites=0;
+      const realQuest={scope,state:real,ready:true,storageError:false,guestAvailable:false,importGuest(){realWrites++;},profile(){realWrites++;},claim(){realWrites++;}};
+      const check=(c,m)=>{if(!c)throw Error(m);};
+      const button=(label)=>host.querySelector('button[aria-label="'+label+'"]');
+      const textButton=(name)=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent.trim()===name);
+      const click=(b)=>{check(b&&!b.disabled,'Quest unavailable control');flushSync(()=>b.click());};
+      const storageSet=Storage.prototype.setItem;
+      try{
+       flushSync(()=>root.render(<MiaoQuestView quest={realQuest}/>));
+       check(host.textContent.includes('Miao Reale'),'Missing real profile');
+       Storage.prototype.setItem=function(...args){localWrites++;return storageSet.apply(this,args);};
+       click(button('Attiva modalità test'));
+       check(host.querySelector('[data-quest-sandbox]')&&host.textContent.includes('Miao Test'),'Test not isolated');
+       const level=host.querySelector('[aria-label="Livello di partenza"]');
+       flushSync(()=>{level.value='100';level.dispatchEvent(new Event('change',{bubbles:true}));});
+       click(textButton('Avatar'));check(host.textContent.includes('100/100'),'Sandbox level 100 not reached');
+       click(button('Livello 100'));check(button('Livello 100').getAttribute('aria-pressed')==='true','High avatar not selectable');
+       click(textButton('Carte'));
+       const shop=host.querySelector('[data-miao-chest-shop]');
+       check(shop&&shop.querySelectorAll('img').length===4&&host.querySelector('[aria-label="1000 frammenti"]'),'Shop not initialized');
+       for(const width of [280,320,384,480]){
+        host.style.width=width+'px';
+        const imgs=Array.from(shop.querySelectorAll('img')).map(i=>i.getBoundingClientRect());
+        const bounds=shop.getBoundingClientRect();
+        check(imgs.every(i=>i.left>=bounds.left-1&&i.right<=bounds.right+1&&Math.abs(i.width-i.height)<1),'Chest art overflow '+width);
+        check(Math.abs(imgs[0].top-imgs[1].top)<1&&Math.abs(imgs[2].top-imgs[3].top)<1,'Chest grid not aligned '+width);
+       }
+       click(button('Acquista forziere Raro · 25 frammenti'));
+       check(host.querySelector('[aria-label="1000 frammenti"]'),'Fragments spent before confirmation');
+       click(button('Conferma acquisto Raro'));
+       check(host.querySelector('[aria-label="975 frammenti"]')&&host.textContent.includes('Hai trovato:'),'Chest purchase not credited');
+       click(textButton('+1.000 frammenti'));check(host.querySelector('[aria-label="1975 frammenti"]'),'Sandbox top-up failed');
+       click(textButton('Esci dal test'));
+       check(!host.querySelector('[data-quest-sandbox]')&&host.textContent.includes('Miao Reale'),'Real profile not restored');
+       click(textButton('Carte'));
+       check(host.querySelector('[aria-label="7 frammenti"]'),'Real album was changed');
+       check(localWrites===0&&realWrites===0&&JSON.stringify(real)===before&&localStorage.getItem(chestStorageKey(scope))===original,'Sandbox leaked changes');
+       click(button('Attiva modalità test'));click(textButton('Carte'));
+       check(host.querySelector('[aria-label="1000 frammenti"]'),'Re-entering test did not reset the sandbox');
+      }finally{Storage.prototype.setItem=storageSet;flushSync(()=>root.unmount());localStorage.removeItem(chestStorageKey(scope));}
+    };
     const root=createRoot(document.getElementById('search-fixture'));
     flushSync(()=>root.render(<Toolbar/>));
     window.checkFollowedSearch=()=>{
@@ -208,7 +258,7 @@ try {
   writeFileSync(join(temp,'search.js'),interactionBundle.outputFiles[0].text);
   const fixture=join(temp,'headers.html');
   writeFileSync(fixture,`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style>
-    <main id="fixture">${header}</main><div id="hub">${hub}</div><div id="album">${album}</div><div id="palette-test" class="bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist"><button id="palette-button" class="bg-pal-royal text-pal-mist">Test</button><span id="palette-muted" class="dark:text-pal-lilac">Metadati</span></div><div id="search-fixture"></div><div id="hub-live-fixture"></div><pre id="result">PENDING</pre><script src="search.js"></script>
+    <main id="fixture">${header}</main><div id="hub">${hub}</div><div id="album">${album}</div><div id="palette-test" class="bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist"><button id="palette-button" class="bg-pal-royal text-pal-mist">Test</button><span id="palette-muted" class="dark:text-pal-lilac">Metadati</span></div><div id="search-fixture"></div><div id="hub-live-fixture"></div><div id="quest-live-fixture"></div><pre id="result">PENDING</pre><script src="search.js"></script>
     <script>
     try {
       let checks=0; const root=document.documentElement, fixture=document.getElementById('fixture');
@@ -279,6 +329,7 @@ try {
       window.checkForegroundNativeTimers();
       window.checkFollowedSearch();
       window.checkHub270();
+      window.checkQuestSandbox();
       document.getElementById('result').textContent='PASS '+checks;
     } catch(e) { document.getElementById('result').textContent='FAIL '+e.message; }
     </script>`);
@@ -287,7 +338,7 @@ try {
   assert.equal(result.status,0,result.error?.message||result.stderr?.slice(-2000));
   const report=result.stdout.match(/<pre id="result">([^<]+)<\/pre>/)?.[1];
   assert.equal(report,'PASS 2304',report||'Chromium did not complete the layout checks');
-  console.log('Chromium header geometry:',report,'(6 headers × 6 widths × 8 font preferences × 4 text sizes × 2 themes; local fonts/fallbacks); hub tabs at six widths, custom palette CSS, native foreground timer cleanup, interactive search, toolbar geometry, menu actions, focus, outside dismissal and Android back, and MiaoAlbum grid alignment in both themes checked');
+  console.log('Chromium header geometry:',report,'(6 headers × 6 widths × 8 font preferences × 4 text sizes × 2 themes; local fonts/fallbacks); hub tabs at six widths, custom palette CSS, native foreground timer cleanup, interactive search, toolbar geometry, menu actions, focus, outside dismissal and Android back, MiaoAlbum grid alignment in both themes, and MiaoQuest sandbox and chest shop isolation checked');
 } finally {
   await server.close();
   rmSync(temp,{recursive:true,force:true});

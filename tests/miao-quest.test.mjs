@@ -54,3 +54,22 @@ test('reading clock excludes idle and background time',()=>{
  clock.activity(220_000);assert.equal(clock.finish(230_000),105);
  const idle=createQuestReadingClock(0,true);assert.equal(idle.finish(3_600_000),45);
 });
+
+test('all 100 warrior avatars persist and remain restricted to reached levels',()=>{
+ const now=d('2027-01-03T10:00:00Z');
+ // Valid historical monthly claim IDs reproduce a high-XP account without fabricating a saved XP field.
+ const claims=[];
+ for(let year=2000;year<=2026;year++)for(let month=1;month<=12;month++){
+  const date=`${year}-${String(month).padStart(2,'0')}`;
+  for(const id of ['m-extra','m-articles','m-minutes','m-sources'])claims.push(`${id}:${date}`);
+ }
+ const veteran=normalizeQuest({...user(),claims},now);
+ assert.equal(levelOf(totalXP(veteran)),100);
+ const selected=setQuestProfile(veteran,'Miao Uno',100,now);
+ assert.equal(selected.profile.avatar,100);
+ assert.equal(normalizeQuest(JSON.parse(JSON.stringify(selected)),now).profile.avatar,100);
+ assert.equal(mergeQuest(blankQuest(),selected,now).profile.avatar,100);
+ assert.equal(setQuestProfile(veteran,'Miao Uno',999,now).profile.avatar,100);
+ assert.equal(setQuestProfile(user(),'Miao Uno',100,now).profile.avatar,1);
+ assert.equal(normalizeQuest({...selected,profile:{...selected.profile,avatar:101}},now).profile.avatar,0);
+});

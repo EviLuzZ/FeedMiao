@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {Fragment,useEffect,useRef,useState,type ReactNode} from 'react';
 
 const CHUNK_SIZE=12;
 interface WindowedGridProps<T> {
@@ -56,7 +56,7 @@ export function WindowedGrid<T>({items,itemKey,renderItem,gridClassName,gapClass
   const groups=[];
   for(let offset=0;offset<items.length;offset+=CHUNK_SIZE){
     const chunk=items.slice(offset,offset+CHUNK_SIZE);
-    groups.push(<GridChunk key={itemKey(chunk[0])+':'+offset} initial={offset===0} estimatedHeight={estimatedRowHeight} rows={chunk.length} columnsAt={twoColumnBreakpoint==='sm'?640:1024} force={focusIndex>=offset&&focusIndex<offset+chunk.length} gridClassName={gridClassName}>{()=>chunk.map((item,i)=>renderItem(item,offset+i))}</GridChunk>);
+    groups.push(<GridChunk key={itemKey(chunk[0])+':'+offset} initial={offset===0} estimatedHeight={estimatedRowHeight} rows={chunk.length} columnsAt={twoColumnBreakpoint==='sm'?640:1024} force={focusIndex>=offset&&focusIndex<offset+chunk.length} gridClassName={gridClassName}>{()=>chunk.map((item,i)=><Fragment key={itemKey(item)}>{renderItem(item,offset+i)}</Fragment>)}</GridChunk>);
   }
   return <div className={`flex flex-col ${gapClassName}`}>{groups}</div>;
 }

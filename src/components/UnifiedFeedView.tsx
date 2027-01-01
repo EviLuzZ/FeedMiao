@@ -224,7 +224,7 @@ export function UnifiedFeedView({
             const isCompact = feedDensity === 'compact';
 
             return (
-              <div className="min-w-0 space-y-2.5"><SwipeArticleCard key={primary.articleKey} read={isRead} saved={isSaved} onToggleRead={() => onSwipeRead(primary)} onToggleSave={() => onToggleSave(primary)} onLongPress={() => onArticleActions(primary)}>
+              <div key={primary.articleKey} className="min-w-0 space-y-2.5"><SwipeArticleCard read={isRead} saved={isSaved} onToggleRead={() => onSwipeRead(primary)} onToggleSave={() => onToggleSave(primary)} onLongPress={() => onArticleActions(primary)}>
               <article data-feed-index={index}
                 className={`${
                   isCompact ? 'rounded-2xl p-2 sm:p-2.5' : isLarge ? 'rounded-3xl p-3 sm:p-3.5' : 'rounded-2xl p-2.5 sm:p-3'

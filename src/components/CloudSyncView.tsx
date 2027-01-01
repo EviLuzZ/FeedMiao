@@ -10,6 +10,7 @@ import {
   ChevronDown,
   Pencil,
   Cloud,
+  CloudOff,
   ExternalLink,
   Eye,
   EyeOff,
@@ -218,7 +219,6 @@ export function CloudSyncView({
   onSignOut,
   onSyncNow,
   onDeleteAccount,
-  counts,
 }: CloudSyncViewProps) {
   const [section, setSection] = useState<AccountSubSection>(initialSection);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -680,28 +680,71 @@ export function CloudSyncView({
                     </div>
                   </div>
                   <details className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden"><summary className="flex items-center justify-between px-4 py-3 min-h-12 cursor-pointer text-sm font-semibold">Elementi sincronizzati <ChevronDown size={18}/></summary><div className="divide-y divide-pal-lilac/40 dark:divide-white/[0.07]">
-                    {[
-                      { label: 'Siti RSS', value: counts.feeds },
-                      { label: 'Articoli salvati', value: counts.saved },
-                      { label: 'Canali Telegram', value: counts.telegram },
-                      { label: 'Prodotti Amazon', value: counts.amazon },
-                      { label: 'Tag seguiti', value: counts.tags },
-                      ...(questStatus?[{label:'MiaoQuest',value:questStatus}]:[]),
-                    ].map((row) => (
-                      <div
-                        key={row.label}
-                        className="px-4 py-3 min-h-[48px] flex items-center justify-between gap-3"
-                      >
-                        <span className="text-sm text-pal-deep dark:text-pal-mist">
-                          {row.label}
-                        </span>
-                        <span className="text-sm font-mono tabular-nums font-medium text-pal-muted dark:text-pal-lilac/85">
-                          {row.value}
-                        </span>
-                      </div>
-                    ))}
+                    {(() => {
+                      type SyncIconState = 'synced' | 'syncing' | 'paused' | 'error';
+                      const baseState: SyncIconState =
+                        status === 'error'
+                          ? 'error'
+                          : isBusy
+                            ? 'syncing'
+                            : lastSyncedAt || status === 'synced'
+                              ? 'synced'
+                              : 'paused';
+                      const baseTitle =
+                        baseState === 'error'
+                          ? 'Errore di sincronizzazione'
+                          : baseState === 'syncing'
+                            ? 'Sincronizzazione in corso'
+                            : baseState === 'synced'
+                              ? 'Sincronizzato'
+                              : autoSyncEnabled
+                                ? 'In attesa di sincronizzazione'
+                                : 'Sincronizzazione in pausa';
+                      const questState: SyncIconState =
+                        questStatus === 'Sincronizzato'
+                          ? 'synced'
+                          : questStatus === 'In corso…'
+                            ? 'syncing'
+                            : questStatus === 'Non disponibile'
+                              ? 'error'
+                              : 'paused';
+                      const rows: Array<{ label: string; state: SyncIconState; title: string }> = [
+                        { label: 'Siti RSS', state: baseState, title: baseTitle },
+                        { label: 'Articoli salvati', state: baseState, title: baseTitle },
+                        { label: 'Canali Telegram', state: baseState, title: baseTitle },
+                        { label: 'Prodotti Amazon', state: baseState, title: baseTitle },
+                        { label: 'Tag seguiti', state: baseState, title: baseTitle },
+                        ...(questStatus ? [{ label: 'MiaoQuest', state: questState, title: questStatus }] : []),
+                      ];
+                      return rows.map((row) => (
+                        <div
+                          key={row.label}
+                          className="px-4 py-3 min-h-[48px] flex items-center justify-between gap-3"
+                        >
+                          <span className="text-sm text-pal-deep dark:text-pal-mist">
+                            {row.label}
+                          </span>
+                          <span
+                            role="img"
+                            aria-label={`${row.label}: ${row.title}`}
+                            title={row.title}
+                            className="inline-flex items-center justify-center shrink-0"
+                          >
+                            {row.state === 'synced' ? (
+                              <CheckCircle2 className="w-[18px] h-[18px] text-emerald-600 dark:text-emerald-400" />
+                            ) : row.state === 'syncing' ? (
+                              <RefreshCw className="w-[18px] h-[18px] animate-spin text-sky-600 dark:text-sky-400" />
+                            ) : row.state === 'error' ? (
+                              <AlertCircle className="w-[18px] h-[18px] text-rose-600 dark:text-rose-400" />
+                            ) : (
+                              <CloudOff className="w-[18px] h-[18px] text-pal-muted dark:text-pal-lilac/70" />
+                            )}
+                          </span>
+                        </div>
+                      ));
+                    })()}
                   </div>
-                  <p className="px-1 pt-0.5 text-[12px] leading-relaxed text-pal-muted dark:text-pal-lilac/75">
+                  <p className="px-4 py-3 border-t border-pal-lilac/40 dark:border-white/[0.07] text-[12px] leading-relaxed text-pal-muted dark:text-pal-lilac/75">
                     Tema, palette, font, voce di lettura e tag si sincronizzano con l’account. L’attivazione principale delle notifiche e l’archivio offline restano locali.
                   </p></details>
                 </div>

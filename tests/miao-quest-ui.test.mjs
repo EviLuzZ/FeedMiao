@@ -35,3 +35,25 @@ test('stable package and private quest cloud rules, not a public score write',()
  const gradle=readFileSync('android/app/build.gradle','utf8');
  assert.match(gradle,/applicationId "app\.sfoglia\.rss"/);assert.doesNotMatch(gradle,/applicationIdSuffix "\.(?:premium|beta)"/);
 });
+
+test('warrior gallery shows 100 armor choices, locked levels and correct counter',async()=>{
+ const server=await createServer({server:{middlewareMode:true,ws:false},appType:'custom'});
+ try{
+  const {WarriorGallery}=await server.ssrLoadModule('/src/components/MiaoQuestView.tsx');
+  const html=renderToStaticMarkup(React.createElement(WarriorGallery,{level:1,avatar:1,onSelect:nop}));
+  assert.match(html,/>1\/100</);
+  assert.equal((html.match(/<button /g)||[]).length,100);
+  assert.equal((html.match(/disabled=""/g)||[]).length,99);
+  assert.match(html,/aria-label="Livello 100 bloccato"/);
+  assert.doesNotMatch(html,/altre ricompense/);
+  const veteran=renderToStaticMarkup(React.createElement(WarriorGallery,{level:100,avatar:100,onSelect:nop}));
+  assert.match(veteran,/>100\/100</);
+  assert.match(veteran,/aria-pressed="true" aria-label="Livello 100"/);
+  assert.doesNotMatch(veteran,/disabled=""/);
+  for(let n=51;n<=100;n++){
+   assert.match(veteran,new RegExp('/warriors/level-'+n+'\\.webp'));
+   const file=readFileSync('public/warriors/level-'+n+'.webp');
+   assert.equal(file.subarray(8,12).toString(),'WEBP');
+  }
+ }finally{await server.close();}
+});

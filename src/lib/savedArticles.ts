@@ -1,3 +1,4 @@
+import {restrictArticle} from './editorialRegistry.ts';
 import { isSafeHttpUrl, type Article } from '../types/feed';
 
 const LS_SAVED_KEY = 'feedmiao_saved_articles_v1';
@@ -85,10 +86,12 @@ export function loadSavedArticles(): SavedArticle[] {
       const clean = sanitizeSavedArticle(item);
       if (clean && !seen.has(clean.articleKey)) {
         seen.add(clean.articleKey);
-        valid.push(clean);
+        valid.push(restrictArticle(clean,true));
       }
     }
-    return sortSavedDesc(valid);
+    const result=sortSavedDesc(valid);
+    const migrated=JSON.stringify(result);if(migrated!==raw){try{window.localStorage.setItem(LS_SAVED_KEY,migrated);}catch{/* keep sanitized memory copy */}}
+    return result;
   } catch {
     return [];
   }
@@ -96,7 +99,7 @@ export function loadSavedArticles(): SavedArticle[] {
 
 export function saveSavedArticles(items: SavedArticle[]): void {
   if (typeof window === 'undefined') return;
-  const trimmed = sortSavedDesc(items).slice(0, MAX_SAVED_ARTICLES);
+  const trimmed = sortSavedDesc(items.map(a=>restrictArticle(a,true))).slice(0, MAX_SAVED_ARTICLES);
   try {
     window.localStorage.setItem(LS_SAVED_KEY, JSON.stringify(trimmed));
   } catch {
@@ -125,7 +128,7 @@ export function toggleSavedArticleList(
     };
   }
   const entry: SavedArticle = {
-    ...article,
+    ...restrictArticle(article,true),
     savedAt: new Date().toISOString(),
   };
   return {
@@ -146,7 +149,7 @@ export function mergeImportedSavedArticles(rawList: unknown): number {
     const clean = sanitizeSavedArticle(raw);
     if (!clean) continue;
     if (!byKey.has(clean.articleKey)) {
-      byKey.set(clean.articleKey, clean);
+      byKey.set(clean.articleKey, restrictArticle(clean,true));
       added += 1;
     }
   }

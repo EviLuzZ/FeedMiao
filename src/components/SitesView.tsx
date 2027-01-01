@@ -1,3 +1,4 @@
+import {canFetchEditorialFeed,EDITORIAL_BLOCKED} from '../lib/editorialRegistry';
 import { feedEndpointKey } from '../lib/feedUrl';
 import { useBackHandler } from '../lib/backNavigation';
 import { FollowedFilter } from './FollowedFilter';
@@ -844,7 +845,8 @@ export function SitesView({
                   <div className="divide-y divide-pal-lilac/45 dark:divide-white/[0.06] border-t border-pal-lilac/55 dark:border-white/[0.06]">
                     {group.items.map((feed) => {
                       const status = feedStatuses[feed.id];
-                      const hasError = Boolean(status && feed.enabled && !status.ok);
+                      const referenceOnly = !canFetchEditorialFeed(feed.url);
+                      const hasError = Boolean(!referenceOnly && status && feed.enabled && !status.ok);
                       const safeSite = isSafeHttpUrl(feed.siteUrl)
                         ? feed.siteUrl
                         : '';
@@ -879,6 +881,8 @@ export function SitesView({
                                   <span className="text-[11px] text-pal-subtle dark:text-pal-lilac/70 shrink-0">
                                     In pausa
                                   </span>
+                                ) : referenceOnly ? (
+                                  <span className="text-[11px] text-pal-muted dark:text-pal-lilac shrink-0">Solo collegamento</span>
                                 ) : hasError ? (
                                   <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400 shrink-0">
                                     <AlertCircle className="w-3 h-3" />
@@ -964,7 +968,8 @@ export function SitesView({
                                 )}
                               </div>
 
-                              {feed.enabled && (status || lastSuccessMap?.[feed.id]) && (
+                              {referenceOnly && <p className="text-xs text-pal-muted dark:text-pal-lilac">{EDITORIAL_BLOCKED}</p>}
+                              {!referenceOnly && feed.enabled && (status || lastSuccessMap?.[feed.id]) && (
                                 <div className="text-[11px] space-y-0.5 text-pal-muted dark:text-pal-lilac">
                                   {status?.ok ? (
                                     <p className="font-mono tabular-nums">

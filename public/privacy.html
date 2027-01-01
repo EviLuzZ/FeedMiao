@@ -187,6 +187,7 @@
 
       <article id="policy-it" lang="it">
         <h1>Informativa sulla Privacy di FeedMiao</h1>
+        <p>Gestione delle fonti editoriali: senza permessi verificati FeedMiao conserva soltanto riferimenti agli articoli già disponibili (titolo, fonte, autore, data e collegamento), non scarica nuovi feed e apre il sito originale nel browser. L’editore gestisce cookie, accessi e abbonamenti secondo la propria informativa. Gli estratti, il testo integrale, le immagini, l’archivio e l’AI richiedono permessi specifici; gli annunci nelle schermate editoriali sono disabilitati. I riferimenti salvati possono essere sincronizzati con Firebase; versioni precedenti o vecchi backup possono ancora contenere dati storici.</p>
         <p class="updated">Ultimo aggiornamento: 31 dicembre 2026</p>
 
         <p>
@@ -237,7 +238,7 @@
         <p>Per erogare le sue funzioni l'app effettua richieste di rete verso:</p>
         <ul>
           <li><strong>Fonti scelte da te:</strong> feed RSS/Atom, feed RSS YouTube, anteprime pubbliche Telegram (<code>t.me/s/</code>) e pagine prodotto Amazon. Queste terze parti ricevono la normale richiesta HTTP (incluso l'indirizzo IP del dispositivo o del server proxy dell'app).</li>
-          <li><strong>Server applicativo FeedMiao (opzionale/web):</strong> utilizzato per recuperare e ripulire i contenuti RSS/articoli/Amazon evitando limiti CORS e per la sintesi vocale AI opzionale (<code>POST /api/tts/speak</code>). Quando avvii manualmente la lettura vocale AI, il testo del brano selezionato viene inviato al server e al servizio TTS configurato; la voce integrata del dispositivo non invia testo al server FeedMiao.</li>
+          <li><strong>Server applicativo FeedMiao (opzionale/web):</strong> utilizzato per recuperare e ripulire i contenuti RSS/articoli/Amazon evitando limiti CORS e per la sintesi vocale AI opzionale (<code>POST /api/tts/speak</code>). La sintesi vocale AI dei contenuti editoriali è attualmente disabilitata; la voce integrata del dispositivo, se autorizzata, non invia testo al server FeedMiao.</li>
           <li><strong>Google Fonts e Google Favicon Service:</strong> caricamento dei font grafici e delle icone (favicon) dei siti seguiti.</li>
           <li><strong>GitHub API (<code>api.github.com</code>):</strong> controllo periodico o manuale della presenza di nuove versioni dell'app.</li>
         </ul>
@@ -275,6 +276,7 @@
 
       <article id="policy-en" lang="en" hidden>
         <h1>FeedMiao Privacy Policy</h1>
+        <p>Editorial source handling: without verified permission, FeedMiao retains only references to existing articles (title, source, author, date and link), does not download new feeds, and opens the publisher website in the browser. The publisher manages cookies, authentication and subscriptions under its own policy. Excerpts, full text, images, archiving and AI require separate permissions; advertising on editorial surfaces is disabled. Saved references may sync with Firebase; older versions and backups may still hold historical data.</p>
         <p class="updated">Last updated: December 31, 2026</p>
 
         <p>
@@ -308,7 +310,7 @@
         </p>
         <ul>
           <li>Firebase user ID (UID), email address, and — if you sign in with Google — display name and profile photo URL.</li>
-          <li>RSS/YouTube feeds, saved article metadata and short excerpts (not the full offline archive), public Telegram channels, tracked Amazon products (with up to the 60 most recent price points), and related settings.</li>
+          <li>RSS/YouTube feeds, saved article reference metadata (excerpts only where separately authorised; not the full offline archive), public Telegram channels, tracked Amazon products (with up to the 60 most recent price points), and related settings.</li>
           <li>Private device registry: random installation identifier, model or platform, app version, last activity, last sync and disassociation status. Disassociation operates in the app when it returns online and does not revoke Firebase tokens.</li>\n          <li>Reading statistics (title, source, category, article identifier, session date and duration) are synced with your account if cloud sync is enabled. Older sessions may remain on your device due to storage limits. They are not included in automatic diagnostics. You can delete them or disable recording in Settings.</li>
           <li>App preferences (theme, layout, palette, font, text size, notification settings and tags, TTS voice preferences) and a compact list of recent deletions (tombstones) so deleted items do not reappear across devices.</li>
         </ul>
@@ -325,7 +327,7 @@
         <p>To provide its features, the app connects to:</p>
         <ul>
           <li><strong>Sources you choose:</strong> RSS/Atom feeds, YouTube RSS feeds, public Telegram previews (<code>t.me/s/</code>), and Amazon product pages. Those services receive standard HTTP requests (including the requesting IP address).</li>
-          <li><strong>FeedMiao app server (optional/web):</strong> fetches and parses RSS/article/Amazon pages and provides optional AI text-to-speech (<code>POST /api/tts/speak</code>). When you explicitly use AI read-aloud, the selected passage is sent to the server and configured TTS service. On-device system speech does not send text to the FeedMiao server.</li>
+          <li><strong>FeedMiao app server (optional/web):</strong> fetches and parses RSS/article/Amazon pages and provides optional AI text-to-speech (<code>POST /api/tts/speak</code>). AI read-aloud of editorial content is currently disabled. Where authorised, on-device speech does not send text to the FeedMiao server.</li>
           <li><strong>Google Fonts and Google Favicon Service:</strong> loads display fonts and site favicons.</li>
           <li><strong>GitHub API (<code>api.github.com</code>):</strong> checks for newer app releases when requested or enabled.</li>
         </ul>

@@ -1,3 +1,4 @@
+import {canFetchEditorialFeed} from './lib/editorialRegistry';
 import {QUEST_ENABLED} from './lib/questFlags';
 import {useMiaoQuest} from './hooks/useMiaoQuest';
 import {MiaoQuestView} from './components/MiaoQuestView';
@@ -1492,7 +1493,7 @@ export default function App() {
         feedTags: notificationSettings.feedTags??[],
         telegramGlobalTags: notificationSettings.telegramGlobalTags ?? [],
         telegramSilentTags: notificationSettings.telegramSilentTags ?? [],
-        feeds: enabledFeeds.slice(0, 20).map((f) => ({
+        feeds: enabledFeeds.filter(f=>canFetchEditorialFeed(f.url)).slice(0, 20).map((f) => ({
           name: f.name,
           url: f.url,
           category: f.category || '',

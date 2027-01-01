@@ -1,3 +1,4 @@
+import {canUseArticle,restrictArticle} from './editorialRegistry.ts';
 import { isSafeHttpUrl, type Article } from '../types/feed.ts';
 
 export const DIGEST_OPEN_EVENT = 'feedmiao-digest-open';
@@ -38,7 +39,7 @@ function sanitizeItem(raw: unknown): DigestItem | null {
     sourceName: clean(item.sourceName, 120) || 'FeedMiao',
     category: clean(item.category, 60) || 'Generale',
     publishedAt: Number.isFinite(Date.parse(publishedAt)) ? publishedAt : '',
-    excerpt: clean(item.excerpt, 500),
+    excerpt: canUseArticle(link,'excerpts')&&canUseArticle(link,'archive')?clean(item.excerpt,500):'',
   };
 }
 
@@ -55,7 +56,7 @@ export function sanitizeDigestSnapshot(raw: unknown): DigestSnapshot | null {
     seen.add(item.link);
     items.push(item);
   }
-  const summary = clean(value.summary, 400);
+  const summary = items.length&&items.every(item=>canUseArticle(item.link,'excerpts')&&canUseArticle(item.link,'archive'))?clean(value.summary,400):'';
   if (!items.length && !summary) return null;
   return { createdAt: value.createdAt, scheduled: value.scheduled, items, ...(summary ? { summary } : {}) };
 }
@@ -95,7 +96,7 @@ export function consumePendingNativeDigest(): DigestSnapshot | null {
 export function resolveDigestArticle(item: DigestItem, current: readonly Article[]): Article {
   const found = current.find(a => a.articleKey === item.articleKey && a.link === item.link) ??
     current.find(a => a.link === item.link);
-  if (found) return found;
+  if (found) return restrictArticle(found);
   // The job may have fetched this article while the app was closed. Open it even
   // if it is not present in the in-memory feed yet; preserve the original key.
   return {

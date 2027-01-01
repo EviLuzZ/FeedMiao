@@ -1,3 +1,4 @@
+import {canUseArticle, isEditorialReferenceUrl, restrictArticle} from '../lib/editorialRegistry';
 import {AdMobSlot} from './AdMobSlot';
 import {createQuestReadingClock} from '../lib/miaoQuest';
 import {validatedArticleLinks} from '../lib/readerLinks';
@@ -143,7 +144,44 @@ function InlineArticleImage({
   );
 }
 
-export function ReaderDrawer({
+export function ReaderDrawer(props: ReaderDrawerProps) {
+  if (!props.article) return null;
+  const article = restrictArticle(props.article);
+  if (!canUseArticle(article.link, 'fullText')) return <EditorialReferenceReader {...props} article={article}/>;
+  return <LicensedReaderDrawer {...props} article={article}/>;
+}
+
+function EditorialReferenceReader({article, onClose, onExternalRead, onToggleSave, isSaved, onToggleRead, isRead, annotation, collections, onUpdateAnnotation}: ReaderDrawerProps & {article: Article}) {
+  useBackHandler(true, 90, () => {onClose(); return true;});
+  const safe = isEditorialReferenceUrl(article.link);
+  const openOriginal = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    const native = (window as unknown as {SfogliaNative?:{openEditorialBrowser?:(url:string)=>boolean}}).SfogliaNative;
+    try { if (native?.openEditorialBrowser?.(article.link)) event.preventDefault(); } catch { /* browser fallback */ }
+    onExternalRead?.(article);
+  };
+  return <div role="dialog" aria-modal="true" aria-labelledby="reader-reference-title" className="fixed inset-0 z-50 flex justify-end bg-pal-dark-bg/60 backdrop-blur-xs" onClick={onClose}>
+    <div className="w-full max-w-2xl h-full min-h-0 bg-pal-mist dark:bg-pal-dark-card flex flex-col shadow-2xl" onClick={e=>e.stopPropagation()}>
+      <div className="safe-pt"><div className="h-1.5 pastel-ribbon"/></div>
+      <header className="flex items-center justify-between px-5 py-3"><span className="text-sm text-pal-muted dark:text-pal-lilac">{article.sourceName}</span><button aria-label="Chiudi" onClick={onClose} className="p-3"><X size={20}/></button></header>
+      <article className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+        <p className="text-xs text-pal-muted dark:text-pal-lilac">{[article.author,article.publishedAt ? formatRelativeTimeIt(article.publishedAt) : ''].filter(Boolean).join(' · ')}</p>
+        <h1 id="reader-reference-title" className="text-2xl font-bold leading-tight">{article.title}</h1>
+        {article.excerpt && <p className="leading-relaxed">{article.excerpt}</p>}
+        <p className="text-sm text-pal-muted dark:text-pal-lilac">Leggi l’articolo sul sito dell’editore. Eventuali abbonamenti e limiti di accesso restano quelli della fonte.</p>
+        {safe && <a href={article.link} target="_blank" rel="noopener noreferrer" onClick={openOriginal} className="flex items-center justify-center gap-2 min-h-12 rounded-2xl bg-pal-royal text-white font-semibold"><ExternalLink size={18}/> Apri articolo originale</a>}
+        {onUpdateAnnotation && <label className="block text-sm">Nota personale<textarea className="block w-full mt-2 p-3 rounded-xl bg-pal-lilac/20" value={annotation?.note??''} onChange={e=>onUpdateAnnotation(article.articleKey,{note:e.target.value})}/></label>}
+        {onUpdateAnnotation && !!collections?.length && <label className="block text-sm">Raccolta<select className="block w-full mt-2 p-3 rounded-xl bg-pal-lilac/20" value={annotation?.collection??''} onChange={e=>onUpdateAnnotation(article.articleKey,{collection:e.target.value})}><option value="">Nessuna</option>{collections.map(c=><option key={c}>{c}</option>)}</select></label>}
+      </article>
+      <footer className="flex justify-around gap-2 p-3 safe-pb border-t border-pal-lilac/50">
+        {onToggleSave && <button className="flex flex-col items-center text-xs p-2" onClick={()=>onToggleSave(article)}><Bookmark size={20} fill={isSaved?'currentColor':'none'}/>{isSaved?'Salvato':'Salva'}</button>}
+        {onToggleRead && <button className="flex flex-col items-center text-xs p-2" onClick={()=>onToggleRead(article)}><Check size={20}/>{isRead?'Letto':'Segna letto'}</button>}
+        {safe && <button className="flex flex-col items-center text-xs p-2" onClick={()=>void shareArticle('',article.link)}><Share2 size={20}/>Condividi link</button>}
+      </footer>
+    </div>
+  </div>;
+}
+
+function LicensedReaderDrawer({
   article,
   onClose,
   onReadingComplete,onQuestReadingComplete,

@@ -668,7 +668,7 @@ public class BackgroundCheckJobService extends JobService {
         boolean rssTagWork = !rssTags.isEmpty();
         boolean tgTagWork = tgPushEnabled && (!tgGlobalTags.isEmpty() || !globalTags.isEmpty()
             || anyTelegramChannelHasTags(tgChannels));
-        boolean checkRss = feeds != null && feeds.length() > 0 && (rssTagWork || collectDigest);
+        boolean checkRss = EditorialPolicy.hasApprovedFeeds() && feeds != null && feeds.length() > 0 && (rssTagWork || collectDigest);
         boolean checkTg = tgChannels != null && tgChannels.length() > 0 && (tgTagWork || collectDigest);
         List<CandidateItem> digestCandidates = new ArrayList<>();
         long lastAmazonMs = prefs.getLong(KEY_LAST_AMAZON_CHECK_MS, 0L);

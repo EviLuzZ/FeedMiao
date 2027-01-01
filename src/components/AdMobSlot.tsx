@@ -87,6 +87,10 @@ export function AdMobTestSettings(){
 }
 
 export function AdMobSlot({placement}:{placement:Placement}){
+  // Content surfaces require a separate editorial and advertising clearance.
+  return placement === 'quest' ? <AllowedAdMobSlot placement={placement}/> : null;
+}
+function AllowedAdMobSlot({placement}:{placement:Placement}){
   const ref=useRef<HTMLDivElement>(null),[on,setOn]=useState(enabled),[loaded,setLoaded]=useState(false),[rev,setRev]=useState(0);
   const scheduleRef=useRef<(()=>void)|null>(null);
   const id=useRef('ad-'+(++seq)).current;

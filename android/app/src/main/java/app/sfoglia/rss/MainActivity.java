@@ -2420,6 +2420,22 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public boolean openEditorialBrowser(String url) {
+            try {
+                java.net.URI parsed = new java.net.URI(url);
+                if (!("http".equalsIgnoreCase(parsed.getScheme()) || "https".equalsIgnoreCase(parsed.getScheme()))
+                        || parsed.getHost() == null || parsed.getUserInfo() != null) return false;
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                runOnUiThread(() -> {
+                    try { startActivity(intent); }
+                    catch (Exception ex) { android.widget.Toast.makeText(MainActivity.this, "Browser non disponibile", android.widget.Toast.LENGTH_SHORT).show(); }
+                });
+                return true;
+            } catch (Exception e) { return false; }
+        }
+
+        @JavascriptInterface
         public void fetchUrl(String reqId, String url, String acceptHeader) {
             if (reqId == null || !REQ_ID_PATTERN.matcher(reqId).matches()) {
                 return;

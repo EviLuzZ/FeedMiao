@@ -527,7 +527,7 @@ public final class FeedWidgetStore {
                 mut.put("link", clean);
                 mut.put("title", title != null ? title.trim() : "");
                 mut.put("sourceName", sourceName != null ? sourceName.trim() : "");
-                mut.put("imageUrl", imageUrl != null ? imageUrl.trim() : "");
+                mut.put("imageUrl", "");
                 mut.put("publishedAt", publishedMs > 0 ? formatIsoUtc(publishedMs) : "");
                 mut.put("saved", nowSaved);
                 pendingMap.put(clean, mut);
@@ -719,7 +719,7 @@ public final class FeedWidgetStore {
         int maxFeeds = Math.min(feeds.size(), 25);
         for (int i = 0; i < maxFeeds; i++) {
             FeedItem feed = feeds.get(i);
-            if (!isSafeHttpUrl(feed.url)) continue;
+            if (!isSafeHttpUrl(feed.url) || !EditorialPolicy.canFetchRss(feed.url)) continue;
             try {
                 String xml = fetchUrlText(feed.url);
                 if (xml != null && !xml.isEmpty()) {
@@ -1202,7 +1202,7 @@ public final class FeedWidgetStore {
                                 link,
                                 feed.name,
                                 feed.category,
-                                isSafeHttpUrl(imageUrl) ? imageUrl : "",
+                                "",
                                 publishedMs
                             ));
                             if (results.size() >= 25) break;
@@ -1306,7 +1306,7 @@ public final class FeedWidgetStore {
                         link,
                         sourceName.isEmpty() ? "FeedMiao" : sourceName,
                         category,
-                        isSafeHttpUrl(imageUrl) ? imageUrl : "",
+                        "",
                         publishedMs
                     ));
                 }

@@ -1,3 +1,4 @@
+import {canUseArticle} from '../lib/editorialRegistry';
 import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
 import {ImageDown,Loader2,ImageOff} from 'lucide-react';
 import {fetchArticleOgImage} from '../lib/clientRss';
@@ -21,6 +22,8 @@ type ArticleCoverProps = {
  src?:string;link?:string;title:string;autoLoad:boolean;allowDiscovery?:boolean;onOpen?:()=>void;href?:string;onResolved?:(url:string)=>void;className:string;fallback:ReactNode;overlay?:ReactNode;
 };
 export function ArticleCover(props: ArticleCoverProps) {
+  const link=props.link||props.href||'';
+  if(link&&!canUseArticle(link,'images')) return <ArticleCoverContent key={link} {...props} src="" allowDiscovery={false} onResolved={undefined}/>;
   return <ArticleCoverContent key={props.link||props.href||props.src||''} {...props} />;
 }
 function ArticleCoverContent({src,link,title,autoLoad,allowDiscovery=false,onOpen,href,onResolved,className,fallback,overlay}: ArticleCoverProps) {

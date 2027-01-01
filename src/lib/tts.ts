@@ -1,3 +1,4 @@
+import {canUseArticle} from './editorialRegistry';
 import type { Article, FullArticleContent } from '../types/feed';
 
 export type TtsVoiceId = 'Kore' | 'Zephyr' | 'Charon' | 'Puck' | 'Fenrir';
@@ -42,6 +43,7 @@ export function buildArticleSpeechText(
   article: Article,
   fullContent: FullArticleContent | null
 ): string {
+  if (!canUseArticle(article.link, 'tts')) return '';
   const parts: string[] = [];
   const cleanTitle = article.title.replace(/\s+/g, ' ').trim();
   if (cleanTitle) {

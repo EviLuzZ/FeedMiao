@@ -1,3 +1,5 @@
+const AI_EDITORIAL_PROVENANCE_ENABLED = false; // Endpoint cannot yet verify provenance of submitted text.
+import {canFetchEditorialFeed,canUseArticle,EDITORIAL_BLOCKED,referenceDiscovery,restrictArticle} from './src/lib/editorialRegistry.ts';
 import {normalizeLinkedText,type TextSegment} from './src/lib/readerLinks.ts';
 import type {AnyNode} from 'domhandler';
 import type {ArticleLink} from './src/types/feed.ts';
@@ -2666,6 +2668,7 @@ async function startServer() {
 
   // Synthesize natural Italian speech using Gemini TTS (server-side only)
   app.post('/api/tts/speak', async (req, res) => {
+    if(!AI_EDITORIAL_PROVENANCE_ENABLED){res.status(403).json({error:EDITORIAL_BLOCKED,code:'EDITORIAL_PERMISSION_REQUIRED'});return;}
     if (!process.env.GEMINI_API_KEY) {
       res.status(503).json({
         error: 'Voce AI non configurata sul server.',
@@ -2808,7 +2811,7 @@ async function startServer() {
     }
 
     try {
-      const discovered = await discoverFeedFromUrl(rawUrl);
+      const discovered = canFetchEditorialFeed(rawUrl)?await discoverFeedFromUrl(rawUrl):referenceDiscovery(rawUrl);
       res.json(discovered);
     } catch (err) {
       const message =
@@ -2852,6 +2855,7 @@ async function startServer() {
           typeof item?.faviconUrl === 'string' ? item.faviconUrl.slice(0, 1000) : '';
 
         try {
+          if(!canFetchEditorialFeed(url))throw Error(EDITORIAL_BLOCKED);
           const parsed = await fetchAndParseFeed(
             feedId,
             url,
@@ -2862,7 +2866,7 @@ async function startServer() {
             bypassCache
           );
           feedStatuses.push({ feedId, ok: true, count: parsed.articles.length, validatedAt:new Date(parsed.fetchedAt).toISOString(), fromCache:parsed.fromCache===true });
-          return parsed.articles;
+          return parsed.articles.map(a=>restrictArticle(a));
         } catch (err) {
           feedStatuses.push({
             feedId,
@@ -2907,6 +2911,7 @@ async function startServer() {
     if (!rawUrl || rawUrl.length > 1000) {
       res.status(400).json({imageUrl:'',imageCandidates:[]});return;
     }
+    if(!canUseArticle(rawUrl,'images')){res.status(403).json({imageUrl:'',imageCandidates:[],error:EDITORIAL_BLOCKED});return;}
     // A deliberate retry may revalidate stale metadata, but never repeatedly bypass a fresh response.
     const refresh=req.query.refresh==='1';
     const cached=ogImageCache.get(rawUrl,entry=>!refresh||Date.now()-entry.fetchedAt<60_000);
@@ -2945,6 +2950,7 @@ async function startServer() {
       return;
     }
 
+    if(!canUseArticle(rawUrl,'fullText')){res.status(403).json({error:EDITORIAL_BLOCKED});return;}
     const cached = articleCache.get(rawUrl);
     if (cached && Date.now() - cached.fetchedAt < ARTICLE_CACHE_TTL_MS) {
       res.json(cached.data);

@@ -1,3 +1,4 @@
+import {canFetchEditorialFeed,canUseArticle,EDITORIAL_BLOCKED,referenceDiscovery,restrictArticle} from './editorialRegistry';
 import {normalizeLinkedText,validatedArticleLinks,type TextSegment} from './readerLinks';
 import {imageKey} from './readerImages';
 import {stripFeedUrlFragment,canonicalFeedEndpoint,withoutFeedFragment,tryFeedSlash,InvalidRssEndpoint} from './feedUrl';
@@ -862,7 +863,8 @@ async function fetchBatchFeedsUnshared(
   // Both server and native transport bound each batch to 30. Process every source
   // in sequential bounded chunks instead of silently omitting sources after 30.
   const articles:Article[]=[];
-  const feedStatuses:FeedFetchStatus[]=[];
+  const feedStatuses:FeedFetchStatus[]=feeds.filter(f=>!canFetchEditorialFeed(f.url)).map(f=>({feedId:f.id,ok:false,count:0,error:EDITORIAL_BLOCKED}));
+  feeds=feeds.filter(f=>canFetchEditorialFeed(f.url));
   const keys=new Set<string>();
   for(let offset=0;offset<feeds.length;offset+=30){
     if(signal.aborted)throw new DOMException('Annullato','AbortError');
@@ -872,7 +874,7 @@ async function fetchBatchFeedsUnshared(
       if(signal.aborted)throw new DOMException('Annullato','AbortError');
       feedStatuses.push(...result.feedStatuses);
       for(const article of result.articles){
-        if(!keys.has(article.articleKey)){keys.add(article.articleKey);articles.push(article);}
+        if(!keys.has(article.articleKey)){keys.add(article.articleKey);articles.push(restrictArticle(article));}
       }
       // Preserve the existing overall resource budget on Android and desktop.
       if(articles.length>400){const kept=sortArticlesByDateDesc(articles).slice(0,400);articles.splice(0,articles.length,...kept);keys.clear();for(const article of kept)keys.add(article.articleKey);}
@@ -930,6 +932,7 @@ async function fetchFeedChunk(
 export async function discoverFeed(rawUrl: string): Promise<DiscoveredFeed> {
   const cleanUrl=canonicalFeedEndpoint(rawUrl);
   if(!cleanUrl)throw new Error('Inserisci un indirizzo web valido.');
+  if(!canFetchEditorialFeed(cleanUrl))return referenceDiscovery(cleanUrl);
   if (hasNativeAndroidFetcher() && !API_BASE_URL) {
     return discoverFeedNatively(cleanUrl);
   }
@@ -1395,6 +1398,7 @@ function cacheArticleContent(cacheKey:string,data:FullArticleContent,generation:
 export function fetchFullArticle(articleUrl:string,signal?:AbortSignal):Promise<FullArticleContent> {
   const cleanUrl=articleUrl.trim();
   if (!isSafeHttpUrl(cleanUrl)) return Promise.reject(new Error('Indirizzo articolo non valido.'));
+  if(!canUseArticle(cleanUrl,'fullText'))return Promise.reject(new Error(EDITORIAL_BLOCKED));
   if (signal?.aborted) return Promise.reject(new DOMException('Annullato','AbortError'));
   const cached=localArticleCache.get(cleanUrl);
   if (cached) return Promise.resolve(cached);
@@ -1464,12 +1468,12 @@ export function syncNativeWidget(articles: Article[], feeds: FeedSource[], force
         link: a.link,
         sourceName: a.sourceName,
         category: a.category || '',
-        imageUrl: a.imageUrl || '',
+        imageUrl: canUseArticle(a.link,'images')?a.imageUrl || '':'',
         publishedAt: a.publishedAt,
       }));
 
     const enabledFeedSources = feeds
-      .filter((f) => f.enabled)
+      .filter((f) => f.enabled && canFetchEditorialFeed(f.url))
       .slice(0, 50)
       .map((f) => ({
         name: f.name,
@@ -1757,6 +1761,7 @@ function extractOgImagesFromHtml(html:string,finalUrl:string):string[] {
 export async function fetchArticleOgImage(articleUrl:string,signal?:AbortSignal,excluded:readonly string[]=[],automatic=false):Promise<CoverLookupResult> {
   if(typeof window==='undefined'||!isSafeHttpUrl(articleUrl)||articleUrl.length>1000||signal?.aborted)return {url:'',status:'deferred'};
   const key=articleUrl.trim();
+  if(!canUseArticle(key,'images'))return {url:'',status:'deferred'};
   return coverMetadata.lookup({key,automatic,signal,online:isNetworkOnline,
     allowed:url=>!excluded.includes(url)&&!imageFailureCache.isBlocked(url),
     record:event=>recordCoverOutcome(key,event),

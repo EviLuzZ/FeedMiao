@@ -1,3 +1,4 @@
+import {restrictArticle} from './editorialRegistry.ts';
 import {
   isSafeHttpUrl,
   sortArticlesByDateDesc,
@@ -10,11 +11,12 @@ const FULL_TEXT_KEEP_COUNT = 120;
 const MAX_FALLBACK_ARCHIVE = 180;
 
 function compactArticleForArchive(art: Article, keepFullParagraphs: boolean): Article {
+  const permitted=restrictArticle(art,true);
   return {
-    ...art,
-    excerpt: (art.excerpt || '').slice(0, 260),
+    ...permitted,
+    excerpt: permitted.excerpt.slice(0, 260),
     paragraphs: keepFullParagraphs
-      ? (Array.isArray(art.paragraphs) ? art.paragraphs.slice(0, 16) : [])
+      ? (Array.isArray(art.paragraphs) ? permitted.paragraphs.slice(0, 16) : [])
       : [],
   };
 }
@@ -76,9 +78,11 @@ export function loadArchivedArticles(): Article[] {
     const valid: Article[] = [];
     for (const item of parsed.slice(0, MAX_ARCHIVE_ARTICLES)) {
       const clean = sanitizeStoredArticle(item);
-      if (clean) valid.push(clean);
+      if (clean) valid.push(restrictArticle(clean,true));
     }
-    return sortArticlesByDateDesc(valid);
+    const result=sortArticlesByDateDesc(valid);
+    const migrated=JSON.stringify(result);if(migrated!==raw){try{window.localStorage.setItem(LS_ARCHIVE_KEY,migrated);}catch{/* keep sanitized memory copy */}}
+    return result;
   } catch {
     return [];
   }
@@ -131,16 +135,17 @@ export function mergeArticlesWithArchive(
     if (art.feedId && !followedFeedIds.has(art.feedId)) {
       continue;
     }
-    byKey.set(art.articleKey, art);
+    byKey.set(art.articleKey, restrictArticle(art,true));
   }
 
   const newlyAdded: Article[] = [];
-  for (const art of incoming) {
+  for (const original of incoming) {
+    const art=restrictArticle(original,true);
     if (art.feedId && !followedFeedIds.has(art.feedId)) continue;
     const prev = byKey.get(art.articleKey);
     if (!prev) {
       newlyAdded.push(art);
-      byKey.set(art.articleKey, art);
+      byKey.set(art.articleKey, restrictArticle(art,true));
     } else {
       // Prefer fresh incoming copy while keeping any previously resolved image
       const resolvedImage =

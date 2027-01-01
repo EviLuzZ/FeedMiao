@@ -1,3 +1,4 @@
+import {restrictArticle} from './editorialRegistry.ts';
 import {mergeReadingSync} from './readingStatsSync';
 import {sanitizeDashboardPrefs} from './dashboardPrefs';
 import {canonicalFeedEndpoint} from './feedUrl';
@@ -268,7 +269,7 @@ export function saveLocalAccountSnapshot(
       preferences: snapshot.preferences ?? null,
       feeds: Array.isArray(snapshot.feeds) ? snapshot.feeds.slice(0, LIMITS.maxFeeds) : [],
       savedArticles: Array.isArray(snapshot.savedArticles)
-        ? snapshot.savedArticles.slice(0, LIMITS.maxSaved)
+        ? snapshot.savedArticles.slice(0, LIMITS.maxSaved).map(a=>restrictArticle(a,true))
         : [],
       telegramChannels: Array.isArray(snapshot.telegramChannels)
         ? snapshot.telegramChannels.slice(0, LIMITS.maxTelegram)
@@ -301,7 +302,7 @@ export function loadLocalAccountSnapshot(uid: string): LocalAccountSnapshot | nu
           : null,
       feeds: Array.isArray(parsed.feeds) ? parsed.feeds.slice(0, LIMITS.maxFeeds) : [],
       savedArticles: Array.isArray(parsed.savedArticles)
-        ? parsed.savedArticles.slice(0, LIMITS.maxSaved)
+        ? parsed.savedArticles.slice(0, LIMITS.maxSaved).map(a=>restrictArticle(a,true))
         : [],
       telegramChannels: Array.isArray(parsed.telegramChannels)
         ? parsed.telegramChannels.slice(0, LIMITS.maxTelegram)
@@ -660,6 +661,7 @@ export function deserializeFeed(raw: Record<string, unknown>, fallbackId: string
 }
 
 export function serializeSavedArticle(uid: string, art: SavedArticle) {
+  art=restrictArticle(art,true);
   const docId = savedDocId(art.articleKey);
   const safeLink = clampSafeUrl(art.link, 1200, '');
   if (!safeLink) return null;
@@ -698,7 +700,7 @@ export function deserializeSavedArticle(raw: Record<string, unknown>): SavedArti
     typeof raw.readMinutes === 'number' && Number.isFinite(raw.readMinutes)
       ? Math.max(1, Math.min(60, Math.round(raw.readMinutes)))
       : 1;
-  return {
+  return restrictArticle({
     id: articleKey,
     articleKey,
     feedId: clampStr(raw.feedId, 128, ''),
@@ -715,7 +717,7 @@ export function deserializeSavedArticle(raw: Record<string, unknown>): SavedArti
     imageUrl: clampSafeUrl(raw.imageUrl, 1000, ''),
     readMinutes,
     savedAt: clampStr(raw.savedAt, 64, new Date().toISOString()) || new Date().toISOString(),
-  };
+  },true);
 }
 
 export function serializeTelegramChannel(uid: string, ch: TelegramChannel) {

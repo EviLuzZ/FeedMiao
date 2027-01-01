@@ -15,6 +15,7 @@ import {
   readWeatherCache,
   resolveWeatherApiBaseUrl,
   saveWeatherPlace,
+  searchWeatherPlaces,
   validateWeatherSnapshot,
   weatherErrorLabel,
   weatherRefreshDelay,
@@ -229,7 +230,50 @@ test('WeatherLiteDays renders temperature, condition, wind, 5-day MiaoIcons, Lig
     );
     assert.match(infoHtml, /17°/);
     assert.match(infoHtml, /Non aggiornato/);
+
+    const {WeatherSettings} = await server.ssrLoadModule('/src/components/MiaoWeather.tsx');
+    const settingsHtml = renderToStaticMarkup(
+      React.createElement(WeatherSettings, {embedded: true, place: null, onChoose() {}, onClose() {}}),
+    );
+    assert.match(settingsHtml, /aria-label="Città"/);
+    assert.match(settingsHtml, /Cerca città/);
+    assert.match(settingsHtml, /Usa posizione approssimativa/);
+    assert.doesNotMatch(settingsHtml, /Inserisci coordinate manualmente|aria-label="Latitudine"|aria-label="Longitudine"/);
   } finally {
     await server.close();
   }
 });
+
+test('searchWeatherPlaces works on web via Photon fallback, prioritizes Italy, cleans slash names and rounds coordinates', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url, options) => {
+      assert.match(url, /^https:\/\/photon\.komoot\.io\/api\/\?/);
+      assert.equal(options.credentials, 'omit');
+      assert.equal(options.referrerPolicy, 'no-referrer');
+      return Response.json({
+        features: [
+          {
+            geometry: {coordinates: [-3.5697, 14.3097]},
+            properties: {name: 'Sassari', state: 'Mopti', country: 'Mali', countrycode: 'ML'},
+          },
+          {
+            geometry: {coordinates: [8.5612, 40.7234]},
+            properties: {name: 'Tàttari/Sassari', state: 'Sardigna/Sardegna', country: 'Italia', countrycode: 'IT'},
+          },
+          {
+            geometry: {coordinates: [8.5619, 40.7432]},
+            properties: {name: 'Sassari 2', state: 'Sardegna', country: 'Italia', countrycode: 'IT'},
+          },
+        ],
+      });
+    };
+    const results = await searchWeatherPlaces('Sassari', new AbortController().signal);
+    assert.equal(results.length, 2);
+    assert.deepEqual(results[0], {name: 'Sassari, Sardegna, Italia', latitude: 40.7, longitude: 8.6});
+    assert.deepEqual(results[1], {name: 'Sassari, Mopti, Mali', latitude: 14.3, longitude: -3.6});
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+

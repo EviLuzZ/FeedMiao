@@ -1,10 +1,8 @@
 import {feedEndpointKey,stripFeedUrlFragment} from '../lib/feedUrl';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Globe, Loader2, Podcast, Plus, Search, Video, X } from 'lucide-react';
+import { Globe, Loader2, Plus, Search, X } from 'lucide-react';
 import {
   CATEGORIES,
-  getSwatchByIndex,
-  SUGGESTED_FEEDS,
   type DiscoveredFeed,
   type FeedSource,
 } from '../types/feed';
@@ -141,7 +139,7 @@ export function AddSiteModal({
       setCustomName(cleanHost);
       setDiscoverError(null);
     } catch {
-      setDiscoverError('Inserisci un indirizzo web valido (es. ilpost.it o https://sito.it/feed).');
+      setDiscoverError('Inserisci un indirizzo web valido (es. nomesito.it o https://sito.it/feed).');
     }
   };
 
@@ -162,11 +160,6 @@ export function AddSiteModal({
         onClose();
       }
     );
-  };
-
-  const handleQuickAdd = (suggested: (typeof SUGGESTED_FEEDS)[number]) => {
-    if (existingUrls.has(feedEndpointKey(suggested.url))) return;
-    onRequestAddFeed(suggested);
   };
 
   return (
@@ -263,36 +256,6 @@ export function AddSiteModal({
                 {smartResolution.hint}
               </p>
             )}
-
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              <span className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac mr-0.5">
-                Esempi rapidi:
-              </span>
-              <button
-                type="button"
-                onClick={() => setUrlInput('https://www.youtube.com/feeds/videos.xml?channel_id=UC_x5XG1OV2P6uZZ5FSM9Ttw')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-pal-dark-bg border border-pal-lilac/75 dark:border-pal-amethyst/25 text-[11px] font-medium text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40 transition-colors"
-              >
-                <Video className="w-3 h-3 text-pal-royal dark:text-pal-lilac" />
-                <span>YouTube</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setUrlInput('r/italy')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-pal-dark-bg border border-pal-lilac/75 dark:border-pal-amethyst/25 text-[11px] font-medium text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40 transition-colors"
-              >
-                <Globe className="w-3 h-3 text-pal-royal dark:text-pal-lilac" />
-                <span>r/italy</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setUrlInput('https://feeds.simplecast.com/qm_9xx0g')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-pal-dark-bg border border-pal-lilac/75 dark:border-pal-amethyst/25 text-[11px] font-medium text-pal-deep dark:text-pal-mist hover:bg-pal-lilac/30 dark:hover:bg-pal-royal/40 transition-colors"
-              >
-                <Podcast className="w-3 h-3 text-pal-royal dark:text-pal-lilac" />
-                <span>Podcast</span>
-              </button>
-            </div>
 
             {discoverError && (
               <div
@@ -394,64 +357,19 @@ export function AddSiteModal({
                 <button
                   type="button"
                   onClick={handleConfirmAdd}
-                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-pal-deep hover:bg-pal-royal dark:bg-pal-lilac dark:hover:bg-pal-mist text-pal-mist dark:text-pal-dark-bg text-sm font-semibold transition-colors"
+                  disabled={existingUrls.has(feedEndpointKey(discovered.feedUrl))}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-pal-deep hover:bg-pal-royal dark:bg-pal-lilac dark:hover:bg-pal-mist disabled:opacity-50 text-pal-mist dark:text-pal-dark-bg text-sm font-semibold transition-colors"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Aggiungi sito</span>
+                  <span>
+                    {existingUrls.has(feedEndpointKey(discovered.feedUrl))
+                      ? 'Già presente'
+                      : 'Aggiungi sito'}
+                  </span>
                 </button>
               </div>
             </div>
           )}
-
-          <div className="pt-2 border-t border-pal-lilac/60 dark:border-pal-amethyst/20">
-            <h3 className="text-sm font-semibold text-pal-deep dark:text-pal-mist">
-              Siti consigliati
-            </h3>
-            <p className="mt-0.5 text-xs text-pal-muted dark:text-pal-lilac">
-              Seleziona uno o più siti per aggiungerli rapidamente al tuo elenco.
-            </p>
-            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {SUGGESTED_FEEDS.map((site, idx) => {
-                const added = existingUrls.has(feedEndpointKey(site.url));
-                return (
-                  <button
-                    key={site.id}
-                    type="button"
-                    disabled={added}
-                    onClick={() => handleQuickAdd(site)}
-                    className={`flex items-center justify-between gap-3 p-3 rounded-xl border text-left transition-colors ${
-                      added
-                        ? 'bg-pal-lilac/15 dark:bg-white/[0.04] border-pal-lilac/50 dark:border-pal-amethyst/20 text-pal-subtle cursor-default'
-                        : getSwatchByIndex(idx).cardClass
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <SourceFavicon
-                        src={site.faviconUrl}
-                        name={site.name}
-                        size="md"
-                      />
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
-                          {site.name}
-                        </div>
-                        <div className="text-xs text-pal-muted dark:text-pal-lilac">
-                          {site.category}
-                        </div>
-                      </div>
-                    </div>
-                    <span className="shrink-0">
-                      {added ? (
-                        <Check className="w-4 h-4 text-pal-royal dark:text-pal-lilac" />
-                      ) : (
-                        <Plus className="w-4 h-4 text-pal-royal dark:text-pal-lilac" />
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </div>
       </div>
     </div>

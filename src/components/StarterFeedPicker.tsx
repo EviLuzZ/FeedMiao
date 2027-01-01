@@ -1,47 +1,173 @@
-import {useEffect,useRef,useState} from 'react';
-import {Check,ChevronDown,Minus,Newspaper,Cpu,FlaskConical,LayoutGrid,Loader2,ArrowRight} from 'lucide-react';
-import {STARTER_GROUPS,starterFeedsFor,toggleStarterGroup,verifyStarterFeeds,type StarterFeedInput} from '../lib/starterFeeds';
-import {fetchBatchFeeds} from '../lib/clientRss';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {ArrowRight,Globe,Loader2,Plus,Trash2} from 'lucide-react';
+import {discoverFeed} from '../lib/clientRss';
+import {feedEndpointKey,stripFeedUrlFragment} from '../lib/feedUrl';
+import {resolveSmartFeedUrl} from '../lib/readerTools';
+import {isSafeHttpUrl,type FeedSource} from '../types/feed';
 import {SourceFavicon} from './ArticleImage';
-const icons={news:Newspaper,tech:Cpu,science:FlaskConical,other:LayoutGrid};
+
+export type StarterFeedInput=Omit<FeedSource,'id'|'enabled'>&{id?:string};
+
 const primary='w-full min-h-12 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold text-sm flex items-center justify-center gap-2';
-export function StarterFeedPicker({onAdd,onContinue}:{onAdd:(feeds:StarterFeedInput[])=>void;onContinue?:()=>void}){
-  const [selected,setSelected]=useState<string[]>([]),[opened,setOpened]=useState<string[]>([]);
-  const [busy,setBusy]=useState(false),[notice,setNotice]=useState('');
-  const pending=useRef<AbortController|null>(null);
-  useEffect(()=>()=>pending.current?.abort(),[]);
-  const count=selected.length;
-  async function submit(){
-    if(busy)return;
-    if(!count){onContinue?.();return;}
-    setNotice('');setBusy(true);
-    const controller=new AbortController();pending.current=controller;
-    try{
-      const {verified,unavailable}=await verifyStarterFeeds(selected,fetchBatchFeeds,controller.signal);
-      if(controller.signal.aborted)return;
-      if(verified.length)onAdd(verified);
-      setSelected(unavailable.map(f=>f.id));
-      if(unavailable.length)setNotice((verified.length?verified.length+' siti aggiunti. ':'')+'Non disponibili al momento: '+unavailable.map(f=>f.name).join(', ')+'. Puoi riprovare o continuare senza aggiungerli.');
-      else onContinue?.();
-    }catch{if(!controller.signal.aborted)setNotice('Verifica non riuscita. Controlla la connessione e riprova.');}
-    finally{if(pending.current===controller){pending.current=null;setBusy(false);}}
+
+function buildManualFeed(rawUrl:string):StarterFeedInput|null{
+  const trimmed=stripFeedUrlFragment(rawUrl.trim());
+  if(!trimmed)return null;
+  const candidate=/^https?:\/\//i.test(trimmed)?trimmed:`https://${trimmed}`;
+  if(!isSafeHttpUrl(candidate))return null;
+  try{
+    const parsed=new URL(candidate);
+    const cleanHost=parsed.hostname.replace(/^www\./,'');
+    if(!cleanHost||!cleanHost.includes('.'))return null;
+    return {
+      name:cleanHost,
+      url:stripFeedUrlFragment(parsed.toString()),
+      siteUrl:parsed.origin,
+      category:'Notizie',
+      faviconUrl:`https://www.google.com/s2/favicons?domain=${encodeURIComponent(parsed.hostname)}&sz=64`,
+    };
+  }catch{
+    return null;
   }
-  function cancel(){pending.current?.abort();pending.current=null;setBusy(false);setNotice('Verifica annullata.');}
-  const tick=(id:string)=>setSelected(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);
+}
+
+export function StarterFeedPicker({onAdd,onContinue}:{onAdd:(feeds:StarterFeedInput[])=>void;onContinue?:()=>void}){
+  const [urlInput,setUrlInput]=useState('');
+  const [queued,setQueued]=useState<StarterFeedInput[]>([]);
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState('');
+  const [manualCandidate,setManualCandidate]=useState<StarterFeedInput|null>(null);
+  const alive=useRef(true);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+
+  function addResolvedFeed(feed:StarterFeedInput){
+    const key=feedEndpointKey(feed.url);
+    if(queued.some(item=>feedEndpointKey(item.url)===key)){
+      setNotice('Questo sito è già nella tua lista.');
+      return;
+    }
+    setUrlInput('');
+    setManualCandidate(null);
+    if(onContinue){
+      setQueued(old=>[...old,feed]);
+      setNotice(`${feed.name} aggiunto alla lista.`);
+    }else{
+      onAdd([feed]);
+      setNotice(`${feed.name} aggiunto alle tue fonti.`);
+    }
+  }
+
+  async function handleAddLink(e:FormEvent){
+    e.preventDefault();
+    if(busy)return;
+    const trimmed=stripFeedUrlFragment(urlInput.trim());
+    if(!trimmed){
+      setNotice('Inserisci l’indirizzo di un sito o di un feed RSS.');
+      return;
+    }
+    const smart=resolveSmartFeedUrl(trimmed);
+    const fallback=buildManualFeed(smart.normalizedUrl||trimmed);
+    if(!fallback){
+      setNotice('Indirizzo non valido. Usa un link completo (es. sito.it o https://sito.it/feed).');
+      return;
+    }
+    setBusy(true);
+    setNotice('');
+    setManualCandidate(null);
+    try{
+      const discovered=await discoverFeed(smart.normalizedUrl||fallback.url);
+      if(!alive.current)return;
+      addResolvedFeed({
+        name:discovered.name||smart.label||fallback.name,
+        url:stripFeedUrlFragment(discovered.feedUrl),
+        siteUrl:discovered.siteUrl||fallback.siteUrl,
+        category:smart.suggestedCategory||'Notizie',
+        faviconUrl:discovered.faviconUrl||fallback.faviconUrl,
+      });
+    }catch{
+      if(!alive.current)return;
+      setManualCandidate(fallback);
+      setNotice('Feed non rilevato automaticamente. Puoi aggiungere comunque il link qui sotto.');
+    }finally{
+      if(alive.current)setBusy(false);
+    }
+  }
+
+  function removeQueued(url:string){
+    const key=feedEndpointKey(url);
+    setQueued(old=>old.filter(item=>feedEndpointKey(item.url)!==key));
+  }
+
+  function handleContinue(){
+    if(busy)return;
+    if(queued.length)onAdd(queued);
+    onContinue?.();
+  }
+
   return <section className="space-y-3">
-    <p className="text-sm text-pal-muted dark:text-pal-lilac">Scegli un’intera categoria oppure i singoli siti. Nessuna fonte verrà aggiunta senza la tua scelta.</p>
-    {STARTER_GROUPS.map(group=>{
-      const Icon=icons[group.id],items=starterFeedsFor(group.ids),n=items.filter(f=>selected.includes(f.id)).length,all=n===items.length,open=opened.includes(group.id);
-      return <div key={group.id} className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] overflow-hidden">
-        <div className="flex items-center px-2 gap-1">
-          <button type="button" disabled={busy} role="checkbox" aria-label={'Seleziona tutti i siti: '+group.label} aria-checked={all?true:n?'mixed':false} onClick={()=>setSelected(old=>toggleStarterGroup(old,group.ids))} className="w-11 h-12 flex items-center justify-center shrink-0"><span className={'w-5 h-5 rounded border flex items-center justify-center '+(n?'bg-pal-royal dark:bg-pal-amethyst border-pal-royal dark:border-pal-amethyst text-white dark:text-pal-dark-bg':'border-pal-lilac')}>{all?<Check className="w-4 h-4"/>:n?<Minus className="w-4 h-4"/>:null}</span></button>
-          <button type="button" onClick={()=>setOpened(old=>old.includes(group.id)?old.filter(x=>x!==group.id):[...old,group.id])} aria-expanded={open} className="min-w-0 flex-1 flex items-center gap-2 min-h-12 text-left"><Icon className="w-5 h-5 shrink-0 text-pal-royal dark:text-pal-amethyst"/><strong className="text-sm flex-1">{group.label}</strong><span className="text-xs tabular-nums text-pal-muted dark:text-pal-lilac">{n}/{items.length}</span><ChevronDown className={'w-4 h-4 mr-1 shrink-0 '+(open?'rotate-180':'')}/></button>
-        </div>
-        {open&&<div className="border-t border-pal-lilac/40 dark:border-white/[0.06] divide-y divide-pal-lilac/30 dark:divide-white/[0.04]">{items.map(f=><label key={f.id} className="min-h-12 px-4 flex items-center gap-3 text-sm cursor-pointer"><input type="checkbox" disabled={busy} checked={selected.includes(f.id)} onChange={()=>tick(f.id)} className="w-4 h-4 accent-pal-royal"/><SourceFavicon src={f.faviconUrl} name={f.name} size="md"/><span className="min-w-0 flex-1 break-words">{f.name}</span></label>)}</div>}
-      </div>;
-    })}
+    <p className="text-sm text-pal-muted dark:text-pal-lilac">Aggiungi i link dei tuoi siti o feed preferiti. Nessun sito prestabilito verrà inserito: scegli tu le tue fonti ora o in seguito.</p>
+    <form className="flex gap-2" onSubmit={e=>{void handleAddLink(e);}}>
+      <input
+        type="text"
+        inputMode="url"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        aria-label="Link del sito o feed RSS"
+        value={urlInput}
+        onChange={e=>{setUrlInput(e.target.value);setManualCandidate(null);}}
+        placeholder="es. sito.it o https://sito.it/feed"
+        maxLength={300}
+        className="min-w-0 flex-1 rounded-xl border border-pal-lilac/70 dark:border-white/15 bg-transparent px-3 min-h-11 text-sm"
+      />
+      <button
+        type="submit"
+        disabled={busy||!urlInput.trim()}
+        aria-label="Aggiungi link"
+        className="px-3.5 min-h-11 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold text-sm inline-flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-40"
+      >
+        {busy?<Loader2 className="w-4 h-4 animate-spin"/>:<Plus className="w-4 h-4"/>}
+        <span>Aggiungi</span>
+      </button>
+    </form>
+    {manualCandidate&&(
+      <button
+        type="button"
+        onClick={()=>addResolvedFeed(manualCandidate)}
+        className="w-full min-h-11 px-3 rounded-xl border border-pal-royal/60 dark:border-pal-amethyst/60 text-sm font-medium text-pal-royal dark:text-pal-amethyst flex items-center justify-center gap-2"
+      >
+        <Globe className="w-4 h-4 shrink-0"/>
+        <span className="truncate">Usa comunque {manualCandidate.name}</span>
+      </button>
+    )}
     {notice&&<p role="status" className="text-xs text-pal-muted dark:text-pal-lilac">{notice}</p>}
-    <button type="button" disabled={busy||(!count&&!onContinue)} className={primary+' disabled:opacity-50'} onClick={()=>void submit()}>{busy?<><Loader2 className="w-4 h-4 animate-spin"/> Verifica dei siti…</>:count?<>{'Aggiungi '+count+' '+(count===1?'sito':'siti')}<ArrowRight className="w-4 h-4"/></>:<>Continua senza siti <ArrowRight className="w-4 h-4"/></>}</button>
-    {busy?<button type="button" className="w-full min-h-11 text-sm" onClick={cancel}>Annulla verifica</button>:onContinue&&count>0&&<button type="button" className="w-full min-h-11 text-sm" onClick={onContinue}>Continua senza aggiungere altri siti</button>}
+    {queued.length>0&&(
+      <ul className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/30 dark:divide-white/[0.06] overflow-hidden">
+        {queued.map(feed=>(
+          <li key={feedEndpointKey(feed.url)} className="px-3 py-2 flex items-center gap-2.5 text-sm">
+            <SourceFavicon src={feed.faviconUrl} name={feed.name} size="md"/>
+            <div className="min-w-0 flex-1">
+              <div className="font-medium truncate">{feed.name}</div>
+              <div className="text-xs text-pal-muted dark:text-pal-lilac truncate">{feed.url}</div>
+            </div>
+            <button
+              type="button"
+              onClick={()=>removeQueued(feed.url)}
+              aria-label={'Rimuovi '+feed.name}
+              className="w-10 h-10 rounded-lg flex items-center justify-center text-pal-muted dark:text-pal-lilac shrink-0"
+            >
+              <Trash2 className="w-4 h-4"/>
+            </button>
+          </li>
+        ))}
+      </ul>
+    )}
+    {onContinue&&(
+      <button type="button" disabled={busy} className={primary+' disabled:opacity-50'} onClick={handleContinue}>
+        {queued.length>0
+          ? <>{'Continua con '+queued.length+' '+(queued.length===1?'sito':'siti')}<ArrowRight className="w-4 h-4"/></>
+          : <>Continua senza siti <ArrowRight className="w-4 h-4"/></>}
+      </button>
+    )}
   </section>;
 }

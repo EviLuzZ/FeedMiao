@@ -1,5 +1,5 @@
 import {createQuestReadingClock} from '../lib/miaoQuest';
-import {validatedArticleLinks} from '../lib/readerLinks';
+import {sanitizeArticleBlocks,validatedArticleLinks} from '../lib/readerLinks';
 import {duplicatedReaderImageIndexes,loadedImageFingerprint,nearlyIdenticalImages} from '../lib/readerImages';
 import {readReaderPosition,saveReaderPosition} from '../lib/readerPosition';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -30,7 +30,7 @@ import {
   type ArticleSummary,
 } from '../lib/articleSummary';
 import { useBackHandler } from '../lib/backNavigation';
-import { fetchFullArticle, shareArticle } from '../lib/clientRss';
+import { shareArticle } from '../lib/clientRss';
 import { isTelegramPostUrl } from '../lib/telegram';
 import {
   buildArticleSpeechText,
@@ -50,7 +50,6 @@ import {
   type Article,
   type ArticleBlock,
   type ArticleLink,
-  type FullArticleContent,
 } from '../types/feed';
 import {useImageLoadingPolicy} from '../lib/performancePrefs';
 import { imageFailureCache } from '../lib/imageFailureCache';
@@ -147,7 +146,6 @@ export function ReaderDrawer({
   onClose,
   onReadingComplete,onQuestReadingComplete,
   onExternalRead,
-  onImageResolved,
   isSaved = false,
   onToggleSave,
   isRead = false,
@@ -168,8 +166,6 @@ export function ReaderDrawer({
   const onCompleteRef = useRef(onReadingComplete);
   onCompleteRef.current = onReadingComplete;
   const onQuestCompleteRef=useRef(onQuestReadingComplete);onQuestCompleteRef.current=onQuestReadingComplete;
-  const onImageResolvedRef = useRef(onImageResolved);
-  onImageResolvedRef.current = onImageResolved;
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const panelsRef = useRef<HTMLDivElement | null>(null);
   const restoredKey = useRef<string|null>(null);
@@ -191,9 +187,6 @@ export function ReaderDrawer({
     setVisualDuplicates(duplicates);
   };
 
-  const [fullContent, setFullContent] = useState<FullArticleContent | null>(null);
-  const [loadingFull, setLoadingFull] = useState(false);
-  const [fullFetchDoneKey, setFullFetchDoneKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -288,63 +281,18 @@ export function ReaderDrawer({
   },[article?.articleKey]);
   useEffect(()=>{
     const key=article?.articleKey;
-    if(!key||fullFetchDoneKey!==key||restoredKey.current===key)return;
+    if(!key||restoredKey.current===key)return;
     const frame=requestAnimationFrame(()=>{
       if(scrollContainerRef.current)scrollContainerRef.current.scrollTop=readReaderPosition(key);
       restoredKey.current=key;
     });
     return()=>cancelAnimationFrame(frame);
-  },[article?.articleKey,fullFetchDoneKey]);
+  },[article?.articleKey]);
   useEffect(()=>{
     if(audioPanelOpen||summaryOpen||notesPanelOpen)panelsRef.current?.scrollIntoView({block:'start',behavior:'smooth'});
   },[audioPanelOpen,summaryOpen,notesPanelOpen]);
 
   const isTelegramPost = Boolean(article && isTelegramPostUrl(article.link));
-
-  // Fetch the complete article text automatically so the user can read inside the app
-  useEffect(() => {
-    if (!article || !isSafeHttpUrl(article.link) || isTelegramPostUrl(article.link)) {
-      setFullContent(null);
-      setLoadingFull(false);
-      setFullFetchDoneKey(article?.articleKey ?? null);
-      return;
-    }
-
-    const controller = new AbortController();
-    let cancelled = false;
-    const currentKey = article.articleKey;
-
-    setFullContent(null);
-    setLoadingFull(true);
-    setFullFetchDoneKey(null);
-
-    fetchFullArticle(article.link, controller.signal)
-      .then((content) => {
-        if (cancelled) return;
-        setFullContent(content);
-        if (
-          content.leadImageUrl &&
-          isSafeHttpUrl(content.leadImageUrl) &&
-          !article.imageUrl
-        ) {
-          onImageResolvedRef.current?.(article.articleKey, content.leadImageUrl);
-        }
-      })
-      .catch(() => {
-        // Keep article preview and show direct external button
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoadingFull(false);
-          setFullFetchDoneKey(currentKey);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [article?.articleKey, article?.link]);
 
   // Quest time excludes long inactivity and all background time. Ordinary reading stats are unchanged.
   useEffect(()=>{
@@ -395,61 +343,52 @@ export function ReaderDrawer({
     };
   }, [article]);
 
-  const { renderedBlocks, showingFullArticle, displayReadMinutes } = useMemo(() => {
+  const { renderedBlocks, displayReadMinutes } = useMemo(() => {
     if (!article) {
       return {
         renderedBlocks: [] as ArticleBlock[],
-        showingFullArticle: false,
         displayReadMinutes: 1,
       };
     }
 
-    const rssBlocks: ArticleBlock[] =
-      article.paragraphs.length > 0
-        ? article.paragraphs.map((text) => ({ type: 'paragraph', text }))
-        : article.excerpt
-          ? [{ type: 'paragraph', text: article.excerpt }]
-          : [];
+    // Respect strictly the content published by the site in its RSS/Atom feed (full, partial, or excerpt).
+    const structuredBlocks = sanitizeArticleBlocks(article.blocks);
+    const feedBlocks: ArticleBlock[] =
+      structuredBlocks && structuredBlocks.length > 0
+        ? structuredBlocks
+        : article.paragraphs.length > 0
+          ? article.paragraphs.map((text) => ({ type: 'paragraph', text }))
+          : article.excerpt
+            ? [{ type: 'paragraph', text: article.excerpt }]
+            : [];
 
-    const rssWordCount = rssBlocks.reduce(
-      (acc, b) => acc + (b.type === 'paragraph' ? b.text.split(/\s+/).filter(Boolean).length : 0),
-      0
-    );
-
-    if (
-      fullContent &&
-      fullContent.blocks.length > 0 &&
-      (fullContent.wordCount >= Math.max(35, Math.floor(rssWordCount * 0.85)) ||
-        rssWordCount < 40)
-    ) {
-      return {
-        renderedBlocks: fullContent.blocks,
-        showingFullArticle: fullContent.source === 'full',
-        displayReadMinutes: fullContent.readMinutes || article.readMinutes,
-      };
-    }
+    const wordCount = feedBlocks.reduce((acc, b) => {
+      if (b.type === 'image') return acc;
+      if (b.type === 'list') return acc + b.items.join(' ').split(/\s+/).filter(Boolean).length;
+      return acc + b.text.split(/\s+/).filter(Boolean).length;
+    }, 0);
 
     return {
-      renderedBlocks: rssBlocks,
-      showingFullArticle: rssWordCount >= 180,
-      displayReadMinutes: article.readMinutes,
+      renderedBlocks: feedBlocks,
+      displayReadMinutes:
+        wordCount > 0 ? Math.max(1, Math.min(45, Math.ceil(wordCount / 190))) : article.readMinutes,
     };
-  }, [article, fullContent]);
+  }, [article]);
 
   const computeSummary = useCallback(() => {
     if (!article) return;
-    const extracted = buildOfflineExtractiveSummary(article, fullContent);
+    const extracted = buildOfflineExtractiveSummary(article, null);
     setSummaryOpen(true);
     if (!extracted) {
       setSummary(null);
       setSummaryNotice(
-        'Testo dell’articolo insufficiente per estrarre punti chiave.'
+        'Testo disponibile nel feed insufficiente per estrarre punti chiave.'
       );
       return;
     }
     setSummaryNotice(null);
     setSummary(extracted);
-  }, [article, fullContent]);
+  }, [article]);
 
   const handleToggleSummary = useCallback(() => {
     if (summaryOpen) {
@@ -466,7 +405,7 @@ export function ReaderDrawer({
       setAudioPanelOpen(false);
       return;
     }
-    const speechText = buildArticleSpeechText(article, fullContent);
+    const speechText = buildArticleSpeechText(article, null);
     setAudioPanelOpen(true);
     speech.play(speechText, {
       voice: ttsVoice,
@@ -474,7 +413,7 @@ export function ReaderDrawer({
       preferDevice: true,
       deviceVoiceUri: ttsDeviceVoiceUri,
     });
-  }, [article, fullContent, speech, ttsVoice, ttsDeviceVoiceUri]);
+  }, [article, speech, ttsVoice, ttsDeviceVoiceUri]);
 
   const handleCycleRate = useCallback(() => {
     const idx = TTS_RATE_OPTIONS.indexOf(localRate);
@@ -488,20 +427,20 @@ export function ReaderDrawer({
     setAudioPanelOpen(false);
   }, [speech]);
 
-  // Trigger key-points extraction automatically once full text finishes loading when opened from the card's summary icon
+  // Trigger key-points extraction automatically when opened from the card's summary icon
   useEffect(() => {
-    if (!article || !autoSummarize || fullFetchDoneKey !== article.articleKey) return;
+    if (!article || !autoSummarize) return;
     if (autoSummarizeTriggeredRef.current === article.articleKey) return;
     autoSummarizeTriggeredRef.current = article.articleKey;
     computeSummary();
-  }, [article, autoSummarize, fullFetchDoneKey, computeSummary]);
+  }, [article, autoSummarize, computeSummary]);
 
   // Trigger voice reading automatically when launched from the widget's TTS quick action
   useEffect(() => {
-    if (!article || !autoSpeak || fullFetchDoneKey !== article.articleKey) return;
+    if (!article || !autoSpeak) return;
     if (autoSpeakTriggeredRef.current === article.articleKey) return;
     autoSpeakTriggeredRef.current = article.articleKey;
-    const speechText = buildArticleSpeechText(article, fullContent);
+    const speechText = buildArticleSpeechText(article, null);
     setAudioPanelOpen(true);
     speech.play(speechText, {
       voice: ttsVoice,
@@ -509,26 +448,7 @@ export function ReaderDrawer({
       preferDevice: true,
       deviceVoiceUri: ttsDeviceVoiceUri,
     });
-  }, [article, autoSpeak, fullFetchDoneKey, fullContent, speech, ttsVoice, ttsDeviceVoiceUri]);
-
-  // Upgrade an already-open RSS summary automatically once the full article text arrives
-  useEffect(() => {
-    if (
-      !article ||
-      !summaryOpen ||
-      fullFetchDoneKey !== article.articleKey ||
-      !fullContent ||
-      fullContent.source !== 'full' ||
-      summary?.source === 'full'
-    ) {
-      return;
-    }
-    const upgraded = buildOfflineExtractiveSummary(article, fullContent);
-    if (upgraded) {
-      setSummaryNotice(null);
-      setSummary(upgraded);
-    }
-  }, [article, summaryOpen, fullFetchDoneKey, fullContent, summary?.source]);
+  }, [article, autoSpeak, speech, ttsVoice, ttsDeviceVoiceUri]);
 
   if (!article) return null;
 
@@ -540,8 +460,8 @@ export function ReaderDrawer({
       ? FULL_DATE_FORMATTER.format(parsedDate)
       : relTime;
 
-  const displayAuthor = article.author || fullContent?.author || '';
-  const displayHeroImage = article.imageUrl || fullContent?.leadImageUrl || '';
+  const displayAuthor = article.author || '';
+  const displayHeroImage = article.imageUrl || '';
   const duplicateImageIndexes = duplicatedReaderImageIndexes(renderedBlocks, loadedHero===displayHeroImage?displayHeroImage:'');
 
   const handleShare = async () => {
@@ -625,16 +545,6 @@ export function ReaderDrawer({
 
           {/* Panels opened only from the fixed reader toolbar. */}
           <div ref={panelsRef} className="mt-5 space-y-3">
-              {loadingFull && (
-                <span
-                  role="status"
-                  className="inline-flex items-center gap-1.5 text-xs text-pal-muted dark:text-pal-lilac"
-                >
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-pal-royal dark:text-pal-lilac" />
-                  <span>Caricamento articolo completo…</span>
-                </span>
-              )}
-
             {audioPanelOpen && (
               <div
                 aria-live="polite"
@@ -647,7 +557,7 @@ export function ReaderDrawer({
                       disabled={speech.status === 'loading'}
                       onClick={() => {
                         if (speech.status === 'idle' || speech.status === 'error') {
-                          const speechText = buildArticleSpeechText(article, fullContent);
+                          const speechText = buildArticleSpeechText(article, null);
                           speech.play(speechText, {
                             voice: ttsVoice,
                             key: article.articleKey,
@@ -761,9 +671,7 @@ export function ReaderDrawer({
                       </ul>
                     )}
                     <p className="pt-1 text-xs text-pal-muted dark:text-pal-lilac">
-                      {summary.source === 'full'
-                        ? 'Estratto dal testo completo dell’articolo'
-                        : 'Estratto dall’anteprima RSS'}
+                      Estratto dal contenuto del feed
                     </p>
                   </div>
                 ) : null}
@@ -991,12 +899,12 @@ export function ReaderDrawer({
                   </p>
                 );
               })
-            ) : !loadingFull ? (
-              <p>
+            ) : (
+              <p className="text-pal-muted dark:text-pal-lilac">
                 {article.excerpt ||
-                  'Non è stato possibile estrarre il testo da questo sito.'}
+                  'Questo feed condivide solo il titolo dell’articolo.'}
               </p>
-            ) : null}
+            )}
           </div>
 
           {!focusMode && relatedArticles.length > 0 && (
@@ -1025,17 +933,16 @@ export function ReaderDrawer({
             </div>
           )}
 
-          {!isTelegramPost && !loadingFull && !showingFullArticle && safeHref && <p className="mt-6 text-sm text-pal-muted dark:text-pal-lilac">Per continuare la lettura, usa Fonte nella barra in basso.</p>}
+          {!isTelegramPost && safeHref && (
+            <p className="mt-6 text-sm text-pal-muted dark:text-pal-lilac">
+              Per continuare o aprire l’articolo sul sito originale, usa Fonte nella barra in basso.
+            </p>
+          )}
           <div className="mt-8 pt-5 border-t border-pal-lilac/60 dark:border-pal-amethyst/20 flex flex-col gap-3">
             <span className="inline-flex items-center gap-1.5 text-xs text-pal-muted dark:text-pal-lilac">
               <BookOpen className="w-4 h-4 text-pal-royal dark:text-pal-lilac" />
               <span>
-                {isTelegramPost
-                  ? 'Post Telegram'
-                  : showingFullArticle
-                    ? 'Lettura in app'
-                    : 'Anteprima RSS'}{' '}
-                · {article.sourceName}
+                {isTelegramPost ? 'Post Telegram' : 'Feed RSS'} · {article.sourceName}
               </span>
             </span>
           </div>

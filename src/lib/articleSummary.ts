@@ -71,22 +71,26 @@ function extractArticleBody(
   fullContent: FullArticleContent | null
 ): { text: string; source: 'full' | 'rss' } {
   const parts: string[] = [];
+  const sourceBlocks =
+    fullContent && fullContent.blocks.length > 0
+      ? fullContent.blocks
+      : Array.isArray(article.blocks) && article.blocks.length > 0
+        ? article.blocks
+        : [];
 
-  if (fullContent && fullContent.blocks.length > 0) {
-    for (const block of fullContent.blocks) {
-      if (block.type === 'heading' || block.type === 'paragraph' || block.type === 'quote') {
-        const trimmed = block.text.trim();
-        if (trimmed) parts.push(trimmed);
-      } else if (block.type === 'list' && block.items.length > 0) {
-        for (const item of block.items) {
-          const trimmed = item.trim();
-          if (trimmed) parts.push(`- ${trimmed}`);
-        }
+  for (const block of sourceBlocks) {
+    if (block.type === 'heading' || block.type === 'paragraph' || block.type === 'quote') {
+      const trimmed = block.text.trim();
+      if (trimmed) parts.push(trimmed);
+    } else if (block.type === 'list' && block.items.length > 0) {
+      for (const item of block.items) {
+        const trimmed = item.trim();
+        if (trimmed) parts.push(`- ${trimmed}`);
       }
     }
   }
 
-  const fullText = parts.join('\n\n').trim();
+  const blockText = parts.join('\n\n').trim();
   const rssParts =
     article.paragraphs.length > 0
       ? article.paragraphs
@@ -95,15 +99,15 @@ function extractArticleBody(
         : [];
   const rssText = rssParts.join('\n\n').trim();
 
-  if (fullText.length >= 160 && fullText.length >= rssText.length * 0.85) {
+  if (blockText.length >= 160 && blockText.length >= rssText.length * 0.85) {
     return {
-      text: fullText.slice(0, 18000),
+      text: blockText.slice(0, 18000),
       source: fullContent?.source === 'full' ? 'full' : 'rss',
     };
   }
 
   return {
-    text: (rssText.length >= fullText.length ? rssText : fullText).slice(0, 18000),
+    text: (rssText.length >= blockText.length ? rssText : blockText).slice(0, 18000),
     source: 'rss',
   };
 }

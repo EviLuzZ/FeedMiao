@@ -1,5 +1,4 @@
 const FEED_LAST_OK_KEY = 'feedmiao_feed_last_ok';
-const AMAZON_LAST_OK_KEY = 'feedmiao_amazon_last_ok';
 
 function loadTimestampMap(storageKey: string): Record<string, string> {
   try {
@@ -37,14 +36,6 @@ export function loadFeedLastSuccessMap(): Record<string, string> {
 
 export function saveFeedLastSuccessMap(map: Record<string, string>): void {
   saveTimestampMap(FEED_LAST_OK_KEY, map);
-}
-
-export function loadAmazonLastSuccessMap(): Record<string, string> {
-  return loadTimestampMap(AMAZON_LAST_OK_KEY);
-}
-
-export function saveAmazonLastSuccessMap(map: Record<string, string>): void {
-  saveTimestampMap(AMAZON_LAST_OK_KEY, map);
 }
 
 export function formatFriendlyError(

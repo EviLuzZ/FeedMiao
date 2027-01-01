@@ -186,7 +186,7 @@ export function UnifiedFeedView({
       </>} />
 
       <div role="group" aria-label="Piattaforma" className={sectionTabsClass}>
-        {filterButtons.map(({id,label}) => {const Icon=id==='all'?LayoutGrid:id==='rss'?Rss:id==='telegram'?Send:Youtube;return <button key={id} type="button" onClick={()=>onChangePlatformFilter(id)} aria-pressed={platformFilter===id} className={sectionTabClass(platformFilter===id)}><Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true"/><span>{label}</span></button>;})}
+        {filterButtons.map(({id,label}) => {const Icon=id==='all'?LayoutGrid:id==='rss'?Rss:id==='telegram'?Send:Youtube;return <button key={id} type="button" onClick={()=>onChangePlatformFilter(id)} aria-pressed={platformFilter===id} className={sectionTabClass(platformFilter===id)+' flex-col sm:flex-row gap-1 sm:gap-1.5 px-1 sm:px-2 py-1.5 text-[11px] sm:text-xs'}><Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true"/><span className="truncate max-w-full">{label}</span></button>;})}
       </div>
 
       {errorMessage && (

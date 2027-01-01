@@ -48,8 +48,15 @@ export function buildArticleSpeechText(
     parts.push(cleanTitle.endsWith('.') || cleanTitle.endsWith('?') || cleanTitle.endsWith('!') ? cleanTitle : `${cleanTitle}.`);
   }
 
-  if (fullContent && fullContent.blocks.length > 0) {
-    for (const block of fullContent.blocks) {
+  const sourceBlocks =
+    fullContent && fullContent.blocks.length > 0
+      ? fullContent.blocks
+      : Array.isArray(article.blocks) && article.blocks.length > 0
+        ? article.blocks
+        : null;
+
+  if (sourceBlocks) {
+    for (const block of sourceBlocks) {
       if (block.type === 'image') continue;
       if (block.type === 'list') {
         const joined = block.items
@@ -59,7 +66,7 @@ export function buildArticleSpeechText(
         if (joined) parts.push(joined);
       } else if (block.text) {
         const clean = block.text.replace(/\s+/g, ' ').trim();
-        if (clean) parts.push(clean);
+        if (clean && clean !== cleanTitle) parts.push(clean);
       }
     }
   } else if (article.paragraphs.length > 0) {

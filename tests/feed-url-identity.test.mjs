@@ -20,11 +20,10 @@ test('feed editing accepts distinct case-sensitive endpoints but rejects a real 
   assert.equal(prepareFeedEdit([source,other],source,{name:source.name,url:'https://example.com/rss?category=News'}).ok,true);
   assert.equal(prepareFeedEdit([source,other],source,{name:source.name,url:'HTTPS://EXAMPLE.COM/RSS?category=News#anchor'}).ok,false);
 });
-test('cloud merge, source suggestions and YouTube use the same endpoint identity',()=>{
+test('cloud merge, SitesView and AddSiteModal use the same endpoint identity',()=>{
   const src=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
   assert.match(src('src/hooks/useCloudSync.ts'),/\(f\) => feedEndpointKey\(f.url\)/);
   assert.match(src('src/hooks/useFeedLibrary.ts'),/feedEndpointKey\(f.url\) === feedEndpointKey\(nextItem.url\)/);
-  assert.match(src('src/components/YouTubeView.tsx'),/followedFeedUrlSet.has\(feedEndpointKey\(ch.feedUrl\)\)/);
-  assert.match(src('src/components/SitesView.tsx'),/existingUrlSet.has\(feedEndpointKey\(pub.url\)\)/);
-  assert.match(src('src/lib/recommendations.ts'),/existingUrls.has\(feedEndpointKey\(pub.url\)\)/);
+  assert.match(src('src/components/SitesView.tsx'),/existingUrlSet\.has\(feedEndpointKey\(discovered\.feedUrl\)\)/);
+  assert.match(src('src/components/AddSiteModal.tsx'),/existingUrls\.has\(feedEndpointKey\(discovered\.feedUrl\)\)/);
 });

@@ -1,5 +1,4 @@
 import {matchArticleAgainstTags} from './notifications.ts';
-import type { AmazonProduct } from './amazon';
 import type { Article, FeedFetchStatus, FeedSource } from '../types/feed';
 
 export type DashboardSectionId = 'unread' | 'sources' | 'digest' | 'highlights' | 'continueReading' | 'shortcuts' | 'saved' | 'weather' | 'youtube' | 'telegram' | 'topics';
@@ -208,67 +207,6 @@ export function selectDashboardArticles(sources:Record<NewsPlatform,readonly Art
   }
   }
   return selected;
-}
-
-export interface AmazonDropSummary {
-  product: AmazonProduct;
-  currentPrice: number;
-  previousPrice: number | null;
-  discountPercent: number | null;
-}
-
-/**
- * Returns enabled Amazon products that genuinely dropped in price
- * (either flagged unread drop, below target price, or strictly below
- * the immediately preceding recorded price point).
- */
-export function selectAmazonPriceDrops(
-  products: readonly AmazonProduct[]
-): AmazonDropSummary[] {
-  const drops: AmazonDropSummary[] = [];
-  for (const product of products) {
-    if (!product.enabled || product.currentPrice === null || product.currentPrice <= 0) {
-      continue;
-    }
-    const sorted = [...product.priceHistory]
-      .filter((p) => Number.isFinite(p.price) && p.price > 0)
-      .sort((a, b) => (Date.parse(b.recordedAt) || 0) - (Date.parse(a.recordedAt) || 0));
-
-    let previousPrice: number | null = null;
-    for (const point of sorted) {
-      if (Math.abs(point.price - product.currentPrice) > 0.009) {
-        if (point.price > product.currentPrice) {
-          previousPrice = point.price;
-          break;
-        }
-        break;
-      }
-    }
-
-    const hitTarget =
-      product.targetPrice !== null && product.currentPrice <= product.targetPrice;
-    const isDrop = product.hasUnreadDrop || hitTarget || previousPrice !== null;
-    if (!isDrop) continue;
-
-    const discountPercent =
-      previousPrice && previousPrice > product.currentPrice
-        ? Math.max(1, Math.round(((previousPrice - product.currentPrice) / previousPrice) * 100))
-        : null;
-
-    drops.push({
-      product,
-      currentPrice: product.currentPrice,
-      previousPrice,
-      discountPercent,
-    });
-  }
-
-  return drops.sort((a, b) => {
-    const unreadDiff =
-      Number(b.product.hasUnreadDrop) - Number(a.product.hasUnreadDrop);
-    if (unreadDiff !== 0) return unreadDiff;
-    return (b.discountPercent ?? 0) - (a.discountPercent ?? 0);
-  });
 }
 
 export interface SourceHealthSummary {

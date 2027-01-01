@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
-import { parseAmazonOfferPrice, parseAmazonSplitPrice } from '../src/lib/amazonOfferPrice.ts';
 import { RequestBackoff, BackoffError } from '../src/lib/requestBackoff.ts';
 
 test('main destinations share a single stable icon and heading baseline', async () => {
@@ -29,13 +28,6 @@ test('main destinations share a single stable icon and heading baseline', async 
       assert.match(html,/<header[^>]+class="[^"]*flex-wrap/);
     }
   }finally{await server.close();}
-});
-
-test('scraped amount accepts localized single prices, rejects ranges, installment and unit values',()=>{
-  for(const [value,expected] of [['69,29 €',69.29],['€1.299,99',1299.99],['$1,299.99',1299.99],['1\u202f299,99 EUR',1299.99],['¥1,299',1299]]) assert.equal(parseAmazonOfferPrice(value),expected);
-  for(const value of ['69,29 € / mese','69,29 € (5,77 € / mese)','10 - 20 €','-10 €','10,00,00','€ 0','69,29 € / unità','69,29 € 80,00 €']) assert.equal(parseAmazonOfferPrice(value),null);
-  assert.equal(parseAmazonSplitPrice('69,','29'),69.29);
-  assert.equal(parseAmazonSplitPrice('69,',''),null);
 });
 
 test('semantic price failures and explicit blocks establish bounded cooldown without inventing HTTP errors',()=>{

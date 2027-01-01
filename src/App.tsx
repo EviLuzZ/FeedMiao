@@ -25,13 +25,10 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   Bell,
   Loader2,
-  Plus,
   RefreshCw,
-  RotateCcw,
   Search,
   X,
 } from 'lucide-react';
-import { SourceFavicon } from './components/ArticleImage';
 import { BottomNavV2 } from './components/BottomNavV2';
 import { DesktopWidgetBar } from './components/DesktopWidgetBar';
 import { selectDigestArticles } from './lib/digestSelection';
@@ -208,14 +205,12 @@ import {
   type NotificationSettings,
   type TagNotificationItem,
 } from './lib/notifications';
-import { getRecommendedSites } from './lib/recommendations';
 import {
   formatFriendlyError,
   loadFeedLastSuccessMap,
   saveFeedLastSuccessMap,
 } from './lib/statusFormatting';
 import {
-  getSwatchByIndex,
   isSafeHttpUrl,
   type ActiveView,
   type Article,
@@ -393,11 +388,6 @@ export default function App() {
   const [readerAutoSummarize, setReaderAutoSummarize] = useState(false);
   const [readerAutoSpeak, setReaderAutoSpeak] = useState(false);
   const amoledEnabled = useAmoledEnabled();
-  const [showAllSuggested, setShowAllSuggested] = useState(false);
-  const [lastDismissedSite, setLastDismissedSite] = useState<{
-    id: string;
-    name: string;
-  } | null>(null);
 
   const articlesRef = useRef<Article[]>(articles);
   articlesRef.current = articles;
@@ -531,21 +521,6 @@ export default function App() {
 
   const cloudSync = useCloudSync(cloudSyncLocalState, cloudSyncHandlers);
   const quest = useMiaoQuest(cloudSync.user?.uid??null,cloudSync.user?.emailVerified===true,cloudSync.authReady,cloudSync.autoSyncEnabled);
-
-  const recommendedProposals = useMemo(
-    () =>
-      getRecommendedSites(
-        readingStats.sessions,
-        library.feeds,
-        10,
-        library.dismissedSiteIds
-      ),
-    [readingStats.sessions, library.feeds, library.dismissedSiteIds]
-  );
-
-  const visibleProposals = showAllSuggested
-    ? recommendedProposals
-    : recommendedProposals.slice(0, 2);
 
   const rssFollowedFeeds=useMemo(()=>library.feeds.filter(f=>!isYouTubeFeed(f)),[library.feeds]);
   const youtubeFeeds = useMemo(
@@ -2170,163 +2145,6 @@ export default function App() {
 
   const selectedSourceObj=feedSources.find(f=>f.id===selectedSourceId&&f.platform===unifiedPlatformFilter)??null;
 
-  // Proposed sites block: 2 cards at the bottom with dismiss-for-new-suggestion, undo & "Mostra altri" toggle
-  const proposedSitesBlock = (recommendedProposals.length > 0 ||
-    library.dismissedSiteIds.length > 0) && (
-    <div className="space-y-3 pt-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="font-editorial text-base font-semibold text-pal-deep dark:text-pal-mist">
-            Siti proposti
-          </h2>
-          <p className="text-[11px] text-pal-muted dark:text-pal-lilac">
-            Tocca un sito per aggiungerlo oppure × per sostituirlo con uno nuovo.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3 shrink-0">
-          {library.dismissedSiteIds.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                library.resetDismissedSites();
-                setLastDismissedSite(null);
-              }}
-              className="inline-flex items-center gap-1 text-xs font-medium text-pal-muted dark:text-pal-lilac hover:text-pal-royal dark:hover:text-pal-mist transition-colors whitespace-nowrap"
-              title="Mostra di nuovo i siti scartati"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Ripristina ({library.dismissedSiteIds.length})</span>
-            </button>
-          )}
-          {recommendedProposals.length > 2 && (
-            <button
-              type="button"
-              onClick={() => setShowAllSuggested((prev) => !prev)}
-              className="text-xs font-semibold text-pal-royal dark:text-pal-lilac hover:underline whitespace-nowrap"
-            >
-              {showAllSuggested
-                ? 'Mostra meno'
-                : `Mostra altri (${recommendedProposals.length - 2})`}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {lastDismissedSite && (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-3 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/30 px-3.5 py-2 text-xs text-pal-muted dark:text-pal-lilac"
-        >
-          <span className="truncate">
-            «{lastDismissedSite.name}» rimosso dai consigli.
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              library.undismissSuggestedSite(lastDismissedSite.id);
-              setLastDismissedSite(null);
-            }}
-            className="font-semibold text-pal-royal dark:text-pal-lilac hover:underline whitespace-nowrap shrink-0"
-          >
-            Annulla
-          </button>
-        </div>
-      )}
-
-      {recommendedProposals.length > 0 ? (
-        <div className="grid grid-cols-1 gap-3">
-          {visibleProposals.map((rec, idx) => (
-            <div
-              key={rec.site.id}
-              className={`flex items-center justify-between gap-2 p-2.5 pl-3.5 rounded-2xl border transition-colors ${getSwatchByIndex(idx).cardClass}`}
-            >
-              <button
-                type="button"
-                onClick={() =>
-                  library.requestAddFeed({
-                    name: rec.site.name,
-                    url: rec.site.url,
-                    siteUrl: rec.site.siteUrl,
-                    category: rec.site.category,
-                    faviconUrl: rec.site.faviconUrl,
-                  })
-                }
-                className="flex items-center gap-3 min-w-0 flex-1 py-1 text-left focus-visible:outline-2 focus-visible:outline-pal-royal dark:focus-visible:outline-pal-lilac rounded-xl"
-              >
-                <SourceFavicon
-                  src={rec.site.faviconUrl}
-                  name={rec.site.name}
-                  size="md"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist truncate">
-                    {rec.site.name}
-                  </p>
-                  <p className="text-xs text-pal-muted dark:text-pal-lilac truncate">
-                    {rec.basedOnReading ? rec.reason : rec.site.category}
-                  </p>
-                </div>
-              </button>
-
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() =>
-                    library.requestAddFeed({
-                      name: rec.site.name,
-                      url: rec.site.url,
-                      siteUrl: rec.site.siteUrl,
-                      category: rec.site.category,
-                      faviconUrl: rec.site.faviconUrl,
-                    })
-                  }
-                  aria-label={`Aggiungi ${rec.site.name}`}
-                  title={`Aggiungi ${rec.site.name}`}
-                  className="inline-flex items-center justify-center h-9 w-9 rounded-xl text-pal-royal dark:text-pal-lilac hover:bg-pal-lilac/40 dark:hover:bg-pal-royal/50 transition-colors"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    library.dismissSuggestedSite(rec.site.id);
-                    setLastDismissedSite({
-                      id: rec.site.id,
-                      name: rec.site.name,
-                    });
-                  }}
-                  aria-label={`Rimuovi ${rec.site.name} dai siti proposti e proponi un altro sito`}
-                  title="Non mi piace · proponi un altro"
-                  className="inline-flex items-center justify-center h-9 w-9 rounded-xl text-pal-muted dark:text-pal-lilac/80 hover:text-pal-deep hover:bg-pal-lilac/40 dark:hover:bg-pal-royal/50 dark:hover:text-pal-mist transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/80 dark:border-pal-amethyst/28 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <p className="text-xs leading-relaxed text-pal-muted dark:text-pal-lilac">
-            Hai già aggiunto o scartato tutti i siti del catalogo consigliato.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              library.resetDismissedSites();
-              setLastDismissedSite(null);
-            }}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-xs font-semibold text-pal-mist dark:text-pal-dark-bg transition-colors whitespace-nowrap shrink-0"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Ripristina siti proposti</span>
-          </button>
-        </div>
-      )}
-    </div>
-  );
-
   const isMinimal = true;
 
   const isDesktopWidget =
@@ -2612,7 +2430,6 @@ export default function App() {
                     onOpenFeedArticles={feed=>openFilteredSource(feed.id,'rss')}
                     onToggleFeed={library.requestToggleFeed}
                     onRemoveFeed={library.requestRemoveFeed}
-                    proposedSitesBlock={proposedSitesBlock}
                     onBack={handleOpenTodayView}
                   />
                 </div>
@@ -2668,16 +2485,6 @@ export default function App() {
                   savedKeySet={savedKeySet}
                   onToggleSave={handleToggleSaveArticle}
                   onAddManualChannel={() => setYoutubeAddChannelOpen(true)}
-                  onAddSuggestedChannel={(ch) => {
-                    library.requestAddFeed({
-                      id: `yt_${ch.channelId}`,
-                      name: ch.name,
-                      url: ch.feedUrl,
-                      siteUrl: ch.siteUrl,
-                      category: 'YouTube',
-                      faviconUrl: 'https://www.google.com/s2/favicons?domain=youtube.com&sz=64',
-                    });
-                  }}
                   onRemoveFeed={(feedId) => {
                     const target = youtubeFeeds.find((f) => f.id === feedId);
                     if (target) library.requestRemoveFeed(target);
@@ -2741,16 +2548,6 @@ export default function App() {
             savedKeySet={savedKeySet}
             onToggleSave={handleToggleSaveArticle}
             onAddManualChannel={() => setYoutubeAddChannelOpen(true)}
-            onAddSuggestedChannel={(ch) => {
-              library.requestAddFeed({
-                id: `yt_${ch.channelId}`,
-                name: ch.name,
-                url: ch.feedUrl,
-                siteUrl: ch.siteUrl,
-                category: 'YouTube',
-                faviconUrl: 'https://www.google.com/s2/favicons?domain=youtube.com&sz=64',
-              });
-            }}
             onRemoveFeed={(feedId) => {
               const target = youtubeFeeds.find((f) => f.id === feedId);
               if (target) library.requestRemoveFeed(target);

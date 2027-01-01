@@ -4,7 +4,7 @@ import { FollowedFilter } from './FollowedFilter';
 import { FollowedToolbar } from './FollowedToolbar';
 import { summarizeFeedHealth } from '../lib/dashboardPrefs';
 import { FollowedSearch } from './FollowedSearch';
-import React, { type ReactNode, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Cpu, Trophy, BookOpen, Folder, Newspaper,
@@ -30,7 +30,6 @@ import {
 } from 'lucide-react';
 import { discoverFeed } from '../lib/clientRss';
 import { logAppError } from '../lib/errorLogger';
-import { DISCOVERY_CATALOG, type CatalogPublication } from '../lib/recommendations';
 import { formatFriendlyError, formatRetryAt } from '../lib/statusFormatting';
 import {
   CATEGORIES,
@@ -69,7 +68,6 @@ interface SitesViewProps {
   onEditFeed: (original: FeedSource, edit: FeedEdit) => FeedEditResult;
   onToggleFeed: (feed: FeedSource) => void;
   onRemoveFeed: (feed: FeedSource) => void;
-  proposedSitesBlock: ReactNode;
   onBack?: () => void;
 }
 
@@ -109,7 +107,6 @@ export function SitesView({
   onEditFeed,onOpenFeedArticles,
   onToggleFeed,
   onRemoveFeed,
-  proposedSitesBlock,
   onBack,
 }: SitesViewProps) {
   const [activeCategory, setActiveCategory] = useState<string>('Tutte');
@@ -144,49 +141,6 @@ export function SitesView({
     () => new Set(feeds.map((f) => feedEndpointKey(f.url))),
     [feeds]
   );
-
-  const existingHostSet = useMemo(
-    () =>
-      new Set(
-        feeds
-          .flatMap((f) => [extractHostSafe(f.url), extractHostSafe(f.siteUrl)])
-          .filter(Boolean)
-      ),
-    [feeds]
-  );
-
-  const isCatalogSiteAdded = (pub: CatalogPublication): boolean => {
-    if (existingUrlSet.has(feedEndpointKey(pub.url))) return true;
-    const host = extractHostSafe(pub.siteUrl);
-    return Boolean(host && existingHostSet.has(host));
-  };
-
-  const catalogMatches = useMemo(() => {
-    const q = normalizeSearchText(siteQuery);
-    if (q.length < 2) return [];
-    const tokens = q.split(/\s+/).filter(Boolean);
-    return DISCOVERY_CATALOG.map((pub) => {
-      const nameNorm = normalizeSearchText(pub.name);
-      const hostNorm = normalizeSearchText(extractHostSafe(pub.siteUrl));
-      const catNorm = normalizeSearchText(pub.category);
-      const descNorm = normalizeSearchText(pub.description);
-      const tagsNorm = pub.tags.map(normalizeSearchText).join(' ');
-      const haystack = `${nameNorm} ${hostNorm} ${catNorm} ${descNorm} ${tagsNorm}`;
-      if (!tokens.every((t) => haystack.includes(t))) {
-        return null;
-      }
-      let score = 0;
-      if (nameNorm.startsWith(q) || hostNorm.startsWith(q)) score += 100;
-      else if (nameNorm.includes(q) || hostNorm.includes(q)) score += 60;
-      else if (catNorm.includes(q)) score += 35;
-      else score += 15;
-      return { pub, score };
-    })
-      .filter((item): item is { pub: CatalogPublication; score: number } => item !== null)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 5)
-      .map((item) => item.pub);
-  }, [siteQuery]);
 
   // Count how many sites belong to each category
   const countByCategory = useMemo(() => {
@@ -292,24 +246,6 @@ export function SitesView({
     setActiveCategory(created);
   };
 
-  const handleQuickAddCatalog = (pub: CatalogPublication) => {
-    onAddFeed(
-      {
-        name: pub.name,
-        url: pub.url,
-        siteUrl: pub.siteUrl,
-        category: pub.category,
-        faviconUrl: pub.faviconUrl,
-      },
-      () => {
-        setAddedFeedback(`«${pub.name}» aggiunto ai tuoi siti.`);
-        setSiteQuery('');
-        setDiscovered(null);
-        setSearchError(null);
-      }
-    );
-  };
-
   const handleSearchSite = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = siteQuery.trim();
@@ -331,7 +267,7 @@ export function SitesView({
       } else {
         const slug = normalizeSearchText(trimmed).replace(/[^a-z0-9-]/g, '');
         if (slug.length < 2) {
-          throw new Error('Inserisci il nome o l’indirizzo web di un sito (es. ilpost.it).');
+          throw new Error('Inserisci il nome o l’indirizzo web di un sito (es. nomesito.it).');
         }
         data = await Promise.any([
           discoverFeed(`https://www.${slug}.it`),
@@ -387,7 +323,7 @@ export function SitesView({
       );
       setSearchError(null);
     } catch {
-      setSearchError('Inserisci un indirizzo web valido (es. ilpost.it o https://sito.it/feed).');
+      setSearchError('Inserisci un indirizzo web valido (es. nomesito.it o https://sito.it/feed).');
     }
   };
 
@@ -507,7 +443,7 @@ export function SitesView({
                 setDiscovered(null);
                 setAddedFeedback(null);
               }}
-              placeholder="Cerca un sito (es. Gazzetta, Wired) o incolla un indirizzo web…"
+              placeholder="Incolla l’indirizzo di un sito o un link RSS…"
               aria-label="Cerca un sito o incolla un indirizzo web per aggiungerlo"
               className="w-full h-10 pl-9 pr-9 rounded-xl bg-pal-mist dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/30 text-sm text-pal-deep dark:text-pal-mist placeholder:text-pal-subtle focus:outline-none focus:ring-2 focus:ring-pal-amethyst"
             />
@@ -559,61 +495,6 @@ export function SitesView({
             >
               <X className="w-3.5 h-3.5" />
             </button>
-          </div>
-        )}
-
-        {/* Instant Matching Sites from Built-in Catalog */}
-        {!discovered && catalogMatches.length > 0 && (
-          <div className="space-y-1.5 pt-1">
-            <p className="text-[11px] font-medium text-pal-muted dark:text-pal-lilac">
-              Risultati rapidi · premi Aggiungi o «Cerca» per cercare online
-            </p>
-            <div className="divide-y divide-pal-lilac/45 dark:divide-pal-amethyst/20 rounded-xl border border-pal-lilac/70 dark:border-pal-amethyst/25 overflow-hidden">
-              {catalogMatches.map((pub) => {
-                const alreadyAdded = isCatalogSiteAdded(pub);
-                return (
-                  <div
-                    key={pub.id}
-                    className="flex items-center justify-between gap-3 px-3 py-2.5 bg-pal-mist/55 dark:bg-pal-dark-bg/50"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <SourceFavicon
-                        src={pub.faviconUrl}
-                        name={pub.name}
-                        size="md"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-pal-deep dark:text-pal-mist truncate">
-                          {pub.name}
-                          <span className="ml-1.5 font-normal text-pal-muted dark:text-pal-lilac">
-                            · {pub.category}
-                          </span>
-                        </p>
-                        <p className="text-[11px] text-pal-muted dark:text-pal-lilac truncate">
-                          {pub.description}
-                        </p>
-                      </div>
-                    </div>
-
-                    {alreadyAdded ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-pal-lilac/30 dark:bg-pal-amethyst/20 text-[11px] font-semibold text-pal-muted dark:text-pal-lilac shrink-0">
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Aggiunto</span>
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleQuickAddCatalog(pub)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac text-xs font-semibold text-pal-mist dark:text-pal-dark-bg transition-colors shrink-0"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Aggiungi</span>
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
           </div>
         )}
 
@@ -697,12 +578,12 @@ export function SitesView({
               <button
                 type="button"
                 onClick={handleConfirmDiscovered}
-                disabled={existingUrlSet.has(discovered.feedUrl.toLowerCase())}
+                disabled={existingUrlSet.has(feedEndpointKey(discovered.feedUrl))}
                 className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-pal-royal hover:bg-pal-deep dark:bg-pal-amethyst dark:hover:bg-pal-lilac disabled:opacity-50 text-xs font-semibold text-pal-mist dark:text-pal-dark-bg transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>
-                  {existingUrlSet.has(discovered.feedUrl.toLowerCase())
+                  {existingUrlSet.has(feedEndpointKey(discovered.feedUrl))
                     ? 'Già presente'
                     : 'Aggiungi sito'}
                 </span>
@@ -1049,8 +930,6 @@ export function SitesView({
           })}
         </div>
       )}
-
-      {proposedSitesBlock}
 
       <AddSiteModal
         open={addModalOpen}

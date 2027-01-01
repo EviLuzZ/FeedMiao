@@ -1,4 +1,5 @@
 import { isSafeHttpUrl, type Article } from '../types/feed';
+import { sanitizeArticleBlocks } from './readerLinks';
 
 const LS_SAVED_KEY = 'feedmiao_saved_articles_v1';
 const MAX_SAVED_ARTICLES = 200;
@@ -47,8 +48,11 @@ function sanitizeSavedArticle(raw: unknown): SavedArticle | null {
     paragraphs: Array.isArray(rec.paragraphs)
       ? rec.paragraphs
           .filter((p): p is string => typeof p === 'string')
-          .slice(0, 24)
+          .slice(0, 120)
       : [],
+    ...(sanitizeArticleBlocks(rec.blocks, 160)
+      ? { blocks: sanitizeArticleBlocks(rec.blocks, 160) }
+      : {}),
     imageUrl:
       typeof rec.imageUrl === 'string' && isSafeHttpUrl(rec.imageUrl)
         ? rec.imageUrl
@@ -100,11 +104,12 @@ export function saveSavedArticles(items: SavedArticle[]): void {
   try {
     window.localStorage.setItem(LS_SAVED_KEY, JSON.stringify(trimmed));
   } catch {
-    // Fallback if storage quota is tight: strip paragraphs from older bookmarks
+    // Fallback if storage quota is tight: drop structured blocks and older paragraphs
     try {
       const slim = trimmed.slice(0, 120).map((art, idx) => ({
         ...art,
-        paragraphs: idx < 40 ? art.paragraphs.slice(0, 10) : [],
+        blocks: undefined,
+        paragraphs: idx < 40 ? art.paragraphs.slice(0, 24) : [],
       }));
       window.localStorage.setItem(LS_SAVED_KEY, JSON.stringify(slim));
     } catch {

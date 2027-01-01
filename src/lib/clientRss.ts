@@ -415,7 +415,7 @@ function extractImageAndContent(
   entry: Element,
   htmlCandidates: string[],
   baseUrl: string
-): { excerpt: string; paragraphs: string[]; readMinutes: number; imageUrl: string } {
+): { excerpt: string; paragraphs: string[]; blocks: ArticleBlock[]; readMinutes: number; imageUrl: string } {
   let imageUrl = '';
 
   // 1. media:content / media:thumbnail (including inside media:group)
@@ -492,7 +492,6 @@ function extractImageAndContent(
   }
 
   // 4. Parse HTML snippets safely inside detached DOMParser (check ALL snippets for image)
-  const paragraphs: string[] = [];
   const domParser = new DOMParser();
   const nonEmptyHtml = htmlCandidates.filter((s) => s && s.trim().length > 0);
   const parsedDocs = nonEmptyHtml.map((snippet) =>
@@ -509,39 +508,244 @@ function extractImageAndContent(
     }
   }
 
+  const blocks: ArticleBlock[] = [];
+  const seenImages = new Set<string>();
+
+  const pushImageEl = (imgEl: Element, caption?: string) => {
+    if (blocks.length >= 160) return;
+    const rawCandidates = [
+      imgEl.getAttribute('data-src'),
+      imgEl.getAttribute('data-lazy-src'),
+      imgEl.getAttribute('data-original'),
+      imgEl.getAttribute('data-actualsrc'),
+      imgEl.getAttribute('src'),
+    ];
+    const widthAttr = Number(imgEl.getAttribute('width') || 0);
+    const heightAttr = Number(imgEl.getAttribute('height') || 0);
+    if ((widthAttr > 0 && widthAttr < 80) || (heightAttr > 0 && heightAttr < 60)) return;
+    for (const raw of rawCandidates) {
+      const safeSrc = sanitizeHttpUrl(raw, baseUrl);
+      if (safeSrc && !isPlaceholderOrTrackingImage(safeSrc) && !seenImages.has(safeSrc)) {
+        seenImages.add(safeSrc);
+        const alt = (imgEl.getAttribute('alt') || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+        const cleanCaption = caption ? caption.replace(/\s+/g, ' ').trim().slice(0, 260) : '';
+        blocks.push({
+          type: 'image',
+          src: safeSrc,
+          alt,
+          ...(cleanCaption ? { caption: cleanCaption } : {}),
+        });
+        return;
+      }
+    }
+  };
+
   const primaryDoc = parsedDocs[0];
-  if (primaryDoc) {
+  if (primaryDoc?.body) {
     primaryDoc
-      .querySelectorAll('script, style, iframe, noscript, svg, form, button, figure figcaption')
+      .querySelectorAll('script, style, iframe, noscript, svg, form, button')
       .forEach((el) => el.remove());
 
-    primaryDoc.querySelectorAll('p, li, blockquote, h2, h3').forEach((el) => {
-      const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
-      if (text.length >= 25 && !paragraphs.includes(text)) {
-        paragraphs.push(text.slice(0, 900));
+    const collectInline = (node: Node, segments: TextSegment[], href?: string) => {
+      if (node.nodeType === 3) {
+        segments.push({ text: node.textContent || '', href });
+        return;
       }
-    });
+      if (node.nodeType !== 1) return;
+      const el = node as Element;
+      const tag = el.tagName.toLowerCase();
+      if (tag === 'script' || tag === 'style' || tag === 'img') return;
+      if (tag === 'br') {
+        segments.push({ text: ' ', href });
+        return;
+      }
+      const nextHref =
+        tag === 'a' ? sanitizeHttpUrl(el.getAttribute('href'), baseUrl) || undefined : href;
+      for (const child of Array.from(el.childNodes)) collectInline(child, segments, nextHref);
+    };
 
-    if (paragraphs.length === 0) {
-      const fallbackText = (primaryDoc.body?.textContent || '').replace(/\s+/g, ' ').trim();
-      if (fallbackText.length > 0) {
-        paragraphs.push(fallbackText.slice(0, 900));
+    const linkedText = (node: Node, limit: number) => {
+      const segments: TextSegment[] = [];
+      collectInline(node, segments);
+      return normalizeLinkedText(segments, limit);
+    };
+
+    const BLOCK_TAGS = new Set([
+      'p', 'h1', 'h2', 'h3', 'h4', 'blockquote', 'ul', 'ol',
+      'figure', 'picture', 'div', 'section', 'article', 'main', 'hr',
+    ]);
+
+    const flushInline = (segments: TextSegment[]) => {
+      if (!segments.length || blocks.length >= 160) {
+        segments.length = 0;
+        return;
       }
+      const linked = normalizeLinkedText(segments, 4000);
+      segments.length = 0;
+      if (!linked.text) return;
+      const prev = blocks[blocks.length - 1];
+      if (prev && prev.type === 'paragraph' && prev.text === linked.text) return;
+      blocks.push(
+        linked.links.length
+          ? { type: 'paragraph', text: linked.text, links: linked.links }
+          : { type: 'paragraph', text: linked.text }
+      );
+    };
+
+    const walkDom = (container: Node) => {
+      const pendingInline: TextSegment[] = [];
+      let prevWasBr = false;
+
+      for (const child of Array.from(container.childNodes)) {
+        if (blocks.length >= 160) break;
+
+        if (child.nodeType === 3) {
+          const raw = child.textContent || '';
+          if (raw.trim()) prevWasBr = false;
+          pendingInline.push({ text: raw });
+          continue;
+        }
+        if (child.nodeType !== 1) continue;
+        const el = child as Element;
+        const tag = el.tagName.toLowerCase();
+
+        if (tag === 'br') {
+          if (prevWasBr) {
+            flushInline(pendingInline);
+            prevWasBr = false;
+          } else {
+            pendingInline.push({ text: ' ' });
+            prevWasBr = true;
+          }
+          continue;
+        }
+
+        prevWasBr = false;
+
+        if (tag === 'img') {
+          flushInline(pendingInline);
+          pushImageEl(el);
+          continue;
+        }
+
+        if (!BLOCK_TAGS.has(tag)) {
+          const nestedImgs = Array.from(el.querySelectorAll('img'));
+          if (nestedImgs.length > 0 && !(el.textContent || '').trim()) {
+            flushInline(pendingInline);
+            for (const imgEl of nestedImgs) pushImageEl(imgEl);
+            continue;
+          }
+          collectInline(el, pendingInline);
+          continue;
+        }
+
+        flushInline(pendingInline);
+        if (tag === 'hr') continue;
+
+        if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4') {
+          const linked = linkedText(el, 240);
+          if (linked.text) {
+            const prev = blocks[blocks.length - 1];
+            if (!(prev && prev.type === 'heading' && prev.text === linked.text)) {
+              blocks.push(
+                linked.links.length
+                  ? { type: 'heading', text: linked.text, links: linked.links }
+                  : { type: 'heading', text: linked.text }
+              );
+            }
+          }
+          continue;
+        }
+
+        if (tag === 'blockquote') {
+          const linked = linkedText(el, 2000);
+          if (linked.text) {
+            blocks.push(
+              linked.links.length
+                ? { type: 'quote', text: linked.text, links: linked.links }
+                : { type: 'quote', text: linked.text }
+            );
+          }
+          continue;
+        }
+
+        if (tag === 'ul' || tag === 'ol') {
+          const items: string[] = [];
+          const itemLinks: import('../types/feed').ArticleLink[][] = [];
+          let hasLinks = false;
+          for (const li of Array.from(el.children)) {
+            if (li.tagName.toLowerCase() !== 'li' || items.length >= 40) continue;
+            const parsedLi = linkedText(li, 800);
+            if (parsedLi.text) {
+              if (parsedLi.links.length) hasLinks = true;
+              items.push(parsedLi.text);
+              itemLinks.push(parsedLi.links);
+            }
+          }
+          if (items.length) {
+            blocks.push(hasLinks ? { type: 'list', items, itemLinks } : { type: 'list', items });
+          }
+          continue;
+        }
+
+        if (tag === 'figure' || tag === 'picture') {
+          const caption = tag === 'figure' ? el.querySelector('figcaption')?.textContent || '' : '';
+          for (const imgEl of Array.from(el.querySelectorAll('img'))) pushImageEl(imgEl, caption);
+          continue;
+        }
+
+        if (tag === 'p') {
+          const linked = linkedText(el, 4000);
+          for (const imgEl of Array.from(el.querySelectorAll('img'))) pushImageEl(imgEl);
+          if (linked.text) {
+            const prev = blocks[blocks.length - 1];
+            if (!(prev && prev.type === 'paragraph' && prev.text === linked.text)) {
+              blocks.push(
+                linked.links.length
+                  ? { type: 'paragraph', text: linked.text, links: linked.links }
+                  : { type: 'paragraph', text: linked.text }
+              );
+            }
+          }
+          continue;
+        }
+
+        walkDom(el);
+      }
+
+      flushInline(pendingInline);
+    };
+
+    walkDom(primaryDoc.body);
+  }
+
+  const paragraphs: string[] = [];
+  for (const b of blocks) {
+    if (paragraphs.length >= 120) break;
+    if (b.type === 'list') {
+      for (const li of b.items) {
+        if (paragraphs.length >= 120) break;
+        if (li) paragraphs.push(li);
+      }
+    } else if (b.type === 'paragraph' || b.type === 'quote' || b.type === 'heading') {
+      paragraphs.push(b.text);
     }
   }
 
-  const trimmedParagraphs = paragraphs.slice(0, 40);
-  const fullText = trimmedParagraphs.join(' ');
-  const excerptSource = trimmedParagraphs[0] || '';
+  const fullText = paragraphs.join(' ');
+  const firstProse =
+    blocks.find((b) => b.type === 'paragraph' || b.type === 'quote')?.text ||
+    paragraphs[0] ||
+    '';
   const excerpt =
-    excerptSource.length > 220
-      ? `${excerptSource.slice(0, 217).trimEnd()}…`
-      : excerptSource;
+    firstProse.length > 220
+      ? `${firstProse.slice(0, 217).trimEnd()}…`
+      : firstProse;
 
   const wordCount = fullText.split(/\s+/).filter(Boolean).length;
-  const readMinutes = Math.max(1, Math.min(25, Math.ceil(wordCount / 190)));
+  const readMinutes = Math.max(1, Math.min(45, Math.ceil(wordCount / 190)));
 
-  return { excerpt, paragraphs: trimmedParagraphs, readMinutes, imageUrl };
+  return { excerpt, paragraphs, blocks, readMinutes, imageUrl };
 }
 
 function parseFeedXml(
@@ -633,7 +837,7 @@ function parseFeedXml(
       getDirectChildText(item, ['description', 'summary']),
     ].filter(Boolean);
 
-    const { excerpt, paragraphs, readMinutes, imageUrl } = extractImageAndContent(
+    const { excerpt, paragraphs, blocks, readMinutes, imageUrl } = extractImageAndContent(
       item,
       htmlCandidates,
       resolvedSiteUrl || finalUrl
@@ -660,6 +864,7 @@ function parseFeedXml(
       publishedAt,
       excerpt,
       paragraphs,
+      ...(blocks.length ? { blocks } : {}),
       imageUrl,
       readMinutes,
     });

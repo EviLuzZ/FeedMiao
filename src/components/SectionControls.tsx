@@ -3,9 +3,9 @@ import {Check,ChevronDown,Folder,Search,X} from 'lucide-react';
 import {SourceFavicon} from './ArticleImage';
 import {useBackHandler} from '../lib/backNavigation';
 
-export const sectionTabsClass='fm-source-tabs grid grid-cols-4 gap-0.5 p-0.5 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/50 dark:border-white/10';
+export const sectionTabsClass='fm-source-tabs grid grid-cols-4 items-stretch gap-1 p-1 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/50 dark:border-white/10';
 export function sectionTabClass(active:boolean){
-  return 'relative flex items-center justify-center flex-wrap gap-1 min-h-11 px-0.5 rounded-lg text-xs font-semibold min-w-0 transition-colors '+(active?'fm-nav-selected bg-pal-lilac text-pal-deep dark:bg-pal-amethyst dark:text-pal-dark-bg':'text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30');
+  return 'relative flex items-center justify-center content-center gap-1 min-h-11 px-1.5 py-1 rounded-lg text-xs font-semibold leading-none text-center min-w-0 transition-colors '+(active?'fm-nav-selected bg-pal-lilac text-pal-deep dark:bg-pal-amethyst dark:text-pal-dark-bg':'text-pal-muted dark:text-pal-lilac hover:bg-pal-lilac/30');
 }
 export const sectionFilterClass='min-h-11 rounded-xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10 text-pal-royal dark:text-pal-amethyst flex items-center justify-center gap-1.5';
 export const sectionIconClass='fm-section-action w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-pal-royal dark:text-pal-amethyst hover:bg-pal-lilac/25 dark:hover:bg-white/[0.06]';

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createServer} from 'vite';
-import {STARTER_GROUPS,starterFeedsFor,toggleStarterGroup,verifyStarterFeeds} from '../src/lib/starterFeeds.ts';
 import {sanitizeDashboardPrefs,loadDashboardPrefs,saveDashboardPrefs} from '../src/lib/dashboardPrefs.ts';
 import {encodeCloudPreferenceEnvelope,decodeCloudToday,decodeCloudPalettes,withLegacyPreferenceFallback} from '../src/lib/cloudPreferenceExtras.ts';
 import {applyWeatherAccountPrefs,loadWeatherAccountPrefs,loadWeatherPlace,saveWeatherPlace,setWeatherAccountSync} from '../src/lib/miaoWeather.ts';
@@ -11,36 +10,11 @@ import {exportBackupExtras,restoreBackupExtras} from '../src/lib/backupExtras.ts
 import {canonicalFeedEndpoint,withoutFeedFragment} from '../src/lib/feedUrl.ts';
 import {readFileSync} from 'node:fs';
 
-const all=STARTER_GROUPS.flatMap(g=>[...g.ids]);
 const layout=sanitizeDashboardPrefs({visibleSections:{saved:true,highlights:false},sectionOrder:['saved','digest','highlights'],sizes:{saved:'half'},limits:{saved:5},platformOrder:['youtube','rss'],visiblePlatforms:{telegram:false}});
 const city={name:'Test',latitude:40.1,longitude:9.2};
 function storage(){const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)};}
 function useStorage(s){globalThis.localStorage=s;globalThis.window={localStorage:s,dispatchEvent(){return true;}};}
 
-test('19 verified starter feed addresses across 4 categories; selecting a category or individual site only adds requested IDs',()=>{
-  assert.equal(new Set(all).size,19);
-  assert.deepEqual(STARTER_GROUPS.map(g=>g.label),['Notizie','Tecnologia','Scienza','Altro']);
-  const feeds=starterFeedsFor(all);
-  assert.equal(feeds.length,19);
-  const expected={feed_ansa:'https://www.ansa.it/sito/ansait_rss.xml',feed_repubblica:'https://www.repubblica.it/rss/homepage/rss2.0.xml',feed_fattoquotidiano:'https://www.ilfattoquotidiano.it/feed/',feed_ilpost:'https://www.ilpost.it/feed',feed_lescienze:'https://www.lescienze.it/rss',feed_focus:'https://www.focus.it/rss',feed_tomshw:'https://www.tomshw.it/feed',feed_everyeye:'https://www.everyeye.it/feed/feed_news_rss.asp',feed_smartworld:'https://www.smartworld.it/feed/'};
-  for(const [id,url] of Object.entries(expected))assert.equal(feeds.find(f=>f.id===id)?.url,url);
-  const news=STARTER_GROUPS[0].ids;
-  assert.deepEqual(toggleStarterGroup(['feed_hdblog'],news),['feed_hdblog',...news]);
-  assert.deepEqual(toggleStarterGroup(['feed_hdblog',...news],news),['feed_hdblog']);
-  assert.deepEqual(starterFeedsFor(['feed_ansa','feed_ansa','unrecognized']).map(f=>f.id),['feed_ansa']);
-});
-test('starter verification returns only successful feeds and never commits data after cancellation',async()=>{
-  const signal=new AbortController().signal;
-  const result=await verifyStarterFeeds(['feed_ansa','feed_repubblica'],async(feeds,force,received)=>{
-    assert.equal(force,true);assert.equal(received,signal);
-    assert.deepEqual(feeds.map(f=>f.id),['feed_ansa','feed_repubblica']);
-    return {feedStatuses:[{feedId:'feed_ansa',ok:true,count:0},{feedId:'feed_repubblica',ok:false,count:0}]};
-  },signal);
-  assert.deepEqual(result.verified.map(f=>f.id),['feed_ansa']);
-  assert.deepEqual(result.unavailable.map(f=>f.id),['feed_repubblica']);
-  const c=new AbortController();
-  await assert.rejects(verifyStarterFeeds(['feed_ansa'],async()=>{c.abort();return {feedStatuses:[{feedId:'feed_ansa',ok:true,count:1}]}},c.signal),{name:'AbortError'});
-});
 test('old suggested feed URLs repaired without changing feed identity or user settings',()=>{
   const original={id:'legacy',name:'Le Scienze',url:'https://www.lescienze.it/rss/all/rss2.0.xml#x',enabled:false,category:'Scienza'};
   assert.deepEqual(withoutFeedFragment(original),{...original,url:'https://www.lescienze.it/rss'});

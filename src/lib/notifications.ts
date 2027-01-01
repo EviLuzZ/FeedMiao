@@ -157,16 +157,6 @@ export const AUTO_REFRESH_OPTIONS: Array<{
   { id: 0, label: 'Solo manuale', shortLabel: 'Manuale' },
 ];
 
-export const BACKGROUND_INTERVAL_OPTIONS: Array<{
-  id: BackgroundIntervalMinutes;
-  label: string;
-  hint: string;
-}> = [
-  { id: 15, label: '15 min', hint: 'Più rapido' },
-  { id: 30, label: '30 min', hint: 'Bilanciato' },
-  { id: 60, label: '60 min', hint: 'Risparmio' },
-];
-
 export const SUGGESTED_NOTIFICATION_TAGS = [
   'AI',
   'Apple',

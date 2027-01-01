@@ -1,5 +1,3 @@
-import {Fragment} from 'react';
-import {AdMobSlot} from './AdMobSlot';
 import {useMiaoWeather,WeatherInfo} from './MiaoWeather';
 import {MiaoWeatherPage,WeatherModule} from './MiaoWeatherPage';
 import {weatherMascot} from '../lib/miaoWeather';
@@ -211,23 +209,11 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     return null;
   };
   const visibleModules=prefs.sectionOrder.filter(id=>v[id]);
-  let adAfterIndex=visibleModules.length>2?1:-1;
-  if(adAfterIndex>=0&&prefs.sizes[visibleModules[adAfterIndex]]==='half'){
-    let run=0;
-    for(let i=adAfterIndex;i>=0&&prefs.sizes[visibleModules[i]]==='half';i--)run++;
-    if(run%2===1&&adAfterIndex+1<visibleModules.length&&prefs.sizes[visibleModules[adAfterIndex+1]]==='half'){
-      adAfterIndex++;
-    }
-  }
   const effectiveHalf=visibleModules.map(id=>prefs.sizes[id]==='half');
   for(let i=0;i<visibleModules.length;){
     if(!effectiveHalf[i]){i++;continue;}
     let j=i;
-    while(j<visibleModules.length&&effectiveHalf[j]){
-      const splitAfter=j===adAfterIndex;
-      j++;
-      if(splitAfter)break;
-    }
+    while(j<visibleModules.length&&effectiveHalf[j])j++;
     if((j-i)%2===1)effectiveHalf[j-1]=false;
     i=j;
   }
@@ -242,7 +228,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     </div>
     {!v.highlights&&warningDetails}
     <div className="grid grid-cols-2 gap-2 items-stretch">
-      {visibleModules.map((id,index)=><Fragment key={id}><div data-module={id} className={`min-w-0 ${effectiveHalf[index]?'col-span-1':'col-span-2'}`} style={{contentVisibility:'auto',containIntrinsicSize:'auto 180px'}}>{renderSection(id,effectiveHalf[index])}</div>{index===adAfterIndex&&<div className="col-span-2"><AdMobSlot placement="today"/></div>}</Fragment>)}
+      {visibleModules.map((id,index)=><div key={id} data-module={id} className={`min-w-0 ${effectiveHalf[index]?'col-span-1':'col-span-2'}`} style={{contentVisibility:'auto',containIntrinsicSize:'auto 180px'}}>{renderSection(id,effectiveHalf[index])}</div>)}
     </div>
     {!visibleModules.length&&<Empty>Nessun modulo visibile. Personalizza Oggi per aggiungerne uno.</Empty>}
 

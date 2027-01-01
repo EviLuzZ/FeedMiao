@@ -1,13 +1,13 @@
-name: Build signed MiaoMeteo Alpha (no release)
+name: Build signed Premium Lab Alpha (no release)
 on:
   push:
-    branches: ['preview/miaometeo-3.1.0-alpha.2']
+    branches: ['preview/premium-lab-3.1.0-alpha.3']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   alpha:
-    if: github.ref == 'refs/heads/preview/miaometeo-3.1.0-alpha.2'
+    if: github.ref == 'refs/heads/preview/premium-lab-3.1.0-alpha.3'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -22,7 +22,7 @@ jobs:
         run: |
           npm ci --legacy-peer-deps
           npm run lint
-          node --test tests/*.test.mjs
+          node --test --test-concurrency=1 tests/*.test.mjs
       - name: Build isolated web assets
         env:
           VITE_ALPHA_PREVIEW: 'true'
@@ -63,14 +63,17 @@ jobs:
           TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           APK=android/app/build/outputs/apk/release/app-release.apk
           "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
-          "$TOOLS/aapt" dump badging "$APK" | grep "^package: name='app.sfoglia.rss.alpha' versionCode='137' versionName='3.1.0-alpha.2'"
-          ! "$TOOLS/aapt" dump permissions "$APK" | grep -q REQUEST_INSTALL_PACKAGES
+          "$TOOLS/aapt" dump badging "$APK" | grep "^package: name='app.sfoglia.rss.alpha' versionCode='138' versionName='3.1.0-alpha.3'"
+          "$TOOLS/aapt" dump permissions "$APK" > "$RUNNER_TEMP/alpha-permissions.txt"
+          "$TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/alpha-manifest.txt"
+          if grep -Eq "REQUEST_INSTALL_PACKAGES|com.google.android.gms.permission.AD_ID" "$RUNNER_TEMP/alpha-permissions.txt"; then exit 1; fi
+          if grep -q "com.google.android.gms.ads" "$RUNNER_TEMP/alpha-manifest.txt"; then exit 1; fi
           ! "$TOOLS/aapt" dump badging "$APK" | grep -q application-debuggable
           mkdir -p alpha-out
-          cp "$APK" alpha-out/FeedMiao-v3.1.0-alpha.2.apk
-          (cd alpha-out && sha256sum FeedMiao-v3.1.0-alpha.2.apk > SHA256SUMS.txt)
+          cp "$APK" alpha-out/FeedMiao-v3.1.0-alpha.3.apk
+          (cd alpha-out && sha256sum FeedMiao-v3.1.0-alpha.3.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v6
         with:
-          name: FeedMiao-3.1.0-alpha.2-signed
+          name: FeedMiao-3.1.0-alpha.3-signed
           path: alpha-out/*
           retention-days: 7

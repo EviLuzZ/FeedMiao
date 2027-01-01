@@ -1,4 +1,3 @@
-import {AdMobSlot} from './AdMobSlot';
 import { useEffect, useState } from 'react';
 import {
   Bookmark,
@@ -306,7 +305,7 @@ export function UnifiedFeedView({
                   </div>
                 )}
               </article>
-              </SwipeArticleCard>{(index+1)%12===0&&<AdMobSlot placement="feed"/>}</div>
+              </SwipeArticleCard></div>
             );
           }} />
       )}

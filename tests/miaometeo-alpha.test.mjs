@@ -18,3 +18,18 @@ test('favorites are bounded, local and removable',()=>{
  const m=new Map();globalThis.localStorage={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};
  try{for(let i=0;i<10;i++)toggleWeatherFavorite(approximatePlace('City '+i,i,i));assert.equal(loadWeatherFavorites().length,8);const first=loadWeatherFavorites()[0];assert.equal(toggleWeatherFavorite(first).length,7);}finally{delete globalThis.localStorage;}
 });
+
+test('Premium forecast and AQI caches persist by rounded coordinates and clear when weather is disabled',async()=>{
+ const {WEATHER_TTL,AIR_QUALITY_TTL,readWeatherCache,writeWeatherCache,readAirQualityCache,writeAirQualityCache,saveWeatherPlace}=await import('../src/lib/miaoWeather.ts');
+ assert.equal(WEATHER_TTL,6*60*60_000);assert.equal(AIR_QUALITY_TTL,12*60*60_000);
+ const m=new Map();globalThis.localStorage={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};
+ try{
+  const a=approximatePlace('A',40.723,8.589),b=approximatePlace('B',41.3,9.1);
+  const x={temperature:12,code:0,day:true,wind:4,at:Date.now()};
+  saveWeatherPlace(a);writeWeatherCache(a,x);writeAirQualityCache(a,{at:x.at,value:38});
+  saveWeatherPlace(b);writeWeatherCache(b,{...x,temperature:5});
+  assert.equal(readWeatherCache({...a,name:'Alias'}).temperature,12);assert.equal(readWeatherCache(b).temperature,5);
+  assert.equal(readAirQualityCache(a).value,38);assert.equal(readAirQualityCache(b),null);
+  saveWeatherPlace(null);assert.equal(readWeatherCache(a),null);assert.equal(readAirQualityCache(a),null);
+ }finally{delete globalThis.localStorage;}
+});

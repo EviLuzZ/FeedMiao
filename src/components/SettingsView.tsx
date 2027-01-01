@@ -1,4 +1,3 @@
-import {AdMobTestSettings} from './AdMobSlot';
 import {MiaoAvatar} from './MiaoAvatar';
 import {getUpdateChannel} from '../lib/updateChannel';
 import {PersonalPaletteEditor} from './PersonalPaletteEditor';
@@ -942,7 +941,6 @@ export function SettingsView({
           <div className="space-y-1.5" data-settings-group="device">
             <h2 className="px-1 text-xs font-semibold text-pal-muted dark:text-pal-lilac/85">App e dispositivo</h2>
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
-              <AdMobTestSettings/>
               <SettingsMenuRow icon={<Database className="w-5 h-5" strokeWidth={1.8}/>} title="Archiviazione" subtitle="Memoria, archivio e cache" onClick={() => navigateTo('dataPrivacy')}/>
               {(IS_MIGRATION_PREVIEW||IS_ALPHA_PREVIEW)?<p className="p-3 text-xs text-pal-muted dark:text-pal-lilac">Build isolata: gli aggiornamenti sono disattivati.</p>:<SettingsMenuRow icon={<RefreshCw className="w-5 h-5" strokeWidth={1.8}/>} title="Aggiornamenti" subtitle={'Versione '+installedVersion} rightText={hasUpdateAvailable?updateCheck?.release?.version:undefined} showDot={hasUpdateAvailable} onClick={() => navigateTo('updates')}/>}
             </div>

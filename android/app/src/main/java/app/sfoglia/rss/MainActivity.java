@@ -144,7 +144,6 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(FeedMiaoServicesPlugin.class);
-        registerPlugin(FeedMiaoAdsPlugin.class);
         SplashScreen.installSplashScreen(this);
         super.onCreate(savedInstanceState);
 

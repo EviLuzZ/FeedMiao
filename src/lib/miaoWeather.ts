@@ -32,7 +32,8 @@ export async function fetchAirQuality(place:WeatherPlace,signal:AbortSignal):Pro
   const data=await json('https://air-quality-api.open-meteo.com/v1/air-quality?'+new URLSearchParams({latitude:String(p.latitude),longitude:String(p.longitude),current:'european_aqi',timezone:'auto'}),signal);
   return numeric(data.current?.european_aqi);
 }
-export const WEATHER_TTL=30*60*1000;
+export const WEATHER_TTL=6*60*60*1000;
+export const AIR_QUALITY_TTL=12*60*60*1000;
 export const WEATHER_RETRY_DELAY=5*60*1000;
 /** Wake at the cache expiry or retry deadline, never one fixed interval later. */
 export function weatherRefreshDelay(now:number,cachedAt:number|null,lastAttempt:number|null):number{
@@ -40,7 +41,7 @@ export function weatherRefreshDelay(now:number,cachedAt:number|null,lastAttempt:
   const retry=lastAttempt!==null&&lastAttempt<=now?lastAttempt+WEATHER_RETRY_DELAY:now;
   return Math.max(0,expiry-now,retry-now);
 }
-const KEY='feedmiao-weather-place-v1',CACHE='feedmiao-weather-cache-v1',SYNC='feedmiao-weather-sync-v1';
+const KEY='feedmiao-weather-place-v1',CACHE='feedmiao-weather-cache-v1',CITY_CACHE='feedmiao-weather-cities-v2',AIR_CACHE='feedmiao-weather-air-v1',SYNC='feedmiao-weather-sync-v1';
 export const WEATHER_CHANGED='feedmiao-weather-changed';
 export type WeatherAccountPrefs={sync:boolean;place:WeatherPlace|null};
 function weatherStorage():Storage{return typeof localStorage!=='undefined'?localStorage:window.localStorage;}
@@ -62,9 +63,8 @@ export function loadWeatherPlace():WeatherPlace|null{
 }
 export function saveWeatherPlace(place:WeatherPlace|null){
   const next=decodeWeatherPlace(place);if(next===undefined)throw Error('Località non valida');
-  const current=loadWeatherPlace();
   if(next)weatherStorage().setItem(KEY,JSON.stringify(next));else weatherStorage().removeItem(KEY);
-  if(JSON.stringify(current)!==JSON.stringify(next)||!next)weatherStorage().removeItem(CACHE);
+  if(!next){for(const key of [CACHE,CITY_CACHE,AIR_CACHE])weatherStorage().removeItem(key);}
   notifyWeather();
 }
 /** The city is never sent with account sync unless explicitly enabled. */
@@ -96,14 +96,35 @@ export function applyWeatherAccountPrefs(value:WeatherAccountPrefs){
     else notifyWeather();
   }catch{/* local storage unavailable */}
 }
+type CacheEntry<T>={key:string;value:T};
+function cacheList<T>(key:string):CacheEntry<T>[]{
+  try{const items=JSON.parse(weatherStorage().getItem(key)||'[]');
+    return Array.isArray(items)?items.filter(v=>v&&typeof v.key==='string').slice(0,8):[];
+  }catch{return [];}
+}
+function putCache<T>(storageKey:string,place:WeatherPlace,value:T){
+  try{const key=weatherPlaceKey(place);
+    weatherStorage().setItem(storageKey,JSON.stringify([{key,value},...cacheList<T>(storageKey).filter(v=>v.key!==key)].slice(0,8)));
+  }catch{/* optional cache */}
+}
+function validForecast(d:WeatherSnapshot|undefined):d is WeatherSnapshot{
+  return !!d&&Number.isFinite(d.temperature)&&Number.isFinite(d.code)&&Number.isFinite(d.wind)&&typeof d.day==='boolean'&&Number.isFinite(d.at)&&d.at<=Date.now();
+}
 export function readWeatherCache(place:WeatherPlace):WeatherSnapshot|null{
-  try{const item=JSON.parse(weatherStorage().getItem(CACHE)||'null');const d=item?.snapshot;
-    return item?.key===JSON.stringify(place)&&Number.isFinite(d?.temperature)&&Number.isFinite(d?.code)&&Number.isFinite(d?.wind)&&typeof d?.day==='boolean'&&Number.isFinite(d?.at)&&d.at<=Date.now()?d:null;
+  const fresh=cacheList<WeatherSnapshot>(CITY_CACHE).find(v=>v.key===weatherPlaceKey(place))?.value;
+  if(validForecast(fresh))return fresh;
+  // Read the previous Alpha's single-city cache without discarding user preferences.
+  try{const item=JSON.parse(weatherStorage().getItem(CACHE)||'null');
+    return item?.key===JSON.stringify(place)&&validForecast(item.snapshot)?item.snapshot:null;
   }catch{return null;}
 }
-export function writeWeatherCache(place:WeatherPlace,snapshot:WeatherSnapshot){
-  try{weatherStorage().setItem(CACHE,JSON.stringify({key:JSON.stringify(place),snapshot}));}catch{/* optional cache */}
+export function writeWeatherCache(place:WeatherPlace,snapshot:WeatherSnapshot){putCache(CITY_CACHE,place,snapshot);}
+export type AirQualityCache={at:number;value:number|null};
+export function readAirQualityCache(place:WeatherPlace):AirQualityCache|null{
+  const d=cacheList<AirQualityCache>(AIR_CACHE).find(v=>v.key===weatherPlaceKey(place))?.value;
+  return d&&Number.isFinite(d.at)&&d.at<=Date.now()&&(d.value===null||Number.isFinite(d.value))?d:null;
 }
+export function writeAirQualityCache(place:WeatherPlace,value:AirQualityCache){putCache(AIR_CACHE,place,value);}
 export function weatherMascot(code:number,day:boolean,wind:number):{id:string;label:string}{
   if(code>=95)return {id:'thunder',label:'Temporale'};
   if([71,73,75,77,85,86].includes(code))return {id:'snow',label:'Neve'};

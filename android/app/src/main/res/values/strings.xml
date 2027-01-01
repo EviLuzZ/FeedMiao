@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">FeedMiao Alpha</string>
-    <string name="title_activity_main">FeedMiao Alpha</string>
+    <string name="app_name">FeedMiao Premium Lab</string>
+    <string name="title_activity_main">FeedMiao Premium Lab</string>
     <string name="package_name">app.sfoglia.rss.alpha</string>
     <string name="custom_url_scheme">app.sfoglia.rss.alpha</string>
     <string name="widget_description">Notizie minimaliste dai tuoi feed RSS con azioni rapide personalizzabili</string>

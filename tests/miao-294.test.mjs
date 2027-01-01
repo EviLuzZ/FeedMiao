@@ -31,7 +31,7 @@ test('weather requests only rounded coordinates, reject malformed API data, cach
   assert.deepEqual(await searchWeatherPlaces('Test',signal),[p]);
   const result=await fetchWeather(p,signal);assert.equal(result.temperature,18);
   saveWeatherPlace(p);writeWeatherCache(p,result);assert.deepEqual(readWeatherCache(p),result);
-  assert.equal(readWeatherCache({...p,name:'Different'}),null);
+  assert.deepEqual(readWeatherCache({...p,name:'Different'}),result);
   saveWeatherPlace(null);assert.equal(readWeatherCache(p),null);
   globalThis.fetch=async()=>Response.json({current:{temperature_2m:'bad'}});
   await assert.rejects(fetchWeather(p,signal));

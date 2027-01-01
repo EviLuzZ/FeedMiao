@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {ArrowLeft,ChevronRight,MapPin,Settings,Star} from 'lucide-react';
 import {WeatherSettings,type useMiaoWeather} from './MiaoWeather';
-import {fetchAirQuality,loadWeatherFavorites,toggleWeatherFavorite,weatherMascot,weatherPlaceKey,WEATHER_TTL,type WeatherSnapshot} from '../lib/miaoWeather';
+import {fetchAirQuality,loadWeatherFavorites,toggleWeatherFavorite,weatherMascot,weatherPlaceKey,WEATHER_TTL,AIR_QUALITY_TTL,readAirQualityCache,writeAirQualityCache,type WeatherSnapshot} from '../lib/miaoWeather';
 import {useBackHandler} from '../lib/backNavigation';
 
 type Weather=ReturnType<typeof useMiaoWeather>;
@@ -16,17 +16,17 @@ export function WeatherModule({weather,onOpen,compact=false}:{weather:Weather;on
  return <button type="button" onClick={onOpen} aria-label="Apri MiaoMeteo" className={'fm-weather fm-weather-accent w-full rounded-2xl p-3 flex items-center gap-3 text-left '+(compact?'min-h-16':'min-h-24')}>
  <Cat code={s?.code} day={s?.day} wind={s?.wind} size={compact?'w-12 h-12':'w-[64px] h-[64px]'}/><span className="flex-1 min-w-0"><span className="block truncate text-xs font-semibold">{weather.place?.name||'MiaoMeteo'}</span><strong className="block text-3xl tabular-nums">{s?degrees(s.temperature):'Meteo'}</strong><span className="block text-sm">{s?weatherMascot(s.code,s.day,s.wind).label:weather.place?'Dati non disponibili':'Scegli una località'}</span>{s&&Date.now()-s.at>=WEATHER_TTL&&<span className="text-xs">Non aggiornato</span>}</span>{d&&<span className="text-sm shrink-0">↑ {degrees(d.max)}<br/>↓ {degrees(d.min)}</span>}<ChevronRight className="w-5 h-5 shrink-0"/></button>;
 }
-const airCache=new Map<string,{at:number;value:number|null}>();
 function useAirQuality(weather:Weather){
  const place=weather.place,key=place?weatherPlaceKey(place):'';
  const [result,setResult]=useState<{key:string;value:number|null}>({key:'',value:null});
  useEffect(()=>{
   if(!place)return;
-  const cached=airCache.get(key);
-  if(cached&&Date.now()-cached.at<WEATHER_TTL){setResult({key,value:cached.value});return;}
-  if(navigator.onLine===false||document.visibilityState!=='visible'){setResult({key,value:cached?.value??null});return;}
+  const cached=readAirQualityCache(place);
+  if(cached&&Date.now()-cached.at<AIR_QUALITY_TTL){setResult({key,value:cached.value});return;}
+  setResult({key,value:cached?.value??null});
+  if(navigator.onLine===false||document.visibilityState!=='visible')return;
   const controller=new AbortController(),timer=window.setTimeout(()=>controller.abort(),10000);
-  void fetchAirQuality(place,controller.signal).then(value=>{if(!controller.signal.aborted){if(airCache.size>=8)airCache.delete(airCache.keys().next().value!);airCache.set(key,{at:Date.now(),value});setResult({key,value});}}).catch(()=>{}).finally(()=>window.clearTimeout(timer));
+  void fetchAirQuality(place,controller.signal).then(value=>{if(!controller.signal.aborted){writeAirQualityCache(place,{at:Date.now(),value});setResult({key,value});}}).catch(()=>{}).finally(()=>window.clearTimeout(timer));
   return()=>{controller.abort();window.clearTimeout(timer);};
  },[key,place,weather.snapshot?.at]);
  return result.key===key?result.value:null;
@@ -59,8 +59,8 @@ export function MiaoWeatherPage({weather,onBack}:{weather:Weather;onBack:()=>voi
  </div>
  <div className="space-y-2">
  {!!s?.hours?.length&&<div className={card}><h2 className="font-bold text-lg">Prossime 24 ore</h2><div className="flex gap-2 overflow-x-auto mt-2 min-w-0">{s.hours.map(h=><div key={h.time} className="w-[64px] shrink-0 flex flex-col items-center text-center gap-1"><span className="text-xs">{time(h.time)}</span><Cat code={h.code} day={h.day} wind={h.wind}/><strong>{degrees(h.temperature)}</strong>{h.rain!==null&&<div className="fm-weather-muted text-xs">{h.rain}% pioggia</div>}</div>)}</div></div>}
- {!!days.length&&<div className={card}><h2 className="font-bold text-lg mb-1">Prossimi 7 giorni</h2>{days.map((x,i)=><div key={x.date} className="fm-weather-day flex items-center gap-2 py-1 last:border-0"><span className="w-[56px] shrink-0 text-sm capitalize">{i===0?'Oggi':new Intl.DateTimeFormat('it-IT',{weekday:'short',timeZone:'UTC'}).format(new Date(x.date+'T12:00:00Z'))}</span><Cat code={x.code} wind={x.wind} size="w-10 h-10"/><span className="w-8 text-right text-sm">{degrees(x.min)}</span><span className="fm-weather-track relative flex-1 min-w-4 rounded-full h-2"><span className="fm-weather-range absolute h-full rounded-full" style={{left:((x.min-low)/range*100)+'%',width:((x.max-x.min)/range*100)+'%'}}/></span><strong className="w-8 text-right text-sm">{degrees(x.max)}</strong></div>)}</div>}
- {s&&<div className="grid grid-cols-2 gap-2">{metrics.map(([label,value,cat])=><div key={label} className={card+' flex items-center gap-2 min-w-0'}><img alt="" src={'/miaometeo/'+cat+'.webp'} className="w-10 h-10 object-contain shrink-0"/><div className="min-w-0"><p className="fm-weather-muted text-xs break-words">{label}</p><strong className="text-base">{value}</strong></div></div>)}</div>}
+ {!!days.length&&<div className={card}><h2 className="font-bold text-lg mb-1">Prossimi 7 giorni</h2>{days.map((x,i)=><div key={x.date} className="fm-weather-day flex items-center gap-2 py-1 last:border-0"><span className="w-[56px] shrink-0 text-sm capitalize">{i===0?'Oggi':new Intl.DateTimeFormat('it-IT',{weekday:'short',timeZone:'UTC'}).format(new Date(x.date+'T12:00:00Z'))}</span><Cat code={x.code} wind={x.wind} size="w-12 h-12"/><span className="w-8 text-right text-sm">{degrees(x.min)}</span><span className="fm-weather-track relative flex-1 min-w-4 rounded-full h-2"><span className="fm-weather-range absolute h-full rounded-full" style={{left:((x.min-low)/range*100)+'%',width:((x.max-x.min)/range*100)+'%'}}/></span><strong className="w-8 text-right text-sm">{degrees(x.max)}</strong></div>)}</div>}
+ {s&&<div className="grid grid-cols-2 gap-2">{metrics.map(([label,value,cat])=><div key={label} className={card+' flex items-center gap-2 min-w-0'}><img alt="" src={'/miaometeo/'+cat+'.webp'} className="w-12 h-12 object-contain shrink-0"/><div className="min-w-0"><p className="fm-weather-muted text-xs break-words">{label}</p><strong className="text-base">{value}</strong></div></div>)}</div>}
  </div>
  <p className="fm-weather-muted text-xs text-center">Previsioni e qualità dell’aria: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">Open-Meteo</a> · CAMS (AQI). Dati indicativi, non allerte ufficiali.</p>
  {settings&&<WeatherSettings place={place} onChoose={weather.choose} onClose={()=>setSettings(false)}/>}

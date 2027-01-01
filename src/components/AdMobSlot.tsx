@@ -1,13 +1,14 @@
 import {useEffect,useRef,useState} from 'react';
 import {isNativeAndroid} from '../lib/nativeServices';
 
-type Placement='feed'|'today'|'quest';
+type Placement='feed'|'today'|'quest'|'cards';
 type PrepareResult={allowed:boolean;reason?:string};
 type LoadResult={loaded:boolean;code?:number;reason?:string};
 type PositionResult={shown?:boolean};
 type AdsPlugin={
   prepare():Promise<PrepareResult>;
   privacy():Promise<void>;
+  showRewarded():Promise<{earned:boolean;reason?:string}>;
   loadAd(o:{id:string;placement:Placement}):Promise<LoadResult>;
   positionAd(o:{id:string;x:number;y:number;width:number;height:number;viewport:number;dark:boolean}):Promise<PositionResult|void>;
   hideAd(o:{id:string}):Promise<void>;
@@ -249,4 +250,13 @@ export function AdMobSlot({placement}:{placement:Placement}){
       aria-label={loaded?'Annuncio di test sponsorizzato':undefined}
     />
   );
+}
+
+// Demo-only, opt-in and consent required; no reward until the SDK reports completion.
+export function canRequestRewardedTest(){return enabled()&&typeof bridge()?.showRewarded==='function';}
+export async function showRewardedCosmetic():Promise<boolean>{
+  const p=bridge();
+  if(!p||!canRequestRewardedTest()||!(await prepare(p)).allowed||!canRequestRewardedTest())return false;
+  const result=await p.showRewarded();
+  return result.earned===true&&enabled();
 }

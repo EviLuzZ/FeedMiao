@@ -17,8 +17,8 @@ test('Stable Quest uses shared UI and preserves the five-tab floating navigation
   assert.match(nav,/fm-floating-nav/);
   assert.match(nav,/>Oggi<[\s\S]*?>Feed<[\s\S]*?>Seguiti<[\s\S]*?>Avvisi<[\s\S]*?>Quest</);
   assert.doesNotMatch(nav,/>Salvati</);
-  const html=renderToStaticMarkup(React.createElement(MiaoQuestView,{quest:{state:profile,ready:true,sync:'guest',storageError:false,guestAvailable:false,importGuest:nop,retry:nop,profile:nop,read:nop,claim:nop,cloudEnabled:false},onAccount:nop}));
-  for(const label of ['MiaoQuest','Sfide','Avatar','Miao Uno','Livello 1','Giornaliere','Settimanali','Mensili'])assert.match(html,new RegExp(label));
+  const html=renderToStaticMarkup(React.createElement(MiaoQuestView,{quest:{scope:'guest',state:profile,ready:true,sync:'guest',storageError:false,guestAvailable:false,importGuest:nop,retry:nop,profile:nop,read:nop,claim:nop,cloudEnabled:false},onAccount:nop}));
+  for(const label of ['MiaoQuest','Sfide','Avatar','Carte','Miao Uno','Livello 1','Giornaliere','Settimanali','Mensili'])assert.match(html,new RegExp(label));
   assert.doesNotMatch(html,/>Uovo<|>Album</);
   const flags=await server.ssrLoadModule('/src/lib/questFlags.ts');
   assert.equal(flags.QUEST_ENABLED,true);

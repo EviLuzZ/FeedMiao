@@ -23,6 +23,9 @@ const server = await createServer({server:{middlewareMode:true,hmr:false},appTyp
 try {
   const {MainSectionHeader}=await server.ssrLoadModule('/src/components/MainSectionHeader.tsx');
   const {SourcesHubView}=await server.ssrLoadModule('/src/components/SourcesHubView.tsx');
+  const {MiaoAlbum}=await server.ssrLoadModule('/src/components/MiaoChest.tsx');
+  const album=renderToStaticMarkup(React.createElement(MiaoAlbum,{state:{opened:{},crafts:[],fragments:0,counts:{1:3,2:3,3:1,4:1,5:1,6:2,7:1,8:2,9:1}},onRecycle(){}}));
+
   const hub=renderToStaticMarkup(React.createElement(SourcesHubView,{activeTab:'rss',feeds:[{id:'one',enabled:true}],feedStatuses:{},telegramCount:2,youtubeCount:3,onChangeTab(){},onRetryFeeds(){},renderRss:()=>null,renderTelegram:()=>null,renderYouTube:()=>null}));
   const cssFiles=readdirSync('dist/assets').filter(name=>name.endsWith('.css'));
   assert.ok(cssFiles.length,'Production CSS missing: run npm run build first');
@@ -205,7 +208,7 @@ try {
   writeFileSync(join(temp,'search.js'),interactionBundle.outputFiles[0].text);
   const fixture=join(temp,'headers.html');
   writeFileSync(fixture,`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style>
-    <main id="fixture">${header}</main><div id="hub">${hub}</div><div id="palette-test" class="bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist"><button id="palette-button" class="bg-pal-royal text-pal-mist">Test</button><span id="palette-muted" class="dark:text-pal-lilac">Metadati</span></div><div id="search-fixture"></div><div id="hub-live-fixture"></div><pre id="result">PENDING</pre><script src="search.js"></script>
+    <main id="fixture">${header}</main><div id="hub">${hub}</div><div id="album">${album}</div><div id="palette-test" class="bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist"><button id="palette-button" class="bg-pal-royal text-pal-mist">Test</button><span id="palette-muted" class="dark:text-pal-lilac">Metadati</span></div><div id="search-fixture"></div><div id="hub-live-fixture"></div><pre id="result">PENDING</pre><script src="search.js"></script>
     <script>
     try {
       let checks=0; const root=document.documentElement, fixture=document.getElementById('fixture');
@@ -245,6 +248,26 @@ try {
           if(b.left<h.left-1||b.right>h.right+1||b.height<44||btn.scrollWidth>btn.clientWidth+1)throw Error('Hub tab overflow '+width+' '+btn.textContent);
         }
       }
+      const album=document.getElementById('album');
+      const cards=Array.from(album.querySelectorAll('[data-miao-card]'));
+      if(cards.length!==10)throw Error('Missing MiaoCards');
+      for(const width of [240,280,320,384,480,720]){
+        album.style.width=width+'px';
+        for(const dark of [false,true]){
+          root.classList.toggle('dark',dark);
+          const artworks=cards.map(c=>c.querySelector('[data-miao-card-art]').getBoundingClientRect());
+          const buttons=cards.map(c=>c.querySelector('button').getBoundingClientRect());
+          for(let i=0;i<cards.length;i++){
+            const item=cards[i],r=artworks[i],b=buttons[i],label=item.querySelector('[data-miao-card-label]');
+            if(Math.abs(r.width/artworks[0].width-1)>.015||Math.abs(r.height/artworks[0].height-1)>.015||
+              Math.abs(r.width/r.height-.6)>.01||Math.abs(b.left-r.left)>1||Math.abs(b.right-r.right)>1||
+              getComputedStyle(label).textAlign!=='center'||r.left<album.getBoundingClientRect().left||r.right>album.getBoundingClientRect().right)
+              throw Error('MiaoCard geometry '+width+' '+i);
+            if(i%3&&Math.abs(r.top-artworks[i-1].top)>1)throw Error('MiaoCard row not aligned');
+            if(i%3&&Math.abs(b.top-buttons[i-1].top)>1)throw Error('MiaoCard controls not aligned');
+          }
+        }
+      }
       root.dataset.palette='violet';root.dataset.design='minimal';root.dataset.personalPalette='true';
       for(const [key,value] of Object.entries({'--fm-bg':'#F1F1F1','--fm-surface':'#E3E4E5','--fm-text':'#112233','--fm-primary':'#113355','--fm-primary-ink':'#FFFFFF','--fm-accent':'#113355','--fm-accent-ink':'#FFFFFF','--fm-muted':'#445566','--fm-soft':'#DDEEFF'}))root.style.setProperty(key,value);
       root.classList.remove('dark');
@@ -264,7 +287,7 @@ try {
   assert.equal(result.status,0,result.error?.message||result.stderr?.slice(-2000));
   const report=result.stdout.match(/<pre id="result">([^<]+)<\/pre>/)?.[1];
   assert.equal(report,'PASS 2304',report||'Chromium did not complete the layout checks');
-  console.log('Chromium header geometry:',report,'(6 headers × 6 widths × 8 font preferences × 4 text sizes × 2 themes; local fonts/fallbacks); hub tabs at six widths, custom palette CSS, native foreground timer cleanup, interactive search, toolbar geometry, menu actions, focus, outside dismissal and Android back checked');
+  console.log('Chromium header geometry:',report,'(6 headers × 6 widths × 8 font preferences × 4 text sizes × 2 themes; local fonts/fallbacks); hub tabs at six widths, custom palette CSS, native foreground timer cleanup, interactive search, toolbar geometry, menu actions, focus, outside dismissal and Android back, and MiaoAlbum grid alignment in both themes checked');
 } finally {
   await server.close();
   rmSync(temp,{recursive:true,force:true});

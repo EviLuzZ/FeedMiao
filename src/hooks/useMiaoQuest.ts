@@ -66,7 +66,7 @@ export function useMiaoQuest(uid:string|null,verified:boolean,authReady:boolean,
    return()=>{cancelled=true;clearTimeout(timer);};
  },[scope,uid,verified,authReady,syncEnabled,manualScope,stored,attempt]);
  return {
-   state:stored.scope===scope?stored.state:blankQuest(),guestAvailable:QUEST_ENABLED&&!!uid&&!stored.state.profile&&!!loadQuest('guest').profile,importGuest:()=>{if(uid)change(s=>s.profile?s:claimReadyQuests(loadQuest('guest')));},ready:authReady&&stored.scope===scope,sync:uid?sync:'guest' as QuestSyncStatus,cloudEnabled:syncEnabled,storageError,retry,
+   scope,state:stored.scope===scope?stored.state:blankQuest(),guestAvailable:QUEST_ENABLED&&!!uid&&!stored.state.profile&&!!loadQuest('guest').profile,importGuest:()=>{if(uid)change(s=>s.profile?s:claimReadyQuests(loadQuest('guest')));},ready:authReady&&stored.scope===scope,sync:uid?sync:'guest' as QuestSyncStatus,cloudEnabled:syncEnabled,storageError,retry,
    profile:(nick:string,avatar?:number)=>change(s=>claimReadyQuests(setQuestProfile(s,nick,avatar??s.profile?.avatar??0))),
    read:(article:string,source:string,seconds:number)=>change(s=>claimReadyQuests(addQuestRead(s,article,source,seconds))),
    claim:(id:string)=>change(s=>claimQuest(s,id)),

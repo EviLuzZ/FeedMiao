@@ -43,14 +43,14 @@ test('unknown module IDs, duplicate order, illegal sizes and counts are sanitize
 test('drag insertion, accessible arrows, hiding, adding and reset preserve all module IDs',()=>{
   let p=sanitizeDashboardPrefs(null);
   p=moveDashboardSectionTo(p,'highlights','unread');
-  assert.equal(p.sectionOrder[0],'highlights');
-  p=moveVisibleDashboardSection(p,'highlights',1);
   assert.equal(p.sectionOrder[1],'highlights');
+  p=moveVisibleDashboardSection(p,'highlights',1);
+  assert.equal(p.sectionOrder[2],'highlights');
   p=setDashboardModuleVisibility(p,'unread',false);
   p=setDashboardModuleVisibility(p,'amazon',true);
   assert.equal(p.sectionOrder.at(-1),'amazon');
   p=moveVisibleDashboardSection(p,'amazon',-1);
-  assert.deepEqual(p.sectionOrder.filter(id=>p.visibleSections[id]),['highlights','sources','amazon','digest']);
+  assert.deepEqual(p.sectionOrder.filter(id=>p.visibleSections[id]),['weather','highlights','sources','amazon','digest']);
   assert.equal(new Set(p.sectionOrder).size,DEFAULT_DASHBOARD_ORDER.length);
   assert.deepEqual(dashboardPreset('essential'),DEFAULT_DASHBOARD_PREFS);
   for(const name of ['reader','multimedia']){
@@ -78,12 +78,11 @@ test('Oggi renders chosen grid order and only enabled modules, five highlights a
     let prefs=sanitizeDashboardPrefs({sectionOrder:['highlights','unread','digest','sources'],sizes:{highlights:'compact',unread:'half',digest:'half'}});
     const markup=renderToStaticMarkup(React.createElement(TodayView,{...common,dashboardPrefs:prefs}));
     const ids=[...markup.matchAll(/data-module="([^"]+)"/g)].map(m=>m[1]);
-    assert.deepEqual(ids,['highlights','unread','digest','sources']);
+    assert.deepEqual(ids,['highlights','unread','digest','sources','weather']);
     assert.equal((markup.match(/<article /g)||[]).length,5);
     assert.match(markup,/data-module="unread" class="min-w-0 col-span-1"/);
-    assert.match(markup,/\/brand\/logo-light\.webp/);
-    assert.match(markup,/\/brand\/logo-dark\.webp/);
-    for (const img of markup.match(/<img[^>]*>/g) ?? []) assert.match(img,/\/brand\/logo-(light|dark)\.webp/);
+    assert.match(markup,/\/miaometeo\/sun\.webp/);
+    assert.match(markup,/Apri MiaoMeteo/);
     assert.equal((markup.match(/Statistiche di lettura/g)||[]).length,1);
     prefs=sanitizeDashboardPrefs({visibleSections:Object.fromEntries(DEFAULT_DASHBOARD_ORDER.map(id=>[id,true])),sizes:{youtube:'half',telegram:'compact',saved:'compact'}});
     const all=renderToStaticMarkup(React.createElement(TodayView,{...common,dashboardPrefs:prefs}));

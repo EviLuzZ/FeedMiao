@@ -1,5 +1,37 @@
 export type WeatherPlace={name:string;latitude:number;longitude:number};
-export type WeatherSnapshot={temperature:number;code:number;day:boolean;wind:number;at:number};
+export type WeatherHour={time:string;temperature:number;code:number;day:boolean;wind:number;rain:number|null};
+export type WeatherDay={date:string;code:number;min:number;max:number;wind:number;uv:number|null;sunrise:string|null;sunset:string|null};
+export type WeatherSnapshot={temperature:number;code:number;day:boolean;wind:number;at:number;feels?:number|null;humidity?:number|null;hours?:WeatherHour[];days?:WeatherDay[]};
+const numeric=(v:unknown):number|null=>typeof v==='number'&&Number.isFinite(v)?v:null;
+const textTime=(v:unknown):string|null=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)?v:null;
+export function parseWeatherDetails(data:any):Pick<WeatherSnapshot,'feels'|'humidity'|'hours'|'days'>{
+  const c=data.current??{}, h=data.hourly??{}, d=data.daily??{};
+  const hours:WeatherHour[]=[], days:WeatherDay[]=[];
+  if(Array.isArray(h.time))for(let i=0;i<Math.min(h.time.length,168);i++){
+    const time=textTime(h.time[i]), temperature=numeric(h.temperature_2m?.[i]), code=numeric(h.weather_code?.[i]), wind=numeric(h.wind_speed_10m?.[i]), day=h.is_day?.[i];
+    if(time&&(!textTime(c.time)||time>=c.time.slice(0,13)+':00')&&temperature!==null&&code!==null&&wind!==null&&(day===0||day===1))hours.push({time,temperature,code,wind,day:day===1,rain:numeric(h.precipitation_probability?.[i])});
+    if(hours.length===24)break;
+  }
+  if(Array.isArray(d.time))for(let i=0;i<Math.min(d.time.length,7);i++){
+    const date=d.time[i],code=numeric(d.weather_code?.[i]),min=numeric(d.temperature_2m_min?.[i]),max=numeric(d.temperature_2m_max?.[i]),wind=numeric(d.wind_speed_10m_max?.[i]);
+    if(typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&code!==null&&min!==null&&max!==null&&max>=min&&wind!==null)days.push({date,code,min,max,wind,uv:numeric(d.uv_index_max?.[i]),sunrise:textTime(d.sunrise?.[i]),sunset:textTime(d.sunset?.[i])});
+  }
+  return {feels:numeric(c.apparent_temperature),humidity:numeric(c.relative_humidity_2m),hours,days};
+}
+export function weatherPlaceKey(p:WeatherPlace){return JSON.stringify([p.latitude,p.longitude]);}
+const FAVORITES='feedmiao-weather-favorites-v1';
+export function loadWeatherFavorites():WeatherPlace[]{
+  try{const values=JSON.parse(weatherStorage().getItem(FAVORITES)||'[]');return Array.isArray(values)?values.slice(0,8).flatMap(v=>{const p=decodeWeatherPlace(v);return p?[p]:[];}):[];}catch{return [];}
+}
+export function toggleWeatherFavorite(p:WeatherPlace):WeatherPlace[]{
+  const list=loadWeatherFavorites();const key=weatherPlaceKey(p);const next=list.some(v=>weatherPlaceKey(v)===key)?list.filter(v=>weatherPlaceKey(v)!==key):[p,...list].slice(0,8);
+  weatherStorage().setItem(FAVORITES,JSON.stringify(next));return next;
+}
+export async function fetchAirQuality(place:WeatherPlace,signal:AbortSignal):Promise<number|null>{
+  const p=approximatePlace(place.name,place.latitude,place.longitude);
+  const data=await json('https://air-quality-api.open-meteo.com/v1/air-quality?'+new URLSearchParams({latitude:String(p.latitude),longitude:String(p.longitude),current:'european_aqi',timezone:'auto'}),signal);
+  return numeric(data.current?.european_aqi);
+}
 export const WEATHER_TTL=30*60*1000;
 export const WEATHER_RETRY_DELAY=5*60*1000;
 /** Wake at the cache expiry or retry deadline, never one fixed interval later. */
@@ -99,8 +131,8 @@ export async function searchWeatherPlaces(query:string,signal:AbortSignal):Promi
 }
 export async function fetchWeather(place:WeatherPlace,signal:AbortSignal):Promise<WeatherSnapshot>{
   const p=approximatePlace(place.name,place.latitude,place.longitude);
-  const data=await json('https://api.open-meteo.com/v1/forecast?'+new URLSearchParams({latitude:String(p.latitude),longitude:String(p.longitude),current:'temperature_2m,weather_code,is_day,wind_speed_10m',timezone:'auto'}),signal);
+  const data=await json('https://api.open-meteo.com/v1/forecast?'+new URLSearchParams({latitude:String(p.latitude),longitude:String(p.longitude),current:'temperature_2m,weather_code,is_day,wind_speed_10m,apparent_temperature,relative_humidity_2m',hourly:'temperature_2m,weather_code,is_day,wind_speed_10m,precipitation_probability',daily:'weather_code,temperature_2m_min,temperature_2m_max,wind_speed_10m_max,uv_index_max,sunrise,sunset',forecast_days:'7',timezone:'auto'}),signal);
   const c=data.current;
   if(!c||![c.temperature_2m,c.weather_code,c.wind_speed_10m].every(Number.isFinite)||![0,1].includes(c.is_day))throw Error('Risposta meteo non valida');
-  return {temperature:c.temperature_2m,code:c.weather_code,day:c.is_day===1,wind:c.wind_speed_10m,at:Date.now()};
+  return {temperature:c.temperature_2m,code:c.weather_code,day:c.is_day===1,wind:c.wind_speed_10m,at:Date.now(),...parseWeatherDetails(data)};
 }

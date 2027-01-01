@@ -1,3 +1,4 @@
+import {IS_ALPHA_PREVIEW} from '../lib/appInfo';
 import {useEffect,useRef,useState} from 'react';
 import {CloudSun,MapPin,Search,X} from 'lucide-react';
 import {useBackHandler} from '../lib/backNavigation';
@@ -6,7 +7,9 @@ import {approximatePlace,fetchWeather,loadWeatherPlace,readWeatherCache,saveWeat
 
 export function useMiaoWeather(){
   const [place,setPlace]=useState(loadWeatherPlace);
-  const [snapshot,setSnapshot]=useState<WeatherSnapshot|null>(()=>place?readWeatherCache(place):null);
+  const [stored,setStored]=useState(()=>({key:JSON.stringify(place),value:place?readWeatherCache(place):null as WeatherSnapshot|null}));
+  const snapshot=stored.key===JSON.stringify(place)?stored.value:null;
+  const setSnapshot=(value:WeatherSnapshot|null)=>setStored({key:JSON.stringify(place),value});
   const [error,setError]=useState(false);
   useEffect(()=>{const update=()=>{const next=loadWeatherPlace();setPlace(prev=>JSON.stringify(prev)===JSON.stringify(next)?prev:next);};window.addEventListener(WEATHER_CHANGED,update);return()=>window.removeEventListener(WEATHER_CHANGED,update);},[]);
   useEffect(()=>{setSnapshot(place?readWeatherCache(place):null);setError(false);},[place]);
@@ -82,9 +85,9 @@ export function WeatherSettings({place,onChoose,onClose,embedded=false}:{place:W
     {results.map((p,i)=><button type="button" key={i} onClick={()=>choose(p)} className="block w-full text-left min-h-11 px-3 rounded-xl border border-pal-lilac/60 text-sm">{p.name}</button>)}
     <button type="button" disabled={busy} onClick={()=>void locate()} className="w-full min-h-11 rounded-xl flex items-center justify-center gap-2 border border-pal-lilac/70 font-medium text-sm"><MapPin className="w-4 h-4"/> Usa posizione approssimativa</button>
     {busy&&<p role="status" className="text-sm">Attendi…</p>}{notice&&<p role="status" className="text-sm">{notice}</p>}
-    <label className="flex items-start gap-3 text-sm p-3 rounded-xl border border-pal-lilac/60"><input type="checkbox" checked={sync} onChange={e=>{try{setWeatherAccountSync(e.target.checked);}catch{setNotice('Impossibile salvare la preferenza.');}}}/><span><strong className="block">Sincronizza località con account</strong><span className="text-xs text-pal-muted dark:text-pal-lilac">Facoltativo. Se accedi a FeedMiao, salva la città e le coordinate arrotondate nel tuo account Firebase, non nei report diagnostici.</span></span></label>
+    {!IS_ALPHA_PREVIEW&&<label className="flex items-start gap-3 text-sm p-3 rounded-xl border border-pal-lilac/60"><input type="checkbox" checked={sync} onChange={e=>{try{setWeatherAccountSync(e.target.checked);}catch{setNotice('Impossibile salvare la preferenza.');}}}/><span><strong className="block">Sincronizza località con account</strong><span className="text-xs text-pal-muted dark:text-pal-lilac">Facoltativo. Se accedi a FeedMiao, salva la città e le coordinate arrotondate nel tuo account Firebase, non nei report diagnostici.</span></span></label>}
     {place&&<button type="button" onClick={()=>choose(null)} className="w-full min-h-11 rounded-xl border border-pal-lilac/70 text-sm">Disattiva meteo</button>}
-    <p className="text-xs text-pal-muted dark:text-pal-lilac">Dati meteo: <a className="underline" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>. Aggiornamento ogni 30 minuti mentre Oggi è aperto.</p>
+    <p className="text-xs text-pal-muted dark:text-pal-lilac">Dati meteo: <a className="underline" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>. Aggiornamento ogni 30 minuti mentre Oggi o MiaoMeteo sono aperti.</p>
   </div>;
   if(embedded)return body;
   return <div className="fixed inset-0 z-[82] bg-black/45 flex items-center justify-center p-4" data-no-pull-refresh><section role="dialog" aria-modal="true" aria-label="MiaoMeteo" className="w-full max-w-[420px] max-h-[85dvh] overflow-y-auto rounded-3xl bg-white dark:bg-pal-dark-card p-5 space-y-4"><header className="flex items-center gap-2"><CloudSun className="w-6 h-6 text-pal-royal dark:text-pal-amethyst"/><h2 className="font-editorial text-xl font-semibold flex-1">MiaoMeteo</h2><button aria-label="Chiudi" type="button" onClick={onClose} className="w-11 h-11 flex items-center justify-center"><X className="w-5 h-5"/></button></header>{body}</section></div>;

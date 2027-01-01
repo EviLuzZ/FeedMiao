@@ -30,7 +30,9 @@ test('native OAuth uses credential manager with original ID and isolated builds 
   assert.doesNotMatch(plugin,/setCrashlyticsCollectionEnabled\(true\)|Log\.[a-z]+\(/);
   assert.match(read('android/app/src/main/AndroidManifest.xml'),/firebase_crashlytics_collection_enabled" android:value="false"/);
   const google=read('src/lib/googleSignIn.ts');assert.match(google,/signInWithCredential/);assert.match(google,/reauthenticateWithCredential/);assert.match(google,/signInWithPopup/);
-  const cfg=JSON.parse(read('android/app/google-services.json'));assert.equal(cfg.project_info.project_id,'myfeedmiao');assert.ok(cfg.client[0].oauth_client.some(c=>c.client_type===1&&c.android_info.certificate_hash==='59d11380df351a6afd1843d6ae98e6c967d7046e'));
+  // Alpha intentionally does not use or require the production Android OAuth config.
+  assert.doesNotMatch(read('android/app/build.gradle'),/apply plugin: 'com.google.gms.google-services'/);
+  assert.match(read('src/hooks/useCloudSync.ts'),/if\(IS_ALPHA_PREVIEW\).*Accesso disattivato/);
 });
 test('reports use separate anonymous session and atomic server-side rate gates; no public reads',()=>{
   const rules=read('firestore.rules'),client=read('src/lib/contributionReports.ts');assert.match(rules,/firebase.sign_in_provider == 'anonymous'/);assert.match(rules,/allow get, list: if isAdmin\(\)/);assert.match(rules,/duration.value\(7, 'd'\)/);assert.match(rules,/duration.value\(60, 's'\)/);assert.match(client,/initializeApp\(firebaseConfig,APP\)/);assert.match(client,/runTransaction/);assert.match(client,/if\(!allowed\(\)\)/);assert.doesNotMatch(client,/setDoc\(/);

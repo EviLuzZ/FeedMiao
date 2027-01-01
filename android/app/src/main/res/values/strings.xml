@@ -1,9 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">FeedMiao</string>
-    <string name="title_activity_main">FeedMiao</string>
-    <string name="package_name">app.sfoglia.rss</string>
-    <string name="custom_url_scheme">app.sfoglia.rss</string>
+    <string name="app_name">FeedMiao Alpha</string>
+    <string name="title_activity_main">FeedMiao Alpha</string>
+    <string name="package_name">app.sfoglia.rss.alpha</string>
+    <string name="custom_url_scheme">app.sfoglia.rss.alpha</string>
     <string name="widget_description">Notizie minimaliste dai tuoi feed RSS con azioni rapide personalizzabili</string>
     <string name="widget_subtitle_default">I tuoi ultimi articoli</string>
     <string name="widget_refresh_desc">Aggiorna feed</string>

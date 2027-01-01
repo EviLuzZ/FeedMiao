@@ -98,7 +98,7 @@ test('compact dashboard migrates content visibility and resets legacy layout, pe
     saveDashboardPrefs(reordered);
     assert.deepEqual(loadDashboardPrefs(),reordered);
     assert.equal(reordered.platformOrder[2],'amazon');
-    assert.equal(reordered.sectionOrder[2],'highlights');
+    assert.equal(reordered.sectionOrder[3],'highlights');
   });
 });
 const art = (n,platform='rss',title='News '+n) => ({

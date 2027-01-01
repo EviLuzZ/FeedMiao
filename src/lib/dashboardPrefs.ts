@@ -2,7 +2,7 @@ import {matchArticleAgainstTags} from './notifications.ts';
 import type { AmazonProduct } from './amazon';
 import type { Article, FeedFetchStatus, FeedSource } from '../types/feed';
 
-export type DashboardSectionId = 'unread' | 'sources' | 'digest' | 'highlights' | 'continueReading' | 'shortcuts' | 'saved' | 'amazon' | 'youtube' | 'telegram' | 'topics';
+export type DashboardSectionId = 'weather' | 'unread' | 'sources' | 'digest' | 'highlights' | 'continueReading' | 'shortcuts' | 'saved' | 'amazon' | 'youtube' | 'telegram' | 'topics';
 export type DashboardPlatform = 'rss' | 'telegram' | 'youtube' | 'amazon';
 export type NewsPlatform = Exclude<DashboardPlatform, 'amazon'>;
 export type DashboardSize = 'full' | 'compact' | 'half';
@@ -15,10 +15,11 @@ export interface DashboardPreferences {
   sizes: Record<DashboardSectionId, DashboardSize>;
   limits: Record<DashboardListId, number>;
 }
-export const DEFAULT_DASHBOARD_ORDER: DashboardSectionId[] = ['unread', 'sources', 'digest', 'highlights', 'continueReading', 'shortcuts', 'saved', 'amazon', 'youtube', 'telegram', 'topics'];
+export const DEFAULT_DASHBOARD_ORDER: DashboardSectionId[] = ['weather', 'unread', 'sources', 'digest', 'highlights', 'continueReading', 'shortcuts', 'saved', 'amazon', 'youtube', 'telegram', 'topics'];
 export const DEFAULT_PLATFORM_ORDER: DashboardPlatform[] = ['rss', 'telegram', 'youtube', 'amazon'];
 export const PLATFORM_LABELS: Record<DashboardPlatform, string> = { rss:'RSS', telegram:'Telegram', youtube:'YouTube', amazon:'Amazon' };
 export const DASHBOARD_SECTION_META: Record<DashboardSectionId, { label: string; description: string }> = {
+  weather: {label:'MiaoMeteo',description:'Previsioni della località selezionata'},
   unread: { label:'Notizie da leggere', description:'Accesso rapido al feed non letto' },
   sources: { label:'Le tue fonti', description:'Accessi rapidi RSS, Telegram, YouTube e Amazon' },
   digest: { label:'Il tuo digest', description:'Ultimo riepilogo ricevuto' },
@@ -32,7 +33,7 @@ export const DASHBOARD_SECTION_META: Record<DashboardSectionId, { label: string;
   topics: { label:'Argomenti preferiti', description:'Notizie che corrispondono ai tag che segui' },
 };
 export const DASHBOARD_SIZES: Record<DashboardSectionId, readonly DashboardSize[]> = {
-  unread:['full','compact','half'], sources:['full','compact'], digest:['full','compact','half'],
+  weather:['full','compact'], unread:['full','compact','half'], sources:['full','compact'], digest:['full','compact','half'],
   highlights:['full','compact'], continueReading:['full','compact','half'], shortcuts:['full','compact','half'],
   saved:['full','compact','half'], amazon:['full','compact','half'], youtube:['full','compact','half'],
   telegram:['full','compact','half'], topics:['full','compact','half'],
@@ -43,7 +44,7 @@ export const DASHBOARD_LIMITS: Record<DashboardListId,readonly number[]> = {
   youtube:[1,3,5], telegram:[1,3,5], topics:[1,3,5],
 };
 export const DEFAULT_DASHBOARD_PREFS: DashboardPreferences = {
-  visibleSections:{unread:true,sources:true,digest:true,highlights:true,continueReading:false,shortcuts:false,saved:false,amazon:false,youtube:false,telegram:false,topics:false},
+  visibleSections:{weather:true,unread:true,sources:true,digest:true,highlights:true,continueReading:false,shortcuts:false,saved:false,amazon:false,youtube:false,telegram:false,topics:false},
   sectionOrder:[...DEFAULT_DASHBOARD_ORDER],
   visiblePlatforms:{rss:true,telegram:true,youtube:true,amazon:true},
   platformOrder:[...DEFAULT_PLATFORM_ORDER],

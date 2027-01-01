@@ -4,6 +4,7 @@ import { APP_VERSION } from '../src/lib/appInfo.ts';
 import { checkGitHubUpdate, getCachedUpdateCheck } from '../src/lib/appUpdater.ts';
 import { isWithinQuietHours } from '../src/lib/dashboardPrefs.ts';
 
+const STABLE_FIXTURE = '2.9.21';
 const repo = 'EviLuzZ/FeedMiao';
 const asset = (version, extension = 'apk') => ({
   name: `FeedMiao-v${version}.${extension}`,
@@ -13,14 +14,16 @@ const release = (version, extra = {}) => ({ tag_name: 'v' + version, assets: [as
 const response = (data, status = 200) => new Response(JSON.stringify(data), {status});
 async function withMockFetch(responses, run) {
   const original = globalThis.fetch;
+  const hadWindow=typeof globalThis.window!=='undefined';
+  if(!hadWindow)globalThis.window={SfogliaNative:{getInstalledAppVersion:()=>JSON.stringify({versionName:STABLE_FIXTURE})}};
   globalThis.fetch = async () => {
     assert.ok(responses.length, 'Unexpected request');
     return responses.shift();
   };
-  try { await run(); assert.equal(responses.length, 0); } finally { globalThis.fetch = original; }
+  try { await run(); assert.equal(responses.length, 0); } finally { globalThis.fetch = original; if(!hadWindow)delete globalThis.window; }
 }
 test('updater accepts a stable APK', async () => {
-  const [major, minor, patch] = APP_VERSION.split('.').map(Number);
+  const [major, minor, patch] = STABLE_FIXTURE.split('.').map(Number);
   const nextVersion = [major, minor, patch + 1].join('.');
   await withMockFetch([response(release(nextVersion))], async () => {
     const result = await checkGitHubUpdate(repo);
@@ -62,20 +65,20 @@ test('the installed Android version determines update availability, including af
   globalThis.window={SfogliaNative:{getInstalledAppVersion:()=>JSON.stringify({versionName:installed})},
     localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)}};
   try {
-    await withMockFetch([response(release(APP_VERSION))],async()=>{
+    await withMockFetch([response(release(STABLE_FIXTURE))],async()=>{
       const check=await checkGitHubUpdate(repo);
-      assert.equal(check.status, APP_VERSION === installed ? 'up-to-date' : 'update-available');
+      assert.equal(check.status, STABLE_FIXTURE === installed ? 'up-to-date' : 'update-available');
       assert.equal(check.currentVersion,installed);
-      assert.equal(check.release.apkName,'FeedMiao-v'+APP_VERSION+'.apk');
+      assert.equal(check.release.apkName,'FeedMiao-v'+STABLE_FIXTURE+'.apk');
     });
-    installed=APP_VERSION;
+    installed=STABLE_FIXTURE;
     assert.equal(getCachedUpdateCheck(repo).status,'up-to-date');
   } finally {delete globalThis.window;}
 });
 
 test('native update bridge forwards progress and a signature rejection without reporting success',async()=>{
   const {downloadAndInstallNativeApk}=await import('../src/lib/appUpdater.ts');
-  const expected=asset(APP_VERSION);
+  const expected=asset(STABLE_FIXTURE);
   const progress=[];
   globalThis.window={SfogliaNative:{downloadAndInstallApk(id,url,file){
     assert.equal(url,expected.browser_download_url);
@@ -128,7 +131,7 @@ test('Android widget resources no longer reference deleted legacy colors or draw
 
 test('malformed updater results fail closed; permission and verified launch remain distinct',async()=>{
   const {downloadAndInstallNativeApk,installCachedNativeApk}=await import('../src/lib/appUpdater.ts');
-  const expected=asset(APP_VERSION);
+  const expected=asset(STABLE_FIXTURE);
   let payload;const progress=[];
   globalThis.window={SfogliaNative:{
     downloadAndInstallApk(id){

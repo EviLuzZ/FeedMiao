@@ -1,3 +1,4 @@
+import {IS_ALPHA_PREVIEW} from '../lib/appInfo';
 import {useEffect,useRef,useState} from 'react';
 import {isNativeAndroid} from '../lib/nativeServices';
 
@@ -18,7 +19,7 @@ const KEY='feedmiao_admob_test_opt_in';
 const MAX_RETRIES=4;
 
 function bridge():AdsPlugin|undefined {
-  if(typeof window==='undefined'||!isNativeAndroid())return;
+  if(IS_ALPHA_PREVIEW||typeof window==='undefined'||!isNativeAndroid())return;
   const c=(window as unknown as {Capacitor?:{isPluginAvailable?:(n:string)=>boolean;Plugins?:{FeedMiaoAds?:AdsPlugin}}}).Capacitor;
   return c?.isPluginAvailable?.('FeedMiaoAds')?c.Plugins?.FeedMiaoAds:undefined;
 }

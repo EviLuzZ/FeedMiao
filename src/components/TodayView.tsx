@@ -1,6 +1,7 @@
 import {Fragment} from 'react';
 import {AdMobSlot} from './AdMobSlot';
 import {useMiaoWeather,WeatherInfo} from './MiaoWeather';
+import {MiaoWeatherPage,WeatherModule} from './MiaoWeatherPage';
 import {weatherMascot} from '../lib/miaoWeather';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowRight, BarChart3, Bookmark, ChevronRight, MoreHorizontal, Newspaper, Play, RefreshCw, Rss, Search, Send, Settings, SlidersHorizontal, Tag } from 'lucide-react';
@@ -113,6 +114,8 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
   const v=prefs.visibleSections;
   const [now,setNow]=useState(()=>new Date());
   const weather=useMiaoWeather();
+  const [weatherOpen,setWeatherOpen]=useState(false);
+  const openWeather=()=>{setWeatherOpen(true);window.scrollTo({top:0,behavior:'auto'});};
   const [healthOpen,setHealthOpen]=useState(false);
   const mascot=weather.snapshot?weatherMascot(weather.snapshot.code,weather.snapshot.day,weather.snapshot.wind):null;
   const {autoLoad}=useImageLoadingPolicy();
@@ -187,6 +190,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
   };
   const renderSection=(id:DashboardSectionId,halfOverride?:boolean):ReactNode=>{
     const size=prefs.sizes[id], half=halfOverride??size==='half', compact=size==='compact';
+    if(id==='weather')return <WeatherModule weather={weather} onOpen={openWeather} compact={compact}/>;
     if(id==='unread')return <button type="button" onClick={()=>p.onOpenUnread('all')} className={`w-full h-full rounded-2xl ${compact||half?'p-3':'p-4'} flex items-center justify-between gap-2 text-left ${CARD}`}><span className="min-w-0"><span className={`block font-bold tabular-nums text-pal-royal dark:text-pal-amethyst leading-tight ${compact||half?'text-[25px]':'text-[32px]'}`}>{summary.unreadCount}</span><span className="block text-sm font-medium break-words">Notizie da leggere</span></span><span className={`${half?'w-7 h-8':'w-11 h-11'} shrink-0 flex items-center justify-center rounded-xl bg-pal-lilac/40 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-amethyst`}><ArrowRight className="w-5 h-5"/></span></button>;
     if(id==='sources')return <section className="space-y-1" aria-label="Le tue fonti"><SectionHeading label="Le tue fonti" onOpen={()=>p.onOpenSources('rss')}/>{activePlatforms.length?<div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">{activePlatforms.map(platform=><button type="button" key={platform} onClick={()=>openTile(platform)} className={`rounded-2xl p-3 text-left min-w-0 ${compact?'space-y-1':'space-y-2'} ${CARD}`}><span className="flex items-center justify-between gap-2"><span className={`${compact?'w-7 h-7':'w-10 h-10'} rounded-xl flex items-center justify-center ${TILE_STYLE[platform]}`}><PlatformIcon platform={platform}/></span><ChevronRight className="w-4 h-4 text-pal-muted dark:text-pal-lilac/70"/></span><span className="block text-sm font-semibold">{PLATFORM_LABELS[platform]}</span><span className={`block break-words ${MUTED}`}>{tileText(platform)}</span></button>)}</div>:<Empty>Nessuna scheda fonte selezionata.</Empty>}</section>;
     if(id==='digest'){
@@ -228,8 +232,9 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     i=j;
   }
   const headBtn='w-11 h-11 rounded-xl flex items-center justify-center text-pal-royal dark:text-pal-amethyst hover:bg-pal-lilac/25 dark:hover:bg-white/[0.06]';
+  if(weatherOpen)return <MiaoWeatherPage weather={weather} onBack={()=>{setWeatherOpen(false);window.scrollTo({top:0,behavior:'auto'});}}/>;
   return <div className="space-y-1.5 pb-2">
-    <MainSectionHeader title="Oggi" leading={mascot?<span aria-label="MiaoMeteo" className="w-11 h-11 shrink-0"><img src={'/miaometeo/'+mascot.id+'.webp'} alt="" className="w-full h-full object-contain"/></span>:undefined} actions={<> <button type="button" onClick={p.onOpenSearch} aria-label="Cerca in FeedMiao" className={headBtn}><Search className="w-5 h-5"/></button><button type="button" onClick={p.onOpenReadingStats} aria-label="Statistiche di lettura" className={headBtn}><BarChart3 className="w-5 h-5"/></button><button type="button" onClick={p.onOpenSettings} aria-label="Impostazioni" className={headBtn}><Settings className="w-5 h-5"/></button> </>} />
+    <MainSectionHeader title="Oggi" leading={<button type="button" onClick={openWeather} aria-label="Apri MiaoMeteo" className="w-11 h-11 shrink-0"><img src={'/miaometeo/'+(mascot?.id??'sun')+'.webp'} alt="" className="w-full h-full object-contain"/></button>} actions={<> <button type="button" onClick={p.onOpenSearch} aria-label="Cerca in FeedMiao" className={headBtn}><Search className="w-5 h-5"/></button><button type="button" onClick={p.onOpenReadingStats} aria-label="Statistiche di lettura" className={headBtn}><BarChart3 className="w-5 h-5"/></button><button type="button" onClick={p.onOpenSettings} aria-label="Impostazioni" className={headBtn}><Settings className="w-5 h-5"/></button> </>} />
     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0 min-w-0" data-today-date-weather>
       <p className="text-xs text-pal-muted dark:text-pal-lilac shrink-0">{new Intl.DateTimeFormat('it-IT',{weekday:'short',day:'numeric',month:'short'}).format(now)}</p>
       <WeatherInfo weather={weather}/>

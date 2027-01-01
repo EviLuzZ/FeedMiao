@@ -1,0 +1,16 @@
+{
+  "name": "feedmiao-meteo",
+  "main": "index.mjs",
+  "compatibility_date": "2026-12-31",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vars": {
+    "MET_TERMS_ACCEPTED": "true",
+    "MET_USER_AGENT": "FeedMiao MiaoMeteo Lite/1.0 (feedmiao@gmail.com)"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "WEATHER_CACHE", "class_name": "WeatherCache" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WeatherCache"] }]
+}

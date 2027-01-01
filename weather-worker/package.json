@@ -1,0 +1,8 @@
+{
+  "name": "feedmiao-meteo-worker",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": { "test": "node --test weather.test.mjs", "deploy": "wrangler deploy" },
+  "devDependencies": { "wrangler": "^4.0.0" }
+}

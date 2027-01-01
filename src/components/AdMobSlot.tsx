@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {isNativeAndroid} from '../lib/nativeServices';
 
-type Placement='feed'|'today'|'reader'|'quest';
+type Placement='feed'|'today'|'quest';
 type PrepareResult={allowed:boolean;reason?:string};
 type LoadResult={loaded:boolean;code?:number;reason?:string};
 type PositionResult={shown?:boolean};

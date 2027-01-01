@@ -50,7 +50,7 @@ export function SettingsAboutView({
             </span>
           </div>
           <p className="mt-0.5 text-xs leading-relaxed text-pal-muted dark:text-pal-lilac/85">
-            Lettore per RSS, Telegram, YouTube e prezzi Amazon, senza pubblicità né algoritmi.
+            Lettore per RSS, Telegram e YouTube, con annunci fuori dagli articoli.
           </p>
         </div>
       </div>

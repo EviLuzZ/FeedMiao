@@ -61,7 +61,7 @@ test('getVisibleQuickActions adapts shortcut count to 2x2, 4x2, and 4x4 widget d
   assert.equal(getVisibleQuickActions(actions, '2x2').length, 3);
   assert.equal(getVisibleQuickActions(actions, '4x2').length, 5);
   assert.equal(getVisibleQuickActions(actions, '4x4').length, 6);
-  assert.equal(getVisibleQuickActions(actions, '4x4', true).length, 8);
+  assert.equal(getVisibleQuickActions(actions, '4x4', true).length, 7);
 });
 
 test('quick action reordering and toggling keep order intact without duplicates', () => {
@@ -72,8 +72,8 @@ test('quick action reordering and toggling keep order intact without duplicates'
 
   const removed = toggleWidgetQuickAction(initial, 'search');
   assert.deepEqual(removed, ['refresh', 'saved']);
-  const added = toggleWidgetQuickAction(removed, 'amazon');
-  assert.deepEqual(added, ['refresh', 'saved', 'amazon']);
+  const added = toggleWidgetQuickAction(removed, 'sources');
+  assert.deepEqual(added, ['refresh', 'saved', 'sources']);
 });
 
 test('filterArticlesForWidget applies selectedSources, unreadOnly, and maxArticles limit', () => {

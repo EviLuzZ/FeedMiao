@@ -5,7 +5,6 @@ import type { ActiveView } from '../types/feed';
 interface BottomNavV2Props {
   activeView: ActiveView;
   unreadAlertsCount: number;
-  unreadDropsCount: number;
   onSelect: (view: 'today' | 'feed' | 'sources' | 'saved' | 'alerts' | 'quest') => void;
 }
 
@@ -23,7 +22,6 @@ const TABS: ReadonlyArray<{
 export function BottomNavV2({
   activeView,
   unreadAlertsCount,
-  unreadDropsCount,
   onSelect,
 }: BottomNavV2Props) {
   const resolvedTab: 'today' | 'feed' | 'sources' | 'saved' | 'alerts' | 'quest' | null =
@@ -33,8 +31,7 @@ export function BottomNavV2({
         ? 'feed'
         : activeView === 'sources' ||
             activeView === 'telegram' ||
-            activeView === 'youtube' ||
-            activeView === 'amazon'
+            activeView === 'youtube'
           ? 'sources'
           : activeView === 'saved'
             ? 'saved'
@@ -80,12 +77,6 @@ export function BottomNavV2({
                   >
                     {unreadAlertsCount > 9 ? '9+' : unreadAlertsCount}
                   </span>
-                )}
-                {id === 'sources' && unreadDropsCount > 0 && (
-                  <span
-                    aria-label={`${unreadDropsCount} prezzi in calo`}
-                    className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-[#4CCB70] ring-2 ring-pal-mist dark:ring-pal-dark-bg"
-                  />
                 )}
               </span>
               <span>{label}</span>

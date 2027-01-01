@@ -2,11 +2,11 @@ import {matchArticleAgainstTags} from './notifications.ts';
 import type { AmazonProduct } from './amazon';
 import type { Article, FeedFetchStatus, FeedSource } from '../types/feed';
 
-export type DashboardSectionId = 'unread' | 'sources' | 'digest' | 'highlights' | 'continueReading' | 'shortcuts' | 'saved' | 'amazon' | 'youtube' | 'telegram' | 'topics';
-export type DashboardPlatform = 'rss' | 'telegram' | 'youtube' | 'amazon';
-export type NewsPlatform = Exclude<DashboardPlatform, 'amazon'>;
+export type DashboardSectionId = 'unread' | 'sources' | 'digest' | 'highlights' | 'continueReading' | 'shortcuts' | 'saved' | 'weather' | 'youtube' | 'telegram' | 'topics';
+export type DashboardPlatform = 'rss' | 'telegram' | 'youtube';
+export type NewsPlatform = DashboardPlatform;
 export type DashboardSize = 'full' | 'compact' | 'half';
-export type DashboardListId = 'continueReading' | 'shortcuts' | 'saved' | 'amazon' | 'youtube' | 'telegram' | 'topics';
+export type DashboardListId = 'continueReading' | 'shortcuts' | 'saved' | 'youtube' | 'telegram' | 'topics';
 export interface DashboardPreferences {
   visibleSections: Record<DashboardSectionId, boolean>;
   sectionOrder: DashboardSectionId[];
@@ -15,18 +15,18 @@ export interface DashboardPreferences {
   sizes: Record<DashboardSectionId, DashboardSize>;
   limits: Record<DashboardListId, number>;
 }
-export const DEFAULT_DASHBOARD_ORDER: DashboardSectionId[] = ['unread', 'sources', 'digest', 'highlights', 'continueReading', 'shortcuts', 'saved', 'amazon', 'youtube', 'telegram', 'topics'];
-export const DEFAULT_PLATFORM_ORDER: DashboardPlatform[] = ['rss', 'telegram', 'youtube', 'amazon'];
-export const PLATFORM_LABELS: Record<DashboardPlatform, string> = { rss:'RSS', telegram:'Telegram', youtube:'YouTube', amazon:'Amazon' };
+export const DEFAULT_DASHBOARD_ORDER: DashboardSectionId[] = ['unread', 'sources', 'digest', 'highlights', 'continueReading', 'shortcuts', 'saved', 'weather', 'youtube', 'telegram', 'topics'];
+export const DEFAULT_PLATFORM_ORDER: DashboardPlatform[] = ['rss', 'telegram', 'youtube'];
+export const PLATFORM_LABELS: Record<DashboardPlatform, string> = { rss:'RSS', telegram:'Telegram', youtube:'YouTube' };
 export const DASHBOARD_SECTION_META: Record<DashboardSectionId, { label: string; description: string }> = {
   unread: { label:'Notizie da leggere', description:'Accesso rapido al feed non letto' },
-  sources: { label:'Le tue fonti', description:'Accessi rapidi RSS, Telegram, YouTube e Amazon' },
+  sources: { label:'Le tue fonti', description:'Accessi rapidi RSS, Telegram e YouTube' },
   digest: { label:'Il tuo digest', description:'Ultimo riepilogo ricevuto' },
   highlights: { label:'In evidenza', description:'Fino a cinque notizie non lette' },
   continueReading: { label:'Continua a leggere', description:'Articoli salvati non ancora letti' },
   shortcuts: { label:'Fonti preferite', description:'Scorciatoie alle singole fonti RSS' },
   saved: { label:'Salvati', description:'Gli ultimi articoli salvati' },
-  amazon: { label:'Offerte Amazon', description:'Prezzi in calo dei prodotti seguiti' },
+  weather: { label:'MiaoMeteo Lite', description:'Previsioni dei prossimi giorni' },
   youtube: { label:'Ultimi video', description:'Video recenti dei tuoi canali' },
   telegram: { label:'Telegram', description:'Ultimi messaggi dei canali seguiti' },
   topics: { label:'Argomenti preferiti', description:'Notizie che corrispondono ai tag che segui' },
@@ -34,21 +34,21 @@ export const DASHBOARD_SECTION_META: Record<DashboardSectionId, { label: string;
 export const DASHBOARD_SIZES: Record<DashboardSectionId, readonly DashboardSize[]> = {
   unread:['full','compact','half'], sources:['full','compact'], digest:['full','compact','half'],
   highlights:['full','compact'], continueReading:['full','compact','half'], shortcuts:['full','compact','half'],
-  saved:['full','compact','half'], amazon:['full','compact','half'], youtube:['full','compact','half'],
+  saved:['full','compact','half'], weather:['full','compact'], youtube:['full','compact','half'],
   telegram:['full','compact','half'], topics:['full','compact','half'],
 };
 export const DASHBOARD_SIZE_LABELS: Record<DashboardSize,string> = {full:'Intero',compact:'Compatto',half:'Metà'};
 export const DASHBOARD_LIMITS: Record<DashboardListId,readonly number[]> = {
-  continueReading:[1,3,5], shortcuts:[3,6,9], saved:[1,3,5], amazon:[1,3,5],
+  continueReading:[1,3,5], shortcuts:[3,6,9], saved:[1,3,5],
   youtube:[1,3,5], telegram:[1,3,5], topics:[1,3,5],
 };
 export const DEFAULT_DASHBOARD_PREFS: DashboardPreferences = {
-  visibleSections:{unread:true,sources:true,digest:true,highlights:true,continueReading:false,shortcuts:false,saved:false,amazon:false,youtube:false,telegram:false,topics:false},
+  visibleSections:{unread:true,sources:true,digest:true,highlights:true,continueReading:false,shortcuts:false,saved:false,weather:false,youtube:false,telegram:false,topics:false},
   sectionOrder:[...DEFAULT_DASHBOARD_ORDER],
-  visiblePlatforms:{rss:true,telegram:true,youtube:true,amazon:true},
+  visiblePlatforms:{rss:true,telegram:true,youtube:true},
   platformOrder:[...DEFAULT_PLATFORM_ORDER],
   sizes:Object.fromEntries(DEFAULT_DASHBOARD_ORDER.map(id=>[id,'full'])) as Record<DashboardSectionId,DashboardSize>,
-  limits:{continueReading:3,shortcuts:6,saved:3,amazon:3,youtube:3,telegram:3,topics:3},
+  limits:{continueReading:3,shortcuts:6,saved:3,youtube:3,telegram:3,topics:3},
 };
 const LS_DASHBOARD_PREFS = 'feedmiao_v4_dashboard_prefs';
 const PREVIOUS_KEY = 'feedmiao_v3_dashboard_prefs';
@@ -135,7 +135,7 @@ export function dashboardPreset(preset:DashboardPreset):DashboardPreferences {
   if(preset==='essential')return prefs;
   const order:DashboardSectionId[]=preset==='reader'
     ? ['unread','digest','highlights','continueReading','saved','topics','shortcuts']
-    : ['unread','digest','sources','youtube','telegram','amazon','highlights'];
+    : ['unread','digest','sources','youtube','telegram','highlights'];
   return sanitizeDashboardPrefs({...prefs,sectionOrder:order,visibleSections:Object.fromEntries(DEFAULT_DASHBOARD_ORDER.map(id=>[id,order.includes(id)])),
     sizes:{...prefs.sizes,unread:'half',digest:'half'}});
 }

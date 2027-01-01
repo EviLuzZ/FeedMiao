@@ -165,7 +165,6 @@ public final class FeedWidgetStore {
         "search",
         "saved",
         "notifications",
-        "amazon",
         "sources",
         "tts",
         "open_app"

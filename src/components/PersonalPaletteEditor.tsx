@@ -84,7 +84,7 @@ export function PersonalPaletteEditor({basePalette}:{basePalette:ColorPalette}){
           <div className="text-xl font-bold">{preview==='Widget'?'FeedMiao':preview}</div>
           {preview==='Oggi'&&<div className="text-xs">5 articoli in evidenza</div>}
           {preview==='Feed'&&<div className="flex gap-2 flex-wrap">{['Tutti','RSS','Telegram','YouTube'].map((l,i)=><span key={l} className="rounded-lg px-2 py-1 text-xs" style={{background:i===0?colors.soft:colors.surface}}>{l}</span>)}</div>}
-          {preview==='Seguiti'&&<div className="flex gap-2 flex-wrap">{['RSS','Telegram','YouTube','Amazon'].map((l,i)=><span key={l} className="rounded-lg px-2 py-1 text-xs" style={{background:i===0?colors.soft:colors.surface}}>{l}</span>)}</div>}
+          {preview==='Seguiti'&&<div className="flex gap-2 flex-wrap">{['RSS','Telegram','YouTube'].map((l,i)=><span key={l} className="rounded-lg px-2 py-1 text-xs" style={{background:i===0?colors.soft:colors.surface}}>{l}</span>)}</div>}
           {(preview==='Widget'||preview==='Seguiti'?['FeedMiao','Notizie']:['Un articolo da leggere','Le ultime novità']).map((item,i)=><div key={item} className="p-3 rounded-xl space-y-1" style={{background:colors.surface}}>
             <div className="text-xs font-semibold" style={{color:colors.accent}}>{preview==='Seguiti'?'Fonte attiva':'FeedMiao · '+(i+1)*5+' min fa'}</div>
             <div className="font-semibold">{item}</div>

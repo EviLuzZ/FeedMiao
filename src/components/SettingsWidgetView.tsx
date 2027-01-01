@@ -14,7 +14,6 @@ import {
   Search,
   Settings2,
   SlidersHorizontal,
-  Tag,
   Volume2,
 } from 'lucide-react';
 import { APP_NAME } from '../lib/appInfo';
@@ -80,8 +79,6 @@ export function renderWidgetQuickActionIcon(
       return <Bookmark className={className} strokeWidth={1.85} />;
     case 'notifications':
       return <Bell className={className} strokeWidth={1.85} />;
-    case 'amazon':
-      return <Tag className={className} strokeWidth={1.85} />;
     case 'sources':
       return <SlidersHorizontal className={className} strokeWidth={1.85} />;
     case 'tts':

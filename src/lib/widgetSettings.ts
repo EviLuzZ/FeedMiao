@@ -10,7 +10,6 @@ export type WidgetQuickActionId =
   | 'search'
   | 'saved'
   | 'notifications'
-  | 'amazon'
   | 'sources'
   | 'tts'
   | 'open_app';
@@ -78,7 +77,6 @@ export const WIDGET_QUICK_ACTIONS: WidgetQuickActionMeta[] = [
   { id: 'search', label: 'Ricerca universale', shortLabel: 'Cerca' },
   { id: 'saved', label: 'Articoli salvati', shortLabel: 'Salvati' },
   { id: 'notifications', label: 'Notifiche', shortLabel: 'Avvisi' },
-  { id: 'amazon', label: 'Cali di prezzo Amazon', shortLabel: 'Amazon' },
   { id: 'sources', label: 'Filtri delle fonti', shortLabel: 'Fonti' },
   { id: 'tts', label: 'Lettura vocale', shortLabel: 'Ascolta' },
   { id: 'open_app', label: "Apertura dell'app", shortLabel: 'Apri app' },
@@ -93,7 +91,6 @@ export const DEFAULT_WIDGET_QUICK_ACTIONS: WidgetQuickActionId[] = [
   'search',
   'saved',
   'notifications',
-  'amazon',
   'sources',
   'tts',
   'open_app',

@@ -5,7 +5,6 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import { parseAmazonOfferPrice, parseAmazonSplitPrice } from '../src/lib/amazonOfferPrice.ts';
-import { parseAmazonProductHtmlServer } from '../server.ts';
 import { RequestBackoff, BackoffError } from '../src/lib/requestBackoff.ts';
 
 test('main destinations share a single stable icon and heading baseline', async () => {
@@ -37,18 +36,6 @@ test('scraped amount accepts localized single prices, rejects ranges, installmen
   for(const value of ['69,29 € / mese','69,29 € (5,77 € / mese)','10 - 20 €','-10 €','10,00,00','€ 0','69,29 € / unità','69,29 € 80,00 €']) assert.equal(parseAmazonOfferPrice(value),null);
   assert.equal(parseAmazonSplitPrice('69,','29'),69.29);
   assert.equal(parseAmazonSplitPrice('69,',''),null);
-});
-
-test('Amazon mobile buy box uses current total, not unit or unrelated recommendation',()=>{
-  const url='https://www.amazon.it/dp/B012345678';
-  const page='<span id="productTitle">Prodotto di prova</span><div id="corePriceDisplay_mobile_feature_div"><span class="a-price pricePerUnit"><span class="a-offscreen">5,77 €</span></span><span class="a-price a-text-price"><span class="a-offscreen">99,99 €</span></span><span class="a-price priceToPay"><span class="a-offscreen">69,29 €</span></span></div><div class="a-price"><span class="a-offscreen">1,00 €</span></div>';
-  assert.equal(parseAmazonProductHtmlServer(page,url,200).price,69.29);
-  const unreadable=page.replace('69,29 €','69,29 € / mese');
-  assert.equal(parseAmazonProductHtmlServer(unreadable,url,200).price,null);
-  const partial='<span id="productTitle">Prodotto</span><div id="qualifiedBuyBox"><span class="a-price priceToPay"><span class="a-price-whole">69,</span></span></div>';
-  assert.equal(parseAmazonProductHtmlServer(partial,url,200).price,null);
-  const complete=partial.replace('69,</span>','69,</span><span class="a-price-fraction">29</span>');
-  assert.equal(parseAmazonProductHtmlServer(complete,url,200).price,69.29);
 });
 
 test('semantic price failures and explicit blocks establish bounded cooldown without inventing HTTP errors',()=>{

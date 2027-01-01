@@ -16,12 +16,12 @@ const data = { rss: [a], telegram: [b], youtube: [video], saved: [a], amazon: [{
 
 test('global search combines sources, normalizes accents and removes saved duplicates', () => {
   const result = searchContent('samsung', 'all', data);
-  assert.deepEqual(result.map((r) => r.kind), ['rss', 'telegram', 'youtube', 'amazon']);
+  assert.deepEqual(result.map((r) => r.kind), ['rss', 'telegram', 'youtube']);
   assert.equal(searchContent('novita samsung', 'all', data).length, 1);
 });
-test('global search can filter each source including saved and Amazon ASIN', () => {
+test('global search can filter each source including saved but excluding retired products', () => {
   assert.equal(searchContent('samsung', 'saved', data)[0].article.articleKey, 'a');
-  assert.equal(searchContent('B000TEST12', 'amazon', data)[0].product.id, 'p');
+  assert.deepEqual(searchContent('B000TEST12', 'all', data),[]);
   assert.equal(searchContent('galaxy', 'youtube', data).length, 0);
 });
 test('empty query returns no content', () => assert.deepEqual(searchContent('  ', 'all', data), []));

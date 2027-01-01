@@ -18,12 +18,11 @@ test('migration preview sheds installer permission and native entry points rejec
   assert.match(read('.github/workflows/migration-preview.yml'),/dump permissions[\s\S]*?REQUEST_INSTALL_PACKAGES/);
 });
 
-test('Amazon verification returns compact product fields only, not the full page or cookies over HTTP',()=>{
+
+test('retired Amazon verification bridge, cookies and price scraping are absent',()=>{
   const java=read('android/app/src/main/java/app/sfoglia/rss/MainActivity.java');
-  assert.doesNotMatch(java,/document\.documentElement\.outerHTML|compactHtml\+h\.slice/);
-  assert.match(java,/JSON\.stringify\(\{state:'solved',html:compactHtml\}\)/);
-  for(const field of ['productTitle','landingImage','priceToPay','basisPrice','availability'])assert.ok(java.includes(field),field);
-  assert.match(java,/String amzCookies = "https".equalsIgnoreCase\(currentUrl.getProtocol\(\)\)/);
-  assert.match(java,/loaded\.getUserInfo\(\) != null/);
-  assert.match(java,/!loadedUrl.equals\(view.getUrl\(\)\)/);
+  assert.doesNotMatch(java,/openAmazonVerification|hasNativeAmazonVerify|AMAZON_MOBILE_UA|amzCookies|activeAmazonVerifyDialog/);
+  const server=read('server.ts');
+  assert.match(server,/app.use\('\/api\/amazon',[^\n]*410/);
+  assert.doesNotMatch(server,/app.post\('\/api\/amazon/);
 });

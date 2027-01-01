@@ -18,12 +18,10 @@ import android.text.Html;
 import android.util.Xml;
 import java.io.StringReader;
 import java.text.Normalizer;
-import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
-import java.util.Currency;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -41,7 +39,7 @@ import org.xmlpull.v1.XmlPullParser;
 
 /**
  * Battery-optimized background checker for FeedMiao RSS, Telegram public channels,
- * and Amazon price drops. Runs natively via JobScheduler without launching the WebView.
+ * and scheduled digests. Runs natively via JobScheduler without launching the WebView.
  */
 public class BackgroundCheckJobService extends JobService {
     public static final int JOB_ID = 4107;
@@ -55,7 +53,6 @@ public class BackgroundCheckJobService extends JobService {
     private static final String KEY_ETAGS_JSON = "http_cache_headers_json";
     private static final String KEY_PENDING_NOTIFS = "pending_notifications_json";
     private static final String KEY_PENDING_AMAZON = "pending_amazon_updates_json";
-    private static final String KEY_LAST_AMAZON_CHECK_MS = "last_amazon_check_ms";
     private static final String KEY_LAST_BG_RUN_MS = "last_bg_run_ms";
     private static final String KEY_LAST_BG_SUCCESS_MS = "last_bg_success_ms";
     private static final String KEY_LAST_BG_STATUS = "last_bg_status";
@@ -63,17 +60,14 @@ public class BackgroundCheckJobService extends JobService {
     private static final String KEY_LAST_BG_DURATION_MS = "last_bg_duration_ms";
     private static final String KEY_LAST_BG_SUCCESS_COUNT = "last_bg_success_count";
     private static final String KEY_LAST_BG_FAILURE_COUNT = "last_bg_failure_count";
-    private static final String KEY_AMAZON_PRICES_JSON = "amazon_last_prices_json";
 
     private static final int MAX_RSS_FEEDS = 20;
     private static final int MAX_TG_CHANNELS = 15;
-    private static final int MAX_AMAZON_PRODUCTS = 15;
     private static final int MAX_NOTIFIED_KEYS = 350;
     private static final int MAX_PENDING_EVENTS = 40;
     private static final int MAX_ALERTS_PER_RUN = 3;
     private static final int MAX_ITEMS_PER_SOURCE = 20;
     private static final int MAX_ETAG_ENTRIES = 60;
-    private static final long AMAZON_MIN_COOLDOWN_MS = 3L * 60L * 60L * 1000L; // 3 hours
     private static final long MIN_RUN_GAP_MS = 4L * 60L * 1000L; // Guard against duplicate wake-ups
     private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
     private static final Pattern WHITESPACE_RE = Pattern.compile("\\s+");
@@ -98,11 +92,6 @@ public class BackgroundCheckJobService extends JobService {
     private static final Pattern TG_DATETIME_RE = Pattern.compile(
         "<time[^>]+datetime=\"([^\"]+)\"",
         Pattern.CASE_INSENSITIVE
-    );
-
-    private static final Pattern AMZ_TITLE_RE = Pattern.compile(
-        "id=\"productTitle\"[^>]*>(.*?)</span>",
-        Pattern.CASE_INSENSITIVE | Pattern.DOTALL
     );
 
     private static volatile boolean sForegroundActive = false;
@@ -146,49 +135,12 @@ public class BackgroundCheckJobService extends JobService {
             // Strip notifiedKeys from stored config to keep config compact
             incoming.remove("notifiedKeys");
 
-            // Keep cached Amazon last prices pruned & aligned when there are no undrained background updates
+            // Retire old monitoring configuration even on upgraded installations.
+            incoming.remove("amazonProducts");
             SharedPreferences.Editor cfgEditor = prefs.edit()
                 .putString(KEY_CONFIG_JSON, incoming.toString())
-                .putString(KEY_NOTIFIED_KEYS, mergedKeysJson.toString());
-
-            JSONArray pendingAmazon = readJsonArray(prefs.getString(KEY_PENDING_AMAZON, "[]"));
-            JSONArray cfgAmazon = incoming.optJSONArray("amazonProducts");
-            if (cfgAmazon != null) {
-                LinkedHashSet<String> activeIds = new LinkedHashSet<>();
-                LinkedHashSet<String> pendingIds = new LinkedHashSet<>();
-                for (int i = 0; i < pendingAmazon.length(); i++) {
-                    JSONObject pu = pendingAmazon.optJSONObject(i);
-                    if (pu != null) {
-                        String pid = pu.optString("productId", "").trim();
-                        if (!pid.isEmpty()) pendingIds.add(pid);
-                    }
-                }
-                JSONObject lastPrices = readJsonObject(prefs.getString(KEY_AMAZON_PRICES_JSON, "{}"));
-                JSONObject nextPrices = new JSONObject();
-                for (int i = 0; i < cfgAmazon.length(); i++) {
-                    JSONObject prod = cfgAmazon.optJSONObject(i);
-                    if (prod == null) continue;
-                    String pid = prod.optString("id", "").trim();
-                    if (pid.isEmpty()) continue;
-                    activeIds.add(pid);
-                    double cfgPrice = prod.has("currentPrice") && !prod.isNull("currentPrice")
-                        ? prod.optDouble("currentPrice", -1.0)
-                        : -1.0;
-                    if (pendingIds.contains(pid) && lastPrices.has(pid)) {
-                        nextPrices.put(pid, lastPrices.optDouble(pid, cfgPrice));
-                    } else if (cfgPrice > 0) {
-                        nextPrices.put(pid, cfgPrice);
-                    } else if (lastPrices.has(pid)) {
-                        nextPrices.put(pid, lastPrices.optDouble(pid, -1.0));
-                    }
-                }
-                if (activeIds.isEmpty() && lastPrices.length() > 0) {
-                    cfgEditor.putString(KEY_AMAZON_PRICES_JSON, "{}");
-                } else {
-                    cfgEditor.putString(KEY_AMAZON_PRICES_JSON, nextPrices.toString());
-                }
-            }
-
+                .putString(KEY_NOTIFIED_KEYS, mergedKeysJson.toString())
+                .remove(KEY_PENDING_AMAZON);
             cfgEditor.apply();
 
             syncJobSchedule(appContext, incoming);
@@ -223,11 +175,10 @@ public class BackgroundCheckJobService extends JobService {
                 && (hasNonEmptyArray(cfg, "telegramGlobalTags")
                     || (cfg.optBoolean("tagsEnabled", true) && hasNonEmptyArray(cfg, "tags"))
                     || anyTelegramChannelHasTags(cfg.optJSONArray("telegramChannels")));
-        boolean hasAmazonWork = hasNonEmptyArray(cfg, "amazonProducts");
         JSONObject digest = cfg.optJSONObject("digest");
         boolean hasDigestWork = digest != null && digest.optBoolean("enabled", false)
             && (hasNonEmptyArray(cfg, "feeds") || hasNonEmptyArray(cfg, "telegramChannels"));
-        boolean hasAnyWork = hasRssWork || hasTgWork || hasAmazonWork || hasDigestWork;
+        boolean hasAnyWork = hasRssWork || hasTgWork || hasDigestWork;
 
         if (!bgEnabled || !hasAnyWork) {
             scheduler.cancel(JOB_ID);
@@ -297,11 +248,11 @@ public class BackgroundCheckJobService extends JobService {
         try {
             SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             JSONArray notifs = readJsonArray(prefs.getString(KEY_PENDING_NOTIFS, "[]"));
-            JSONArray amazonUpdates = readJsonArray(prefs.getString(KEY_PENDING_AMAZON, "[]"));
+            JSONArray amazonUpdates = new JSONArray();
             JSONArray notifiedKeys = readJsonArray(prefs.getString(KEY_NOTIFIED_KEYS, "[]"));
             long lastBgRunMs = prefs.getLong(KEY_LAST_BG_RUN_MS, 0L);
 
-            if (notifs.length() > 0 || amazonUpdates.length() > 0) {
+            if (notifs.length() > 0 || prefs.contains(KEY_PENDING_AMAZON)) {
                 prefs.edit()
                     .putString(KEY_PENDING_NOTIFS, "[]")
                     .putString(KEY_PENDING_AMAZON, "[]")
@@ -656,7 +607,6 @@ public class BackgroundCheckJobService extends JobService {
 
         JSONArray feeds = cfg.optJSONArray("feeds");
         JSONArray tgChannels = cfg.optJSONArray("telegramChannels");
-        JSONArray amazonProducts = cfg.optJSONArray("amazonProducts");
 
         // Retry at most hourly after an empty or unsuccessful digest attempt.
         long lastDigestAttempt = prefs.getLong(KEY_LAST_DIGEST_ATTEMPT_MS, 0L);
@@ -671,13 +621,7 @@ public class BackgroundCheckJobService extends JobService {
         boolean checkRss = feeds != null && feeds.length() > 0 && (rssTagWork || collectDigest);
         boolean checkTg = tgChannels != null && tgChannels.length() > 0 && (tgTagWork || collectDigest);
         List<CandidateItem> digestCandidates = new ArrayList<>();
-        long lastAmazonMs = prefs.getLong(KEY_LAST_AMAZON_CHECK_MS, 0L);
-        boolean checkAmazon =
-            amazonProducts != null
-                && amazonProducts.length() > 0
-                && (nowMs - lastAmazonMs) >= AMAZON_MIN_COOLDOWN_MS;
-
-        if (!checkRss && !checkTg && !checkAmazon) {
+        if (!checkRss && !checkTg) {
             recordStatus(prefs, generation, "no_work");
             return;
         }
@@ -709,15 +653,11 @@ public class BackgroundCheckJobService extends JobService {
         JSONObject retries = readJsonObject(prefs.getString(KEY_RETRY_JSON, "{}"));
         JSONObject cacheHeaders = readJsonObject(prefs.getString(KEY_ETAGS_JSON, "{}"));
         JSONArray pendingNotifs = readJsonArray(prefs.getString(KEY_PENDING_NOTIFS, "[]"));
-        JSONArray pendingAmazon = readJsonArray(prefs.getString(KEY_PENDING_AMAZON, "[]"));
-        JSONObject lastAmazonPrices = readJsonObject(prefs.getString(KEY_AMAZON_PRICES_JSON, "{}"));
 
         List<JSONObject> newAlerts = new ArrayList<>();
         String nowIso = formatIsoUtc(nowMs);
         boolean dirtySeen = false;
         boolean dirtyCache = false;
-        boolean dirtyAmazonPrices = false;
-        boolean dirtyPendingAmazon = false;
 
         // --- 1. RSS Feeds (with ETag / Last-Modified conditional GET) ---
         if (checkRss && !cancelled.get()) {
@@ -781,7 +721,7 @@ public class BackgroundCheckJobService extends JobService {
                     List<String> matched = matchTags(art, rssTags);
                     if (matched.isEmpty()) continue;
 
-                    JSONObject notif = buildNotificationJson(art, matched, nowIso, "tag", "");
+                    JSONObject notif = buildNotificationJson(art, matched, nowIso);
                     if (notif != null) {
                         newAlerts.add(notif);
                     }
@@ -861,7 +801,7 @@ public class BackgroundCheckJobService extends JobService {
                     matched.removeIf(tag->silentTags.contains(tag.toLowerCase(Locale.ROOT)));
                     if (matched.isEmpty()) continue;
 
-                    JSONObject notif = buildNotificationJson(post, matched, nowIso, "tag", "");
+                    JSONObject notif = buildNotificationJson(post, matched, nowIso);
                     if (notif != null) {
                         newAlerts.add(notif);
                     }
@@ -876,137 +816,6 @@ public class BackgroundCheckJobService extends JobService {
                 }
             }
         }
-
-        // --- 3. Amazon Price Drop Check (conservative 3h cooldown + stop on CAPTCHA) ---
-        if (checkAmazon && !cancelled.get() && !sForegroundActive) {
-            synchronized (BackgroundCheckJobService.class) {
-                if (generation != sDataGeneration || cancelled.get()) return;
-                prefs.edit().putLong(KEY_LAST_AMAZON_CHECK_MS, nowMs).apply();
-            }
-            int limit = Math.min(amazonProducts.length(), MAX_AMAZON_PRODUCTS);
-            for (int i = 0; i < limit && !cancelled.get() && !sForegroundActive; i++) {
-                JSONObject prod = amazonProducts.optJSONObject(i);
-                if (prod == null) continue;
-                String prodId = prod.optString("id", "").trim();
-                String url = prod.optString("url", "").trim();
-                String currency = prod.optString("currency", "EUR").trim();
-                String title = prod.optString("title", "Prodotto Amazon").trim();
-                boolean notifyAnyDrop = prod.optBoolean("notifyOnAnyDrop", true);
-                double targetPrice = prod.has("targetPrice") && !prod.isNull("targetPrice")
-                    ? prod.optDouble("targetPrice", -1.0)
-                    : -1.0;
-                double cfgPrevPrice = prod.has("currentPrice") && !prod.isNull("currentPrice")
-                    ? prod.optDouble("currentPrice", -1.0)
-                    : -1.0;
-                double storedPrevPrice = lastAmazonPrices.has(prodId)
-                    ? lastAmazonPrices.optDouble(prodId, -1.0)
-                    : -1.0;
-                double prevPrice = storedPrevPrice > 0 ? storedPrevPrice : cfgPrevPrice;
-
-                if (prodId.isEmpty() || !FeedWidgetStore.isSafeHttpUrl(url)) continue;
-                String retryKey = SourceRetryPolicy.key(url);
-                if (SourceRetryPolicy.blocked(retries, retryKey, System.currentTimeMillis())) { cooldownSkips++; continue; }
-
-
-                JSONObject res = MainActivity.performConditionalFetch(
-                    url,
-                    "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                    "",
-                    ""
-                );
-                if (!res.optBoolean("ok", false)) { SourceRetryPolicy.failure(retries, retryKey, res.optInt("status", 0), res.optString("retryAfter", ""), System.currentTimeMillis()); failedChecks++; continue; }
-                String html = res.optString("text", "");
-                if (html.isEmpty()) { SourceRetryPolicy.failure(retries, retryKey, 422, "", System.currentTimeMillis()); failedChecks++; continue; }
-
-                String lowerHead = html.substring(0, Math.min(html.length(), 40000)).toLowerCase(Locale.ROOT);
-                if (
-                    (lowerHead.contains("validatecaptcha")
-                        || lowerHead.contains("type the characters you see in this image")
-                        || lowerHead.contains("digita i caratteri che vedi in questa immagine"))
-                        && !html.contains("productTitle")
-                        && !html.contains("corePrice")
-                ) {
-                    SourceRetryPolicy.failure(retries, retryKey, 403, "", System.currentTimeMillis());
-                    failedChecks++;
-                    break; // Stop immediately on anti-bot challenge to avoid draining battery or escalating blocks
-                }
-
-                if (extractAmazonTitle(html).isEmpty()) { SourceRetryPolicy.failure(retries, retryKey, 422, "", System.currentTimeMillis()); failedChecks++; continue; }
-                double newPrice = extractAmazonPrice(html);
-                if (newPrice <= 0) { SourceRetryPolicy.failure(retries, retryKey, 422, "", System.currentTimeMillis()); failedChecks++; continue; }
-                retries.remove(retryKey);
-                successfulChecks++;
-
-                String parsedTitle = extractAmazonTitle(html);
-                String safeTitle = !parsedTitle.isEmpty() ? parsedTitle : title;
-
-                boolean hitTarget = targetPrice > 0 && newPrice <= targetPrice && (prevPrice <= 0 || prevPrice > targetPrice);
-                boolean dropped = prevPrice > 0 && newPrice < prevPrice - 0.009;
-                boolean isDropAlert = hitTarget || (notifyAnyDrop && dropped);
-
-                try {
-                    lastAmazonPrices.put(prodId, newPrice);
-                    dirtyAmazonPrices = true;
-                } catch (Exception ignored) {
-                    // Ignore
-                }
-
-                // Always enqueue valid readings so both currentPrice and priceHistory chart stay up to date
-                try {
-                    JSONObject update = new JSONObject();
-                    update.put("productId", prodId);
-                    update.put("price", newPrice);
-                    update.put("recordedAt", nowIso);
-                    update.put("isDrop", isDropAlert);
-                    appendCapped(pendingAmazon, update, MAX_PENDING_EVENTS);
-                    dirtyPendingAmazon = true;
-                } catch (Exception ignored) {
-                    // Ignore
-                }
-
-                if (isDropAlert) {
-                    int pctDrop = prevPrice > 0
-                        ? (int) Math.max(1, Math.round(((prevPrice - newPrice) / prevPrice) * 100.0))
-                        : 0;
-                    String formattedCurr = formatPrice(newPrice, currency);
-                    String formattedPrev = prevPrice > 0 ? formatPrice(prevPrice, currency) : "—";
-                    String tagLabel = hitTarget ? "Obiettivo raggiunto" : "Ribasso -" + pctDrop + "%";
-                    String notifTitle = hitTarget
-                        ? "Prezzo obiettivo raggiunto · " + formattedCurr
-                        : "Prezzo in calo (-" + pctDrop + "%) · " + formattedCurr;
-                    String notifBody = prevPrice > 0
-                        ? safeTitle + " (prima " + formattedPrev + ")"
-                        : safeTitle;
-
-                    try {
-                        JSONObject notif = new JSONObject();
-                        notif.put("id", "notif_amz_" + prodId + "_" + Long.toString(nowMs, 36));
-                        notif.put("articleKey", "amz_" + prodId + "_" + Double.toString(newPrice));
-                        JSONArray tagsArr = new JSONArray();
-                        tagsArr.put(tagLabel);
-                        notif.put("matchedTags", tagsArr);
-                        notif.put("title", notifTitle);
-                        notif.put("sourceName", "Amazon");
-                        notif.put("category", "Offerte");
-                        notif.put("link", url);
-                        notif.put("publishedAt", nowIso);
-                        notif.put("receivedAt", nowIso);
-                        notif.put("read", false);
-                        notif.put("kind", "amazon_price");
-                        notif.put("amazonProductId", prodId);
-                        notif.put("_displayTitle", notifTitle);
-                        notif.put("_displayBody", notifBody);
-                        notif.put("_tagLabel", tagLabel);
-                        newAlerts.add(notif);
-                    } catch (Exception ignored) {
-                        // Ignore
-                    }
-                }
-            }
-        }
-
-        synchronized (BackgroundCheckJobService.class) {
-        if (generation != sDataGeneration || cancelled.get() || !prefs.contains(KEY_CONFIG_JSON)) return;
 
         // Persist updated seen keys & HTTP cache headers
         SharedPreferences.Editor editor = prefs.edit();
@@ -1025,13 +834,6 @@ public class BackgroundCheckJobService extends JobService {
         }
         SourceRetryPolicy.trim(retries, System.currentTimeMillis());
         editor.putString(KEY_RETRY_JSON, retries.toString());
-        if (dirtyAmazonPrices) {
-            editor.putString(KEY_AMAZON_PRICES_JSON, lastAmazonPrices.toString());
-        }
-        if (dirtyPendingAmazon) {
-            editor.putString(KEY_PENDING_AMAZON, pendingAmazon.toString());
-        }
-
         if (!newAlerts.isEmpty()) {
             // Queue all alerts for in-app bell history
             for (JSONObject alert : newAlerts) {
@@ -1063,7 +865,7 @@ public class BackgroundCheckJobService extends JobService {
                 String displayBody = alert.optString("_displayBody", alert.optString("title", ""));
                 String tagLabel = alert.optString("_tagLabel", "");
                 String link = alert.optString("link", "");
-                boolean isPromo = "amazon_price".equals(alert.optString("kind", ""));
+                boolean isPromo = false;
                 int notifId = 5000 + Math.abs((alert.optString("articleKey", "") + i).hashCode() % 40000);
                 MainActivity.postWatchFriendlyNotification(
                     context,
@@ -1191,9 +993,7 @@ public class BackgroundCheckJobService extends JobService {
     private static JSONObject buildNotificationJson(
         CandidateItem art,
         List<String> matchedTags,
-        String nowIso,
-        String kind,
-        String amazonProductId
+        String nowIso
     ) {
         try {
             JSONObject obj = new JSONObject();
@@ -1211,11 +1011,6 @@ public class BackgroundCheckJobService extends JobService {
             obj.put("publishedAt", art.publishedAt);
             obj.put("receivedAt", nowIso);
             obj.put("read", false);
-            if ("amazon_price".equals(kind)) {
-                obj.put("kind", kind);
-                obj.put("amazonProductId", amazonProductId);
-            }
-
             String tagLabel = matchedTags.size() >= 2
                 ? matchedTags.get(0) + ", " + matchedTags.get(1)
                 : matchedTags.get(0);
@@ -1463,30 +1258,6 @@ public class BackgroundCheckJobService extends JobService {
             );
         }
         return items;
-    }
-
-    private static double extractAmazonPrice(String html) {
-        return AmazonOfferAmount.extract(html);
-    }
-
-    private static String extractAmazonTitle(String html) {
-        Matcher m = AMZ_TITLE_RE.matcher(html);
-        if (m.find()) {
-            return stripHtml(m.group(1), 160);
-        }
-        return "";
-    }
-
-    private static String formatPrice(double value, String currencyCode) {
-        try {
-            NumberFormat fmt = NumberFormat.getCurrencyInstance(Locale.ITALY);
-            if (currencyCode != null && currencyCode.matches("^[A-Z]{3}$")) {
-                fmt.setCurrency(Currency.getInstance(currencyCode));
-            }
-            return fmt.format(value);
-        } catch (Exception ex) {
-            return String.format(Locale.ITALY, "%.2f €", value);
-        }
     }
 
     private static String cleanText(String raw, int maxLen) {

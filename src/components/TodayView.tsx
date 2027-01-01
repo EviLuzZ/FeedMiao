@@ -1,13 +1,12 @@
 import {Fragment} from 'react';
 import {AdMobSlot} from './AdMobSlot';
-import {useMiaoWeather,WeatherInfo} from './MiaoWeather';
+import {useMiaoWeather,WeatherInfo,WeatherLiteDays,WeatherLiteDialog} from './MiaoWeather';
 import {weatherMascot} from '../lib/miaoWeather';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AlertTriangle, ArrowRight, BarChart3, Bookmark, ChevronRight, MoreHorizontal, Newspaper, Play, RefreshCw, Rss, Search, Send, Settings, SlidersHorizontal, Tag } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BarChart3, Bookmark, ChevronRight, MoreHorizontal, Newspaper, Play, RefreshCw, Rss, Search, Send, Settings, SlidersHorizontal, CloudSun } from 'lucide-react';
 import { recordScrollFrame } from '../lib/diagnosticCounters';
 import { useImageLoadingPolicy } from '../lib/performancePrefs';
-import { DASHBOARD_SECTION_META, PLATFORM_LABELS, selectDashboardArticles, selectAmazonPriceDrops, summarizeFeedHealth, summarizeTodayNews, type DashboardPreferences, type DashboardSectionId, type DashboardPlatform, type NewsPlatform, type TodayHighlight } from '../lib/dashboardPrefs';
-import { formatAmazonPrice, type AmazonProduct } from '../lib/amazon';
+import { DASHBOARD_SECTION_META, PLATFORM_LABELS, selectDashboardArticles, summarizeFeedHealth, summarizeTodayNews, type DashboardPreferences, type DashboardSectionId, type DashboardPlatform, type NewsPlatform, type TodayHighlight } from '../lib/dashboardPrefs';
 import { isTelegramFeedId } from '../lib/telegram';
 import { DashboardEditor } from './DashboardEditor';
 import { formatRelativeTimeIt, type Article, type FeedFetchStatus, type FeedSource } from '../types/feed';
@@ -25,7 +24,6 @@ interface TodayViewProps {
   youtubeChannelsCount: number;
   feeds: readonly FeedSource[];
   feedStatuses: Record<string, FeedFetchStatus>;
-  amazonProducts: readonly AmazonProduct[];
   savedArticles: readonly Article[];
   savedKeySet: Set<string>;
   readKeySet: Set<string>;
@@ -43,7 +41,6 @@ interface TodayViewProps {
   onOpenFeed: (platform?: 'all' | MediaPlatform) => void;
   onOpenSources: (tab?: DashboardPlatform) => void;
   onOpenSaved: () => void;
-  onOpenAmazonProduct: (id:string) => void;
   onOpenArticle: (article: Article) => void;
   onImageResolved?:(key:string,url:string)=>void;
   onToggleSave: (article: Article) => void;
@@ -56,13 +53,11 @@ const TILE_STYLE: Record<DashboardPlatform,string> = {
   rss:'bg-orange-100 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300',
   telegram:'bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300',
   youtube:'bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-300',
-  amazon:'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
 };
 const CARD = 'bg-white dark:bg-pal-dark-card border border-black/[0.06] dark:border-white/[0.08]';
 function PlatformIcon({platform,className='w-5 h-5'}:{platform:DashboardPlatform;className?:string}) {
   if(platform==='telegram') return <Send aria-hidden="true" className={className}/>;
   if(platform==='youtube') return <Play aria-hidden="true" className={className} fill="currentColor"/>;
-  if(platform==='amazon') return <Tag aria-hidden="true" className={className}/>;
   return <Rss aria-hidden="true" className={className}/>;
 }
 function HighlightRow({item,saved,read,autoLoad,compact,onOpen,onRead,onSave,onActions,onResolved}:{item:TodayHighlight;saved:boolean;read:boolean;autoLoad:boolean;compact?:boolean;onOpen:()=>void;onRead:()=>void;onSave:()=>void;onActions:()=>void;onResolved?:(url:string)=>void}) {
@@ -113,6 +108,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
   const v=prefs.visibleSections;
   const [now,setNow]=useState(()=>new Date());
   const weather=useMiaoWeather();
+  const [weatherOpen,setWeatherOpen]=useState(false);
   const [healthOpen,setHealthOpen]=useState(false);
   const mascot=weather.snapshot?weatherMascot(weather.snapshot.code,weather.snapshot.day,weather.snapshot.wind):null;
   const {autoLoad}=useImageLoadingPolicy();
@@ -138,9 +134,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
   const [previousHighlights,setPreviousHighlights]=useState<ReadonlySet<string>>(()=>new Set());
   const summary=useMemo(()=>v.unread||v.sources||v.highlights?summarizeTodayNews(news,readKeySet,p.highlightTags,v.highlights,previousHighlights):{unreadCount:0,counts:{rss:0,telegram:0,youtube:0},highlights:[]},[news,readKeySet,p.highlightTags,v.unread,v.sources,v.highlights,previousHighlights]);
   const health=useMemo(()=>summarizeFeedHealth(p.feeds,p.feedStatuses),[p.feeds,p.feedStatuses]);
-  const drops=useMemo(()=>(v.amazon||(v.sources&&prefs.visiblePlatforms.amazon))?selectAmazonPriceDrops(p.amazonProducts):[],[p.amazonProducts,v.amazon,v.sources,prefs.visiblePlatforms.amazon]);
   const enabledRss=useMemo(()=>v.sources||v.shortcuts?p.feeds.filter(f=>f.enabled):[],[p.feeds,v.sources,v.shortcuts]);
-  const enabledAmazonCount=useMemo(()=>v.sources&&prefs.visiblePlatforms.amazon?p.amazonProducts.filter(product=>product.enabled).length:0,[v.sources,prefs.visiblePlatforms.amazon,p.amazonProducts]);
   const activePlatforms=prefs.platformOrder.filter(platform=>prefs.visiblePlatforms[platform]);
   const videos=useMemo(()=>v.youtube?selectDashboardArticles({...EMPTY_NEWS,youtube:news.youtube},prefs.limits.youtube):[],[v.youtube,news.youtube,prefs.limits.youtube]);
   const telegram=useMemo(()=>v.telegram?selectDashboardArticles({...EMPTY_NEWS,telegram:news.telegram},prefs.limits.telegram):[],[v.telegram,news.telegram,prefs.limits.telegram]);
@@ -158,17 +152,16 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     return result;
   },[p.savedArticles,v.saved,v.continueReading,prefs.limits.saved,prefs.limits.continueReading,readKeySet]);
 
-  const platformCount=(platform:DashboardPlatform)=>platform==='rss'?enabledRss.length:platform==='telegram'?p.telegramChannelsCount:platform==='youtube'?p.youtubeChannelsCount:enabledAmazonCount;
+  const platformCount=(platform:DashboardPlatform)=>platform==='rss'?enabledRss.length:platform==='telegram'?p.telegramChannelsCount:p.youtubeChannelsCount;
   const tileText=(platform:DashboardPlatform)=>{
-    if(!platformCount(platform))return platform==='amazon'?'Aggiungi prodotti':'Aggiungi fonti';
-    if(platform==='amazon')return drops.length===1?'1 prezzo in calo':`${drops.length} prezzi in calo`;
+    if(!platformCount(platform))return 'Aggiungi fonti';
     const n=summary.counts[platform];
     if(platform==='youtube')return n===1?'1 video da vedere':`${n} video da vedere`;
     if(platform==='telegram')return n===1?'1 aggiornamento':`${n} aggiornamenti`;
     return n===1?'1 da leggere':`${n} da leggere`;
   };
   const openTile=(platform:DashboardPlatform)=>{
-    if(platform==='amazon'||!platformCount(platform))p.onOpenSources(platform);
+    if(!platformCount(platform))p.onOpenSources(platform);
     else if(summary.counts[platform])p.onOpenUnread(platform);
     else p.onOpenFeed(platform);
   };
@@ -188,7 +181,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
   const renderSection=(id:DashboardSectionId,halfOverride?:boolean):ReactNode=>{
     const size=prefs.sizes[id], half=halfOverride??size==='half', compact=size==='compact';
     if(id==='unread')return <button type="button" onClick={()=>p.onOpenUnread('all')} className={`w-full h-full rounded-2xl ${compact||half?'p-3':'p-4'} flex items-center justify-between gap-2 text-left ${CARD}`}><span className="min-w-0"><span className={`block font-bold tabular-nums text-pal-royal dark:text-pal-amethyst leading-tight ${compact||half?'text-[25px]':'text-[32px]'}`}>{summary.unreadCount}</span><span className="block text-sm font-medium break-words">Notizie da leggere</span></span><span className={`${half?'w-7 h-8':'w-11 h-11'} shrink-0 flex items-center justify-center rounded-xl bg-pal-lilac/40 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-amethyst`}><ArrowRight className="w-5 h-5"/></span></button>;
-    if(id==='sources')return <section className="space-y-1" aria-label="Le tue fonti"><SectionHeading label="Le tue fonti" onOpen={()=>p.onOpenSources('rss')}/>{activePlatforms.length?<div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">{activePlatforms.map(platform=><button type="button" key={platform} onClick={()=>openTile(platform)} className={`rounded-2xl p-3 text-left min-w-0 ${compact?'space-y-1':'space-y-2'} ${CARD}`}><span className="flex items-center justify-between gap-2"><span className={`${compact?'w-7 h-7':'w-10 h-10'} rounded-xl flex items-center justify-center ${TILE_STYLE[platform]}`}><PlatformIcon platform={platform}/></span><ChevronRight className="w-4 h-4 text-pal-muted dark:text-pal-lilac/70"/></span><span className="block text-sm font-semibold">{PLATFORM_LABELS[platform]}</span><span className={`block break-words ${MUTED}`}>{tileText(platform)}</span></button>)}</div>:<Empty>Nessuna scheda fonte selezionata.</Empty>}</section>;
+    if(id==='sources')return <section className="space-y-1" aria-label="Le tue fonti"><SectionHeading label="Le tue fonti" onOpen={()=>p.onOpenSources('rss')}/>{activePlatforms.length?<div className="grid grid-cols-3 gap-2">{activePlatforms.map(platform=><button type="button" key={platform} onClick={()=>openTile(platform)} className={`rounded-2xl p-3 text-left min-w-0 ${compact?'space-y-1':'space-y-2'} ${CARD}`}><span className="flex items-center justify-between gap-2"><span className={`${compact?'w-7 h-7':'w-10 h-10'} rounded-xl flex items-center justify-center ${TILE_STYLE[platform]}`}><PlatformIcon platform={platform}/></span><ChevronRight className="w-4 h-4 text-pal-muted dark:text-pal-lilac/70"/></span><span className="block text-sm font-semibold">{PLATFORM_LABELS[platform]}</span><span className={`block break-words ${MUTED}`}>{tileText(platform)}</span></button>)}</div>:<Empty>Nessuna scheda fonte selezionata.</Empty>}</section>;
     if(id==='digest'){
       const digest=p.latestDigest;
       const date=digest?new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(digest.createdAt)):'';
@@ -203,7 +196,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     if(id==='telegram')return renderArticleList(id,telegram,'Nessun messaggio disponibile.',()=>p.onOpenFeed('telegram'),half);
     if(id==='topics')return renderArticleList(id,topics,(Array.isArray(p.highlightTags)?p.highlightTags.length:Object.values(p.highlightTags).some(t=>t.length))?'Nessuna notizia per i tuoi argomenti.':'Aggiungi i tag che segui nelle opzioni.',undefined,half);
     if(id==='shortcuts')return <section className="space-y-1"><SectionHeading label="Fonti preferite" half={half} onOpen={()=>p.onOpenSources('rss')}/>{enabledRss.length?<div className={half?'grid gap-1.5':'flex flex-wrap gap-2'}>{enabledRss.slice(0,prefs.limits.shortcuts).map(feed=><button type="button" key={feed.id} onClick={()=>p.onSelectSourceShortcut(feed.id)} className={`min-h-[42px] min-w-0 max-w-full truncate px-3 rounded-xl text-sm text-left ${CARD}`}>{feed.name}</button>)}</div>:<Empty>Nessuna fonte disponibile.</Empty>}</section>;
-    if(id==='amazon')return <section className="space-y-1"><SectionHeading label="Offerte Amazon" half={half} onOpen={()=>p.onOpenSources('amazon')}/>{drops.length?<div className={DIVIDED}>{drops.slice(0,prefs.limits.amazon).map(({product,currentPrice,discountPercent})=><button type="button" key={product.id} onClick={()=>p.onOpenAmazonProduct(product.id)} className={`w-full min-h-[48px] text-left flex gap-2 items-center ${compact||half?'p-2.5':'p-3'}`}>{!half&&!compact&&<span className="shrink-0 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 p-2"><Tag className="w-4 h-4"/></span>}<span className="flex-1 min-w-0"><span className={`block font-semibold break-words line-clamp-2 ${half?'text-xs':'text-sm'}`}>{product.title}</span><span className="block text-xs mt-1 text-emerald-700 dark:text-emerald-300 font-semibold">{formatAmazonPrice(currentPrice,product.currency)}{discountPercent?' · −'+discountPercent+'%':''}</span></span>{!half&&<ChevronRight className="w-4 h-4 shrink-0"/>}</button>)}</div>:<Empty>Nessun prezzo in calo.</Empty>}</section>;
+    if(id==='weather')return <section className="space-y-1"><SectionHeading label="MiaoMeteo Lite" onOpen={()=>setWeatherOpen(true)}/><button type="button" className="w-full text-left" aria-label="Apri previsioni meteo" onClick={()=>setWeatherOpen(true)}>{weather.place?<WeatherLiteDays weather={weather}/>:<Empty>Scegli una località per vedere le previsioni.</Empty>}</button></section>;
     return null;
   };
   const visibleModules=prefs.sectionOrder.filter(id=>v[id]);
@@ -229,10 +222,11 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
   }
   const headBtn='w-11 h-11 rounded-xl flex items-center justify-center text-pal-royal dark:text-pal-amethyst hover:bg-pal-lilac/25 dark:hover:bg-white/[0.06]';
   return <div className="space-y-1.5 pb-2">
-    <MainSectionHeader title="Oggi" leading={mascot?<span aria-label="MiaoMeteo" className="w-11 h-11 shrink-0"><img src={'/miaometeo/'+mascot.id+'.webp'} alt="" className="w-full h-full object-contain"/></span>:undefined} actions={<> <button type="button" onClick={p.onOpenSearch} aria-label="Cerca in FeedMiao" className={headBtn}><Search className="w-5 h-5"/></button><button type="button" onClick={p.onOpenReadingStats} aria-label="Statistiche di lettura" className={headBtn}><BarChart3 className="w-5 h-5"/></button><button type="button" onClick={p.onOpenSettings} aria-label="Impostazioni" className={headBtn}><Settings className="w-5 h-5"/></button> </>} />
+    <MainSectionHeader title="Oggi" leading={<button type="button" aria-label="Apri MiaoMeteo Lite" onClick={()=>setWeatherOpen(true)} className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl">{mascot?<img src={'/miaometeo/'+mascot.id+'.webp'} alt="" className="w-full h-full object-contain"/>:<CloudSun className="w-7 h-7 text-pal-royal dark:text-pal-amethyst"/>}</button>} actions={<> <button type="button" onClick={p.onOpenSearch} aria-label="Cerca in FeedMiao" className={headBtn}><Search className="w-5 h-5"/></button><button type="button" onClick={p.onOpenReadingStats} aria-label="Statistiche di lettura" className={headBtn}><BarChart3 className="w-5 h-5"/></button><button type="button" onClick={p.onOpenSettings} aria-label="Impostazioni" className={headBtn}><Settings className="w-5 h-5"/></button> </>} />
     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0 min-w-0" data-today-date-weather>
       <p className="text-xs text-pal-muted dark:text-pal-lilac shrink-0">{new Intl.DateTimeFormat('it-IT',{weekday:'short',day:'numeric',month:'short'}).format(now)}</p>
       <WeatherInfo weather={weather}/>
+      {weatherOpen&&<WeatherLiteDialog weather={weather} onClose={()=>setWeatherOpen(false)}/>}
       {!v.highlights&&warning}<button type="button" onClick={p.onCustomize} aria-label="Personalizza Oggi" title="Personalizza Oggi" className="w-11 h-11 flex items-center justify-center rounded-xl text-pal-royal dark:text-pal-amethyst"><SlidersHorizontal className="w-5 h-5"/></button>
     </div>
     {!v.highlights&&warningDetails}

@@ -234,6 +234,49 @@ public class FeedMiaoServicesPlugin extends Plugin {
     private LocationListener weatherListener;
     private Runnable weatherTimeout;
 
+    private final AtomicBoolean weatherSearchBusy = new AtomicBoolean(false);
+    /** Explicit city lookup via the device's geocoder; no continuous location permission. */
+    @PluginMethod public void weatherSearch(PluginCall call) {
+      getActivity().runOnUiThread(() -> {
+        String query = call.getString("query", "").trim();
+        if (!trustedPage() || query.length() < 2 || query.length() > 80 || !Geocoder.isPresent()
+            || !weatherSearchBusy.compareAndSet(false, true)) {
+            call.reject("Ricerca città non disponibile"); return;
+        }
+        AtomicBoolean delivered = new AtomicBoolean(false);
+        Runnable timeout = () -> {
+            if (delivered.compareAndSet(false, true)) call.reject("Ricerca città non disponibile");
+        };
+        weatherHandler.postDelayed(timeout, 10000);
+        new Thread(() -> {
+            try {
+                com.getcapacitor.JSArray places = new com.getcapacitor.JSArray();
+                java.util.List<android.location.Address> addresses =
+                    new Geocoder(getContext(), Locale.ITALIAN).getFromLocationName(query, 6);
+                if (addresses != null) for (android.location.Address address : addresses) {
+                    if (!address.hasLatitude() || !address.hasLongitude()) continue;
+                    String city = address.getLocality();
+                    if (city == null) city = address.getSubAdminArea();
+                    if (city == null) city = query;
+                    String country = address.getCountryName();
+                    JSObject item = new JSObject();
+                    item.put("name", country == null ? city : city + ", " + country);
+                    item.put("latitude", Math.round(address.getLatitude()*10.0)/10.0);
+                    item.put("longitude", Math.round(address.getLongitude()*10.0)/10.0);
+                    places.put(item);
+                }
+                JSObject result = new JSObject(); result.put("places", places);
+                if (delivered.compareAndSet(false, true)) call.resolve(result);
+            } catch (Exception ex) {
+                if (delivered.compareAndSet(false, true)) call.reject("Ricerca città non disponibile");
+            } finally {
+                weatherHandler.removeCallbacks(timeout);
+                weatherSearchBusy.set(false);
+            }
+        }, "feedmiao-weather-search").start();
+      });
+    }
+
     @PluginMethod public void weatherLocation(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             if (!trustedPage()) { call.reject("Posizione non disponibile"); return; }

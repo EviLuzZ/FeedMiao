@@ -23,7 +23,7 @@ const server = await createServer({server:{middlewareMode:true,hmr:false},appTyp
 try {
   const {MainSectionHeader}=await server.ssrLoadModule('/src/components/MainSectionHeader.tsx');
   const {SourcesHubView}=await server.ssrLoadModule('/src/components/SourcesHubView.tsx');
-  const hub=renderToStaticMarkup(React.createElement(SourcesHubView,{activeTab:'rss',feeds:[{id:'one',enabled:true}],feedStatuses:{},telegramCount:2,youtubeCount:3,amazonCount:4,unreadDropsCount:0,onChangeTab(){},onRetryFeeds(){},renderRss:()=>null,renderTelegram:()=>null,renderYouTube:()=>null,renderAmazon:()=>null}));
+  const hub=renderToStaticMarkup(React.createElement(SourcesHubView,{activeTab:'rss',feeds:[{id:'one',enabled:true}],feedStatuses:{},telegramCount:2,youtubeCount:3,onChangeTab(){},onRetryFeeds(){},renderRss:()=>null,renderTelegram:()=>null,renderYouTube:()=>null}));
   const cssFiles=readdirSync('dist/assets').filter(name=>name.endsWith('.css'));
   assert.ok(cssFiles.length,'Production CSS missing: run npm run build first');
   const css=cssFiles.map(name=>readFileSync(join('dist/assets',name),'utf8')).join('\n');
@@ -85,8 +85,8 @@ try {
       const [tab,setTab]=useState('rss');
       const [action,setAction]=useState('');
       const render=id=><HubContent key={id} id={id} onAction={setAction}/>;
-      return <><SourcesHubView activeTab={tab} onChangeTab={setTab} feeds={[]} telegramCount={5} youtubeCount={5} amazonCount={3} unreadDropsCount={1}
-        renderRss={()=>render('rss')} renderTelegram={()=>render('telegram')} renderYouTube={()=>render('youtube')} renderAmazon={()=>render('amazon')}/>
+      return <><SourcesHubView activeTab={tab} onChangeTab={setTab} feeds={[]} telegramCount={5} youtubeCount={5}
+        renderRss={()=>render('rss')} renderTelegram={()=>render('telegram')} renderYouTube={()=>render('youtube')}/>
         <output data-hub-action>{action}</output></>;
     }
     const hubRoot=createRoot(document.getElementById('hub-live-fixture'));
@@ -237,7 +237,7 @@ try {
         }
       }
       const hub=document.getElementById('hub');const tabs=hub.querySelector('.fm-source-tabs');
-      if(tabs.querySelectorAll('button').length!==4)throw Error('Missing source tab');
+      if(tabs.querySelectorAll('button').length!==3)throw Error('Missing source tab');
       for(const width of [240,280,320,384,480,720]){
         hub.style.width=width+'px';
         for(const btn of tabs.querySelectorAll('button')){

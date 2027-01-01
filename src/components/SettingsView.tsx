@@ -129,7 +129,7 @@ interface SettingsViewProps {
   onUpdateMutedKeywords?: (next: string[]) => void;
   groupDuplicates?: boolean;
   onToggleGroupDuplicates?: (enabled: boolean) => void;
-  onOpenSources: (tab: 'rss' | 'telegram' | 'youtube' | 'amazon') => void;
+  onOpenSources: (tab: 'rss' | 'telegram' | 'youtube') => void;
   onOpenReadingStats: () => void;
   gesturePreferences: GesturePreferences;
   onUpdateGesturePreferences: (next: GesturePreferences) => void;
@@ -162,7 +162,6 @@ interface SettingsViewProps {
       feeds: number;
       saved: number;
       telegram: number;
-      amazon: number;
       tags: number;
     };
   };

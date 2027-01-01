@@ -1,4 +1,4 @@
-import { Bookmark, BookOpen, Globe, PackageSearch, Send, Video, X } from 'lucide-react';
+import { Bookmark, BookOpen, Globe, Send, Video, X } from 'lucide-react';
 import { useBackHandler } from '../lib/backNavigation';
 import type { IncomingSharedPayload } from '../lib/shareTarget';
 
@@ -8,7 +8,6 @@ interface ShareActionModalProps {
   onSaveArticle: (payload: IncomingSharedPayload) => void;
   onOpenInReader: (payload: IncomingSharedPayload) => void;
   onAddFeed: (payload: IncomingSharedPayload) => void;
-  onTrackAmazon: (payload: IncomingSharedPayload) => void;
   onAddTelegram: (payload: IncomingSharedPayload) => void;
   onOpenYouTube?: (payload: IncomingSharedPayload) => void;
 }
@@ -19,7 +18,6 @@ export function ShareActionModal({
   onSaveArticle,
   onOpenInReader,
   onAddFeed,
-  onTrackAmazon,
   onAddTelegram,
   onOpenYouTube,
 }: ShareActionModalProps) {
@@ -111,27 +109,6 @@ export function ShareActionModal({
               </p>
             </div>
           </button>
-
-          {payload.kind === 'amazon' && (
-            <button
-              type="button"
-              onClick={() => {
-                onTrackAmazon(payload);
-                onClose();
-              }}
-              className="w-full flex items-center gap-3 p-3.5 rounded-xl bg-white dark:bg-pal-dark-bg border border-pal-lilac/80 dark:border-pal-amethyst/28 hover:bg-pal-lilac/25 dark:hover:bg-pal-deep text-left transition-colors"
-            >
-              <PackageSearch className="w-4 h-4 text-pal-royal dark:text-pal-lilac shrink-0" />
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-pal-deep dark:text-pal-mist">
-                  Segui prezzo su Amazon
-                </p>
-                <p className="text-[11px] text-pal-muted dark:text-pal-lilac">
-                  Apri la sezione Offerte con questo prodotto
-                </p>
-              </div>
-            </button>
-          )}
 
           {payload.kind === 'telegram' && (
             <button

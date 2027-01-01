@@ -8,6 +8,8 @@ test('ads test mode only, native slots, privacy gate',()=>{
  assert.doesNotMatch(js,/hit\(b\.left\+4,b\.top\+4\)/);
  assert.match(js,/Math\.min\(20,b\.width\/4\)/);
  assert.match(java,/ca-app-pub-3940256099942544\/2247696110/);
+ assert.doesNotMatch(read('src/components/ReaderDrawer.tsx','utf8'), /AdMobSlot/);
+ assert.doesNotMatch(java,/feed\|today\|reader/);
  assert.match(java,/info\.canRequestAds\(\)/);
  assert.match(java,/ad\.destroy\(\)/);
  assert.match(java,/pendingPrepare\.add\(call\)/);
@@ -15,7 +17,7 @@ test('ads test mode only, native slots, privacy gate',()=>{
  assert.match(java,/Gravity\.TOP \| Gravity\.LEFT/);
  assert.match(java,/e\.view\.bringToFront\(\)/);
  assert.match(read('android/app/src/main/AndroidManifest.xml','utf8'),/NATIVE_AD_DEBUGGER_ENABLED"[^>]*android:value="false"/);
- for(const [file,place] of [['UnifiedFeedView','feed'],['TodayView','today'],['ReaderDrawer','reader'],['MiaoQuestView','quest']])assert.ok(read('src/components/'+file+'.tsx','utf8').includes('placement="'+place+'"'));
+ for(const [file,place] of [['UnifiedFeedView','feed'],['TodayView','today'],['MiaoQuestView','quest']])assert.ok(read('src/components/'+file+'.tsx','utf8').includes('placement="'+place+'"'));
 });
 test('Android three-button opacity without consuming Capacitor insets',()=>{
  const java=read('android/app/src/main/java/app/sfoglia/rss/MainActivity.java','utf8');

@@ -1,11 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Rss, Send, Youtube, ShoppingBag, type LucideIcon } from 'lucide-react';
+import { Rss, Send, Youtube, type LucideIcon } from 'lucide-react';
 import { FollowedHubContext } from './FollowedHubContext';
 import type { FeedSource } from '../types/feed';
 import {sectionTabsClass,sectionTabClass} from './SectionControls';
 import { MainSectionHeader } from './MainSectionHeader';
 
-export type SourcesHubTab = 'rss' | 'telegram' | 'youtube' | 'amazon';
+export type SourcesHubTab = 'rss' | 'telegram' | 'youtube';
 
 interface SourcesHubViewProps {
   activeTab: SourcesHubTab;
@@ -13,12 +13,9 @@ interface SourcesHubViewProps {
   feeds: readonly FeedSource[];
   telegramCount: number;
   youtubeCount: number;
-  amazonCount: number;
-  unreadDropsCount: number;
   renderRss: () => ReactNode;
   renderTelegram: () => ReactNode;
   renderYouTube: () => ReactNode;
-  renderAmazon: () => ReactNode;
 }
 
 const TAB_ITEMS: ReadonlyArray<{
@@ -29,7 +26,6 @@ const TAB_ITEMS: ReadonlyArray<{
   { id: 'rss', icon: Rss, label: 'RSS' },
   { id: 'telegram', icon: Send, label: 'Telegram' },
   { id: 'youtube', icon: Youtube, label: 'YouTube' },
-  { id: 'amazon', icon: ShoppingBag, label: 'Amazon' },
 ];
 
 export function SourcesHubView({
@@ -38,12 +34,9 @@ export function SourcesHubView({
   feeds,
   telegramCount,
   youtubeCount,
-  amazonCount,
-  unreadDropsCount,
   renderRss,
   renderTelegram,
   renderYouTube,
-  renderAmazon,
 }: SourcesHubViewProps) {
   const visibleTabs = TAB_ITEMS;
   const [actions,setActions] = useState<HTMLDivElement|null>(null);
@@ -58,7 +51,7 @@ export function SourcesHubView({
     if (id === 'rss') return feeds.length;
     if (id === 'telegram') return telegramCount;
     if (id === 'youtube') return youtubeCount;
-    return amazonCount;
+    return youtubeCount;
   };
 
   return (
@@ -68,7 +61,7 @@ export function SourcesHubView({
         <MainSectionHeader title="Seguiti" actions={<div ref={setActions} data-followed-header-actions className="flex items-center" />} />
 
         {/* Segmented Hub Tabs */}
-        <div role="group" data-no-pull-refresh aria-label="Tipo di fonte seguita" className={sectionTabsClass}>
+        <div role="group" data-no-pull-refresh aria-label="Tipo di fonte seguita" className={sectionTabsClass.replace('grid-cols-4','grid-cols-3')}>
           {visibleTabs.map(({ id, label, icon: Icon }) => {
             const isActive = resolvedTab === id;
             const count = countFor(id);
@@ -78,17 +71,11 @@ export function SourcesHubView({
                 type="button"
                 onClick={() => onChangeTab(id)}
                 aria-pressed={isActive}
-                aria-label={label+', '+count+' seguiti'+(id==='amazon'&&unreadDropsCount>0?', '+unreadDropsCount+' cali di prezzo':'')}
+                aria-label={label+', '+count+' seguiti'}
                 className={sectionTabClass(isActive)}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span className="wrap-anywhere max-w-full">{label}</span>
-                {id === 'amazon' && unreadDropsCount > 0 && (
-                  <span
-                    aria-label={`${unreadDropsCount} cali di prezzo`}
-                    className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[#4CCB70]"
-                  />
-                )}
               </button>
             );
           })}
@@ -102,7 +89,6 @@ export function SourcesHubView({
         {resolvedTab === 'rss' && renderRss()}
         {resolvedTab === 'telegram' && renderTelegram()}
         {resolvedTab === 'youtube' && renderYouTube()}
-        {resolvedTab === 'amazon' && renderAmazon()}
       </div>
     </div>
     </FollowedHubContext.Provider>

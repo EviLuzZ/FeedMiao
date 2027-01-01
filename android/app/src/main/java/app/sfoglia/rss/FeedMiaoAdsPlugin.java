@@ -181,7 +181,7 @@ public class FeedMiaoAdsPlugin extends Plugin {
         }
         activity.runOnUiThread(() -> {
             String id = call.getString("id", ""), placement = call.getString("placement", "");
-            if (!trusted() || !allowed || !initialized || paused || !id.matches("ad-[0-9]{1,10}") || !placement.matches("feed|today|reader|quest") || entries.size() >= 8) {
+            if (!trusted() || !allowed || !initialized || paused || !id.matches("ad-[0-9]{1,10}") || !placement.matches("feed|today|quest") || entries.size() >= 8) {
                 resolveBool(call, "loaded", false, paused ? "paused" : "not_ready");
                 return;
             }

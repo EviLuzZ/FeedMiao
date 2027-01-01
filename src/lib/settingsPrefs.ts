@@ -154,7 +154,7 @@ export interface SettingsSearchEntry {
   accountSection?: AccountSubSection;
   notificationSection?: NotificationSubSection;
   anchorId?: string;
-  sourceTab?: 'rss' | 'telegram' | 'youtube' | 'amazon';
+  sourceTab?: 'rss' | 'telegram' | 'youtube';
   keywords: readonly string[];
 }
 
@@ -291,15 +291,6 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     keywords: ['youtube', 'video', 'fonti'],
   },
   {
-    id: 'sources-amazon',
-    title: 'Prodotti Amazon',
-    categoryLabel: 'Fonti',
-    description: 'Gestisci prodotti e prezzi',
-    target: 'sources',
-    sourceTab: 'amazon',
-    keywords: ['amazon', 'prezzi', 'prodotti', 'fonti'],
-  },
-  {
     id: 'notifications-system',
     title: 'Notifiche di sistema',
     categoryLabel: 'Tag e notifiche',
@@ -401,7 +392,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     description: 'Controllo in background, solo sotto Wi-Fi e prezzi Amazon',
     target: 'notifications',
     anchorId: 'notification-background',
-    keywords: ['frequenza', 'app chiusa', 'background', 'wifi', 'wi-fi', 'amazon', 'prezzi', 'smartwatch'],
+    keywords: ['frequenza', 'app chiusa', 'background', 'wifi', 'wi-fi', 'smartwatch'],
   },
   {
     id: 'reading-stats',

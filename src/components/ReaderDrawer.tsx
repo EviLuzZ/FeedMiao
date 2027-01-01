@@ -1,4 +1,3 @@
-import {AdMobSlot} from './AdMobSlot';
 import {createQuestReadingClock} from '../lib/miaoQuest';
 import {validatedArticleLinks} from '../lib/readerLinks';
 import {duplicatedReaderImageIndexes,loadedImageFingerprint,nearlyIdenticalImages} from '../lib/readerImages';
@@ -1026,7 +1025,6 @@ export function ReaderDrawer({
             </div>
           )}
 
-          {!focusMode&&!loadingFull&&<AdMobSlot placement="reader"/>}
           {!isTelegramPost && !loadingFull && !showingFullArticle && safeHref && <p className="mt-6 text-sm text-pal-muted dark:text-pal-lilac">Per continuare la lettura, usa Fonte nella barra in basso.</p>}
           <div className="mt-8 pt-5 border-t border-pal-lilac/60 dark:border-pal-amethyst/20 flex flex-col gap-3">
             <span className="inline-flex items-center gap-1.5 text-xs text-pal-muted dark:text-pal-lilac">

@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  Rss, Send, ShoppingBag, LayoutGrid,
+  Rss, Send, LayoutGrid,
   Bell,
   Calendar,
   CheckCheck,
@@ -316,7 +316,7 @@ export function NotificationsView({
           )}
         </>} />
 
-        <div className={sectionTabsClass}>{([{id:'all',label:'Tutti',Icon:LayoutGrid},{id:'feed',label:'Feed',Icon:Rss},{id:'telegram',label:'Telegram',Icon:Send},{id:'amazon',label:'Amazon',Icon:ShoppingBag}] as const).map(({id,label,Icon})=>{const count=history.filter(n=>!n.read&&(id==='all'||alertCategory(n)===id)).length;return <button key={id} type="button" aria-pressed={alertFilter===id} className={sectionTabClass(alertFilter===id)} onClick={()=>setAlertFilter(id)}><Icon className="w-4 h-4 shrink-0"/><span>{label}</span>{count>0&&<span className="rounded-full bg-pal-royal text-white px-1 text-[9px]">{count>99?'99+':count}</span>}</button>})}</div>
+        <div className={sectionTabsClass.replace('grid-cols-4','grid-cols-3')}>{([{id:'all',label:'Tutti',Icon:LayoutGrid},{id:'feed',label:'Feed',Icon:Rss},{id:'telegram',label:'Telegram',Icon:Send}] as const).map(({id,label,Icon})=>{const count=history.filter(n=>!n.read&&(id==='all'||alertCategory(n)===id)).length;return <button key={id} type="button" aria-pressed={alertFilter===id} className={sectionTabClass(alertFilter===id)} onClick={()=>setAlertFilter(id)}><Icon className="w-4 h-4 shrink-0"/><span>{label}</span>{count>0&&<span className="rounded-full bg-pal-royal text-white px-1 text-[9px]">{count>99?'99+':count}</span>}</button>})}</div>
         {latestDigest&&onOpenDigest&&(alertFilter==='all'||alertFilter==='feed')&&<button type="button" onClick={()=>onOpenDigest(latestDigest)} className="w-full flex items-center gap-3 p-3 rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 text-left"><Calendar className="w-5 h-5 text-pal-royal dark:text-pal-amethyst"/><span className="flex-1 min-w-0"><strong className="block text-sm">Ultimo digest</strong><span className="text-xs text-pal-muted dark:text-pal-lilac">{formatRelativeTimeIt(new Date(latestDigest.createdAt).toISOString())}</span></span><ChevronRight className="w-4 h-4"/></button>}
         <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -867,7 +867,7 @@ export function NotificationsView({
             </div>
           </>}
         </div>
-        <p className="px-1 text-xs text-pal-muted dark:text-pal-lilac">Android gestisce automaticamente le finestre di aggiornamento. I prezzi Amazon vengono controllati al massimo ogni tre ore.</p>
+        <p className="px-1 text-xs text-pal-muted dark:text-pal-lilac">Android gestisce automaticamente le finestre di aggiornamento.</p>
       </div>
 
       {/* AVVISI PER TAG */}

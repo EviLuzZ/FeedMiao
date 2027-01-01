@@ -22,20 +22,22 @@ test('weather requests only rounded coordinates, reject malformed API data, cach
   const signal=new AbortController().signal;
   globalThis.fetch=async (url,options)=>{
    assert.equal(options.credentials,'omit');assert.equal(options.referrerPolicy,'no-referrer');assert.equal(options.signal,signal);
-   const u=new URL(url);if(u.hostname==='api.open-meteo.com'){
-    assert.equal(u.searchParams.get('latitude'),'41.1');assert.equal(u.searchParams.get('longitude'),'13');assert.ok(!url.includes('41.12345'));
-    return Response.json({current:{temperature_2m:18,weather_code:2,is_day:1,wind_speed_10m:5}});
+   const u=new URL(url,'https://feedmiao.example');if(u.pathname==='/api/weather-lite'){
+    assert.equal(u.searchParams.get('lat'),'41.1');assert.equal(u.searchParams.get('lon'),'13');assert.ok(!url.includes('41.12345'));
+    return Response.json({temperature:18,code:2,day:true,wind:5,at:Date.now(),source:'MET Norway',days:[{date:'2027-01-01',min:7,max:18,code:2}]});
    }
-   assert.equal(u.hostname,'geocoding-api.open-meteo.com');return Response.json({results:[{name:'Test',latitude:41.12345,longitude:12.98765},{name:'Bad',latitude:999,longitude:9}]});
+   assert.fail('Unexpected external request: '+url);
   };
+  globalThis.window={Capacitor:{getPlatform:()=> 'android',isPluginAvailable:()=>true,Plugins:{FeedMiaoServices:{weatherSearch:async ({query})=>{assert.equal(query,'Test');return {places:[{name:'Test',latitude:41.12345,longitude:12.98765},{name:'Bad',latitude:999,longitude:9}]};}}}}};
   assert.deepEqual(await searchWeatherPlaces('Test',signal),[p]);
+  delete globalThis.window;
   const result=await fetchWeather(p,signal);assert.equal(result.temperature,18);
   saveWeatherPlace(p);writeWeatherCache(p,result);assert.deepEqual(readWeatherCache(p),result);
   assert.equal(readWeatherCache({...p,name:'Different'}),null);
   saveWeatherPlace(null);assert.equal(readWeatherCache(p),null);
   globalThis.fetch=async()=>Response.json({current:{temperature_2m:'bad'}});
   await assert.rejects(fetchWeather(p,signal));
- }finally{globalThis.fetch=original;delete globalThis.localStorage;}
+ }finally{globalThis.fetch=original;delete globalThis.localStorage;delete globalThis.window;}
 });
 test('27 approved icons bundled as WebP, no remote avatar image fetch',async()=>{
  for(const [dir,count] of [['miaoavatars',18],['miaometeo',9]]){

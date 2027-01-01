@@ -98,6 +98,6 @@ test('native job records real successful checks and reports interrupted and part
   assert.match(native,/if \(successfulChecks > 0\) editor.putLong\(KEY_LAST_BG_SUCCESS_MS/);
   assert.match(native,/failedChecks > 0 \? \(successfulChecks > 0 \? "partial" : "error"\)/);
   assert.match(native,/sForegroundActive \? "interrupted"/);
-  assert.match(native,/if \(checkAmazon && !cancelled.get\(\) && !sForegroundActive\)/);
+  assert.doesNotMatch(native,/if \(checkAmazon|extractAmazonPrice/);
   assert.match(native,/sJobRunning.compareAndSet\(false, true\)[\s\S]*?mCancelled.set\(false\)/);
 });

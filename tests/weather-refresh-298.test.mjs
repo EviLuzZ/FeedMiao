@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {weatherRefreshDelay,WEATHER_TTL,WEATHER_RETRY_DELAY} from '../src/lib/miaoWeather.ts';
 
-test('weather refresh schedules the remaining milliseconds at the old 30-minute boundary',()=>{
+test('weather refresh schedules the remaining milliseconds at the 12-hour boundary',()=>{
   const start=1_000_000_000;
   const responseAt=start+750;
   const oldInterval=start+WEATHER_TTL;
@@ -11,10 +11,10 @@ test('weather refresh schedules the remaining milliseconds at the old 30-minute 
   assert.equal(weatherRefreshDelay(responseAt+WEATHER_TTL,responseAt,start),0);
   assert.equal(weatherRefreshDelay(responseAt,responseAt,start),WEATHER_TTL);
 });
-test('cache reuse and retries respect expiration and five-minute minimum',()=>{
+test('cache reuse and retries respect expiration and hourly minimum',()=>{
   const now=1_000_000_000;
   assert.equal(weatherRefreshDelay(now,null,null),0);
-  assert.equal(weatherRefreshDelay(now,now-10*60_000,null),20*60_000);
+  assert.equal(weatherRefreshDelay(now,now-10*60_000,null),WEATHER_TTL-10*60_000);
   assert.equal(weatherRefreshDelay(now,now-WEATHER_TTL,now-12_000),WEATHER_RETRY_DELAY-12_000);
   assert.equal(weatherRefreshDelay(now,null,now-WEATHER_RETRY_DELAY),0);
   assert.equal(weatherRefreshDelay(now,now+1,now+1),0);

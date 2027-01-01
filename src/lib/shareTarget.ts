@@ -1,6 +1,6 @@
 import { isSafeHttpUrl } from '../types/feed';
 
-export type SharedUrlKind = 'amazon' | 'telegram' | 'youtube' | 'reddit' | 'web';
+export type SharedUrlKind = 'telegram' | 'youtube' | 'reddit' | 'web';
 
 export interface IncomingSharedPayload {
   url: string;
@@ -14,9 +14,6 @@ export function classifySharedUrl(rawUrl: string): SharedUrlKind {
   try {
     const parsed = new URL(rawUrl);
     const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
-    if (/(^|\.)amazon\./i.test(host) || host === 'amzn.eu' || host === 'amzn.to' || host === 'a.co') {
-      return 'amazon';
-    }
     if (host === 't.me' || host === 'telegram.me') {
       return 'telegram';
     }

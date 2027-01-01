@@ -13,7 +13,7 @@ test('every approved section mascot has a local compressed asset and a common fr
 test('tabs, native-free source selectors and collections share the same design',()=>{
  for(const page of ['UnifiedFeedView','SourcesHubView']){
   const s=read('src/components/'+page+'.tsx');
-  assert.match(s,/className=\{sectionTabsClass\}/);assert.match(s,/sectionTabClass\(/);
+  assert.match(s,/className=\{sectionTabsClass(?:\.replace\([^}]+\))?\}/);assert.match(s,/sectionTabClass\(/);
  }
  for(const page of ['UnifiedFeedView','SavedView','FollowedFilter']){
   const s=read('src/components/'+page+'.tsx');assert.match(s,/<SectionPicker/);assert.doesNotMatch(s,/<select\b/);

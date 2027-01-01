@@ -19,8 +19,8 @@ test('v3 order and choices are migrated, optional modules hidden; v4 sizes and l
     assert.deepEqual(migrated.sectionOrder.slice(0,6),['highlights','digest','sources','unread','shortcuts','continueReading']);
     assert.equal(migrated.visibleSections.digest,false);
     assert.equal(migrated.visibleSections.shortcuts,true);
-    assert.equal(migrated.visibleSections.amazon,false);
-    assert.equal(migrated.visiblePlatforms.amazon,false);
+    assert.equal(migrated.visibleSections.weather,false);
+    assert.equal(migrated.visiblePlatforms.amazon,undefined);
     assert.equal(migrated.platformOrder[0],'youtube');
     const custom={...migrated,sizes:{...migrated.sizes,unread:'half',highlights:'compact'},limits:{...migrated.limits,shortcuts:9}};
     saveDashboardPrefs(custom);
@@ -38,7 +38,7 @@ test('unknown module IDs, duplicate order, illegal sizes and counts are sanitize
   assert.equal(p.limits.youtube,3);
   assert.equal(p.limits.saved,1);
   assert.equal(p.visibleSections.saved,false);
-  assert.equal(p.visibleSections.amazon,true);
+  assert.equal(p.visibleSections.amazon,undefined);
 });
 test('drag insertion, accessible arrows, hiding, adding and reset preserve all module IDs',()=>{
   let p=sanitizeDashboardPrefs(null);
@@ -47,10 +47,10 @@ test('drag insertion, accessible arrows, hiding, adding and reset preserve all m
   p=moveVisibleDashboardSection(p,'highlights',1);
   assert.equal(p.sectionOrder[1],'highlights');
   p=setDashboardModuleVisibility(p,'unread',false);
-  p=setDashboardModuleVisibility(p,'amazon',true);
-  assert.equal(p.sectionOrder.at(-1),'amazon');
-  p=moveVisibleDashboardSection(p,'amazon',-1);
-  assert.deepEqual(p.sectionOrder.filter(id=>p.visibleSections[id]),['highlights','sources','amazon','digest']);
+  p=setDashboardModuleVisibility(p,'weather',true);
+  assert.equal(p.sectionOrder.at(-1),'weather');
+  p=moveVisibleDashboardSection(p,'weather',-1);
+  assert.deepEqual(p.sectionOrder.filter(id=>p.visibleSections[id]),['highlights','sources','weather','digest']);
   assert.equal(new Set(p.sectionOrder).size,DEFAULT_DASHBOARD_ORDER.length);
   assert.deepEqual(dashboardPreset('essential'),DEFAULT_DASHBOARD_PREFS);
   for(const name of ['reader','multimedia']){
@@ -81,9 +81,8 @@ test('Oggi renders chosen grid order and only enabled modules, five highlights a
     assert.deepEqual(ids,['highlights','unread','digest','sources']);
     assert.equal((markup.match(/<article /g)||[]).length,5);
     assert.match(markup,/data-module="unread" class="min-w-0 col-span-1"/);
-    assert.match(markup,/\/brand\/logo-light\.webp/);
-    assert.match(markup,/\/brand\/logo-dark\.webp/);
-    for (const img of markup.match(/<img[^>]*>/g) ?? []) assert.match(img,/\/brand\/logo-(light|dark)\.webp/);
+    assert.match(markup,/aria-label="Apri MiaoMeteo Lite"/);
+    assert.doesNotMatch(markup,/data-module="weather"/);
     assert.equal((markup.match(/Statistiche di lettura/g)||[]).length,1);
     prefs=sanitizeDashboardPrefs({visibleSections:Object.fromEntries(DEFAULT_DASHBOARD_ORDER.map(id=>[id,true])),sizes:{youtube:'half',telegram:'compact',saved:'compact'}});
     const all=renderToStaticMarkup(React.createElement(TodayView,{...common,dashboardPrefs:prefs}));

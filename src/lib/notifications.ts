@@ -608,7 +608,7 @@ export function openNativeNotificationSettings(): boolean {
 let notifIdSeq = 1000;
 
 export function dispatchSystemTagNotification(item: TagNotificationItem): boolean {
-  if (typeof window === 'undefined') return false;
+  if (typeof window === 'undefined' || item.kind==='amazon_price') return false;
   const tagLabel = item.matchedTags.slice(0, 2).join(', ') || 'Nuovo articolo';
   const notifTitle = `#${tagLabel} · ${item.sourceName}`;
   const notifBody = item.title;
@@ -624,7 +624,7 @@ export function dispatchSystemTagNotification(item: TagNotificationItem): boolea
           notifBody,
           tagLabel,
           item.link || '',
-          item.kind === 'amazon_price'
+          false
         )
       );
     } catch {
@@ -666,82 +666,6 @@ export function dispatchSystemTagNotification(item: TagNotificationItem): boolea
 
   return false;
 }
-
-export function dispatchSystemPriceDropNotification(params: {
-  productId: string;
-  productTitle: string;
-  previousPrice: number;
-  currentPrice: number;
-  formattedPrev: string;
-  formattedCurr: string;
-  percentDrop: number;
-  hitTarget: boolean;
-  linkUrl?: string;
-}): boolean {
-  if (typeof window === 'undefined') return false;
-  const tagLabel = params.hitTarget
-    ? 'Obiettivo raggiunto'
-    : `Ribasso -${params.percentDrop}%`;
-  const notifTitle = params.hitTarget
-    ? `Prezzo obiettivo raggiunto · ${params.formattedCurr}`
-    : `Prezzo in calo (-${params.percentDrop}%) · ${params.formattedCurr}`;
-  const notifBody = `${params.productTitle} (prima ${params.formattedPrev})`;
-
-  const win = window as unknown as SfogliaNotificationBridgeGlobal;
-  if (typeof win.SfogliaNative?.showTagNotificationWithUrl === 'function') {
-    try {
-      notifIdSeq = (notifIdSeq + 1) % 100000;
-      return Boolean(
-        win.SfogliaNative.showTagNotificationWithUrl(
-          notifIdSeq,
-          notifTitle,
-          notifBody,
-          tagLabel,
-          params.linkUrl || '',
-          true
-        )
-      );
-    } catch {
-      return false;
-    }
-  }
-  if (typeof win.SfogliaNative?.showTagNotification === 'function') {
-    try {
-      notifIdSeq = (notifIdSeq + 1) % 100000;
-      return Boolean(
-        win.SfogliaNative.showTagNotification(
-          notifIdSeq,
-          notifTitle,
-          notifBody,
-          tagLabel
-        )
-      );
-    } catch {
-      return false;
-    }
-  }
-
-  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-    try {
-      const n = new Notification(notifTitle, {
-        body: notifBody,
-        icon: '/app-icon.png',
-        tag: `amazon_drop_${params.productId}`,
-      });
-      n.onclick = () => {
-        window.focus();
-        n.close();
-      };
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  return false;
-}
-
-
 
 /** Match the article URL independently of tracking parameters, title and fragment. */
 export function normalizedAlertUrl(link:string):string {

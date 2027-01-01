@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/feedmiao-banner.png" alt="FeedMiao — RSS, Telegram, YouTube e Amazon" width="100%" />
+  <img src="docs/feedmiao-banner.png" alt="FeedMiao — RSS, Telegram e YouTube" width="100%" />
 
   <br />
   <p><strong>Le tue notizie. I tuoi interessi. Tutto in un unico posto.</strong></p>
@@ -14,7 +14,7 @@
 
 ## Tutto ciò che segui, senza distrazioni
 
-FeedMiao riunisce in una sola app le notizie dei tuoi siti preferiti, i post dei canali Telegram pubblici, i video dei canali YouTube che segui e i prodotti Amazon di cui vuoi monitorare il prezzo. Scegli tu le fonti e gli argomenti, senza che un algoritmo pubblicitario decida cosa mostrarti.
+FeedMiao riunisce in una sola app le notizie dei tuoi siti preferiti, i post dei canali Telegram pubblici, i video dei canali YouTube che segui. Scegli tu le fonti e gli argomenti, senza che un algoritmo pubblicitario decida cosa mostrarti.
 
 ## Funzionalità
 
@@ -23,7 +23,7 @@ FeedMiao riunisce in una sola app le notizie dei tuoi siti preferiti, i post dei
 | **📰 RSS e Atom** | Segui i tuoi siti, organizza le fonti e usa la ricerca unificata. |
 | **✈️ Telegram** | Leggi i canali pubblici e filtra i post con i tag che ti interessano. |
 | **▶️ YouTube** | Ricevi gli aggiornamenti dei canali seguiti e apri i video. |
-| **🛍️ Prezzi Amazon** | Monitora prodotti, consulta lo storico dei prezzi e imposta avvisi di ribasso. |
+| **MiaoMeteo Lite** | Previsioni meteo sintetiche, con modulo Oggi facoltativo. |
 | **☀️ Oggi** | Una schermata modulare con notizie in evidenza, riepiloghi e MiaoMeteo facoltativo. Scegli quali moduli mostrare e in quale ordine. |
 | **🔖 Lettura** | Salva gli articoli, usa i gesti rapidi, personalizza il testo e consulta le statistiche di lettura. |
 | **🔔 Avvisi** | Parole chiave, tag, digest giornaliero e notifiche configurabili. |

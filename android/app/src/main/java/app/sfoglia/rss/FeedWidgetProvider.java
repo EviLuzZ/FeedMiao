@@ -402,8 +402,6 @@ public class FeedWidgetProvider extends AppWidgetProvider {
                 return R.drawable.ic_wa_saved;
             case "notifications":
                 return R.drawable.ic_wa_notifications;
-            case "amazon":
-                return R.drawable.ic_wa_amazon;
             case "sources":
                 return R.drawable.ic_wa_sources;
             case "tts":
@@ -424,8 +422,6 @@ public class FeedWidgetProvider extends AppWidgetProvider {
                 return "Salvati";
             case "notifications":
                 return "Avvisi";
-            case "amazon":
-                return "Amazon";
             case "sources":
                 return "Fonti";
             case "tts":

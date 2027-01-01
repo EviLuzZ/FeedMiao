@@ -102,7 +102,7 @@ test('separates foreground refresh, background, app updates and local statistics
   assert.ok(searchSettingsCatalog('aggiornamento app').some(h => h.target === 'updates'));
   assert.ok(searchSettingsCatalog('azzera statistiche').some(h => h.target === 'about'));
   assert.ok(searchSettingsCatalog('canali youtube').some(h => h.target === 'sources' && h.sourceTab === 'youtube'));
-  assert.ok(searchSettingsCatalog('prodotti amazon').some(h => h.target === 'sources' && h.sourceTab === 'amazon'));
+  assert.ok(!searchSettingsCatalog('prodotti amazon').some(h => h.target === 'sources' && h.sourceTab === 'amazon'));
 });
 
 test('backup and privacy search results reach the new account and assistance anchors',()=>{

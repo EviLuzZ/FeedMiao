@@ -4,10 +4,10 @@ import {blankQuest,setQuestProfile,normalizeQuest,threshold,levelOf,totalXP,addQ
 const d=(str='2027-01-03T10:00:00Z')=>new Date(str);
 const user=()=>setQuestProfile(blankQuest(),'Miao Uno',0,d());
 const mission=id=>MISSIONS.find(m=>m.id===id);
-test('50 increasing levels, long-term progression, valid nickname',()=>{
+test('100 increasing levels, long-term progression, valid nickname',()=>{
  assert.equal(levelOf(0),1);assert.equal(threshold(2),125);
- for(let l=2;l<=50;l++){assert.ok(threshold(l)>threshold(l-1));assert.equal(levelOf(threshold(l)-1),l-1);assert.equal(levelOf(threshold(l)),l);}
- assert.ok(threshold(50)>45000);assert.equal(levelOf(1e9),50);
+ for(let l=2;l<=100;l++){assert.ok(threshold(l)>threshold(l-1));assert.equal(levelOf(threshold(l)-1),l-1);assert.equal(levelOf(threshold(l)),l);}
+ assert.ok(threshold(50)>45000);assert.equal(levelOf(1e9),100);
  assert.equal(setQuestProfile(blankQuest(),'a@b.com').profile,null);
  assert.equal(setQuestProfile(user(),'Miao Uno',50,d()).profile.avatar,1);
 });
@@ -25,7 +25,7 @@ test('claimReadyQuests automatically credits all completed missions once and sta
  let s=user();
  for(let i=0;i<3;i++)s=addQuestRead(s,'art'+i,'src'+i,180,d());
  s=claimReadyQuests(s,d());
- assert.equal(totalXP(s),60); // d-articles (20) + d-minutes (25) + d-sources (15)
+ assert.equal(totalXP(s),110); // d-articles (20) + d-minutes (25) + d-sources (15) + d-diverse (50)
  assert.equal(claimReadyQuests(s,d()),s);
  assert.equal(claimReadyQuests(blankQuest(),d()).claims.length,0);
 });

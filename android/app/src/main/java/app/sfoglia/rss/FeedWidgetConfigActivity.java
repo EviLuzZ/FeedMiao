@@ -595,8 +595,6 @@ public class FeedWidgetConfigActivity extends AppCompatActivity {
                 return "Articoli salvati";
             case "notifications":
                 return "Notifiche";
-            case "amazon":
-                return "Cali di prezzo Amazon";
             case "sources":
                 return "Filtri delle fonti";
             case "tts":

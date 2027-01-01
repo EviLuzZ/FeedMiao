@@ -190,7 +190,7 @@
         <p class="updated">Ultimo aggiornamento: 31 dicembre 2026</p>
 
         <p>
-          FeedMiao è un lettore di notizie RSS/Atom, canali Telegram pubblici, feed YouTube e monitoraggio prezzi Amazon, con una prova pubblicitaria facoltativa, disattivata per impostazione predefinita; include Firebase Crashlytics per la segnalazione facoltativa degli errori. Questa informativa descrive quali dati vengono trattati realmente dall'applicazione e come puoi gestirli o eliminarli.
+          FeedMiao è un lettore di notizie RSS/Atom, canali Telegram pubblici, feed YouTube, con una prova pubblicitaria facoltativa, disattivata per impostazione predefinita; include Firebase Crashlytics per la segnalazione facoltativa degli errori. Questa informativa descrive quali dati vengono trattati realmente dall'applicazione e come puoi gestirli o eliminarli.
         </p>
 
         <div class="note">
@@ -206,7 +206,7 @@
           <li>Elenco dei feed RSS/Atom e canali YouTube configurati, categorie personalizzate e siti suggeriti nascosti.</li>
           <li>Articoli salvati nei preferiti, archivio articoli offline, note/evidenziazioni, raccolte, articoli già letti, parole silenziate e preferenze sul riepilogo.</li>
           <li>Canali Telegram pubblici seguiti e cache recente dei messaggi letti.</li>
-          <li>Prodotti Amazon monitorati e storico locale dei prezzi.</li>
+          <li>Dati storici Amazon delle versioni precedenti, conservati per backup e migrazione; nessun controllo dei prezzi.</li>
           <li>Impostazioni grafiche (tema, palette, font, dimensione testo), voce e velocità di lettura vocale, impostazioni e cronologia notifiche.</li>
           <li>Registro privato dei dispositivi associati: identificativo casuale dell’installazione, modello o piattaforma, versione dell’app, ultima attività, ultima sincronizzazione e stato di dissociazione. La dissociazione opera nell’app quando torna online e non revoca i token Firebase.</li>\n          <li>Statistiche di lettura (disattivabili nelle impostazioni) e registro locale degli errori tecnici.</li>
         </ul>
@@ -214,13 +214,13 @@
           Su Android il backup automatico di sistema (<code>android:allowBackup="false"</code>) è disattivato.
         </p>
 
-        <h2>MiaoMeteo e MiaoAvatar (facoltativi)</h2><p>Se attivi MiaoMeteo, la città scelta e le coordinate arrotondate sono conservate localmente e incluse nel backup JSON che esporti. Solo se attivi «Sincronizza località con account» vengono salvate anche nelle preferenze del tuo account Firebase; puoi revocare questa scelta in qualsiasi momento. La struttura della pagina Oggi è inclusa nelle preferenze sincronizzate. Open-Meteo riceve la ricerca della città e le coordinate approssimative per fornire il meteo; il servizio di geocodifica Android può ricevere le coordinate arrotondate per identificare la località. La posizione è richiesta una sola volta su tua scelta, non in background, e non è inclusa nei report Firebase. Disattivando il meteo vengono cancellate preferenza e cache. L’avatar scelto è locale senza account; se accedi, il relativo URL è salvato nel profilo Firebase Authentication.</p><h2>MiaoQuest (facoltativo)</h2><p>Il conteggio delle sfide inizia quando scegli un nickname. MiaoQuest conserva il nickname, i progressi, le ricompense e gli identificativi pseudonimizzati degli articoli e delle fonti, con la durata della lettura. Non conserva in questa sezione il contenuto o gli URL degli articoli. I progressi sono locali; se hai un account verificato e la sincronizzazione automatica attiva, vengono sincronizzati nell'area privata del tuo account Firebase. Non sono pubblicati in classifiche mondiali. La cancellazione dell’account include i progressi sincronizzati.</p><h2>2. Account e sincronizzazione cloud facoltativa (Firebase)</h2>
+        <h2>MiaoMeteo e MiaoAvatar (facoltativi)</h2><p>Se attivi MiaoMeteo, la città scelta e le coordinate arrotondate sono conservate localmente e incluse nel backup JSON che esporti. Solo se attivi «Sincronizza località con account» vengono salvate anche nelle preferenze del tuo account Firebase; puoi revocare questa scelta in qualsiasi momento. La struttura della pagina Oggi è inclusa nelle preferenze sincronizzate. Il server FeedMiao e MET Norway ricevono solo le coordinate arrotondate per fornire le previsioni; il servizio di geocodifica Android può ricevere il nome della città cercata o le coordinate arrotondate per identificare la località. La posizione è richiesta una sola volta su tua scelta, non in background, e non è inclusa nei report Firebase. Disattivando il meteo vengono cancellate preferenza e cache. L’avatar scelto è locale senza account; se accedi, il relativo URL è salvato nel profilo Firebase Authentication.</p><h2>MiaoQuest (facoltativo)</h2><p>Il conteggio delle sfide inizia quando scegli un nickname. MiaoQuest conserva il nickname, i progressi, le ricompense e gli identificativi pseudonimizzati degli articoli e delle fonti, con la durata della lettura. Non conserva in questa sezione il contenuto o gli URL degli articoli. I progressi sono locali; se hai un account verificato e la sincronizzazione automatica attiva, vengono sincronizzati nell'area privata del tuo account Firebase. Non sono pubblicati in classifiche mondiali. La cancellazione dell’account include i progressi sincronizzati.</p><h2>2. Account e sincronizzazione cloud facoltativa (Firebase)</h2>
         <p>
           Se decidi volontariamente di creare un account o accedere tramite Google per sincronizzare i tuoi dati tra più dispositivi, FeedMiao utilizza <strong>Firebase Authentication</strong> e <strong>Cloud Firestore</strong> (forniti da Google LLC). I dati trattati sono:
         </p>
         <ul>
           <li>Identificativo account (UID Firebase), indirizzo email e, se accedi con Google, nome visualizzato e URL della foto profilo.</li>
-          <li>Feed RSS/YouTube, articoli salvati (metadati ed estratto breve, non l'archivio offline completo), canali Telegram pubblici, prodotti Amazon monitorati (con gli ultimi 60 punti prezzo) e relative preferenze.</li>
+          <li>Feed RSS/YouTube, articoli salvati (metadati ed estratto breve, non l'archivio offline completo), canali Telegram pubblici, eventuali dati storici Amazon (con gli ultimi 60 punti prezzo) e relative preferenze.</li>
           <li>Statistiche di lettura (titolo, fonte, categoria, identificativo articolo, data e durata della sessione), sincronizzate con il tuo account se la sincronizzazione è attiva. Le letture meno recenti possono restare solo sul dispositivo per limiti di spazio. Non sono incluse nella diagnostica automatica. Puoi cancellarle o disattivare la registrazione nelle opzioni.</li>
           <li>Preferenze dell'app (tema, stile, palette, font, dimensione testo, impostazioni notifiche e tag, preferenze voce TTS) e registro tecnico delle eliminazioni recenti (tombstone) per evitare il ripristino di voci cancellate.</li>
         </ul>
@@ -236,8 +236,8 @@
         <h2>4. Servizi di terze parti e comunicazioni di rete</h2>
         <p>Per erogare le sue funzioni l'app effettua richieste di rete verso:</p>
         <ul>
-          <li><strong>Fonti scelte da te:</strong> feed RSS/Atom, feed RSS YouTube, anteprime pubbliche Telegram (<code>t.me/s/</code>) e pagine prodotto Amazon. Queste terze parti ricevono la normale richiesta HTTP (incluso l'indirizzo IP del dispositivo o del server proxy dell'app).</li>
-          <li><strong>Server applicativo FeedMiao (opzionale/web):</strong> utilizzato per recuperare e ripulire i contenuti RSS/articoli/Amazon evitando limiti CORS e per la sintesi vocale AI opzionale (<code>POST /api/tts/speak</code>). Quando avvii manualmente la lettura vocale AI, il testo del brano selezionato viene inviato al server e al servizio TTS configurato; la voce integrata del dispositivo non invia testo al server FeedMiao.</li>
+          <li><strong>Fonti scelte da te:</strong> feed RSS/Atom, feed RSS YouTube, anteprime pubbliche Telegram (<code>t.me/s/</code>). Queste terze parti ricevono la normale richiesta HTTP (incluso l'indirizzo IP del dispositivo o del server proxy dell'app).</li>
+          <li><strong>Server applicativo FeedMiao (opzionale/web):</strong> utilizzato per recuperare e ripulire i contenuti RSS/articoli evitando limiti CORS e per la sintesi vocale AI opzionale (<code>POST /api/tts/speak</code>). Quando avvii manualmente la lettura vocale AI, il testo del brano selezionato viene inviato al server e al servizio TTS configurato; la voce integrata del dispositivo non invia testo al server FeedMiao.</li>
           <li><strong>Google Fonts e Google Favicon Service:</strong> caricamento dei font grafici e delle icone (favicon) dei siti seguiti.</li>
           <li><strong>GitHub API (<code>api.github.com</code>):</strong> controllo periodico o manuale della presenza di nuove versioni dell'app.</li>
         </ul>
@@ -278,7 +278,7 @@
         <p class="updated">Last updated: December 31, 2026</p>
 
         <p>
-          FeedMiao is an RSS/Atom news reader, public Telegram channel viewer, YouTube RSS reader, and Amazon price tracker with an optional advertising test disabled by default; it includes Firebase Crashlytics for optional error reporting. This policy explains what data the app actually processes and how you can manage or delete it.
+          FeedMiao is an RSS/Atom news reader, public Telegram channel viewer, YouTube RSS reader with an optional advertising test disabled by default; it includes Firebase Crashlytics for optional error reporting. This policy explains what data the app actually processes and how you can manage or delete it.
         </p>
 
         <div class="note">
@@ -294,7 +294,7 @@
           <li>Your configured RSS/Atom and YouTube feeds, custom categories, and dismissed suggested sites.</li>
           <li>Saved articles, offline article archive, notes/highlights, collections, read status, muted keywords, and digest preferences.</li>
           <li>Followed public Telegram channels and recent cached messages.</li>
-          <li>Tracked Amazon products and local price history.</li>
+          <li>Legacy Amazon data from previous versions, retained for backup and migration; no price checks.</li>
           <li>Appearance settings (theme, palette, font, text size), text-to-speech voice and speed settings, notification preferences, and notification history.</li>
           <li>Local reading statistics (which can be disabled in Settings) and a local technical error log.</li>
         </ul>
@@ -302,13 +302,13 @@
           On Android, automatic system backup is disabled (<code>android:allowBackup="false"</code>).
         </p>
 
-        <h2>Optional MiaoMeteo and MiaoAvatar</h2><p>If enabled, your selected city and rounded coordinates are stored locally and included in the JSON backup you export. Only if you enable “Sync location with account” are they also saved in your Firebase account preferences; you may revoke that choice at any time. The Today layout is included in synced preferences. Open-Meteo receives the city search and approximate coordinates to provide weather; Android geocoding may receive rounded coordinates to identify the locality. Location is requested once at your choice, not in the background, and is not included in Firebase reports. Disabling weather clears its preference and cache. Your avatar is local without an account; when signed in, its URL is saved in your Firebase Authentication profile.</p><h2>Optional MiaoQuest</h2><p>Quest tracking starts when you choose a nickname. MiaoQuest stores your nickname, progress, rewards, pseudonymous article and source identifiers and reading duration, not article contents or URLs in this feature. Progress is local; with a verified account and automatic sync enabled, it is synced in your private Firebase account. No public leaderboard is active. Account deletion includes synced progress.</p><h2>2. Optional account and cloud sync (Firebase)</h2>
+        <h2>Optional MiaoMeteo and MiaoAvatar</h2><p>If enabled, your selected city and rounded coordinates are stored locally and included in the JSON backup you export. Only if you enable “Sync location with account” are they also saved in your Firebase account preferences; you may revoke that choice at any time. The Today layout is included in synced preferences. The FeedMiao server and MET Norway receive only rounded coordinates to provide forecasts; Android geocoding may receive the city search term or rounded coordinates to identify the locality. Location is requested once at your choice, not in the background, and is not included in Firebase reports. Disabling weather clears its preference and cache. Your avatar is local without an account; when signed in, its URL is saved in your Firebase Authentication profile.</p><h2>Optional MiaoQuest</h2><p>Quest tracking starts when you choose a nickname. MiaoQuest stores your nickname, progress, rewards, pseudonymous article and source identifiers and reading duration, not article contents or URLs in this feature. Progress is local; with a verified account and automatic sync enabled, it is synced in your private Firebase account. No public leaderboard is active. Account deletion includes synced progress.</p><h2>2. Optional account and cloud sync (Firebase)</h2>
         <p>
           If you voluntarily create an account or sign in with Google to sync across devices, FeedMiao uses <strong>Firebase Authentication</strong> and <strong>Cloud Firestore</strong> (provided by Google LLC). The following data is processed:
         </p>
         <ul>
           <li>Firebase user ID (UID), email address, and — if you sign in with Google — display name and profile photo URL.</li>
-          <li>RSS/YouTube feeds, saved article metadata and short excerpts (not the full offline archive), public Telegram channels, tracked Amazon products (with up to the 60 most recent price points), and related settings.</li>
+          <li>RSS/YouTube feeds, saved article metadata and short excerpts (not the full offline archive), public Telegram channels, legacy Amazon data (with up to the 60 most recent price points), and related settings.</li>
           <li>Private device registry: random installation identifier, model or platform, app version, last activity, last sync and disassociation status. Disassociation operates in the app when it returns online and does not revoke Firebase tokens.</li>\n          <li>Reading statistics (title, source, category, article identifier, session date and duration) are synced with your account if cloud sync is enabled. Older sessions may remain on your device due to storage limits. They are not included in automatic diagnostics. You can delete them or disable recording in Settings.</li>
           <li>App preferences (theme, layout, palette, font, text size, notification settings and tags, TTS voice preferences) and a compact list of recent deletions (tombstones) so deleted items do not reappear across devices.</li>
         </ul>
@@ -324,8 +324,8 @@
         <h2>4. Third-party services and network requests</h2>
         <p>To provide its features, the app connects to:</p>
         <ul>
-          <li><strong>Sources you choose:</strong> RSS/Atom feeds, YouTube RSS feeds, public Telegram previews (<code>t.me/s/</code>), and Amazon product pages. Those services receive standard HTTP requests (including the requesting IP address).</li>
-          <li><strong>FeedMiao app server (optional/web):</strong> fetches and parses RSS/article/Amazon pages and provides optional AI text-to-speech (<code>POST /api/tts/speak</code>). When you explicitly use AI read-aloud, the selected passage is sent to the server and configured TTS service. On-device system speech does not send text to the FeedMiao server.</li>
+          <li><strong>Sources you choose:</strong> RSS/Atom feeds, YouTube RSS feeds, public Telegram previews (<code>t.me/s/</code>). Those services receive standard HTTP requests (including the requesting IP address).</li>
+          <li><strong>FeedMiao app server (optional/web):</strong> fetches and parses RSS/article pages and provides optional AI text-to-speech (<code>POST /api/tts/speak</code>). When you explicitly use AI read-aloud, the selected passage is sent to the server and configured TTS service. On-device system speech does not send text to the FeedMiao server.</li>
           <li><strong>Google Fonts and Google Favicon Service:</strong> loads display fonts and site favicons.</li>
           <li><strong>GitHub API (<code>api.github.com</code>):</strong> checks for newer app releases when requested or enabled.</li>
         </ul>

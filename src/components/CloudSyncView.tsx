@@ -58,7 +58,6 @@ interface CloudSyncViewProps {
     feeds: number;
     saved: number;
     telegram: number;
-    amazon: number;
     tags: number;
   };
 }
@@ -712,7 +711,6 @@ export function CloudSyncView({
                         { label: 'Siti RSS', state: baseState, title: baseTitle },
                         { label: 'Articoli salvati', state: baseState, title: baseTitle },
                         { label: 'Canali Telegram', state: baseState, title: baseTitle },
-                        { label: 'Prodotti Amazon', state: baseState, title: baseTitle },
                         { label: 'Tag seguiti', state: baseState, title: baseTitle },
                         ...(questStatus ? [{ label: 'MiaoQuest', state: questState, title: questStatus }] : []),
                       ];
@@ -870,7 +868,7 @@ export function CloudSyncView({
                 <ul className="space-y-1 text-xs leading-relaxed text-pal-deep dark:text-pal-mist list-disc list-inside">
                   <li>Account di autenticazione Firebase e accesso cloud.</li>
                   <li>
-                    Tutti i dati sincronizzati nel cloud (siti RSS, articoli salvati, canali Telegram, prodotti Amazon, tag, preferenze e segnalazioni bug inviate).
+                    Tutti i dati sincronizzati nel cloud (siti RSS, articoli salvati, canali Telegram, tag, preferenze e segnalazioni bug inviate).
                   </li>
                   <li>
                     Tutti i dati locali e le preferenze memorizzate su questo dispositivo.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadHtmlSafe } from '../src/lib/serverHtmlBudget.ts';
-import { extractFullArticleFromHtml, extractItemContentAndImage, parseAmazonProductHtmlServer, parseTelegramChannelHtmlServer } from '../server.ts';
+import { extractFullArticleFromHtml, extractItemContentAndImage, parseTelegramChannelHtmlServer } from '../server.ts';
 
 test('selection preserves nested order, attributes, raw JSON, clone isolation, closest and text replacement',()=>{
   const $=loadHtmlSafe('<main><div class="outer"><a href="/news">A &amp; B<br>line</a><a href="/next">Next</a></div></main><script type="application/ld+json">{"a":"<tag>"}</script>');
@@ -41,16 +41,6 @@ test('Telegram extractor retains post identity, line breaks, metadata and photo'
   assert.deepEqual(result.articles[0].paragraphs,['Prima riga','Seconda riga']);
   assert.equal(result.articles[0].link,'https://t.me/testchannel/42');
   assert.equal(result.articles[0].imageUrl,'https://example.com/photo.jpg');
-});
-test('Amazon extractor chooses active price, availability and product image; 503 stays blocked',()=>{
-  const url='https://www.amazon.it/dp/B012345678';
-  const html='<span id="productTitle">Prodotto di prova</span><img id="landingImage" src="https://example.com/product.jpg"><div id="corePriceDisplay_desktop_feature_div"><span class="a-price a-text-price"><span class="a-offscreen">39,99 €</span></span><span class="a-price"><span class="a-offscreen">19,99 €</span></span></div><div id="availability">Disponibile</div>';
-  const result=parseAmazonProductHtmlServer(html,url,200);
-  assert.equal(result.ok,true);assert.equal(result.price,19.99);
-  assert.equal(result.listPrice,39.99);assert.equal(result.availability,'available');
-  assert.equal(result.imageUrl,'https://example.com/product.jpg');
-  const blocked=parseAmazonProductHtmlServer('<p>Service unavailable</p>',url,503);
-  assert.equal(blocked.ok,false);assert.equal(blocked.blocked,true);assert.equal(blocked.price,null);
 });
 test('article body wins over surrounding ANSA-style promotions and preserves gallery images',()=>{
   const text='Questa è una notizia editoriale che contiene informazioni utili e dettagliate per il lettore. '.repeat(5);

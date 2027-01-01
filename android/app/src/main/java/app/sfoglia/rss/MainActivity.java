@@ -1,7 +1,6 @@
 package app.sfoglia.rss;
 
 import android.annotation.SuppressLint;
-import android.app.Dialog;
 import android.Manifest;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -32,17 +31,12 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
-import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.ProgressBar;
-import android.widget.TextView;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
@@ -93,7 +87,6 @@ public class MainActivity extends BridgeActivity {
     private static final int UPDATE_CONNECT_TIMEOUT_MS = 12000;
     private static final int UPDATE_READ_TIMEOUT_MS = 30000;
     private static final int MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
-    private static final int MAX_AMAZON_RESPONSE_BYTES = 5 * 1024 * 1024;
     private static final long MAX_APK_BYTES = 120L * 1024L * 1024L;
     private static final long MIN_APK_BYTES = 100L * 1024L;
     private static final int MAX_REDIRECTS = 3;
@@ -111,17 +104,6 @@ public class MainActivity extends BridgeActivity {
     private static final Pattern CHARSET_PATTERN = Pattern.compile("charset\\s*=\\s*\"?([A-Za-z0-9._-]+)\"?", Pattern.CASE_INSENSITIVE);
     private static final Pattern XML_ENCODING_PATTERN = Pattern.compile("<\\?xml[^>]*encoding=[\"']([A-Za-z0-9._-]+)[\"']", Pattern.CASE_INSENSITIVE);
 
-    private static final Pattern AMAZON_HOST_PATTERN = Pattern.compile(
-        "^(?:www\\.|smile\\.|m\\.)?amazon\\.(?:it|com|de|fr|es|co\\.uk|nl|be|se|pl|com\\.br|ca|com\\.mx|co\\.jp|in|com\\.au)$",
-        Pattern.CASE_INSENSITIVE
-    );
-    private static final Pattern AMAZON_SHORT_HOST_PATTERN = Pattern.compile(
-        "^(?:www\\.)?(?:amzn\\.eu|amzn\\.to|a\\.co)$",
-        Pattern.CASE_INSENSITIVE
-    );
-    private static final String AMAZON_MOBILE_UA =
-        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
-
     private boolean hasJsBarStyle = false;
     private ExecutorService fetchExecutor;
     private final java.util.concurrent.atomic.AtomicBoolean widgetThumbsRunning = new java.util.concurrent.atomic.AtomicBoolean(false);
@@ -131,7 +113,6 @@ public class MainActivity extends BridgeActivity {
     private boolean ttsInitializing = false;
     private volatile String activeTtsUtteranceId = null;
     private final List<Runnable> pendingTtsActions = new ArrayList<>();
-    private Dialog activeAmazonVerifyDialog = null;
     private volatile String pendingSharedPayloadJson = null;
     private volatile String pendingWidgetActionJson = null;
     static final String ACTION_OPEN_DIGEST = "app.sfoglia.rss.ACTION_OPEN_DIGEST";
@@ -371,7 +352,7 @@ public class MainActivity extends BridgeActivity {
                 "Notifiche per argomenti",
                 NotificationManager.IMPORTANCE_DEFAULT
             );
-            channel.setDescription("Avvisi quando esce un nuovo articolo che corrisponde ai tuoi tag o un ribasso Amazon su FeedMiao.");
+            channel.setDescription("Avvisi quando esce un nuovo articolo che corrisponde ai tuoi tag su FeedMiao.");
             channel.enableVibration(true);
             manager.createNotificationChannel(channel);
         } catch (Exception ignored) {
@@ -629,562 +610,12 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         BackgroundCheckJobService.setForegroundActive(false);
-        dismissAmazonVerifyDialog();
         shutdownTextToSpeech();
         if (fetchExecutor != null) {
             fetchExecutor.shutdownNow();
             fetchExecutor = null;
         }
         super.onDestroy();
-    }
-
-    private static boolean isAllowedAmazonHost(String host) {
-        if (host == null || host.isEmpty()) {
-            return false;
-        }
-        String lower = host.toLowerCase(Locale.ROOT);
-        if (lower.endsWith(".")) {
-            lower = lower.substring(0, lower.length() - 1);
-        }
-        return AMAZON_HOST_PATTERN.matcher(lower).matches()
-            || AMAZON_SHORT_HOST_PATTERN.matcher(lower).matches();
-    }
-
-    private void dismissAmazonVerifyDialog() {
-        runOnUiThread(() -> {
-            if (activeAmazonVerifyDialog != null) {
-                try {
-                    if (activeAmazonVerifyDialog.isShowing()) {
-                        activeAmazonVerifyDialog.dismiss();
-                    }
-                } catch (Exception ignored) {
-                    // Ignore dismiss error
-                }
-                activeAmazonVerifyDialog = null;
-            }
-        });
-    }
-
-    private boolean launchExternalAmazonBrowser(String rawUrl) {
-        if (rawUrl == null || rawUrl.trim().isEmpty()) {
-            return false;
-        }
-        try {
-            URI uri = URI.create(rawUrl.trim());
-            String scheme = uri.getScheme();
-            String host = uri.getHost();
-            if (
-                scheme == null ||
-                (!scheme.equalsIgnoreCase("https") && !scheme.equalsIgnoreCase("http")) ||
-                !isAllowedAmazonHost(host)
-            ) {
-                return false;
-            }
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(uri.toString()));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            runOnUiThread(() -> {
-                if (!isFinishing() && !isDestroyed()) {
-                    startActivity(intent);
-                }
-            });
-            return true;
-        } catch (Exception ex) {
-            return false;
-        }
-    }
-
-    private void deliverAmazonVerifyResult(String reqId, JSONObject payload) {
-        if (isFinishing() || isDestroyed()) {
-            return;
-        }
-        String quotedId = JSONObject.quote(reqId);
-        String quotedPayload = JSONObject.quote(payload.toString())
-            .replace("\u2028", "\\u2028")
-            .replace("\u2029", "\\u2029");
-        String js = "window.__sfogliaAmazonVerifyCallback && window.__sfogliaAmazonVerifyCallback("
-            + quotedId + ", " + quotedPayload + ");";
-        runOnUiThread(() -> {
-            if (!isFinishing() && !isDestroyed() && getBridge() != null && getBridge().getWebView() != null) {
-                getBridge().getWebView().evaluateJavascript(js, null);
-            }
-        });
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private void showAmazonVerificationDialog(String reqId, String rawUrl) {
-        runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) {
-                return;
-            }
-            if (rawUrl == null || rawUrl.trim().isEmpty()) {
-                JSONObject err = new JSONObject();
-                try {
-                    err.put("ok", false);
-                    err.put("error", "Indirizzo Amazon non valido.");
-                } catch (Exception ignored) {
-                    // Ignore
-                }
-                deliverAmazonVerifyResult(reqId, err);
-                return;
-            }
-            String safeUrl;
-            try {
-                URI uri = URI.create(rawUrl.trim());
-                String scheme = uri.getScheme();
-                if (
-                    scheme == null ||
-                    !scheme.equalsIgnoreCase("https") || uri.getRawUserInfo() != null ||
-                    (uri.getPort() != -1 && uri.getPort() != 443) ||
-                    !isAllowedAmazonHost(uri.getHost())
-                ) {
-                    JSONObject err = new JSONObject();
-                    err.put("ok", false);
-                    err.put("error", "Indirizzo Amazon non valido.");
-                    deliverAmazonVerifyResult(reqId, err);
-                    return;
-                }
-                safeUrl = uri.toString();
-            } catch (Exception ex) {
-                JSONObject err = new JSONObject();
-                try {
-                    err.put("ok", false);
-                    err.put("error", "Indirizzo Amazon non valido.");
-                } catch (Exception ignored) {
-                    // Ignore
-                }
-                deliverAmazonVerifyResult(reqId, err);
-                return;
-            }
-
-            if (activeAmazonVerifyDialog != null && activeAmazonVerifyDialog.isShowing()) {
-                try {
-                    activeAmazonVerifyDialog.dismiss();
-                } catch (Exception ignored) {
-                    // Ignore
-                }
-                activeAmazonVerifyDialog = null;
-            }
-
-            final boolean[] resolved = { false };
-            final Dialog dialog = new Dialog(MainActivity.this, android.R.style.Theme_DeviceDefault_Light_NoActionBar);
-            activeAmazonVerifyDialog = dialog;
-
-            LinearLayout root = new LinearLayout(MainActivity.this);
-            root.setOrientation(LinearLayout.VERTICAL);
-            root.setBackgroundColor(Color.WHITE);
-
-            LinearLayout topBar = new LinearLayout(MainActivity.this);
-            topBar.setOrientation(LinearLayout.HORIZONTAL);
-            topBar.setGravity(Gravity.CENTER_VERTICAL);
-            topBar.setBackgroundColor(Color.parseColor("#3B1F6E"));
-            int padH = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 12, getResources().getDisplayMetrics());
-            int padV = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 10, getResources().getDisplayMetrics());
-            topBar.setPadding(padH, padV, padH, padV);
-
-            TextView titleView = new TextView(MainActivity.this);
-            titleView.setText("Verifica Amazon");
-            titleView.setTextColor(Color.WHITE);
-            titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-            titleView.setTypeface(titleView.getTypeface(), Typeface.BOLD);
-            LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            topBar.addView(titleView, titleLp);
-
-            final String[] currentLoadedUrl = { safeUrl };
-
-            Button extBtn = new Button(MainActivity.this);
-            extBtn.setText("Browser");
-            extBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            extBtn.setAllCaps(false);
-            extBtn.setTextColor(Color.WHITE);
-            extBtn.setBackgroundColor(Color.TRANSPARENT);
-            topBar.addView(extBtn);
-
-            Button closeBtn = new Button(MainActivity.this);
-            closeBtn.setText("Chiudi");
-            closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            closeBtn.setAllCaps(false);
-            closeBtn.setTextColor(Color.WHITE);
-            closeBtn.setBackgroundColor(Color.TRANSPARENT);
-            topBar.addView(closeBtn);
-
-            ProgressBar progress = new ProgressBar(MainActivity.this, null, android.R.attr.progressBarStyleHorizontal);
-            progress.setIndeterminate(true);
-            LinearLayout.LayoutParams progLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 3, getResources().getDisplayMetrics())
-            );
-
-            final WebView webView = new WebView(MainActivity.this);
-            WebSettings settings = webView.getSettings();
-            settings.setJavaScriptEnabled(true);
-            settings.setDomStorageEnabled(true);
-            settings.setAllowFileAccess(false);
-            settings.setAllowContentAccess(false);
-            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) settings.setSafeBrowsingEnabled(true);
-            settings.setUserAgentString(AMAZON_MOBILE_UA);
-            CookieManager.getInstance().setAcceptCookie(true);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false);
-            }
-
-            final Runnable finishExternal = () -> {
-                if (resolved[0]) return;
-                resolved[0] = true;
-                String target = currentLoadedUrl[0];
-                try {
-                    dialog.dismiss();
-                } catch (Exception ignored) {
-                    // Ignore
-                }
-                activeAmazonVerifyDialog = null;
-                boolean opened = launchExternalAmazonBrowser(target);
-                JSONObject res = new JSONObject();
-                try {
-                    res.put("ok", false);
-                    res.put("openedExternal", opened);
-                    res.put("url", target);
-                } catch (Exception ignored) {
-                    // Ignore
-                }
-                deliverAmazonVerifyResult(reqId, res);
-            };
-
-            extBtn.setOnClickListener(v -> finishExternal.run());
-            closeBtn.setOnClickListener(v -> {
-                if (resolved[0]) return;
-                resolved[0] = true;
-                try {
-                    dialog.dismiss();
-                } catch (Exception ignored) {
-                    // Ignore
-                }
-                activeAmazonVerifyDialog = null;
-                JSONObject res = new JSONObject();
-                try {
-                    res.put("ok", false);
-                    res.put("cancelled", true);
-                } catch (Exception ignored) {
-                    // Ignore
-                }
-                deliverAmazonVerifyResult(reqId, res);
-            });
-
-            dialog.setOnCancelListener(d -> {
-                if (resolved[0]) return;
-                resolved[0] = true;
-                activeAmazonVerifyDialog = null;
-                JSONObject res = new JSONObject();
-                try {
-                    res.put("ok", false);
-                    res.put("cancelled", true);
-                } catch (Exception ignored) {
-                    // Ignore
-                }
-                deliverAmazonVerifyResult(reqId, res);
-            });
-
-            final boolean[] dialogClosed = { false };
-            final Runnable[] pollHolder = new Runnable[1];
-            final int[] waitChecks = { 0 };
-            final String[] lastWaitUrl = { "" };
-            final int maxWaitChecks = 15;
-
-            dialog.setOnDismissListener(d -> {
-                dialogClosed[0] = true;
-                if (pollHolder[0] != null) {
-                    webView.removeCallbacks(pollHolder[0]);
-                }
-                try {
-                    webView.stopLoading();
-                    webView.destroy();
-                } catch (Exception ignored) {
-                    // Ignore
-                }
-            });
-
-            webView.setWebViewClient(new WebViewClient() {
-                @SuppressWarnings("deprecation")
-                @Override
-                public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                    if (url == null || url.trim().isEmpty()) return true;
-                    try {
-                        Uri target = Uri.parse(url);
-                        String scheme = target.getScheme();
-                        if (
-                            scheme != null &&
-                            scheme.equalsIgnoreCase("https") &&
-                            target.getUserInfo() == null &&
-                            (target.getPort() == -1 || target.getPort() == 443) &&
-                            isAllowedAmazonHost(target.getHost())
-                        ) {
-                            return false;
-                        }
-                    } catch (Exception ignored) {
-                        // Block malformed URLs inside verification dialog
-                    }
-                    return true;
-                }
-
-                @Override
-                public void onPageFinished(WebView view, String loadedUrl) {
-                    if (resolved[0] || dialogClosed[0] || loadedUrl == null) return;
-                    Uri loaded = Uri.parse(loadedUrl);
-                    if (!"https".equalsIgnoreCase(loaded.getScheme()) || loaded.getUserInfo() != null ||
-                        (loaded.getPort() != -1 && loaded.getPort() != 443) || !isAllowedAmazonHost(loaded.getHost())) {
-                        view.stopLoading();
-                        resolved[0] = true;
-                        dialog.dismiss();
-                        activeAmazonVerifyDialog = null;
-                        JSONObject blocked = new JSONObject();
-                        try {
-                            blocked.put("ok", false);
-                            blocked.put("error", "Pagina di verifica Amazon non consentita.");
-                        } catch (Exception ignored) {}
-                        deliverAmazonVerifyResult(reqId, blocked);
-                        return;
-                    }
-                    progress.setVisibility(View.GONE);
-                    currentLoadedUrl[0] = loadedUrl;
-                    try {
-                        CookieManager.getInstance().flush();
-                    } catch (Exception ignored) {
-                        // Ignore
-                    }
-                    if (!loadedUrl.equals(lastWaitUrl[0])) {
-                        lastWaitUrl[0] = loadedUrl;
-                        waitChecks[0] = 0;
-                    }
-                    if (pollHolder[0] != null) {
-                        view.removeCallbacks(pollHolder[0]);
-                    }
-                    final String probeJs =
-                        "(function(){try{" +
-                        "var lh=(document.body?document.body.textContent:'').slice(0,60000).toLowerCase();" +
-                        "var hasCaptcha=!!document.querySelector('form[action*=\"validateCaptcha\"],img[src*=\"captcha\"]')||lh.indexOf('digita i caratteri')>=0||lh.indexOf('type the characters')>=0;" +
-                        "if(hasCaptcha){return JSON.stringify({state:'captcha'});}" +
-                        "var hasProduct=!!(document.querySelector('#productTitle, #title, #titleSection, #corePriceDisplay_desktop_feature_div, #corePriceDisplay_mobile_feature_div, #corePrice_mobile_feature_div'));" +
-                        "if(!hasProduct){return JSON.stringify({state:'other'});}" +
-                        "var BAD_RE=/carousel|sponsored|sp_detail|similarities|sims[-_]|recommend|also[-_]?(?:bought|viewed|consider)|comparison|compare|fbt|bundle|accessory|accessories|upsell|cross[-_]?sell|warranty|protection|insurance|trade[-_]?in|installment|financing|credit[-_]?card|reviews?|qna|dp[-_]ads|ape_detail/i;" +
-                        "var BAD_CLOSEST='.basisPrice,.a-text-price,.a-text-strike,s,del,strike,[data-a-strike=\"true\"],.pricePerUnit,.a-price-unit,.basisPriceLegalMessage,#basisPriceLegalMessage,.apex-savings-percentage,.savingsPercentage,.a-price-savings,.savingPriceOverride,#installmentCalculator_feature_div,#payLater_feature_div,#creditCardUpsell_feature_div,#promotionalPrice_feature_div,#dynamic-aod-ingress-box,#olp_feature_div,#moreBuyingChoices_feature_div,#tmmSwatches,#twister,.swatchElement,.a-button-group,#snsAccordionRow,#usedAccordionRow,#buyBackAccordionRow,#tradeInAccordionRow,#installmentAccordionRow,#sp_detail,#sp_detail2,#sims-consolidated-1_feature_div,#sims-consolidated-2_feature_div,#sims-fbt,#aplus,#aplus_feature_div,#HLCXComparisonWidget_feature_div,#comparison_widget,#recommendations,#rhf,.a-carousel-container,.a-carousel,[data-component-type*=\"carousel\"],#nav-belt,#navbar,header,footer';" +
-                        "var UNIT_RE=/(\\/\\s*(?:kg|g|gr|hg|mg|l|lt|ml|cl|m|cm|mm|mq|m2|m\\u00b2|unit\\u00e0|unita|unit|pz|pezzo|pezzi|ct|count|oz|lb|fl\\.?\\s*oz|conf|capsule|capsula|compresse|compressa|dosi|dose|fogli|foglio|lavaggi|lavaggio|rotoli|rotolo|buste|busta|paia|paio|set|kit|pack|ea|each)\\b|\\b(?:al|per)\\s+(?:kg|chilo|litro|metro|pezzo|unit\\u00e0|unita|dose|capsula|lavaggio|foglio|100\\s*(?:g|ml|gr|cl|pz))\\b)/i;" +
-                        "var MONTHLY_RE=/(?:\\/\\s*(?:mese|mesi|month|mo)\\b|\\bal\\s+mese\\b|\\bper\\s+mese\\b|\\bmensil[ei]\\b|\\brate?\\b|\\bin\\s+\\d+\\s*(?:rate|mesi|pagamenti)\\b|\\b\\d+\\s*x\\s*[\\d.,]+|\\bpaga\\s+in\\s+\\d+\\b|\\btaeg\\b|\\btan\\b|\\bklarna\\b|\\bcofidis\\b|\\bpagodil\\b|\\bmonthly\\b|\\bper\\s+month\\b|\\binstallments?\\b|\\bapr\\b|\\binterest\\b|\\bmensualit)/i;" +
-                        "var RANGE_RE=/[\\d.,]+\\s*[\\u20ac$\\u00a3]?\\s*[\\u2013\\u2014-]\\s*[\\u20ac$\\u00a3]?\\s*\\d+[.,]\\d{2}/;" +
-                        "var CUR_RE=/(\\u20ac|\\bEUR\\b|\\$|\\u00a3|\\bGBP\\b|\\bUSD\\b|\\bCHF\\b|\\bkr\\b|z\\u0142)/i;" +
-                        "var BAD_LABEL_RE=/(?:risparmi|sconto|you\\s+save|\\blist\\s+price\\b|\\brrp\\b|\\bwas:\\b|prezzo\\s+(?:consigliato|di\\s+listino|mediano|precedente|pi\\u00f9\\s+basso))/i;" +
-                        "function parseNum(raw){if(!raw)return null;var c=String(raw).replace(/\\u00a0/g,' ').replace(/[^\\d.,]/g,'').trim();if(!c)return null;var n=c,lc=c.lastIndexOf(','),ld=c.lastIndexOf('.');if(lc>-1&&ld>-1){n=lc>ld?c.replace(/\\./g,'').replace(',','.'):c.replace(/,/g,'');}else if(lc>-1){var ac=c.slice(lc+1);n=(ac.length===2||ac.length===1)?c.replace(',','.'):c.replace(/,/g,'');}else if(ld>-1){var ad=c.slice(ld+1);if(ad.length===3&&c.length>=5)n=c.replace(/\\./g,'');}var v=parseFloat(n);return (isFinite(v)&&v>0&&v<=250000)?v:null;}" +
-                        "function isHiddenOrStrike(el){var cur=el;var steps=0;while(cur&&cur!==document.body&&steps<10){steps++;if(cur.classList&&cur.classList.contains('aok-hidden'))return true;var cs=window.getComputedStyle?window.getComputedStyle(cur):null;if(cs){if(cs.display==='none'||cs.visibility==='hidden'||cs.opacity==='0')return true;var td=(cs.textDecorationLine||cs.textDecoration||'').toLowerCase();if(td.indexOf('line-through')>=0)return true;}cur=cur.parentElement;}return false;}" +
-                        "function hasBadAncestor(el){if(el.closest&&el.closest(BAD_CLOSEST))return true;var cur=el;while(cur&&cur!==document.body&&cur!==document.documentElement){var id=cur.id||'';var cls=typeof cur.className==='string'?cur.className:'';if((id&&BAD_RE.test(id))||(cls&&BAD_RE.test(cls)))return true;if(id==='ppd'||id==='dp'||id==='dp-container'||id==='centerCol'||id==='buybox'||id==='mobile_qualifiedBuyBox'||id==='qualifiedBuyBox'||id==='corePriceDisplay_mobile_feature_div'||id==='corePriceDisplay_desktop_feature_div'||id==='corePrice_mobile_feature_div'||id==='corePrice_feature_div')break;cur=cur.parentElement;}return false;}" +
-                        "function readCandidate(el){" +
-                        "var txt='';" +
-                        "var off=el.querySelector?el.querySelector('.a-offscreen'):null;" +
-                        "if(off&&off.textContent){txt=off.textContent.replace(/\\u00a0/g,' ').replace(/\\s+/g,' ').trim();}" +
-                        "if(!txt||!parseNum(txt)){" +
-                        "var wEl=el.querySelector?el.querySelector('.a-price-whole'):null;" +
-                        "if(wEl){var w=(wEl.textContent||'').replace(/[^\\d]/g,'');" +
-                        "var fEl=el.querySelector('.a-price-fraction');" +
-                        "var f=fEl?(fEl.textContent||'').replace(/[^\\d]/g,''):'';" +
-                        "var sEl=el.querySelector('.a-price-symbol');" +
-                        "var sym=sEl?(sEl.textContent||'').trim():'';" +
-                        "if(w){txt=(sym?sym+' ':'')+w+(f?','+f.slice(0,2):',00');}}" +
-                        "}" +
-                        "if(!txt&&el.textContent){txt=el.textContent.replace(/\\u00a0/g,' ').replace(/\\s+/g,' ').trim();}" +
-                        "if(!txt||txt.length>40)return null;" +
-                        "if(!CUR_RE.test(txt))return null;" +
-                        "if(RANGE_RE.test(txt)||UNIT_RE.test(txt)||MONTHLY_RE.test(txt)||BAD_LABEL_RE.test(txt))return null;" +
-                        "var own=(el.textContent||'').replace(/\\u00a0/g,' ').replace(/\\s+/g,' ').trim();" +
-                        "if(own.length<=90&&(RANGE_RE.test(own)||UNIT_RE.test(own)||MONTHLY_RE.test(own)||BAD_LABEL_RE.test(own)))return null;" +
-                        "var nextTxt='';if(el.nextSibling&&el.nextSibling.textContent){nextTxt=el.nextSibling.textContent.replace(/\\u00a0/g,' ').replace(/\\s+/g,' ').trim().slice(0,28);}" +
-                        "if(nextTxt&&(UNIT_RE.test(nextTxt)||MONTHLY_RE.test(nextTxt)))return null;" +
-                        "var p=el.parentElement;" +
-                        "if(p&&p!==document.body&&(!p.id||p.id.indexOf('corePrice')<0)){" +
-                        "var pPrices=p.querySelectorAll?p.querySelectorAll('.a-price').length:0;" +
-                        "var pTxt=(p.textContent||'').replace(/\\u00a0/g,' ').replace(/\\s+/g,' ').trim();" +
-                        "if(pPrices<=1&&pTxt.length<=120&&(UNIT_RE.test(pTxt)||MONTHLY_RE.test(pTxt)))return null;" +
-                        "}" +
-                        "var num=parseNum(txt);" +
-                        "if(num===null)return null;" +
-                        "return txt;" +
-                        "}" +
-                        "var SELS=[" +
-                        "'#corePriceDisplay_mobile_feature_div .priceToPay'," +
-                        "'#corePriceDisplay_desktop_feature_div .priceToPay'," +
-                        "'#corePrice_mobile_feature_div .priceToPay'," +
-                        "'#corePrice_feature_div .priceToPay'," +
-                        "'#apex_offerDisplay_mobile .priceToPay'," +
-                        "'#apex_offerDisplay_desktop .priceToPay'," +
-                        "'#mobile_qualifiedBuyBox .priceToPay'," +
-                        "'#qualifiedBuyBox .priceToPay'," +
-                        "'#newAccordionRow_0 .priceToPay'," +
-                        "'#corePriceDisplay_mobile_feature_div .reinventPricePriceToPayMargin'," +
-                        "'#corePriceDisplay_desktop_feature_div .reinventPricePriceToPayMargin'," +
-                        "'#corePriceDisplay_mobile_feature_div .a-price:not(.a-text-price):not(.pricePerUnit)'," +
-                        "'#corePriceDisplay_desktop_feature_div .a-price:not(.a-text-price):not(.pricePerUnit)'," +
-                        "'#corePrice_mobile_feature_div .a-price:not(.a-text-price):not(.pricePerUnit)'," +
-                        "'#corePrice_feature_div .a-price:not(.a-text-price):not(.pricePerUnit)'," +
-                        "'#apex_offerDisplay_mobile .a-price:not(.a-text-price):not(.pricePerUnit)'," +
-                        "'#apex_offerDisplay_desktop .a-price:not(.a-text-price):not(.pricePerUnit)'," +
-                        "'#priceblock_dealprice'," +
-                        "'#priceblock_ourprice'," +
-                        "'#priceblock_saleprice'," +
-                        "'#price_inside_buybox'," +
-                        "'#newBuyBoxPrice'," +
-                        "'#tp_price_block_total_price_ww .a-price:not(.a-text-price):not(.pricePerUnit)'," +
-                        "'#mobile_qualifiedBuyBox .a-price:not(.a-text-price):not(.pricePerUnit)'," +
-                        "'#newAccordionRow_0 .a-price:not(.a-text-price):not(.pricePerUnit)'," +
-                        "'.reinventPricePriceToPayMargin'" +
-                        "];" +
-                        "var matchedPrice=null;" +
-                        "for(var i=0;i<SELS.length&&!matchedPrice;i++){" +
-                        "var nodes=document.querySelectorAll(SELS[i]);" +
-                        "for(var j=0;j<nodes.length;j++){" +
-                        "var node=nodes[j];" +
-                        "if(hasBadAncestor(node)||isHiddenOrStrike(node))continue;" +
-                        "var cand=readCandidate(node);" +
-                        "if(cand){matchedPrice=cand;break;}" +
-                        "}" +
-                        "}" +
-                        "if(matchedPrice){" +
-                        "function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');}" +
-                        "function cleanText(s){return String(s||'').replace(/\\u00a0/g,' ').replace(/\\s+/g,' ').trim();}" +
-                        "function isGoodImg(u){if(!u||typeof u!=='string')return false;u=u.trim();if(!/^https?:\\/\\//i.test(u))return false;if(u.indexOf('data:')===0||u.indexOf('transparent-pixel')>=0||u.indexOf('grey-pixel')>=0)return false;return true;}" +
-                        "var tEl=document.querySelector('#productTitle')||document.querySelector('#title')||document.querySelector('#titleSection h1')||document.querySelector('#titleSection');" +
-                        "var matchedTitle=tEl?cleanText(tEl.textContent):'';" +
-                        "if(!matchedTitle){var ogT=document.querySelector('meta[property=\"og:title\"]');matchedTitle=ogT?cleanText(ogT.getAttribute('content')):cleanText(document.title);}" +
-                        "matchedTitle=matchedTitle.replace(/\\s*[:|-]\\s*Amazon\\.\\S+.*$/i,'').slice(0,260);" +
-                        "var matchedImg='';" +
-                        "var imgSels=['#landingImage','#imgBlkFront','#ebooksImgBlkFront','#main-image','#imgTagWrapperId img','#image-block-row img','.imgTagWrapper img'];" +
-                        "for(var k=0;k<imgSels.length&&!matchedImg;k++){" +
-                        "var ie=document.querySelector(imgSels[k]);if(!ie)continue;" +
-                        "var hi=ie.getAttribute('data-old-hires')||ie.getAttribute('data-zoom-hires')||'';" +
-                        "if(isGoodImg(hi)){matchedImg=hi.trim();break;}" +
-                        "var dj=ie.getAttribute('data-a-dynamic-image')||'';" +
-                        "if(dj){try{var dp=JSON.parse(dj);var best='',bw=-1;for(var key in dp){if(isGoodImg(key)){var wv=(dp[key]&&dp[key][0])||0;if(wv>bw){bw=wv;best=key;}}}if(best){matchedImg=best;break;}}catch(e){}}" +
-                        "var sr=ie.getAttribute('src')||'';" +
-                        "if(isGoodImg(sr)){matchedImg=sr.trim();break;}" +
-                        "}" +
-                        "if(!matchedImg){var mSels=['meta[property=\"og:image:secure_url\"]','meta[property=\"og:image\"]','meta[name=\"twitter:image\"]'];for(var mk=0;mk<mSels.length&&!matchedImg;mk++){var me=document.querySelector(mSels[mk]);var mc=me?me.getAttribute('content'):'';if(isGoodImg(mc)){matchedImg=mc.trim();break;}}}" +
-                        "if(!matchedImg){var sm=h.match(/\"(?:hiRes|large|mainUrl)\"\\s*:\\s*\"(https:\\/\\/(?:m\\.media-amazon\\.com|images-[a-z]+\\.ssl-images-amazon\\.com)\\/images\\/I\\/[^\"\\\\]+)\"/i);if(sm&&isGoodImg(sm[1])){matchedImg=sm[1];}}" +
-                        "var matchedNum=parseNum(matchedPrice);" +
-                        "var matchedList='';" +
-                        "var lSels=['#corePriceDisplay_desktop_feature_div .basisPrice .a-offscreen','#corePriceDisplay_mobile_feature_div .basisPrice .a-offscreen','#corePrice_mobile_feature_div .basisPrice .a-offscreen','#corePriceDisplay_desktop_feature_div .a-text-price .a-offscreen','#corePriceDisplay_mobile_feature_div .a-text-price .a-offscreen'];" +
-                        "for(var li=0;li<lSels.length&&!matchedList;li++){var lNodes=document.querySelectorAll(lSels[li]);for(var lj=0;lj<lNodes.length;lj++){var ln=lNodes[lj];if(ln.closest&&ln.closest('#sp_detail,#sp_detail2,#sims-fbt,.a-carousel-container,.a-carousel,#recommendations,#rhf'))continue;var lt=cleanText(ln.textContent);var lv=parseNum(lt);if(lv!==null&&matchedNum!==null&&lv>matchedNum&&CUR_RE.test(lt)){matchedList=lt;break;}}}" +
-                        "var avEl=document.querySelector('#availability');" +
-                        "var matchedAvail=avEl?cleanText(avEl.textContent).slice(0,200):'';" +
-                        "var headMeta='<meta charset=\"utf-8\">'+(matchedTitle?'<meta property=\"og:title\" content=\"'+escHtml(matchedTitle)+'\">':'')+(matchedImg?'<meta property=\"og:image\" content=\"'+escHtml(matchedImg)+'\">':'');" +
-                        "var bodyParts='';" +
-                        "if(matchedTitle){bodyParts+='<span id=\"productTitle\">'+escHtml(matchedTitle)+'</span>';}" +
-                        "if(matchedImg){bodyParts+='<img id=\"landingImage\" data-old-hires=\"'+escHtml(matchedImg)+'\" src=\"'+escHtml(matchedImg)+'\">';}" +
-                        "bodyParts+='<div id=\"corePriceDisplay_desktop_feature_div\" data-fm-verified=\"1\"><span class=\"priceToPay\"><span class=\"a-offscreen\">'+escHtml(matchedPrice)+'</span></span>'+(matchedList?'<span class=\"basisPrice\"><span class=\"a-offscreen\">'+escHtml(matchedList)+'</span></span>':'')+'</div>';" +
-                        "if(matchedAvail){bodyParts+='<div id=\"availability\">'+escHtml(matchedAvail)+'</div>';}" +
-                        "var compactHtml='<!DOCTYPE html><html><head>'+headMeta+'</head><body>'+bodyParts+'</body></html>';" +
-                        // Missing title/image are handled by the product parser; never return the entire page.
-                        "return JSON.stringify({state:'solved',html:compactHtml});" +
-                        "}" +
-                        "return JSON.stringify({state:'other'});" +
-                        "}catch(e){return JSON.stringify({state:'error'});}})()";
-                    pollHolder[0] = () -> {
-                        if (resolved[0] || dialogClosed[0] || isFinishing() || isDestroyed() || !dialog.isShowing()) {
-                            return;
-                        }
-                        if (!loadedUrl.equals(view.getUrl())) return;
-                        view.evaluateJavascript(probeJs, raw -> {
-                            if (resolved[0] || dialogClosed[0] || raw == null || !loadedUrl.equals(view.getUrl())) return;
-                            try {
-                                String decoded = new JSONObject("{\"v\":" + raw + "}").getString("v");
-                                JSONObject stateObj = new JSONObject(decoded);
-                                String state = stateObj.optString("state", "other");
-                                if ("solved".equals(state)) {
-                                    resolved[0] = true;
-                                    if (pollHolder[0] != null) {
-                                        view.removeCallbacks(pollHolder[0]);
-                                    }
-                                    String html = stateObj.optString("html", "");
-                                    try {
-                                        dialog.dismiss();
-                                    } catch (Exception ignored) {
-                                        // Ignore
-                                    }
-                                    activeAmazonVerifyDialog = null;
-                                    JSONObject okRes = new JSONObject();
-                                    okRes.put("ok", true);
-                                    okRes.put("finalUrl", loadedUrl);
-                                    okRes.put("html", html);
-                                    deliverAmazonVerifyResult(reqId, okRes);
-                                } else if ("captcha".equals(state)) {
-                                    waitChecks[0] = 0;
-                                    if (!resolved[0] && !dialogClosed[0] && dialog.isShowing()) {
-                                        view.removeCallbacks(pollHolder[0]);
-                                        view.postDelayed(pollHolder[0], 1000);
-                                    }
-                                } else if ("other".equals(state) && !loadedUrl.toLowerCase(Locale.ROOT).contains("amazon.")) {
-                                    finishExternal.run();
-                                } else if ("other".equals(state) && !resolved[0] && !dialogClosed[0] && dialog.isShowing()) {
-                                    if (waitChecks[0] >= maxWaitChecks) {
-                                        resolved[0] = true;
-                                        if (pollHolder[0] != null) {
-                                            view.removeCallbacks(pollHolder[0]);
-                                        }
-                                        try {
-                                            dialog.dismiss();
-                                        } catch (Exception ignored) {
-                                            // Ignore
-                                        }
-                                        activeAmazonVerifyDialog = null;
-                                        JSONObject noPriceRes = new JSONObject();
-                                        noPriceRes.put("ok", false);
-                                        noPriceRes.put("error", "Prezzo non rilevato automaticamente. Puoi inserirlo manualmente.");
-                                        deliverAmazonVerifyResult(reqId, noPriceRes);
-                                    } else {
-                                        waitChecks[0]++;
-                                        view.removeCallbacks(pollHolder[0]);
-                                        view.postDelayed(pollHolder[0], 1000);
-                                    }
-                                }
-                            } catch (Exception ignored) {
-                                // Keep dialog open so user can interact or tap Browser
-                            }
-                        });
-                    };
-                    pollHolder[0].run();
-                }
-
-                @Override
-                public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                    if (request != null && request.isForMainFrame() && !resolved[0]) {
-                        finishExternal.run();
-                    }
-                }
-            });
-
-            root.addView(topBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            root.addView(progress, progLp);
-            root.addView(webView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-            dialog.setContentView(root);
-            Window dialogWindow = dialog.getWindow();
-            if (dialogWindow != null) {
-                WindowCompat.setDecorFitsSystemWindows(dialogWindow, false);
-                View dialogDecor = dialogWindow.getDecorView();
-                WindowInsetsControllerCompat dialogCtrl = WindowCompat.getInsetsController(dialogWindow, dialogDecor);
-                if (dialogCtrl != null) {
-                    dialogCtrl.setAppearanceLightStatusBars(false);
-                    dialogCtrl.setAppearanceLightNavigationBars(true);
-                }
-            }
-            ViewCompat.setOnApplyWindowInsetsListener(root, (v, windowInsets) -> {
-                Insets insets = windowInsets.getInsets(
-                    WindowInsetsCompat.Type.systemBars()
-                        | WindowInsetsCompat.Type.displayCutout()
-                        | WindowInsetsCompat.Type.ime()
-                );
-                topBar.setPadding(padH, padV + insets.top, padH, padV);
-                v.setPadding(insets.left, 0, insets.right, insets.bottom);
-                return WindowInsetsCompat.CONSUMED;
-            });
-            dialog.show();
-            ViewCompat.requestApplyInsets(root);
-            webView.loadUrl(safeUrl);
-        });
     }
 
     private void shutdownTextToSpeech() {
@@ -1653,26 +1084,6 @@ public class MainActivity extends BridgeActivity {
         return out.toByteArray();
     }
 
-    private static byte[] readBoundedBytesTruncate(InputStream in, int maxBytes) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream(16384);
-        byte[] buffer = new byte[8192];
-        int total = 0;
-        int read;
-        while ((read = in.read(buffer)) != -1) {
-            int remaining = maxBytes - total;
-            if (remaining <= 0) {
-                break;
-            }
-            if (read > remaining) {
-                out.write(buffer, 0, remaining);
-                break;
-            }
-            out.write(buffer, 0, read);
-            total += read;
-        }
-        return out.toByteArray();
-    }
-
     static byte[] performSafeFetchBytes(String initialUrl, int maxBytes) {
         int safeMax = Math.max(16 * 1024, Math.min(maxBytes, MAX_RESPONSE_BYTES));
         try {
@@ -1745,21 +1156,7 @@ public class MainActivity extends BridgeActivity {
                             || (ifModifiedSince != null && !ifModifiedSince.isEmpty());
                     conn.setConnectTimeout(isCond ? 6000 : FETCH_TIMEOUT_MS);
                     conn.setReadTimeout(isCond ? 7000 : FETCH_TIMEOUT_MS);
-                    if (isAllowedAmazonHost(currentUrl.getHost())) {
-                        conn.setRequestProperty("User-Agent", AMAZON_MOBILE_UA);
-                        try {
-                            // Do not attach WebView session cookies to plaintext requests.
-                            String amzCookies = "https".equalsIgnoreCase(currentUrl.getProtocol())
-                                ? CookieManager.getInstance().getCookie(currentUrl.toString()) : null;
-                            if (amzCookies != null && !amzCookies.isEmpty()) {
-                                conn.setRequestProperty("Cookie", amzCookies);
-                            }
-                        } catch (Exception ignored) {
-                            // Ignore cookie read errors
-                        }
-                    } else {
-                        conn.setRequestProperty("User-Agent", USER_AGENT);
-                    }
+                    conn.setRequestProperty("User-Agent", USER_AGENT);
                     conn.setRequestProperty("Accept", safeAccept);
                     conn.setRequestProperty("Accept-Language", "it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7");
                     if (hop == 0) {
@@ -1805,11 +1202,7 @@ public class MainActivity extends BridgeActivity {
                     String lastModified = conn.getHeaderField("Last-Modified");
                     byte[] bytes;
                     try (InputStream in = conn.getInputStream()) {
-                        if (isAllowedAmazonHost(currentUrl.getHost())) {
-                            bytes = readBoundedBytesTruncate(in, MAX_AMAZON_RESPONSE_BYTES);
-                        } else {
-                            bytes = readBoundedBytes(in, MAX_RESPONSE_BYTES);
-                        }
+                        bytes = readBoundedBytes(in, MAX_RESPONSE_BYTES);
                     }
                     Charset charset = detectCharset(contentType, bytes);
                     String text = new String(bytes, charset);
@@ -3144,24 +2537,6 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception ex) {
                 return false;
             }
-        }
-
-        @JavascriptInterface
-        public boolean hasNativeAmazonVerify() {
-            return true;
-        }
-
-        @JavascriptInterface
-        public void openAmazonVerification(String reqId, String url) {
-            if (reqId == null || !REQ_ID_PATTERN.matcher(reqId).matches()) {
-                return;
-            }
-            showAmazonVerificationDialog(reqId, url);
-        }
-
-        @JavascriptInterface
-        public boolean openExternalAmazonUrl(String url) {
-            return launchExternalAmazonBrowser(url);
         }
 
         @JavascriptInterface

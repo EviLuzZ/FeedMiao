@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bookmark, ExternalLink, Loader2, Newspaper, Search, Send, ShoppingBag, Video, X } from 'lucide-react';
+import { Bookmark, ExternalLink, Loader2, Newspaper, Search, Send, Video, X } from 'lucide-react';
 import { useBackHandler } from '../lib/backNavigation';
 import { fetchBatchFeeds } from '../lib/clientRss';
-import { formatAmazonPrice, type AmazonProduct } from '../lib/amazon';
 import { articleMatchesMutedKeyword } from '../lib/readerTools';
 import { searchContent, type SearchScope } from '../lib/globalSearch';
 import { isSafeHttpUrl, type Article, type FeedSource } from '../types/feed';
@@ -11,12 +10,10 @@ interface Props {
   rss: readonly Article[];
   telegram: readonly Article[];
   saved: readonly Article[];
-  amazon: readonly AmazonProduct[];
   youtubeFeeds: readonly FeedSource[];
   mutedKeywords: readonly string[];
   onClose: () => void;
   onOpenArticle: (article: Article) => void;
-  onOpenProduct: (id: string) => void;
 }
 
 const scopes: { id: SearchScope; label: string }[] = [
@@ -24,12 +21,11 @@ const scopes: { id: SearchScope; label: string }[] = [
   { id: 'rss', label: 'RSS' },
   { id: 'telegram', label: 'Telegram' },
   { id: 'youtube', label: 'YouTube' },
-  { id: 'amazon', label: 'Amazon' },
   { id: 'saved', label: 'Salvati' },
 ];
-const icons = { rss: Newspaper, telegram: Send, youtube: Video, amazon: ShoppingBag, saved: Bookmark };
+const icons = { rss: Newspaper, telegram: Send, youtube: Video, saved: Bookmark };
 
-export function GlobalSearchDialog({ rss, telegram, saved, amazon, youtubeFeeds, mutedKeywords, onClose, onOpenArticle, onOpenProduct }: Props) {
+export function GlobalSearchDialog({ rss, telegram, saved, youtubeFeeds, mutedKeywords, onClose, onOpenArticle }: Props) {
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<SearchScope>('all');
   const [videos, setVideos] = useState<Article[]>([]);
@@ -78,8 +74,7 @@ export function GlobalSearchDialog({ rss, telegram, saved, amazon, youtubeFeeds,
     telegram: telegram.filter((a) => !articleMatchesMutedKeyword(a, mutedKeywords)),
     youtube: videos.filter((a) => !articleMatchesMutedKeyword(a, mutedKeywords)),
     saved,
-    amazon,
-  }), [query, scope, rss, telegram, videos, saved, amazon, mutedKeywords]);
+  }), [query, scope, rss, telegram, videos, saved, mutedKeywords]);
 
   return (
     <div className="fixed inset-0 z-[80] bg-black/55 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
@@ -112,21 +107,20 @@ export function GlobalSearchDialog({ rss, telegram, saved, amazon, youtubeFeeds,
           </div>
         </div>
         <div className="overflow-y-auto min-h-0 p-4 space-y-2" aria-live="polite">
-          {!query.trim() ? <p className="py-8 text-center text-sm text-pal-muted dark:text-pal-lilac">Cerca tra i contenuti caricati, gli articoli salvati e i prodotti monitorati.</p> : <>
+          {!query.trim() ? <p className="py-8 text-center text-sm text-pal-muted dark:text-pal-lilac">Cerca tra i contenuti caricati, gli articoli salvati.</p> : <>
             <p className="text-xs text-pal-muted dark:text-pal-lilac">{results.length} {results.length === 1 ? 'risultato' : 'risultati'}{loadingVideos && searchVideos ? ' · Caricamento YouTube…' : ''}</p>
             {loadingVideos && searchVideos && <Loader2 className="w-4 h-4 animate-spin text-pal-amethyst" />}
             {videoError && searchVideos && <p className="text-xs text-pal-muted dark:text-pal-lilac">Alcuni video non sono disponibili: gli altri risultati restano consultabili.</p>}
             {results.length === 0 && !(loadingVideos && searchVideos) && <p className="py-7 text-center text-sm text-pal-muted dark:text-pal-lilac">Nessun risultato. Prova con altre parole.</p>}
             {results.slice(0, limit).map((result) => {
               const Icon = icons[result.kind];
-              const isAmazon = result.kind === 'amazon';
               const isVideo = result.kind === 'youtube';
               const className = "w-full flex items-center gap-3 p-3 rounded-xl border border-pal-lilac/70 dark:border-pal-amethyst/25 bg-white dark:bg-pal-dark-bg text-left hover:border-pal-amethyst focus-visible:outline-2 focus-visible:outline-pal-amethyst";
               const content = <>
                 <Icon className="w-5 h-5 shrink-0 text-pal-royal dark:text-pal-lilac" />
                 <span className="flex-1 min-w-0">
                   <span className="block text-sm font-semibold line-clamp-2">{result.title}</span>
-                  <span className="block text-xs text-pal-muted dark:text-pal-lilac truncate">{scopes.find((s) => s.id === result.kind)?.label} · {result.subtitle}{isAmazon ? ' · ' + formatAmazonPrice(result.product.currentPrice, result.product.currency) : ''}</span>
+                  <span className="block text-xs text-pal-muted dark:text-pal-lilac truncate">{scopes.find((s) => s.id === result.kind)?.label} · {result.subtitle}</span>
                 </span>
                 {isVideo && <ExternalLink className="w-4 h-4 shrink-0 text-pal-muted" />}
               </>;
@@ -143,8 +137,7 @@ export function GlobalSearchDialog({ rss, telegram, saved, amazon, youtubeFeeds,
               }
               return <button key={result.key} type="button" className={className} onClick={() => {
                 onClose();
-                if (result.kind === 'amazon') onOpenProduct(result.product.id);
-                else onOpenArticle(result.article);
+                onOpenArticle(result.article);
               }}>{content}</button>;
             })}
             {limit < results.length && <button type="button" onClick={() => setLimit((n) => n + 40)} className="w-full py-3 rounded-xl text-sm font-semibold text-pal-royal dark:text-pal-lilac">Mostra altri risultati</button>}

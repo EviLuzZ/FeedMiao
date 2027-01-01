@@ -94,10 +94,10 @@ test('compact dashboard migrates content visibility and resets legacy layout, pe
     assert.equal(prefs.visibleSections.digest,true);
     assert.equal(prefs.visibleSections.continueReading,true);
     assert.deepEqual(prefs.sectionOrder,DEFAULT_DASHBOARD_ORDER);
-    const reordered=moveDashboardPlatform(moveDashboardSection(prefs,'highlights',-1),'amazon',-1);
+    const reordered=moveDashboardPlatform(moveDashboardSection(prefs,'highlights',-1),'youtube',-1);
     saveDashboardPrefs(reordered);
     assert.deepEqual(loadDashboardPrefs(),reordered);
-    assert.equal(reordered.platformOrder[2],'amazon');
+    assert.equal(reordered.platformOrder[1],'youtube');
     assert.equal(reordered.sectionOrder[2],'highlights');
   });
 });

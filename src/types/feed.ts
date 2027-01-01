@@ -74,7 +74,6 @@ export type ActiveView =
   | 'saved'
   | 'telegram'
   | 'youtube'
-  | 'amazon'
   | 'alerts'
   | 'settings'
   | 'readingStats'

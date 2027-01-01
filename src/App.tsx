@@ -13,14 +13,13 @@ import { ContributionConsent } from './components/ContributionConsent';
 import { readErrorLogs } from './lib/errorLogger';
 import { APP_VERSION, IS_MIGRATION_PREVIEW } from './lib/appInfo';
 import { nextDigestDelay } from './lib/digestSchedule';
-import { isNetworkOnline, OfflineError, createForegroundRefreshScheduler } from './lib/networkAvailability';
+import { isNetworkOnline, createForegroundRefreshScheduler } from './lib/networkAvailability';
 import { advanceVerifiedTimestamp } from './lib/statusFormatting';
 import {usePersonalPalettes,savePersonalPalettes} from './lib/customPalettes';
 import type {CloudPreferencesPayload} from './lib/cloudSync';
-import { isAmazonObservationCurrent, isAmazonRefreshTargetCurrent } from './lib/amazonRefreshGuard';
 import {loadFeedView,saveFeedView,orderFeedClusters,type FeedOrder} from './lib/feedViewPrefs';
 import { useAmazonProductsState } from './hooks/useAmazonProductsState';
-import { BackoffError, retryAtForError } from './lib/requestBackoff';
+import { retryAtForError } from './lib/requestBackoff';
 import { beginMeasuredRefresh, recordDiagnosticError, countBackgroundWake } from './lib/diagnosticCounters';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -61,9 +60,6 @@ import type { StarterFeedInput } from './components/WelcomeOnboarding';
 
 const AddSiteModal = lazy(() =>
   import('./components/AddSiteModal').then((m) => ({ default: m.AddSiteModal }))
-);
-const AmazonView = lazy(() =>
-  import('./components/AmazonView').then((m) => ({ default: m.AmazonView }))
 );
 const GlobalSearchDialog = lazy(() =>
   import('./components/GlobalSearchDialog').then((m) => ({
@@ -196,19 +192,9 @@ import {
 } from './lib/widgetSettings';
 import { useAmoledEnabled } from './lib/settingsPrefs';
 import { logAppError } from './lib/errorLogger';
-import {
-  appendPricePoint,
-  fetchAmazonProduct,
-  formatAmazonPrice,
-  loadAmazonProducts,
-  saveAmazonProducts,
-  type AmazonFetchResult,
-  type AmazonProduct,
-  type AmazonProductStatus,
-} from './lib/amazon';
+import { loadAmazonProducts, saveAmazonProducts, type AmazonProduct } from './lib/amazon';
 import {
   normalizedAlertUrl,
-  dispatchSystemPriceDropNotification,
   dispatchSystemTagNotification,
   drainNativeBackgroundEvents,
   matchArticleAgainstTags,
@@ -225,9 +211,7 @@ import {
 import { getRecommendedSites } from './lib/recommendations';
 import {
   formatFriendlyError,
-  loadAmazonLastSuccessMap,
   loadFeedLastSuccessMap,
-  saveAmazonLastSuccessMap,
   saveFeedLastSuccessMap,
 } from './lib/statusFormatting';
 import {
@@ -320,14 +304,7 @@ export default function App() {
     Record<string, Article[]>
   >(() => loadTelegramPostsCache());
   const [loadingTelegram, setLoadingTelegram] = useState(false);
-  const { products: amazonProducts, write: setAmazonProducts, ref: amazonProductsRef } = useAmazonProductsState();
-  const [amazonStatuses, setAmazonStatuses] = useState<
-    Record<string, AmazonProductStatus>
-  >({});
-  const [checkingAmazonAll, setCheckingAmazonAll] = useState(false);
-  const [openedAmazonProductId, setOpenedAmazonProductId] = useState<string | null>(
-    null
-  );
+  const { products: amazonProducts, write: setAmazonProducts } = useAmazonProductsState();
   const [unreadOnly, setUnreadOnly] = useState(()=>loadFeedView().unreadOnly);
   const [readArticleKeys, setReadArticleKeys] = useState<string[]>(() =>
     loadReadArticleKeys()
@@ -352,7 +329,7 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [incomingShare, setIncomingShare] = useState<IncomingSharedPayload | null>(null);
-  const [sharedFollowDraft, setSharedFollowDraft] = useState<{ kind: 'amazon' | 'telegram'; url: string } | null>(null);
+  const [sharedFollowDraft, setSharedFollowDraft] = useState<{ kind: 'telegram'; url: string } | null>(null);
   const clearSharedFollowDraft = useCallback(() => setSharedFollowDraft(null), []);
   const [sharedAddFeedUrl, setSharedAddFeedUrl] = useState<string | null>(null);
   const [youtubeAddChannelOpen, setYoutubeAddChannelOpen] = useState(false);
@@ -362,9 +339,6 @@ export default function App() {
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [feedLastSuccessMap, setFeedLastSuccessMap] = useState<Record<string, string>>(
     () => loadFeedLastSuccessMap()
-  );
-  const [amazonLastSuccessMap, setAmazonLastSuccessMap] = useState<Record<string, string>>(
-    () => loadAmazonLastSuccessMap()
   );
   const [telegramLastUpdated, setTelegramLastUpdated] = useState<string | null>(null);
 
@@ -378,7 +352,7 @@ export default function App() {
     () => readNotificationSettings()
   );
   const [notificationHistory, setNotificationHistory] = useState<TagNotificationItem[]>(
-    () => readNotificationHistory()
+    () => readNotificationHistory().filter(n=>n.kind!=='amazon_price')
   );
   const [activeToast, setActiveToast] = useState<{
     item: TagNotificationItem;
@@ -431,8 +405,6 @@ export default function App() {
   telegramChannelsRef.current = telegramChannels;
   const telegramPostsRef = useRef<Record<string, Article[]>>(telegramPostsByChannel);
   telegramPostsRef.current = telegramPostsByChannel;
-  const lastAmazonRefreshMsRef = useRef<number>(0);
-  const firstAmazonScheduleRef = useRef<number>(0);
   const notifSettingsRef = useRef<NotificationSettings>(notificationSettings);
   notifSettingsRef.current = notificationSettings;
   const notifiedKeysRef = useRef<string[]>(readNotifiedArticleKeys());
@@ -603,7 +575,7 @@ export default function App() {
     [telegramChannels]
   );
 
-  const contribution=useContribution({version:APP_VERSION,enabledSources:{rss:enabledFeeds.length,telegram:enabledTelegramChannels.length,youtube:enabledYouTubeCount,amazon:amazonProducts.filter(p=>p.enabled).length},foregroundMinutes:notificationSettings.autoRefreshMinutes||0,backgroundEnabled:notificationSettings.backgroundEnabled!==false,lastRssSync:lastUpdated,cloudStatus:cloudSync.status,lastCloudSync:cloudSync.lastSyncedAt,recordedErrors:readErrorLogs().length},!gestureTutorialBlocked&&!gestureTutorialMode&&(gestureTutorialSeen||!gesturePrefs.enabled||!isTouchGestureDevice())&&(activeView==='today'||activeView==='feed'));
+  const contribution=useContribution({version:APP_VERSION,enabledSources:{rss:enabledFeeds.length,telegram:enabledTelegramChannels.length,youtube:enabledYouTubeCount,amazon:0},foregroundMinutes:notificationSettings.autoRefreshMinutes||0,backgroundEnabled:notificationSettings.backgroundEnabled!==false,lastRssSync:lastUpdated,cloudStatus:cloudSync.status,lastCloudSync:cloudSync.lastSyncedAt,recordedErrors:readErrorLogs().length},!gestureTutorialBlocked&&!gestureTutorialMode&&(gestureTutorialSeen||!gesturePrefs.enabled||!isTouchGestureDevice())&&(activeView==='today'||activeView==='feed'));
 
   const enabledTelegramSignature = useMemo(
     () =>
@@ -627,8 +599,6 @@ export default function App() {
   const fetchSeqRef = useRef(0);
   const fetchScopeRef = useRef('');
   const telegramRequestRef = useRef<{scope:string;controller:AbortController}|null>(null);
-  const amazonCheckingRef = useRef(false);
-  const amazonProductRequests = useRef(new Set<string>());
   const lastForegroundRefreshRef = useRef(Date.now());
 
   const processTagNotifications = useCallback((candidates: Article[]) => {
@@ -984,286 +954,6 @@ export default function App() {
     void fetchTelegramChannels(false);
   }, [enabledTelegramSignature]);
 
-  const notifyAmazonPriceDrop = useCallback(
-    (
-      product: AmazonProduct,
-      previousPrice: number,
-      newPrice: number,
-      hitTarget: boolean
-    ) => {
-      const percentDrop =
-        previousPrice > 0
-          ? Math.max(1, Math.round(((previousPrice - newPrice) / previousPrice) * 100))
-          : 0;
-      const formattedPrev = formatAmazonPrice(previousPrice, product.currency);
-      const formattedCurr = formatAmazonPrice(newPrice, product.currency);
-      const label = hitTarget
-        ? `Obiettivo ${formattedCurr}`
-        : `Ribasso -${percentDrop}%`;
-      const nowIso = new Date().toISOString();
-
-      const item: TagNotificationItem = {
-        id: `amzdrop_${product.id}_${Date.now().toString(36)}`,
-        articleKey: `amzdrop_${product.id}_${newPrice}`,
-        matchedTags: [label],
-        title: `${product.title} · ora ${formattedCurr} (prima ${formattedPrev})`,
-        sourceName: 'Amazon',
-        category: 'Prezzi',
-        link: product.url,
-        publishedAt: nowIso,
-        receivedAt: nowIso,
-        read: false,
-        kind: 'amazon_price',
-        amazonProductId: product.id,
-      };
-
-      setNotificationHistory((prev) => {
-        const next = [item, ...prev].slice(0, 40);
-        writeNotificationHistory(next);
-        return next;
-      });
-
-      if (!(notifSettingsRef.current.quietHoursEnabled && isWithinQuietHours(
-        notifSettingsRef.current.quietHoursStart, notifSettingsRef.current.quietHoursEnd
-      ))) dispatchSystemPriceDropNotification({
-        productId: product.id,
-        productTitle: product.title,
-        previousPrice,
-        currentPrice: newPrice,
-        formattedPrev,
-        formattedCurr,
-        percentDrop,
-        hitTarget,
-        linkUrl: product.url,
-      });
-
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      setActiveToast({ item, extraCount: 0 });
-      toastTimerRef.current = setTimeout(() => {
-        setActiveToast(null);
-      }, 9000);
-    },
-    []
-  );
-
-  const clearAmazonPendingStatus = useCallback((productId: string) => {
-    setAmazonStatuses(prev => prev[productId]?.checking
-      ? { ...prev, [productId]: { productId, checking: false } }
-      : prev);
-  }, []);
-
-  const applyAmazonFetchResult = useCallback(
-    (productId: string, result: AmazonFetchResult) => {
-      const nowIso = result.fetchedAt || new Date().toISOString();
-      if (!isAmazonObservationCurrent(amazonProductsRef.current.find(p => p.id === productId), nowIso)) return false;
-      let dropEvent: {
-        product: AmazonProduct;
-        prevPrice: number;
-        newPrice: number;
-        hitTarget: boolean;
-      } | null = null;
-
-      setAmazonProducts((prev) => {
-        const next = prev.map((p) => {
-          if (p.id !== productId) return p;
-          const prevPrice = p.currentPrice;
-          const newPrice = result.price;
-          const updatedHistory =
-            newPrice !== null
-              ? appendPricePoint(p.priceHistory, newPrice, 'auto', nowIso)
-              : p.priceHistory;
-
-          const isDrop =
-            prevPrice !== null && newPrice !== null && newPrice < prevPrice - 0.005;
-          const hitTarget =
-            p.targetPrice !== null &&
-            newPrice !== null &&
-            newPrice <= p.targetPrice &&
-            (prevPrice === null || prevPrice > p.targetPrice);
-          const shouldNotify =
-            (hitTarget || (isDrop && p.notifyOnAnyDrop)) && newPrice !== null;
-
-          const updated: AmazonProduct = {
-            ...p,
-            title: result.title || p.title,
-            imageUrl: result.imageUrl || p.imageUrl,
-            currency: newPrice !== null ? (result.currency || p.currency) : p.currency,
-            currentPrice: newPrice !== null ? newPrice : p.currentPrice,
-            listPrice: newPrice !== null && result.listPrice !== null ? result.listPrice : p.listPrice,
-            availability: result.availability,
-            hasUnreadDrop: shouldNotify ? true : p.hasUnreadDrop,
-            priceHistory: updatedHistory,
-            lastCheckedAt: nowIso,
-            lastError:
-              newPrice === null
-                ? 'Prezzo momentaneamente non leggibile su questa pagina.'
-                : null,
-          };
-
-          if (shouldNotify && newPrice !== null) {
-            dropEvent = {
-              product: updated,
-              prevPrice: prevPrice ?? newPrice,
-              newPrice,
-              hitTarget,
-            };
-          }
-          return updated;
-        });
-        saveAmazonProducts(next);
-        return next;
-      });
-
-      if (dropEvent) {
-        const ev = dropEvent as {
-          product: AmazonProduct;
-          prevPrice: number;
-          newPrice: number;
-          hitTarget: boolean;
-        };
-        notifyAmazonPriceDrop(ev.product, ev.prevPrice, ev.newPrice, ev.hitTarget);
-      }
-
-      if (result.ok && result.price !== null) {
-        setAmazonLastSuccessMap((prev) => {
-          const next = { ...prev, [productId]: nowIso };
-          saveAmazonLastSuccessMap(next);
-          return next;
-        });
-      }
-      setAmazonStatuses((prev) => ({
-        ...prev,
-        [productId]: { productId, checking: false, ok: result.price !== null, retryAt:result.retryAt,
-          error: result.price === null ? 'Prezzo momentaneamente non leggibile su questa pagina.' : undefined },
-      }));
-      return result.price !== null;
-    },
-    [notifyAmazonPriceDrop]
-  );
-
-  const refreshAmazonProduct = useCallback(
-    async (
-      productId: string,
-      forceRefresh = true, measure = true
-    ): Promise<AmazonFetchResult | null> => {
-      const target = amazonProductsRef.current.find((p) => p.id === productId);
-      if (!target || amazonProductRequests.current.has(productId)) return null;
-      amazonProductRequests.current.add(productId);
-      const finishMeasurement=measure?beginMeasuredRefresh('amazon'):null;
-      let priceRead=false;
-      let discarded=false;
-      const isCurrentTarget = () => isAmazonRefreshTargetCurrent(
-        target, amazonProductsRef.current.find(p => p.id === productId)
-      );
-      const discard = () => {
-        discarded=true;
-        clearAmazonPendingStatus(productId);
-        return null;
-      };
-
-      setAmazonStatuses((prev) => ({
-        ...prev,
-        [productId]: { productId, checking: true },
-      }));
-
-      try {
-        const result = await fetchAmazonProduct(target.url, { forceRefresh });
-        const nowIso = result.fetchedAt || new Date().toISOString();
-        if (!isCurrentTarget() || !isAmazonObservationCurrent(target, nowIso)) return discard();
-
-        if (!result.ok) {
-          recordDiagnosticError('amazon',result.error);
-          setAmazonProducts((prev) => {
-            const next = prev.map((p) =>
-              p.id === productId
-                ? {
-                    ...p,
-                    imageUrl: p.imageUrl || result.imageUrl || '',
-                    lastCheckedAt: nowIso,
-                    lastError: result.error || 'Controllo temporaneamente non riuscito.',
-                  }
-                : p
-            );
-            saveAmazonProducts(next);
-            return next;
-          });
-          setAmazonStatuses((prev) => ({
-            ...prev,
-            [productId]: {
-              productId,
-              checking: false,
-              ok: false,
-              blocked: result.blocked,
-              retryAt: result.retryAt,
-              error: result.error,
-            },
-          }));
-          return result;
-        }
-
-        priceRead=result.price!==null;
-        if(!priceRead)recordDiagnosticError('amazon','Prezzo non leggibile');
-        applyAmazonFetchResult(productId, result);
-        return result;
-      } catch (err) {
-        if (!isCurrentTarget()) return discard();
-        recordDiagnosticError('amazon',err);
-        const msg =
-          err instanceof Error
-            ? err.message
-            : 'Impossibile controllare il prezzo Amazon.';
-        if (err instanceof BackoffError || err instanceof OfflineError) {
-          discarded = true;
-          setAmazonStatuses(prev => ({ ...prev, [productId]: { productId, checking: false, ok: false, error: msg, retryAt:retryAtForError(err) } }));
-          return null;
-        }
-        setAmazonProducts((prev) => {
-          const next = prev.map((p) =>
-            p.id === productId
-              ? { ...p, lastCheckedAt: new Date().toISOString(), lastError: msg }
-              : p
-          );
-          saveAmazonProducts(next);
-          return next;
-        });
-        setAmazonStatuses((prev) => ({
-          ...prev,
-          [productId]: { productId, checking: false, ok: false, error: msg },
-        }));
-        return null;
-      } finally {
-        finishMeasurement?.(!discarded&&priceRead?1:0,!discarded&&!priceRead?1:0,discarded);
-        amazonProductRequests.current.delete(productId);
-      }
-    },
-    [applyAmazonFetchResult, clearAmazonPendingStatus]
-  );
-
-  const refreshAllAmazonProducts = useCallback(
-    async (forceRefresh = true) => {
-      const targets = amazonProductsRef.current.filter((p) => p.enabled);
-      if (targets.length === 0 || amazonCheckingRef.current) return;
-      amazonCheckingRef.current = true;
-      if (isNetworkOnline()) lastAmazonRefreshMsRef.current = Date.now();
-      setCheckingAmazonAll(true);
-      const finishMeasurement=beginMeasuredRefresh('amazon');
-      let ok=0, failed=0;
-      try {
-        for (const p of targets) {
-          if(!amazonProductsRef.current.some(current=>current.id===p.id&&current.enabled)||amazonProductRequests.current.has(p.id))continue;
-          const result=await refreshAmazonProduct(p.id, forceRefresh, false);
-          if(result?.ok&&result.price!==null)ok++;else failed++;
-        }
-      } finally {
-        finishMeasurement(ok,failed);
-        amazonCheckingRef.current = false;
-        setCheckingAmazonAll(false);
-      }
-    },
-    [refreshAmazonProduct]
-  );
-
-  const hasEnabledAmazonProducts=amazonProducts.some(p=>p.enabled);
   // Automatic silent refresh every 5 or 10 minutes + resume check when returning to app
   useEffect(() => {
     const minutes = notificationSettings.autoRefreshMinutes;
@@ -1271,8 +961,7 @@ export default function App() {
       !minutes ||
       (enabledFeeds.length === 0 &&
         enabledTelegramChannels.length === 0 &&
-        enabledYouTubeCount === 0 &&
-        !hasEnabledAmazonProducts)
+        enabledYouTubeCount === 0)
     ) {
       return;
     }
@@ -1286,22 +975,12 @@ export default function App() {
       }
       if (enabledYouTubeCount) void refreshYouTube(false);
     };
-    const checkAmazon=()=>{
-      const now=Date.now();
-      if(amazonProductsRef.current.some(p=>p.enabled)&&
-        (!lastAmazonRefreshMsRef.current||now-lastAmazonRefreshMsRef.current>=Math.max(intervalMs,30*60_000)))
-        void refreshAllAmazonProducts(true);
-    };
-    const amazonInterval=Math.max(intervalMs,30*60_000);
-    if (!hasEnabledAmazonProducts) firstAmazonScheduleRef.current=0;
-    else if (!firstAmazonScheduleRef.current) firstAmazonScheduleRef.current=Date.now()+intervalMs;
     const scheduler=createForegroundRefreshScheduler({
       intervalMs,now:Date.now,lastAttempt:()=>lastForegroundRefreshRef.current,
       visible:()=>document.visibilityState==='visible',online:isNetworkOnline,
       hasNewsWork:()=>Boolean(enabledFeeds.length||enabledTelegramChannels.length||enabledYouTubeCount),
-      nextAmazonAt:()=>!amazonProductsRef.current.some(p=>p.enabled)?null:amazonCheckingRef.current?Date.now()+30_000:(lastAmazonRefreshMsRef.current?lastAmazonRefreshMsRef.current+amazonInterval:firstAmazonScheduleRef.current),
       onWake:countBackgroundWake,
-      refresh:refreshNews,checkAmazon,setTimer:(callback,delay)=>window.setTimeout(callback,delay),clearTimer:id=>window.clearTimeout(id),
+      refresh:refreshNews,checkAmazon:()=>{},setTimer:(callback,delay)=>window.setTimeout(callback,delay),clearTimer:id=>window.clearTimeout(id),
     });
     scheduler.start();
     document.addEventListener('visibilitychange',scheduler.visibility);
@@ -1320,10 +999,8 @@ export default function App() {
     enabledTelegramChannels.length,
     enabledYouTubeCount,
     refreshYouTube,
-    hasEnabledAmazonProducts,
     fetchAllFeeds,
     fetchTelegramChannels,
-    refreshAllAmazonProducts,
   ]);
 
   useEffect(() => {
@@ -1371,7 +1048,7 @@ export default function App() {
     syncNativeWidgetArticleState(readLinks, savedLinks);
   }, [articles, readArticleKeys, savedArticles]);
 
-  // Drain notifications & Amazon price updates discovered by Android background checker
+  // Drain notifications discovered by Android background checker
   useEffect(() => {
     const drain = () => {
       const drained = drainNativeBackgroundEvents();
@@ -1392,7 +1069,7 @@ export default function App() {
           const urls=new Set(prev.filter(n=>n.kind!=='amazon_price').map(n=>normalizedAlertUrl(n.link)).filter(Boolean));
           const fresh = drained.notifications.filter(n=>{
             if(existingIds.has(n.id))return false;existingIds.add(n.id);
-            if(n.kind==='amazon_price')return true;
+            if(n.kind==='amazon_price')return false;
             const url=normalizedAlertUrl(n.link);if(url&&urls.has(url))return false;if(url)urls.add(url);
             return true;
           });
@@ -1403,59 +1080,6 @@ export default function App() {
         });
       }
 
-      if (drained.amazonUpdates.length > 0) {
-        const updatesById = new Map<
-          string,
-          Array<{ price: number; recordedAt: string; isDrop: boolean }>
-        >();
-        for (const u of drained.amazonUpdates) {
-          const list = updatesById.get(u.productId) ?? [];
-          list.push(u);
-          updatesById.set(u.productId, list);
-        }
-        setAmazonProducts((prev) => {
-          let changed = false;
-          const next = prev.map((p) => {
-            const ups = updatesById.get(p.id);
-            if (!ups || ups.length === 0) return p;
-            changed = true;
-            const ordered = [...ups].sort(
-              (a, b) => (Date.parse(a.recordedAt) || 0) - (Date.parse(b.recordedAt) || 0)
-            );
-            let history = p.priceHistory;
-            let currentPrice = p.currentPrice;
-            let lastCheckedAt = p.lastCheckedAt;
-            let hasUnreadDrop = p.hasUnreadDrop;
-            let lastError = p.lastError;
-            for (const u of ordered) {
-              const uMs = Date.parse(u.recordedAt);
-              const addedMs = Date.parse(p.addedAt);
-              if (!Number.isFinite(uMs) || (Number.isFinite(addedMs) && uMs < addedMs)) continue;
-              history = appendPricePoint(history, u.price, 'auto', u.recordedAt);
-              const prevMs = lastCheckedAt ? Date.parse(lastCheckedAt) || 0 : 0;
-              if (uMs >= prevMs) {
-                currentPrice = u.price;
-                lastCheckedAt = new Date(uMs).toISOString();
-                lastError = null;
-                if (u.isDrop) hasUnreadDrop = true;
-              }
-            }
-            return {
-              ...p,
-              priceHistory: history,
-              currentPrice,
-              lastCheckedAt,
-              hasUnreadDrop,
-              lastError,
-            };
-          });
-          if (changed) {
-            saveAmazonProducts(next);
-            return next;
-          }
-          return prev;
-        });
-      }
     };
 
     drain();
@@ -1503,18 +1127,7 @@ export default function App() {
           category: ch.category || 'Telegram',
           tags: ch.tags ?? [],
         })),
-        amazonProducts: amazonProducts
-          .filter((p) => p.enabled)
-          .slice(0, 15)
-          .map((p) => ({
-            id: p.id,
-            url: p.url,
-            title: p.title,
-            currency: p.currency,
-            currentPrice: p.currentPrice,
-            targetPrice: p.targetPrice,
-            notifyOnAnyDrop: p.notifyOnAnyDrop,
-          })),
+        amazonProducts: [], // legacy bridge field; never schedule product monitoring
         notifiedKeys: notifiedKeysRef.current.slice(-350),
         digest: digestSettings,
         mutedKeywords,
@@ -1528,7 +1141,6 @@ export default function App() {
     notificationSettings,
     enabledFeeds,
     enabledTelegramChannels,
-    amazonProducts,
     digestSettings,
     mutedKeywords,
     readArticleKeys,
@@ -1608,140 +1220,6 @@ export default function App() {
     setSourcesHubTab(tab);
     setActiveView('sources');
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
-
-  const handleOpenAmazonView = useCallback(() => {
-
-    setSourcesHubTab('amazon');
-    setActiveView('sources');
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
-
-  const handleSelectAmazonProduct = useCallback((productId: string | null) => {
-    setOpenedAmazonProductId(productId);
-    if (productId) {
-      setAmazonProducts((prev) => {
-        let changed = false;
-        const next = prev.map((p) => {
-          if (p.id === productId && p.hasUnreadDrop) {
-            changed = true;
-            return { ...p, hasUnreadDrop: false };
-          }
-          return p;
-        });
-        if (changed) {
-          saveAmazonProducts(next);
-          return next;
-        }
-        return prev;
-      });
-    }
-  }, []);
-
-  const handleAddAmazonProduct = useCallback((product: AmazonProduct) => {
-    setAmazonProducts((prev) => {
-      const next = [product, ...prev.filter((p) => p.id !== product.id)].slice(0, 40);
-      saveAmazonProducts(next);
-      return next;
-    });
-  }, []);
-
-  const handleUpdateAmazonProduct = useCallback(
-    (productId: string, patch: Partial<AmazonProduct>) => {
-      setAmazonProducts((prev) => {
-        const next = prev.map((p) =>
-          p.id === productId ? { ...p, ...patch } : p
-        );
-        saveAmazonProducts(next);
-        return next;
-      });
-    },
-    []
-  );
-
-  const handleRecordManualAmazonPrice = useCallback(
-    (productId: string, price: number) => {
-      const nowIso = new Date().toISOString();
-      let dropEvent: {
-        product: AmazonProduct;
-        prevPrice: number;
-        newPrice: number;
-        hitTarget: boolean;
-      } | null = null;
-
-      setAmazonProducts((prev) => {
-        const next = prev.map((p) => {
-          if (p.id !== productId) return p;
-          const prevPrice = p.currentPrice;
-          const isDrop = prevPrice !== null && price < prevPrice - 0.005;
-          const hitTarget =
-            p.targetPrice !== null &&
-            price <= p.targetPrice &&
-            (prevPrice === null || prevPrice > p.targetPrice);
-          const shouldNotify = hitTarget || (isDrop && p.notifyOnAnyDrop);
-          const updated: AmazonProduct = {
-            ...p,
-            currentPrice: price,
-            priceHistory: appendPricePoint(p.priceHistory, price, 'manual', nowIso),
-            lastCheckedAt: nowIso,
-            lastError: null,
-            hasUnreadDrop: shouldNotify ? true : p.hasUnreadDrop,
-          };
-          if (shouldNotify) {
-            dropEvent = {
-              product: updated,
-              prevPrice: prevPrice ?? price,
-              newPrice: price,
-              hitTarget,
-            };
-          }
-          return updated;
-        });
-        saveAmazonProducts(next);
-        return next;
-      });
-
-      if (dropEvent) {
-        const ev = dropEvent as {
-          product: AmazonProduct;
-          prevPrice: number;
-          newPrice: number;
-          hitTarget: boolean;
-        };
-        notifyAmazonPriceDrop(ev.product, ev.prevPrice, ev.newPrice, ev.hitTarget);
-      }
-    },
-    [notifyAmazonPriceDrop]
-  );
-
-  const handleDeleteAmazonPricePoint = useCallback(
-    (productId: string, recordedAt: string) => {
-      setAmazonProducts((prev) => {
-        const next = prev.map((p) => {
-          if (p.id !== productId) return p;
-          const filtered = p.priceHistory.filter((pt) => pt.recordedAt !== recordedAt);
-          if (filtered.length === 0) return p;
-          const latest = filtered[filtered.length - 1].price;
-          return { ...p, priceHistory: filtered, currentPrice: latest };
-        });
-        saveAmazonProducts(next);
-        return next;
-      });
-    },
-    []
-  );
-
-  const handleRemoveAmazonProduct = useCallback((productId: string) => {
-    setAmazonProducts((prev) => {
-      const next = prev.filter((p) => p.id !== productId);
-      saveAmazonProducts(next);
-      return next;
-    });
-    setAmazonStatuses((prev) => {
-      const copy = { ...prev };
-      delete copy[productId];
-      return copy;
-    });
   }, []);
 
   const handleOpenSavedView = useCallback(() => {
@@ -1908,14 +1386,14 @@ export default function App() {
     if (enabledYouTubeCount) void refreshYouTube(true);
   }, [fetchAllFeeds, fetchTelegramChannels, refreshYouTube, enabledFeeds.length, enabledYouTubeCount]);
 
-  const sourceRefreshing=sourcesHubTab==='rss'?loadingFeeds:sourcesHubTab==='telegram'?loadingTelegram:sourcesHubTab==='youtube'?loadingYouTube:checkingAmazonAll;
-  const sourceRefreshEnabled=sourcesHubTab==='rss'?enabledFeeds.length>0:sourcesHubTab==='telegram'?enabledTelegramChannels.length>0:sourcesHubTab==='youtube'?enabledYouTubeCount>0:hasEnabledAmazonProducts&&!openedAmazonProductId;
+  const sourceRefreshing=sourcesHubTab==='rss'?loadingFeeds:sourcesHubTab==='telegram'?loadingTelegram:loadingYouTube;
+  const sourceRefreshEnabled=sourcesHubTab==='rss'?enabledFeeds.length>0:sourcesHubTab==='telegram'?enabledTelegramChannels.length>0:enabledYouTubeCount>0;
   const refreshActiveSource=()=>{
     if(!isNetworkOnline())return;
     if(sourcesHubTab==='rss')void fetchAllFeeds(true);
     else if(sourcesHubTab==='telegram')void fetchTelegramChannels(true);
     else if(sourcesHubTab==='youtube')void refreshYouTube(true);
-    else void refreshAllAmazonProducts(true);
+
   };
   const refreshingVisibleView=activeView==='sources'?sourceRefreshing:loadingFeeds||loadingTelegram||loadingYouTube;
   const pullToRefresh = usePullToRefresh({
@@ -2170,10 +1648,8 @@ export default function App() {
         handleOpenAlertsView();
         return;
       }
-      if (action === 'amazon') {
-        handleOpenAmazonView();
-        return;
-      }
+      // Old widget shortcuts fall back to the remaining sources.
+      if (String(action) === 'amazon') { handleOpenSourcesView('rss'); return; }
       if (action === 'sources') {
         handleOpenSourcesView('rss');
         return;
@@ -2230,7 +1706,6 @@ export default function App() {
     },
     [
       handleOpenAlertsView,
-      handleOpenAmazonView,
       handleOpenFeedView,
       handleOpenReader,
       handleOpenSourcesView,
@@ -2347,7 +1822,6 @@ export default function App() {
       activeView === 'saved' ||
       activeView === 'telegram' ||
       activeView === 'youtube' ||
-      activeView === 'amazon' ||
       activeView === 'alerts' || activeView === 'quest'
     ) {
       setActiveView('today');
@@ -2470,11 +1944,7 @@ export default function App() {
     });
     setActiveToast(null);
 
-    if (item.kind === 'amazon_price' && item.amazonProductId) {
-      setActiveView('amazon');
-      handleSelectAmazonProduct(item.amazonProductId);
-      return;
-    }
+    if (item.kind === 'amazon_price') return;
 
     const existing =
       articlesRef.current.find((a) => a.articleKey === item.articleKey) ||
@@ -2503,16 +1973,11 @@ export default function App() {
       imageUrl: '',
       readMinutes: 2,
     });
-  }, [handleOpenReader,handleSelectAmazonProduct]);
+  }, [handleOpenReader]);
 
   const unreadNotificationsCount = useMemo(
     () => notificationHistory.filter((n) => !n.read).length,
     [notificationHistory]
-  );
-
-  const unreadAmazonDropsCount = useMemo(
-    () => amazonProducts.filter((p) => p.hasUnreadDrop).length,
-    [amazonProducts]
   );
 
   const handleBulkMarkRead = useCallback((keys: string[]) => {
@@ -2991,7 +2456,6 @@ export default function App() {
             youtubeVideos={visibleYouTube}
             feeds={enabledFeeds}
             feedStatuses={feedStatuses}
-            amazonProducts={amazonProducts}
             savedArticles={visibleSavedToday}
             savedKeySet={savedKeySet}
             readKeySet={readKeySet}
@@ -3025,7 +2489,6 @@ export default function App() {
             }}
             onOpenSources={(tab) => handleOpenSourcesView(tab ?? 'rss')}
             onOpenSaved={handleOpenSavedView}
-            onOpenAmazonProduct={id => { handleOpenAmazonView(); handleSelectAmazonProduct(id); }}
             onOpenArticle={handleOpenReader}
             onImageResolved={handleArticleImageResolved}
             onToggleSave={handleToggleSaveArticle}
@@ -3114,8 +2577,6 @@ export default function App() {
             feeds={rssFollowedFeeds}
             telegramCount={telegramChannels.length}
             youtubeCount={youtubeFeeds.length}
-            amazonCount={amazonProducts.length}
-            unreadDropsCount={unreadAmazonDropsCount}
             renderRss={() => (
               <Suspense
                 fallback={
@@ -3130,7 +2591,6 @@ export default function App() {
                       onAddStarterFeeds={handleAddStarterFeeds}
                       onOpenSites={handleOpenSitesInSettings}
                       onOpenTelegram={() => setSourcesHubTab('telegram')}
-                      onOpenAmazon={() => setSourcesHubTab('amazon')}
                     />
                   )}
                   <SitesView
@@ -3232,36 +2692,6 @@ export default function App() {
                 />
               </Suspense>
             )}
-            renderAmazon={() => (
-              <Suspense
-                fallback={
-                  <div className="flex items-center justify-center py-16 text-pal-muted dark:text-pal-lilac">
-                    <Loader2 className="w-6 h-6 animate-spin" aria-label="Caricamento Amazon" />
-                  </div>
-                }
-              >
-                <AmazonView
-                  prefillUrl={sharedFollowDraft?.kind === 'amazon' ? sharedFollowDraft.url : undefined}
-                  onPrefillConsumed={clearSharedFollowDraft}
-                  products={amazonProducts}
-                  statuses={amazonStatuses}
-                  lastSuccessMap={amazonLastSuccessMap}
-                  checkingAll={checkingAmazonAll}
-                  openedProductId={openedAmazonProductId}
-                  onSelectProduct={handleSelectAmazonProduct}
-                  onAddProduct={handleAddAmazonProduct}
-                  onUpdateProduct={handleUpdateAmazonProduct}
-                  onRecordManualPrice={handleRecordManualAmazonPrice}
-                  onDeletePricePoint={handleDeleteAmazonPricePoint}
-                  onRemoveProduct={handleRemoveAmazonProduct}
-                  onRefreshOne={(id) => refreshAmazonProduct(id, true)}
-                  onApplyResolvedResult={applyAmazonFetchResult}
-                  onRefreshAll={() => refreshAllAmazonProducts(true)}
-                  minimal={isMinimal}
-                  showAppIcon={false}
-                />
-              </Suspense>
-            )}
           />
         )}
 
@@ -3330,27 +2760,6 @@ export default function App() {
             loadError={youtubeError}
             lastUpdated={youtubeLastUpdated}
             onRefresh={refreshYouTube}
-            minimal={isMinimal}
-            showAppIcon
-          />
-        )}
-
-        {activeView === 'amazon' && (
-          <AmazonView
-            products={amazonProducts}
-            statuses={amazonStatuses}
-            lastSuccessMap={amazonLastSuccessMap}
-            checkingAll={checkingAmazonAll}
-            openedProductId={openedAmazonProductId}
-            onSelectProduct={handleSelectAmazonProduct}
-            onAddProduct={handleAddAmazonProduct}
-            onUpdateProduct={handleUpdateAmazonProduct}
-            onRecordManualPrice={handleRecordManualAmazonPrice}
-            onDeletePricePoint={handleDeleteAmazonPricePoint}
-            onRemoveProduct={handleRemoveAmazonProduct}
-            onRefreshOne={(id) => refreshAmazonProduct(id, true)}
-            onApplyResolvedResult={applyAmazonFetchResult}
-            onRefreshAll={() => refreshAllAmazonProducts(true)}
             minimal={isMinimal}
             showAppIcon
           />
@@ -3486,7 +2895,6 @@ export default function App() {
                 feeds: library.feeds.length,
                 saved: savedArticles.length,
                 telegram: telegramChannels.length,
-                amazon: amazonProducts.length,
                 tags:
                   notificationSettings.tags.length + (notificationSettings.feedTags??[]).length +
                   (notificationSettings.telegramGlobalTags ?? []).length,
@@ -3504,7 +2912,6 @@ export default function App() {
       {!keyboardVisible && <BottomNavV2
         activeView={activeView}
         unreadAlertsCount={unreadNotificationsCount}
-        unreadDropsCount={unreadAmazonDropsCount}
         onSelect={(view) => {
           if (view === 'today') handleOpenTodayView();
           else if (view === 'feed') handleOpenFeedView();
@@ -3540,12 +2947,10 @@ export default function App() {
             rss={rssOnlyArticles}
             telegram={allTelegramPosts}
             saved={savedArticles}
-            amazon={amazonProducts}
             youtubeFeeds={youtubeFeeds}
             mutedKeywords={mutedKeywords}
             onClose={() => setGlobalSearchOpen(false)}
             onOpenArticle={handleOpenReader}
-            onOpenProduct={(id) => { handleOpenAmazonView(); handleSelectAmazonProduct(id); }}
           />
         )}
         {readerArticle && (
@@ -3658,7 +3063,6 @@ export default function App() {
             onAddFeed={(p) => {
               setSharedAddFeedUrl(p.url);
             }}
-            onTrackAmazon={(p) => { setSharedFollowDraft({kind: 'amazon', url: p.url}); setOpenedAmazonProductId(null); handleOpenSourcesView('amazon'); }}
             onAddTelegram={(p) => { setSharedFollowDraft({kind: 'telegram', url: p.url}); handleOpenSourcesView('telegram'); }}
             onOpenYouTube={() => handleOpenSourcesView('youtube')}
           />

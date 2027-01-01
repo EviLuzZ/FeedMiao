@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {doc,runTransaction,serverTimestamp} from 'firebase/firestore';
 import {db,auth} from '../lib/firebase';
 import {QUEST_ENABLED} from '../lib/questFlags';
-import {addQuestRead,blankQuest,claimQuest,mergeQuest,normalizeQuest,setQuestProfile,validNickname,normalizeNickname,type QuestState} from '../lib/miaoQuest';
+import {addQuestRead,blankQuest,claimQuest,claimReadyQuests,mergeQuest,normalizeQuest,setQuestProfile,validNickname,normalizeNickname,type QuestState} from '../lib/miaoQuest';
 export type QuestSyncStatus='guest'|'local'|'syncing'|'synced'|'unavailable';
 const key=(scope:string)=>'feedmiao_quest_v2_'+scope;
 export function loadQuest(scope:string):QuestState{
@@ -19,7 +19,14 @@ export function useMiaoQuest(uid:string|null,verified:boolean,authReady:boolean,
  const ref=useRef(stored);const [sync,setSync]=useState<QuestSyncStatus>('local');const [storageError,setStorageError]=useState(false);const [attempt,setAttempt]=useState(0);
  const [manualScope,setManualScope]=useState<string|null>(null);
  const blocked=useRef<string|null>(null);
- useEffect(()=>{if(!QUEST_ENABLED)return;const next={scope,state:loadQuest(scope)};ref.current=next;setStored(next);setSync(uid?'local':'guest');setStorageError(false);setManualScope(null);blocked.current=null;},[scope,uid]);
+ useEffect(()=>{
+   if(!QUEST_ENABLED)return;
+   const loaded=loadQuest(scope);
+   const claimed=claimReadyQuests(loaded);
+   if(claimed!==loaded)persist(scope,claimed);
+   const next={scope,state:claimed};
+   ref.current=next;setStored(next);setSync(uid?'local':'guest');setStorageError(false);setManualScope(null);blocked.current=null;
+ },[scope,uid]);
  const change=useCallback((fn:(s:QuestState)=>QuestState)=>{
    if(!QUEST_ENABLED||!authReady||ref.current.scope!==scope)return;
    const s=ref.current.state,next=fn(s);if(s===next)return;
@@ -41,14 +48,14 @@ export function useMiaoQuest(uid:string|null,verified:boolean,authReady:boolean,
          if(cancelled||auth.currentUser?.uid!==uid)throw new Error('Account changed');
          const local=ref.current.scope===scope?ref.current.state:stored.state;
          const remote=snap.exists()?normalizeQuest(JSON.parse(snap.data().stateJson)):blankQuest();
-         const next=mergeQuest(local,remote);const json=JSON.stringify(next);
+         const next=claimReadyQuests(mergeQuest(local,remote));const json=JSON.stringify(next);
          if(json.length>240000)throw new Error('Quest storage limit');
          if(next.profile&&json!==snap.data()?.stateJson)tx.set(path,{ownerId:uid,stateJson:json,updatedAt:serverTimestamp()});
          return next;
        });
        if(cancelled||ref.current.scope!==scope||auth.currentUser?.uid!==uid)return;
        // If a reading or claim arrived during the transaction, keep it and sync it next.
-       const next=mergeQuest(ref.current.state,merged);
+       const next=claimReadyQuests(mergeQuest(ref.current.state,merged));
        if(JSON.stringify(next)!==JSON.stringify(ref.current.state)){
          if(!persist(scope,next)){setStorageError(true);setSync('local');return;}
          const item={scope,state:next};ref.current=item;setStored(item);
@@ -59,9 +66,9 @@ export function useMiaoQuest(uid:string|null,verified:boolean,authReady:boolean,
    return()=>{cancelled=true;clearTimeout(timer);};
  },[scope,uid,verified,authReady,syncEnabled,manualScope,stored,attempt]);
  return {
-   state:stored.scope===scope?stored.state:blankQuest(),guestAvailable:QUEST_ENABLED&&!!uid&&!stored.state.profile&&!!loadQuest('guest').profile,importGuest:()=>{if(uid)change(s=>s.profile?s:loadQuest('guest'));},ready:authReady&&stored.scope===scope,sync:uid?sync:'guest' as QuestSyncStatus,cloudEnabled:syncEnabled,storageError,retry,
-   profile:(nick:string,avatar?:number)=>change(s=>setQuestProfile(s,nick,avatar??s.profile?.avatar??0)),
-   read:(article:string,source:string,seconds:number)=>change(s=>addQuestRead(s,article,source,seconds)),
+   state:stored.scope===scope?stored.state:blankQuest(),guestAvailable:QUEST_ENABLED&&!!uid&&!stored.state.profile&&!!loadQuest('guest').profile,importGuest:()=>{if(uid)change(s=>s.profile?s:claimReadyQuests(loadQuest('guest')));},ready:authReady&&stored.scope===scope,sync:uid?sync:'guest' as QuestSyncStatus,cloudEnabled:syncEnabled,storageError,retry,
+   profile:(nick:string,avatar?:number)=>change(s=>claimReadyQuests(setQuestProfile(s,nick,avatar??s.profile?.avatar??0))),
+   read:(article:string,source:string,seconds:number)=>change(s=>claimReadyQuests(addQuestRead(s,article,source,seconds))),
    claim:(id:string)=>change(s=>claimQuest(s,id)),
  };
 }

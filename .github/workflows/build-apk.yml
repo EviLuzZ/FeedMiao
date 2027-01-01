@@ -90,6 +90,19 @@ jobs:
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
 
+      - name: Restore Firebase Android config if missing
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f android/app/google-services.json ]; then
+            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            else
+              git fetch --depth=1 origin refs/tags/v2.9.20
+              git show FETCH_HEAD:android/app/google-services.json > android/app/google-services.json
+            fi
+          fi
+
       - name: Run unit tests and TypeScript check
         run: |
           node --test tests/*.test.mjs

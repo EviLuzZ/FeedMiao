@@ -74,6 +74,17 @@ export function claimQuest(s:QuestState,id:string,now=new Date()):QuestState{
  const p=missionStatus(s,m,now);if(!p.ready||p.claimed||s.claims.length>=8000)return s;
  return {...s,lastDay:nowDay(now),claims:[...s.claims,p.key].sort()};
 }
+export function claimReadyQuests(s:QuestState,now=new Date()):QuestState{
+ if(!s.profile||s.lastDay>nowDay(now))return s;
+ const added:string[]=[];
+ for(const m of MISSIONS){
+  if(s.claims.length+added.length>=8000)break;
+  const p=missionStatus(s,m,now);
+  if(p.ready&&!p.claimed)added.push(p.key);
+ }
+ if(!added.length)return s;
+ return {...s,lastDay:nowDay(now),claims:[...s.claims,...added].sort()};
+}
 /** Merge by immutable claim/day IDs, never add two devices' XP totals. */
 export function mergeQuest(local:QuestState,remote:QuestState,now=new Date()):QuestState{
  const a=normalizeQuest(local,now),b=normalizeQuest(remote,now);const days={...a.days};

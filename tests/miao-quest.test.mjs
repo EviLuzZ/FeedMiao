@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {blankQuest,setQuestProfile,normalizeQuest,threshold,levelOf,totalXP,addQuestRead,claimQuest,missionStatus,MISSIONS,mergeQuest,createQuestReadingClock} from '../src/lib/miaoQuest.ts';
+import {blankQuest,setQuestProfile,normalizeQuest,threshold,levelOf,totalXP,addQuestRead,claimQuest,claimReadyQuests,missionStatus,MISSIONS,mergeQuest,createQuestReadingClock} from '../src/lib/miaoQuest.ts';
 const d=(str='2027-01-03T10:00:00Z')=>new Date(str);
 const user=()=>setQuestProfile(blankQuest(),'Miao Uno',0,d());
 const mission=id=>MISSIONS.find(m=>m.id===id);
@@ -20,6 +20,14 @@ test('quest counts actual unique reader sessions, caps time and never grants XP 
  assert.equal(totalXP(s),0);
  s=claimQuest(s,'d-articles',d());assert.equal(totalXP(s),20);assert.equal(claimQuest(s,'d-articles',d()),s);
  const tomorrow=d('2027-01-04T10:00:00Z');assert.equal(missionStatus(s,mission('d-articles'),tomorrow).progress,0);assert.equal(totalXP(s),20);
+});
+test('claimReadyQuests automatically credits all completed missions once and stays idempotent',()=>{
+ let s=user();
+ for(let i=0;i<3;i++)s=addQuestRead(s,'art'+i,'src'+i,180,d());
+ s=claimReadyQuests(s,d());
+ assert.equal(totalXP(s),60); // d-articles (20) + d-minutes (25) + d-sources (15)
+ assert.equal(claimReadyQuests(s,d()),s);
+ assert.equal(claimReadyQuests(blankQuest(),d()).claims.length,0);
 });
 test('weekly Monday and calendar month rollover, daily time budget',()=>{
  let s=user();for(let i=0;i<20;i++)s=addQuestRead(s,'a'+i,'src',180,d());

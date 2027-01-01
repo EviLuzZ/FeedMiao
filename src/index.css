@@ -828,3 +828,52 @@
 /* FeedMiao floating navigation: leave the system gesture region and content clear. */
 .fm-floating-nav { padding-bottom:calc(10px + env(safe-area-inset-bottom,0px)); }
 .fm-floating-nav > div { margin-inline:max(12px,calc((100% - 36rem)/2)); }
+
+/* MiaoMeteo uses the same semantic palette as the rest of FeedMiao.
+   Keep the accent tint subtle so body ink remains readable even with personalized colors. */
+.fm-weather {
+  --weather-surface: white;
+  --weather-ink: var(--pal-deep);
+  --weather-muted: var(--pal-muted);
+  --weather-primary: var(--pal-royal);
+  --weather-accent: var(--pal-amethyst);
+  --weather-soft: var(--pal-lilac);
+  color: var(--weather-ink);
+}
+:root.dark .fm-weather {
+  --weather-surface: var(--pal-dark-card);
+  --weather-ink: var(--pal-dark-body);
+  --weather-muted: var(--pal-lilac);
+  --weather-primary: var(--pal-amethyst);
+  --weather-accent: var(--pal-amethyst);
+  --weather-soft: color-mix(in srgb,var(--pal-amethyst) 16%,var(--pal-dark-card));
+}
+:root[data-personal-palette="true"] .fm-weather {
+  --weather-surface: var(--fm-surface);
+  --weather-ink: var(--fm-text);
+  --weather-muted: var(--fm-muted);
+  --weather-primary: var(--fm-primary);
+  --weather-accent: var(--fm-accent);
+  --weather-soft: var(--fm-soft);
+}
+:root.dark[data-personal-palette="true"] .fm-weather {
+  --weather-primary: var(--fm-accent);
+}
+:root.dark[data-amoled="true"] .fm-weather {
+  --weather-surface: var(--pal-dark-card);
+}
+.fm-weather-card {
+  background: var(--weather-surface);
+  border: 1px solid color-mix(in srgb,var(--weather-ink) 12%,transparent);
+  color: var(--weather-ink);
+}
+.fm-weather-accent {
+  background: linear-gradient(135deg, color-mix(in srgb,var(--weather-soft) 28%,var(--weather-surface)), color-mix(in srgb,var(--weather-primary) 7%,var(--weather-surface)));
+  border: 1px solid color-mix(in srgb,var(--weather-primary) 24%,transparent);
+  color:var(--weather-ink);
+}
+.fm-weather-muted {color:var(--weather-muted);}
+.fm-weather-action {color:var(--weather-ink);}
+.fm-weather-day {border-bottom:1px solid color-mix(in srgb,var(--weather-ink) 10%,transparent);}
+.fm-weather-track {background:color-mix(in srgb,var(--weather-ink) 14%,transparent);}
+.fm-weather-range {background:linear-gradient(90deg,var(--weather-primary),var(--weather-accent));}

@@ -24,6 +24,10 @@ try {
   const {MainSectionHeader}=await server.ssrLoadModule('/src/components/MainSectionHeader.tsx');
   const {SourcesHubView}=await server.ssrLoadModule('/src/components/SourcesHubView.tsx');
   const hub=renderToStaticMarkup(React.createElement(SourcesHubView,{activeTab:'rss',feeds:[{id:'one',enabled:true}],feedStatuses:{},telegramCount:2,youtubeCount:3,amazonCount:4,unreadDropsCount:0,onChangeTab(){},onRetryFeeds(){},renderRss:()=>null,renderTelegram:()=>null,renderYouTube:()=>null,renderAmazon:()=>null}));
+  const {MiaoWeatherPage,WeatherModule}=await server.ssrLoadModule('/src/components/MiaoWeatherPage.tsx');
+  const weather={place:{name:'Olbia, Sardegna, Italia',latitude:40.9,longitude:9.5},snapshot:{at:Date.now(),temperature:14,code:2,day:true,wind:12,feels:9,humidity:53,days:[{date:'2027-01-01',min:11,max:15,code:2,wind:12,uv:2,sunrise:'2027-01-01T07:45',sunset:'2027-01-01T17:05'}],hours:Array.from({length:24},(_,i)=>({time:'2027-01-01T'+String(i).padStart(2,'0')+':00',temperature:14,code:2,day:true,wind:12,rain:0}))},choose(){},error:false};
+  const weatherPage=renderToStaticMarkup(React.createElement(MiaoWeatherPage,{weather,onBack(){}}));
+  const weatherModule=renderToStaticMarkup(React.createElement(WeatherModule,{weather,onOpen(){}}));
   const cssFiles=readdirSync('dist/assets').filter(name=>name.endsWith('.css'));
   assert.ok(cssFiles.length,'Production CSS missing: run npm run build first');
   const css=cssFiles.map(name=>readFileSync(join('dist/assets',name),'utf8')).join('\n');
@@ -205,7 +209,7 @@ try {
   writeFileSync(join(temp,'search.js'),interactionBundle.outputFiles[0].text);
   const fixture=join(temp,'headers.html');
   writeFileSync(fixture,`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style>
-    <main id="fixture">${header}</main><div id="hub">${hub}</div><div id="palette-test" class="bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist"><button id="palette-button" class="bg-pal-royal text-pal-mist">Test</button><span id="palette-muted" class="dark:text-pal-lilac">Metadati</span></div><div id="search-fixture"></div><div id="hub-live-fixture"></div><pre id="result">PENDING</pre><script src="search.js"></script>
+    <main id="fixture">${header}</main><div id="hub">${hub}</div><div id="palette-test" class="bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist"><button id="palette-button" class="bg-pal-royal text-pal-mist">Test</button><span id="palette-muted" class="dark:text-pal-lilac">Metadati</span></div><div id="weather-fixture">${weatherModule}${weatherPage}</div><div id="search-fixture"></div><div id="hub-live-fixture"></div><pre id="result">PENDING</pre><script src="search.js"></script>
     <script>
     try {
       let checks=0; const root=document.documentElement, fixture=document.getElementById('fixture');
@@ -253,6 +257,30 @@ try {
       root.classList.add('dark');
       if(getComputedStyle(surface).backgroundColor!=='rgb(227, 228, 229)')throw Error('Custom dark palette style not applied');
       if(getComputedStyle(document.getElementById('palette-muted')).color!=='rgb(68, 85, 102)')throw Error('Custom dark secondary text is not muted');
+      const wf=document.getElementById('weather-fixture'),hero=wf.querySelector('[data-weather-hero]'),mascot=hero.querySelector('[data-weather-hero-icon]'),weatherCard=wf.querySelector('.fm-weather-card');
+      for(const dark of [false,true]){
+        root.classList.toggle('dark',dark);
+        if(getComputedStyle(weatherCard).backgroundColor!=='rgb(227, 228, 229)'||getComputedStyle(hero).color!=='rgb(17, 34, 51)')throw Error('Weather does not use personal palette surface/ink');
+        for(const width of [280,320,384,480,720]){
+          wf.style.width=width+'px';
+          for(const size of ['sm','md','lg','xl']){
+            root.dataset.textSize=size;
+            const r=mascot.getBoundingClientRect();
+            if(r.width>64.1||r.height>64.1||wf.scrollWidth>wf.clientWidth+1)throw Error('Weather overflow or mascot too large '+width+' '+size+' '+dark);
+          }
+        }
+      }
+      delete root.dataset.personalPalette;
+      root.classList.remove('dark');
+      root.dataset.palette='violet';
+      const violet=getComputedStyle(hero).backgroundImage;
+      root.dataset.palette='sage';
+      if(violet===getComputedStyle(hero).backgroundImage)throw Error('Weather hero does not react to built-in palette');
+      root.classList.add('dark');
+      const sageDark=getComputedStyle(hero).backgroundImage;
+      root.dataset.amoled='true';
+      if(sageDark===getComputedStyle(hero).backgroundImage)throw Error('Weather hero does not react to AMOLED');
+      delete root.dataset.amoled;
       window.checkForegroundNativeTimers();
       window.checkFollowedSearch();
       window.checkHub270();
@@ -264,7 +292,7 @@ try {
   assert.equal(result.status,0,result.error?.message||result.stderr?.slice(-2000));
   const report=result.stdout.match(/<pre id="result">([^<]+)<\/pre>/)?.[1];
   assert.equal(report,'PASS 2304',report||'Chromium did not complete the layout checks');
-  console.log('Chromium header geometry:',report,'(6 headers × 6 widths × 8 font preferences × 4 text sizes × 2 themes; local fonts/fallbacks); hub tabs at six widths, custom palette CSS, native foreground timer cleanup, interactive search, toolbar geometry, menu actions, focus, outside dismissal and Android back checked');
+  console.log('Chromium header geometry:',report,'(6 headers × 6 widths × 8 font preferences × 4 text sizes × 2 themes; local fonts/fallbacks); hub tabs at six widths, custom palette CSS, native foreground timer cleanup, interactive search, toolbar geometry, menu actions, focus, outside dismissal and Android back, compact weather mascot and palette checked');
 } finally {
   await server.close();
   rmSync(temp,{recursive:true,force:true});

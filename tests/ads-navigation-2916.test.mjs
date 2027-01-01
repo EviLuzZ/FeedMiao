@@ -14,6 +14,7 @@ test('ads test mode only, native slots, privacy gate',()=>{
  assert.match(java,/app\.sfoglia\.rss\.validation/);
  assert.match(java,/Gravity\.TOP \| Gravity\.LEFT/);
  assert.match(java,/e\.view\.bringToFront\(\)/);
+ assert.match(read('android/app/src/main/AndroidManifest.xml','utf8'),/NATIVE_AD_DEBUGGER_ENABLED"[^>]*android:value="false"/);
  for(const [file,place] of [['UnifiedFeedView','feed'],['TodayView','today'],['ReaderDrawer','reader'],['MiaoQuestView','quest']])assert.ok(read('src/components/'+file+'.tsx','utf8').includes('placement="'+place+'"'));
 });
 test('Android three-button opacity without consuming Capacitor insets',()=>{

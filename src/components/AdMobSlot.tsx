@@ -245,7 +245,7 @@ export function AdMobSlot({placement}:{placement:Placement}){
     <div
       ref={ref}
       data-feedmiao-ad={placement}
-      className={loaded?'relative w-full h-[176px] rounded-2xl bg-white dark:bg-pal-dark-card overflow-hidden':'w-full h-px'}
+      className={loaded?'relative w-full h-[160px] rounded-2xl bg-white dark:bg-pal-dark-card overflow-hidden':'w-full h-px'}
       aria-label={loaded?'Annuncio di test sponsorizzato':undefined}
     />
   );

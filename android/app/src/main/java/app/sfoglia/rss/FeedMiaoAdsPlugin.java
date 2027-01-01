@@ -236,20 +236,20 @@ public class FeedMiaoAdsPlugin extends Plugin {
     private NativeAdView createView(Entry e, boolean dark) {
         NativeAd ad = e.ad;
         int fg = dark ? Color.rgb(240, 232, 248) : Color.rgb(30, 23, 42);
-        int muted = dark ? Color.rgb(207, 187, 226) : Color.rgb(88, 70, 111);
+        int muted = dark ? Color.rgb(185, 168, 204) : Color.rgb(104, 88, 126);
         NativeAdView v = new NativeAdView(getContext());
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(dark ? Color.rgb(35, 28, 44) : Color.WHITE);
+        bg.setColor(dark ? Color.rgb(29, 23, 38) : Color.WHITE);
         bg.setCornerRadius(dp(16));
-        bg.setStroke(dp(1), dark ? Color.rgb(69, 57, 79) : Color.rgb(225, 213, 241));
+        bg.setStroke(dp(1), dark ? Color.argb(26, 255, 255, 255) : Color.rgb(232, 224, 244));
         v.setBackground(bg);
         LinearLayout outer = new LinearLayout(getContext());
         outer.setOrientation(LinearLayout.VERTICAL);
-        outer.setPadding(dp(9), dp(6), dp(9), dp(8));
+        outer.setPadding(dp(10), dp(6), dp(10), dp(6));
         v.addView(outer, new FrameLayout.LayoutParams(-1, -1));
-        TextView label = text("Annuncio di test · Sponsorizzato", 11, muted, 1);
-        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-1, dp(22));
-        labelParams.rightMargin = dp(30);
+        TextView label = text("Sponsorizzato", 10, muted, 1);
+        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-1, dp(18));
+        labelParams.rightMargin = dp(28);
         outer.addView(label, labelParams);
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -262,23 +262,25 @@ public class FeedMiaoAdsPlugin extends Plugin {
         if (ad.getMediaContent() != null) media.setMediaContent(ad.getMediaContent());
         LinearLayout copy = new LinearLayout(getContext());
         copy.setOrientation(LinearLayout.VERTICAL);
-        copy.setPadding(dp(8), 0, 0, 0);
+        copy.setPadding(dp(10), 0, 0, 0);
         row.addView(copy, new LinearLayout.LayoutParams(0, -1, 1));
-        TextView headline = text(ad.getHeadline(), 14, fg, 2);
+        TextView headline = text(ad.getHeadline(), 13, fg, 2);
         headline.setTypeface(null, Typeface.BOLD);
         copy.addView(headline, new LinearLayout.LayoutParams(-1, -2));
         v.setHeadlineView(headline);
-        TextView body = text(ad.getBody(), 12, muted, 2);
+        TextView body = text(ad.getBody(), 11, muted, 2);
         copy.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
         v.setBodyView(body);
         if (ad.getBody() == null) body.setVisibility(View.GONE);
-        TextView cta = text(ad.getCallToAction(), 13, dark ? Color.rgb(32, 18, 45) : Color.WHITE, 1);
+        TextView cta = text(ad.getCallToAction(), 12, dark ? Color.rgb(220, 198, 249) : Color.rgb(78, 36, 149), 1);
+        cta.setTypeface(null, Typeface.BOLD);
         cta.setGravity(Gravity.CENTER);
         GradientDrawable pill = new GradientDrawable();
         pill.setCornerRadius(dp(10));
-        pill.setColor(dark ? Color.rgb(210, 179, 249) : Color.rgb(78, 36, 149));
+        pill.setColor(dark ? Color.argb(36, 207, 175, 246) : Color.rgb(241, 234, 252));
+        pill.setStroke(dp(1), dark ? Color.argb(72, 207, 175, 246) : Color.rgb(214, 197, 242));
         cta.setBackground(pill);
-        copy.addView(cta, new LinearLayout.LayoutParams(-1, dp(44)));
+        copy.addView(cta, new LinearLayout.LayoutParams(-1, dp(36)));
         v.setCallToActionView(cta);
         if (ad.getCallToAction() == null) cta.setVisibility(View.GONE);
         v.setNativeAd(ad);
@@ -317,7 +319,7 @@ public class FeedMiaoAdsPlugin extends Plugin {
             int h = Math.round(call.getInt("height", 0) * scale);
             int tol = Math.max(4, dp(2));
             if (x < -tol || y < -tol || x + w > webW + tol || y + h > webH + tol) {
-                if (e.view != null) e.view.setVisibility(View.GONE);
+                hideView(e);
                 resolveBool(call, "shown", false, null);
                 return;
             }
@@ -326,7 +328,7 @@ public class FeedMiaoAdsPlugin extends Plugin {
             w = Math.min(w, webW - x);
             h = Math.min(h, webH - y);
             if (w < dp(240) || h < dp(140)) {
-                if (e.view != null) e.view.setVisibility(View.GONE);
+                hideView(e);
                 resolveBool(call, "shown", false, null);
                 return;
             }
@@ -338,22 +340,39 @@ public class FeedMiaoAdsPlugin extends Plugin {
             lp.leftMargin = x + webPos[0] - rootPos[0];
             lp.topMargin = y + webPos[1] - rootPos[1];
             boolean dark = call.getBoolean("dark", false);
+            boolean newlyCreated = false;
             if (e.view == null || e.dark != dark) {
                 if (e.view != null) detach(e);
                 e.dark = dark;
                 e.view = createView(e, dark);
+                e.view.setVisibility(View.GONE);
                 root.addView(e.view, lp);
+                newlyCreated = true;
             } else {
                 e.view.setLayoutParams(lp);
             }
+            boolean wasHidden = newlyCreated || e.view.getVisibility() != View.VISIBLE;
             e.view.bringToFront();
-            e.view.setVisibility(View.VISIBLE);
+            if (wasHidden) {
+                e.view.animate().cancel();
+                e.view.setAlpha(0f);
+                e.view.setVisibility(View.VISIBLE);
+                e.view.animate().alpha(1f).setDuration(180).start();
+            }
             resolveBool(call, "shown", true, null);
         });
     }
 
+    private void hideView(Entry e) {
+        if (e != null && e.view != null) {
+            e.view.animate().cancel();
+            e.view.setVisibility(View.GONE);
+        }
+    }
+
     private void detach(Entry e) {
         if (e.view != null) {
+            e.view.animate().cancel();
             if (e.view.getParent() instanceof ViewGroup) ((ViewGroup) e.view.getParent()).removeView(e.view);
             e.view.destroy();
             e.view = null;
@@ -366,7 +385,7 @@ public class FeedMiaoAdsPlugin extends Plugin {
     }
 
     private void hideAll() {
-        for (Entry e : entries.values()) if (e.view != null) e.view.setVisibility(View.GONE);
+        for (Entry e : entries.values()) hideView(e);
     }
 
     private void destroyAll() {
@@ -378,8 +397,7 @@ public class FeedMiaoAdsPlugin extends Plugin {
         Activity activity = getActivity();
         if (activity == null) { call.resolve(); return; }
         activity.runOnUiThread(() -> {
-            Entry e = entries.get(call.getString("id", ""));
-            if (e != null && e.view != null) e.view.setVisibility(View.GONE);
+            hideView(entries.get(call.getString("id", "")));
             call.resolve();
         });
     }

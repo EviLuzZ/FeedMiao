@@ -96,6 +96,9 @@ test('Oggi renders chosen grid order and only enabled modules, five highlights a
     const custom=sanitizeDashboardPrefs({...prefs,visibleSections:{...prefs.visibleSections,youtube:false,telegram:false,amazon:false}});
     const hiddenModules=renderToStaticMarkup(React.createElement(TodayView,{...common,dashboardPrefs:custom}));
     assert.doesNotMatch(hiddenModules,/data-module="(?:youtube|telegram|amazon)"/);
+    const orphanPrefs=sanitizeDashboardPrefs({sectionOrder:['highlights','unread','sources'],visibleSections:{digest:false},sizes:{highlights:'compact',unread:'half',sources:'full'}});
+    const orphanMarkup=renderToStaticMarkup(React.createElement(TodayView,{...common,dashboardPrefs:orphanPrefs}));
+    assert.match(orphanMarkup,/data-module="unread" class="min-w-0 col-span-2"/);
   }finally{await server.close();}
 });
 

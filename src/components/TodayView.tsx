@@ -175,8 +175,8 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
   const warningLabel=health.failing.length===1?'1 fonte non risponde':`${health.failing.length} fonti non rispondono`;
   const warning=health.failing.length>0?<button type="button" aria-label={warningLabel} title={warningLabel} aria-expanded={healthOpen} onClick={()=>setHealthOpen(value=>!value)} className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl text-amber-700 dark:text-amber-300"><AlertTriangle className="w-4 h-4"/></button>:null;
   const warningDetails=healthOpen&&health.failing.length>0?<div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 p-2 flex items-center gap-2 text-xs text-amber-900 dark:text-amber-200"><button type="button" onClick={()=>p.onOpenSources('rss')} className="flex-1 text-left min-h-11">{warningLabel}</button><button type="button" onClick={()=>{setHealthOpen(false);p.onRetryFeeds();}} className="min-h-11 px-2 font-semibold">Riprova</button></div>:null;
-  const renderArticleList=(id:DashboardSectionId,items:TodayHighlight[],empty:string,onOpen?:()=>void)=>{
-    const half=prefs.sizes[id]==='half',compact=prefs.sizes[id]!=='full';
+  const renderArticleList=(id:DashboardSectionId,items:TodayHighlight[],empty:string,onOpen?:()=>void,halfOverride?:boolean)=>{
+    const half=halfOverride??prefs.sizes[id]==='half',compact=prefs.sizes[id]!=='full';
     return <section aria-label={DASHBOARD_SECTION_META[id].label} className="space-y-1">
       <SectionHeading label={DASHBOARD_SECTION_META[id].label} onOpen={onOpen} half={half} warning={id==='highlights'?warning:undefined} refresh={id==='highlights'?<button type="button" aria-label="Aggiorna in evidenza" title="Aggiorna in evidenza" disabled={p.highlightsRefreshing} className="w-10 h-10 inline-flex items-center justify-center rounded-xl text-pal-royal dark:text-pal-amethyst disabled:opacity-60" onClick={()=>{setPreviousHighlights(new Set(summary.highlights.map(x=>x.article.link||x.article.articleKey)));p.onRetryFeeds();}}><RefreshCw className={`w-5 h-5 ${p.highlightsRefreshing?'animate-spin':''}`}/></button>:undefined}/>
       {id==='highlights'&&warningDetails}
@@ -185,8 +185,8 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
         : <HighlightRow key={item.article.articleKey} item={item} compact={compact} autoLoad={autoLoad} read={readKeySet.has(item.article.articleKey)} saved={savedKeySet.has(item.article.articleKey)} onOpen={()=>p.onOpenArticle(item.article)} onRead={()=>p.onToggleRead(item.article)} onSave={()=>p.onToggleSave(item.article)} onActions={()=>p.onArticleActions(item.article)} onResolved={url=>p.onImageResolved?.(item.article.articleKey,url)}/>)}</div>:<Empty>{empty}</Empty>}
     </section>;
   };
-  const renderSection=(id:DashboardSectionId):ReactNode=>{
-    const size=prefs.sizes[id], half=size==='half', compact=size==='compact';
+  const renderSection=(id:DashboardSectionId,halfOverride?:boolean):ReactNode=>{
+    const size=prefs.sizes[id], half=halfOverride??size==='half', compact=size==='compact';
     if(id==='unread')return <button type="button" onClick={()=>p.onOpenUnread('all')} className={`w-full h-full rounded-2xl ${compact||half?'p-3':'p-4'} flex items-center justify-between gap-2 text-left ${CARD}`}><span className="min-w-0"><span className={`block font-bold tabular-nums text-pal-royal dark:text-pal-amethyst leading-tight ${compact||half?'text-[25px]':'text-[32px]'}`}>{summary.unreadCount}</span><span className="block text-sm font-medium break-words">Notizie da leggere</span></span><span className={`${half?'w-7 h-8':'w-11 h-11'} shrink-0 flex items-center justify-center rounded-xl bg-pal-lilac/40 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-amethyst`}><ArrowRight className="w-5 h-5"/></span></button>;
     if(id==='sources')return <section className="space-y-1" aria-label="Le tue fonti"><SectionHeading label="Le tue fonti" onOpen={()=>p.onOpenSources('rss')}/>{activePlatforms.length?<div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">{activePlatforms.map(platform=><button type="button" key={platform} onClick={()=>openTile(platform)} className={`rounded-2xl p-3 text-left min-w-0 ${compact?'space-y-1':'space-y-2'} ${CARD}`}><span className="flex items-center justify-between gap-2"><span className={`${compact?'w-7 h-7':'w-10 h-10'} rounded-xl flex items-center justify-center ${TILE_STYLE[platform]}`}><PlatformIcon platform={platform}/></span><ChevronRight className="w-4 h-4 text-pal-muted dark:text-pal-lilac/70"/></span><span className="block text-sm font-semibold">{PLATFORM_LABELS[platform]}</span><span className={`block break-words ${MUTED}`}>{tileText(platform)}</span></button>)}</div>:<Empty>Nessuna scheda fonte selezionata.</Empty>}</section>;
     if(id==='digest'){
@@ -196,16 +196,37 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
       const className=`w-full h-full rounded-2xl bg-pal-lilac/35 dark:bg-pal-amethyst/10 ${compact||half?'p-3':'p-3.5'} flex items-center gap-2 text-left`;
       return digest?<button type="button" onClick={()=>p.onOpenDigest(digest)} className={className}>{inner}</button>:<div className={className}>{inner}</div>;
     }
-    if(id==='highlights')return renderArticleList(id,summary.highlights,'Nessuna nuova notizia da leggere.',()=>p.onOpenUnread('all'));
-    if(id==='continueReading')return renderArticleList(id,savedContent.unread,'Nessun articolo da continuare.',p.onOpenSaved);
-    if(id==='saved')return renderArticleList(id,savedContent.saved,'Nessun articolo salvato.',p.onOpenSaved);
-    if(id==='youtube')return renderArticleList(id,videos,'Nessun video disponibile.',()=>p.onOpenFeed('youtube'));
-    if(id==='telegram')return renderArticleList(id,telegram,'Nessun messaggio disponibile.',()=>p.onOpenFeed('telegram'));
-    if(id==='topics')return renderArticleList(id,topics,(Array.isArray(p.highlightTags)?p.highlightTags.length:Object.values(p.highlightTags).some(t=>t.length))?'Nessuna notizia per i tuoi argomenti.':'Aggiungi i tag che segui nelle opzioni.');
+    if(id==='highlights')return renderArticleList(id,summary.highlights,'Nessuna nuova notizia da leggere.',()=>p.onOpenUnread('all'),half);
+    if(id==='continueReading')return renderArticleList(id,savedContent.unread,'Nessun articolo da continuare.',p.onOpenSaved,half);
+    if(id==='saved')return renderArticleList(id,savedContent.saved,'Nessun articolo salvato.',p.onOpenSaved,half);
+    if(id==='youtube')return renderArticleList(id,videos,'Nessun video disponibile.',()=>p.onOpenFeed('youtube'),half);
+    if(id==='telegram')return renderArticleList(id,telegram,'Nessun messaggio disponibile.',()=>p.onOpenFeed('telegram'),half);
+    if(id==='topics')return renderArticleList(id,topics,(Array.isArray(p.highlightTags)?p.highlightTags.length:Object.values(p.highlightTags).some(t=>t.length))?'Nessuna notizia per i tuoi argomenti.':'Aggiungi i tag che segui nelle opzioni.',undefined,half);
     if(id==='shortcuts')return <section className="space-y-1"><SectionHeading label="Fonti preferite" half={half} onOpen={()=>p.onOpenSources('rss')}/>{enabledRss.length?<div className={half?'grid gap-1.5':'flex flex-wrap gap-2'}>{enabledRss.slice(0,prefs.limits.shortcuts).map(feed=><button type="button" key={feed.id} onClick={()=>p.onSelectSourceShortcut(feed.id)} className={`min-h-[42px] min-w-0 max-w-full truncate px-3 rounded-xl text-sm text-left ${CARD}`}>{feed.name}</button>)}</div>:<Empty>Nessuna fonte disponibile.</Empty>}</section>;
     if(id==='amazon')return <section className="space-y-1"><SectionHeading label="Offerte Amazon" half={half} onOpen={()=>p.onOpenSources('amazon')}/>{drops.length?<div className={DIVIDED}>{drops.slice(0,prefs.limits.amazon).map(({product,currentPrice,discountPercent})=><button type="button" key={product.id} onClick={()=>p.onOpenAmazonProduct(product.id)} className={`w-full min-h-[48px] text-left flex gap-2 items-center ${compact||half?'p-2.5':'p-3'}`}>{!half&&!compact&&<span className="shrink-0 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 p-2"><Tag className="w-4 h-4"/></span>}<span className="flex-1 min-w-0"><span className={`block font-semibold break-words line-clamp-2 ${half?'text-xs':'text-sm'}`}>{product.title}</span><span className="block text-xs mt-1 text-emerald-700 dark:text-emerald-300 font-semibold">{formatAmazonPrice(currentPrice,product.currency)}{discountPercent?' · −'+discountPercent+'%':''}</span></span>{!half&&<ChevronRight className="w-4 h-4 shrink-0"/>}</button>)}</div>:<Empty>Nessun prezzo in calo.</Empty>}</section>;
     return null;
   };
+  const visibleModules=prefs.sectionOrder.filter(id=>v[id]);
+  let adAfterIndex=visibleModules.length>2?1:-1;
+  if(adAfterIndex>=0&&prefs.sizes[visibleModules[adAfterIndex]]==='half'){
+    let run=0;
+    for(let i=adAfterIndex;i>=0&&prefs.sizes[visibleModules[i]]==='half';i--)run++;
+    if(run%2===1&&adAfterIndex+1<visibleModules.length&&prefs.sizes[visibleModules[adAfterIndex+1]]==='half'){
+      adAfterIndex++;
+    }
+  }
+  const effectiveHalf=visibleModules.map(id=>prefs.sizes[id]==='half');
+  for(let i=0;i<visibleModules.length;){
+    if(!effectiveHalf[i]){i++;continue;}
+    let j=i;
+    while(j<visibleModules.length&&effectiveHalf[j]){
+      const splitAfter=j===adAfterIndex;
+      j++;
+      if(splitAfter)break;
+    }
+    if((j-i)%2===1)effectiveHalf[j-1]=false;
+    i=j;
+  }
   const headBtn='w-11 h-11 rounded-xl flex items-center justify-center text-pal-royal dark:text-pal-amethyst hover:bg-pal-lilac/25 dark:hover:bg-white/[0.06]';
   return <div className="space-y-1.5 pb-2">
     <MainSectionHeader title="Oggi" leading={mascot?<span aria-label="MiaoMeteo" className="w-11 h-11 shrink-0"><img src={'/miaometeo/'+mascot.id+'.webp'} alt="" className="w-full h-full object-contain"/></span>:undefined} actions={<> <button type="button" onClick={p.onOpenSearch} aria-label="Cerca in FeedMiao" className={headBtn}><Search className="w-5 h-5"/></button><button type="button" onClick={p.onOpenReadingStats} aria-label="Statistiche di lettura" className={headBtn}><BarChart3 className="w-5 h-5"/></button><button type="button" onClick={p.onOpenSettings} aria-label="Impostazioni" className={headBtn}><Settings className="w-5 h-5"/></button> </>} />
@@ -216,9 +237,9 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     </div>
     {!v.highlights&&warningDetails}
     <div className="grid grid-cols-2 gap-2 items-stretch">
-      {prefs.sectionOrder.filter(id=>v[id]).map((id,index,all)=><Fragment key={id}><div data-module={id} className={`min-w-0 ${prefs.sizes[id]==='half'?'col-span-1':'col-span-2'}`} style={{contentVisibility:'auto',containIntrinsicSize:'auto 180px'}}>{renderSection(id)}</div>{index===1&&all.length>2&&<div className="col-span-2"><AdMobSlot placement="today"/></div>}</Fragment>)}
+      {visibleModules.map((id,index)=><Fragment key={id}><div data-module={id} className={`min-w-0 ${effectiveHalf[index]?'col-span-1':'col-span-2'}`} style={{contentVisibility:'auto',containIntrinsicSize:'auto 180px'}}>{renderSection(id,effectiveHalf[index])}</div>{index===adAfterIndex&&<div className="col-span-2"><AdMobSlot placement="today"/></div>}</Fragment>)}
     </div>
-    {!prefs.sectionOrder.some(id=>v[id])&&<Empty>Nessun modulo visibile. Personalizza Oggi per aggiungerne uno.</Empty>}
+    {!visibleModules.length&&<Empty>Nessun modulo visibile. Personalizza Oggi per aggiungerne uno.</Empty>}
 
   </div>;
 }

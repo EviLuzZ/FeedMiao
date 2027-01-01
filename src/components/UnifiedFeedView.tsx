@@ -306,7 +306,7 @@ export function UnifiedFeedView({
                   </div>
                 )}
               </article>
-              </SwipeArticleCard>{(index+1)%8===0&&<AdMobSlot placement="feed"/>}</div>
+              </SwipeArticleCard>{(index+1)%12===0&&<AdMobSlot placement="feed"/>}</div>
             );
           }} />
       )}

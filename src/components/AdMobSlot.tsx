@@ -1,13 +1,15 @@
+import {canShowBetaAd,readBetaSupporter,type AdPlacement} from '../lib/adPolicy';
 import {useEffect,useRef,useState} from 'react';
 import {isNativeAndroid} from '../lib/nativeServices';
 
-type Placement='feed'|'today'|'reader'|'quest';
+type Placement=AdPlacement;
 type PrepareResult={allowed:boolean;reason?:string};
 type LoadResult={loaded:boolean;code?:number;reason?:string};
 type PositionResult={shown?:boolean};
 type AdsPlugin={
   prepare():Promise<PrepareResult>;
   privacy():Promise<void>;
+  showRewarded():Promise<{earned:boolean;reason?:string}>;
   loadAd(o:{id:string;placement:Placement}):Promise<LoadResult>;
   positionAd(o:{id:string;x:number;y:number;width:number;height:number;viewport:number;dark:boolean}):Promise<PositionResult|void>;
   hideAd(o:{id:string}):Promise<void>;
@@ -23,7 +25,7 @@ function bridge():AdsPlugin|undefined {
   return c?.isPluginAvailable?.('FeedMiaoAds')?c.Plugins?.FeedMiaoAds:undefined;
 }
 
-function enabled(){try{return !!bridge()&&localStorage.getItem(KEY)==='true';}catch{return false;}}
+function enabled(){try{return !readBetaSupporter()&&!!bridge()&&localStorage.getItem(KEY)==='true';}catch{return false;}}
 
 let seq=0, preparing:Promise<PrepareResult>|undefined;
 function prepare(p:AdsPlugin){
@@ -86,11 +88,7 @@ export function AdMobTestSettings(){
   );
 }
 
-export function AdMobSlot({placement}:{placement:Placement}){
-  // Content surfaces require a separate editorial and advertising clearance.
-  return placement === 'quest' ? <AllowedAdMobSlot placement={placement}/> : null;
-}
-function AllowedAdMobSlot({placement}:{placement:Placement}){
+function NativeAdMobSlot({placement}:{placement:Placement}){
   const ref=useRef<HTMLDivElement>(null),[on,setOn]=useState(enabled),[loaded,setLoaded]=useState(false),[rev,setRev]=useState(0);
   const scheduleRef=useRef<(()=>void)|null>(null);
   const id=useRef('ad-'+(++seq)).current;
@@ -253,4 +251,20 @@ function AllowedAdMobSlot({placement}:{placement:Placement}){
       aria-label={loaded?'Annuncio di test sponsorizzato':undefined}
     />
   );
+}
+
+// The Beta only requests Google demo ads after opt-in. The preview has no ad request.
+export function AdMobSlot({placement,hasOriginalContent=true}:{placement:Placement;hasOriginalContent?:boolean}){
+ const [supporter,setSupporter]=useState(readBetaSupporter);
+ useEffect(()=>{const update=()=>setSupporter(readBetaSupporter());update();window.addEventListener('feedmiao-ads-change',update);window.addEventListener('storage',update);return()=>{window.removeEventListener('feedmiao-ads-change',update);window.removeEventListener('storage',update);};},[]);
+ if(!canShowBetaAd(placement,supporter,hasOriginalContent))return null;
+ if(import.meta.env?.VITE_BETA_NATIVE_TEST_ADS==='true'&&bridge())return <div className="my-4"><NativeAdMobSlot placement={placement}/></div>;
+ return <div aria-label="Spazio pubblicitario dimostrativo" className="my-4 min-h-10 rounded-xl border border-pal-lilac/60 dark:border-white/10 flex items-center justify-center text-xs text-pal-muted">Pubblicità · anteprima Beta</div>;
+}
+export function canRequestRewardedTest(){return import.meta.env?.VITE_BETA_NATIVE_TEST_ADS==='true'&&enabled()&&!!bridge()?.showRewarded;}
+export async function showRewardedCosmetic():Promise<boolean>{
+ const p=bridge();
+ if(!p||!canRequestRewardedTest()||!(await prepare(p)).allowed||!canRequestRewardedTest())return false;
+ const result=await p.showRewarded();
+ return result.earned===true&&!readBetaSupporter();
 }

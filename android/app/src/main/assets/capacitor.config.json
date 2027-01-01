@@ -1,6 +1,6 @@
 {
-  "appId": "app.sfoglia.rss",
-  "appName": "FeedMiao",
+  "appId": "app.sfoglia.rss.beta",
+  "appName": "FeedMiao Beta",
   "webDir": "dist",
   "plugins": {
     "SystemBars": {

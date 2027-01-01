@@ -1,3 +1,4 @@
+import {IS_ISOLATED_BETA} from '../lib/appInfo';
 import { feedEndpointKey } from '../lib/feedUrl';
 import {withLegacyPreferenceFallback,mergeFirstCloudPalettes,hasMigratedCloudPalettes,markCloudPalettesMigrated,encodeCloudPalettes,encodeCloudPreferenceEnvelope} from '../lib/cloudPreferenceExtras';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -565,6 +566,7 @@ export function useCloudSync(
 
   // Auth state listener
   useEffect(() => {
+    if (IS_ISOLATED_BETA) { setAuthReady(true); return; }
     const unsub = onAuthStateChanged(auth, (nextUser) => {
       const nextUid = nextUser?.uid ?? null;
       const prevUid = activeUidRef.current;
@@ -1053,6 +1055,7 @@ export function useCloudSync(
   ]);
 
   const signInWithGoogle = useCallback(async () => {
+    if (IS_ISOLATED_BETA) {setErrorMessage('Account disattivato nella Beta isolata.'); return;}
     setErrorMessage(null);
     setInfoMessage(null);
     setStatus('connecting');
@@ -1075,6 +1078,7 @@ export function useCloudSync(
   }, []);
 
   const signInWithEmail = useCallback(async (email: string, password: string): Promise<boolean> => {
+    if (IS_ISOLATED_BETA) {setErrorMessage('Account disattivato nella Beta isolata.'); return false;}
     setErrorMessage(null);
     setInfoMessage(null);
     setStatus('connecting');
@@ -1107,6 +1111,7 @@ export function useCloudSync(
   }, []);
 
   const registerWithEmail = useCallback(async (email: string, password: string): Promise<boolean> => {
+    if (IS_ISOLATED_BETA) {setErrorMessage('Account disattivato nella Beta isolata.'); return false;}
     setErrorMessage(null);
     setInfoMessage(null);
     setStatus('connecting');
@@ -1190,6 +1195,7 @@ export function useCloudSync(
   }, []);
 
   const sendPasswordReset = useCallback(async (email: string): Promise<boolean> => {
+    if (IS_ISOLATED_BETA) {setErrorMessage('Account disattivato nella Beta isolata.'); return false;}
     const trimmed = email.trim();
     if (!trimmed) {
       setErrorMessage('Inserisci prima il tuo indirizzo email nel campo qui sopra.');

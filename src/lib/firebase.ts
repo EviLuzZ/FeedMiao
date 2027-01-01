@@ -1,14 +1,16 @@
+import {IS_ISOLATED_BETA} from './appInfo';
 import { initializeApp } from 'firebase/app';
 import { GoogleAuthProvider, getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 import {prepareAppCheck} from './firebaseAppCheck';
-const app = initializeApp(firebaseConfig);
-prepareAppCheck(app);
+const selectedConfig=IS_ISOLATED_BETA?{apiKey:'beta-isolated-no-production-api-key',projectId:'feedmiao-beta-local',appId:'1:000000000000:web:0000000000000000000000'}:firebaseConfig;
+const app = initializeApp(selectedConfig,IS_ISOLATED_BETA?'feedmiao-beta-isolated':'[DEFAULT]');
+if(!IS_ISOLATED_BETA)prepareAppCheck(app);
 
 // MyFeedMiao uses the explicitly selected default Firestore database.
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = getFirestore(app, IS_ISOLATED_BETA?'(default)':firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });

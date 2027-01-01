@@ -15,16 +15,15 @@ export function useMiaoWeather(){
     const controller=new AbortController();
     let busy=false,lastAttempt:number|null=null;
     let latest=readWeatherCache(place);
-    let timer:number|undefined,requestTimeout:number|undefined;
+    let requestTimeout:number|undefined;
     const refresh=async()=>{
-      window.clearTimeout(timer);timer=undefined;
       if(controller.signal.aborted||document.visibilityState!=='visible'||busy)return;
       const cached=readWeatherCache(place);
       if(cached&&(!latest||cached.at>latest.at))latest=cached;
       if(latest)setSnapshot(latest);
       if(navigator.onLine===false)return;
       const delay=weatherRefreshDelay(Date.now(),latest?.at??null,lastAttempt);
-      if(delay>0){timer=window.setTimeout(()=>void refresh(),delay);return;}
+      if(delay>0)return;
       busy=true;lastAttempt=Date.now();
       const request=new AbortController();const abort=()=>request.abort();
       controller.signal.addEventListener('abort',abort,{once:true});
@@ -44,7 +43,7 @@ export function useMiaoWeather(){
     void refresh();
     document.addEventListener('visibilitychange',refresh);window.addEventListener('online',refresh);window.addEventListener('offline',refresh);
     return()=>{
-      controller.abort();window.clearTimeout(timer);window.clearTimeout(requestTimeout);
+      controller.abort();window.clearTimeout(requestTimeout);
       document.removeEventListener('visibilitychange',refresh);window.removeEventListener('online',refresh);window.removeEventListener('offline',refresh);
     };
   },[place]);
@@ -84,7 +83,7 @@ export function WeatherSettings({place,onChoose,onClose,embedded=false}:{place:W
     {busy&&<p role="status" className="text-sm">Attendi…</p>}{notice&&<p role="status" className="text-sm">{notice}</p>}
     <label className="flex items-start gap-3 text-sm p-3 rounded-xl border border-pal-lilac/60"><input type="checkbox" checked={sync} onChange={e=>{try{setWeatherAccountSync(e.target.checked);}catch{setNotice('Impossibile salvare la preferenza.');}}}/><span><strong className="block">Sincronizza località con account</strong><span className="text-xs text-pal-muted dark:text-pal-lilac">Facoltativo. Se accedi a FeedMiao, salva la città e le coordinate arrotondate nel tuo account Firebase, non nei report diagnostici.</span></span></label>
     {place&&<button type="button" onClick={()=>choose(null)} className="w-full min-h-11 rounded-xl border border-pal-lilac/70 text-sm">Disattiva meteo</button>}
-    <p className="text-xs text-pal-muted dark:text-pal-lilac">Dati meteo: <a className="underline" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>. Aggiornamento ogni 30 minuti mentre Oggi è aperto.</p>
+    <p className="text-xs text-pal-muted dark:text-pal-lilac">Dati meteo: <a className="underline" href="https://www.met.no/en" target="_blank" rel="noreferrer">MET Norway</a> (CC BY 4.0, previsioni elaborate da FeedMiao). Aggiornamento al massimo ogni 24 ore. Ricerca città: Open-Meteo (solo test).</p>
   </div>;
   if(embedded)return body;
   return <div className="fixed inset-0 z-[82] bg-black/45 flex items-center justify-center p-4" data-no-pull-refresh><section role="dialog" aria-modal="true" aria-label="MiaoMeteo" className="w-full max-w-[420px] max-h-[85dvh] overflow-y-auto rounded-3xl bg-white dark:bg-pal-dark-card p-5 space-y-4"><header className="flex items-center gap-2"><CloudSun className="w-6 h-6 text-pal-royal dark:text-pal-amethyst"/><h2 className="font-editorial text-xl font-semibold flex-1">MiaoMeteo</h2><button aria-label="Chiudi" type="button" onClick={onClose} className="w-11 h-11 flex items-center justify-center"><X className="w-5 h-5"/></button></header>{body}</section></div>;
@@ -100,4 +99,15 @@ export function WeatherInfo({weather}:{weather:ReturnType<typeof useMiaoWeather>
   return <div className="flex items-center justify-center gap-1 min-w-0 flex-1">
     {s&&mascot?<><strong className="font-editorial text-lg text-pal-deep dark:text-pal-mist whitespace-nowrap">{Math.round(s.temperature)}°</strong><span className="min-w-0 truncate text-xs text-pal-muted dark:text-pal-lilac" title={weather.place.name}>{weather.place.name.split(',')[0]} · {mascot.label}{Date.now()-s.at>=WEATHER_TTL?' · Non aggiornato':''}</span></>:<span className="min-w-0 truncate text-xs text-pal-muted dark:text-pal-lilac" title={weather.place.name}>{weather.place.name.split(',')[0]} · {weather.error?'Non disponibile':'Meteo'}</span>}
   </div>;
+}
+
+export function WeatherLiteDays({weather}:{weather:ReturnType<typeof useMiaoWeather>}){
+ const s=weather.snapshot;
+ if(!weather.place)return null;
+ if(!s?.days?.length)return <p className="text-xs text-pal-muted">MiaoMeteo Lite: {weather.error?'non disponibile o server non configurato':'caricamento…'}</p>;
+ return <section className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10 p-3">
+ <h2 className="font-editorial text-base font-semibold">MiaoMeteo Lite</h2>
+ <div className="grid grid-cols-7 gap-1 mt-2">{s.days.map(d=><div key={d.date} className="text-center min-w-0 text-xs"><div>{new Intl.DateTimeFormat('it-IT',{weekday:'short',timeZone:'UTC'}).format(new Date(d.date+'T12:00:00Z'))}</div><img className="w-full max-w-12 aspect-square object-contain mx-auto" src={'/miaometeo/'+weatherMascot(d.code,true,0).id+'.webp'} alt={weatherMascot(d.code,true,0).label}/><div className="font-bold">{d.max}°</div><div className="text-pal-muted">{d.min}°</div></div>)}</div>
+ <p className="text-[10px] text-pal-muted mt-2">MET Norway · CC BY 4.0 · Min/max stimati dai campioni, giorni UTC · {new Date(s.at).toLocaleString('it-IT')}{Date.now()-s.at>=WEATHER_TTL?' · Dati in cache':''}</p>
+ </section>;
 }

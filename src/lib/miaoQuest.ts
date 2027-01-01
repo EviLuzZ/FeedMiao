@@ -6,11 +6,15 @@ export type QuestState={schema:1;profile:QuestProfile|null;days:Record<string,Re
 export type Mission={id:string;period:Period;metric:'articles'|'minutes'|'sources';target:number;xp:number;label:string};
 export const MISSIONS:readonly Mission[]=[
  {id:'d-articles',period:'daily',metric:'articles',target:3,xp:20,label:'Leggi 3 articoli'},
+ {id:'d-extra',period:'daily',metric:'articles',target:5,xp:50,label:'Leggi 5 articoli'},
+ {id:'d-diverse',period:'daily',metric:'sources',target:3,xp:50,label:'Leggi da 3 fonti diverse'},
  {id:'d-minutes',period:'daily',metric:'minutes',target:8,xp:25,label:'Leggi per 8 minuti'},
  {id:'d-sources',period:'daily',metric:'sources',target:2,xp:15,label:'Esplora 2 fonti'},
+ {id:'w-extra',period:'weekly',metric:'articles',target:40,xp:250,label:'Leggi 40 articoli'},
  {id:'w-articles',period:'weekly',metric:'articles',target:25,xp:100,label:'Leggi 25 articoli'},
  {id:'w-minutes',period:'weekly',metric:'minutes',target:60,xp:125,label:'Leggi per 60 minuti'},
  {id:'w-sources',period:'weekly',metric:'sources',target:8,xp:75,label:'Esplora 8 fonti'},
+ {id:'m-extra',period:'monthly',metric:'articles',target:150,xp:1000,label:'Leggi 150 articoli'},
  {id:'m-articles',period:'monthly',metric:'articles',target:90,xp:250,label:'Leggi 90 articoli'},
  {id:'m-minutes',period:'monthly',metric:'minutes',target:180,xp:300,label:'Leggi per 180 minuti'},
  {id:'m-sources',period:'monthly',metric:'sources',target:15,xp:200,label:'Esplora 15 fonti'}
@@ -23,8 +27,8 @@ function periodKey(period:Period,day:string){
  if(period==='monthly')return day.slice(0,7);
  return dayOffset(day,-((new Date(day).getUTCDay()+6)%7));
 }
-export function threshold(level:number){let xp=0;for(let i=1;i<Math.max(1,Math.min(50,Math.floor(level)));i++)xp+=125+20*(i-1)+Math.floor(.55*(i-1)**2);return xp;}
-export function levelOf(xp:number){let l=1;while(l<50&&xp>=threshold(l+1))l++;return l;}
+export function threshold(level:number){let xp=0;for(let i=1;i<Math.max(1,Math.min(100,Math.floor(level)));i++)xp+=125+20*(i-1)+Math.floor(.55*(i-1)**2);return xp;}
+export function levelOf(xp:number){let l=1;while(l<100&&xp>=threshold(l+1))l++;return l;}
 export function normalizeNickname(value:unknown){return typeof value==='string'?value.normalize('NFKC').trim().replace(/\s+/g,' ').slice(0,24):'';}
 export function validNickname(value:string){return /^[\p{L}\p{N}][\p{L}\p{N} _.-]{1,23}$/u.test(value)&&!value.includes('@');}
 export function blankQuest():QuestState{return {schema:1,profile:null,days:{},claims:[],eggs:{},lastDay:''};}
@@ -53,7 +57,7 @@ export function normalizeQuest(value:unknown,now=new Date()):QuestState{
 }
 export function setQuestProfile(s:QuestState,nickname:string,avatar=0,now=new Date()):QuestState{
  nickname=normalizeNickname(nickname);if(!validNickname(nickname))return s;
- return {...s,profile:{nickname,avatar:Math.min(levelOf(totalXP(s)),Math.max(0,Math.floor(avatar)||0)),updatedAt:now.getTime()}};
+ return {...s,profile:{nickname,avatar:Math.min(50,levelOf(totalXP(s)),Math.max(0,Math.floor(avatar)||0)),updatedAt:now.getTime()}};
 }
 export function addQuestRead(s:QuestState,articleKey:string,sourceKey:string,duration:number,now=new Date()):QuestState{
  if(!s.profile||!articleKey||!sourceKey||!Number.isFinite(duration)||duration<30)return s;

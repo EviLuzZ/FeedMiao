@@ -1,5 +1,4 @@
 import {canUseArticle, isEditorialReferenceUrl, restrictArticle} from '../lib/editorialRegistry';
-import {AdMobSlot} from './AdMobSlot';
 import {createQuestReadingClock} from '../lib/miaoQuest';
 import {validatedArticleLinks} from '../lib/readerLinks';
 import {duplicatedReaderImageIndexes,loadedImageFingerprint,nearlyIdenticalImages} from '../lib/readerImages';
@@ -650,6 +649,7 @@ function LicensedReaderDrawer({
           >
             {article.title}
           </h1>
+          
 
           <div className="mt-5 aspect-[16/9] w-full overflow-hidden rounded-2xl bg-pal-lilac/30 dark:bg-pal-deep">
             <ArticleImage
@@ -1064,7 +1064,7 @@ function LicensedReaderDrawer({
             </div>
           )}
 
-          {!focusMode&&!loadingFull&&<AdMobSlot placement="reader"/>}
+
           {!isTelegramPost && !loadingFull && !showingFullArticle && safeHref && <p className="mt-6 text-sm text-pal-muted dark:text-pal-lilac">Per continuare la lettura, usa Fonte nella barra in basso.</p>}
           <div className="mt-8 pt-5 border-t border-pal-lilac/60 dark:border-pal-amethyst/20 flex flex-col gap-3">
             <span className="inline-flex items-center gap-1.5 text-xs text-pal-muted dark:text-pal-lilac">

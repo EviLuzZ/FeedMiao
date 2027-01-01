@@ -1,14 +1,15 @@
+import type {ForecastDay} from './metForecast';
 export type WeatherPlace={name:string;latitude:number;longitude:number};
-export type WeatherSnapshot={temperature:number;code:number;day:boolean;wind:number;at:number};
-export const WEATHER_TTL=30*60*1000;
-export const WEATHER_RETRY_DELAY=5*60*1000;
+export type WeatherSnapshot={temperature:number;code:number;day:boolean;wind:number;at:number;days?:ForecastDay[];source?:string};
+export const WEATHER_TTL=24*60*60*1000;
+export const WEATHER_RETRY_DELAY=60*60*1000;
 /** Wake at the cache expiry or retry deadline, never one fixed interval later. */
 export function weatherRefreshDelay(now:number,cachedAt:number|null,lastAttempt:number|null):number{
   const expiry=cachedAt!==null&&cachedAt<=now?cachedAt+WEATHER_TTL:now;
   const retry=lastAttempt!==null&&lastAttempt<=now?lastAttempt+WEATHER_RETRY_DELAY:now;
   return Math.max(0,expiry-now,retry-now);
 }
-const KEY='feedmiao-weather-place-v1',CACHE='feedmiao-weather-cache-v1',SYNC='feedmiao-weather-sync-v1';
+const KEY='feedmiao-weather-place-v1',CACHE='feedmiao-weather-cache-lite-v1',SYNC='feedmiao-weather-sync-v1';
 export const WEATHER_CHANGED='feedmiao-weather-changed';
 export type WeatherAccountPrefs={sync:boolean;place:WeatherPlace|null};
 function weatherStorage():Storage{return typeof localStorage!=='undefined'?localStorage:window.localStorage;}
@@ -99,8 +100,8 @@ export async function searchWeatherPlaces(query:string,signal:AbortSignal):Promi
 }
 export async function fetchWeather(place:WeatherPlace,signal:AbortSignal):Promise<WeatherSnapshot>{
   const p=approximatePlace(place.name,place.latitude,place.longitude);
-  const data=await json('https://api.open-meteo.com/v1/forecast?'+new URLSearchParams({latitude:String(p.latitude),longitude:String(p.longitude),current:'temperature_2m,weather_code,is_day,wind_speed_10m',timezone:'auto'}),signal);
-  const c=data.current;
-  if(!c||![c.temperature_2m,c.weather_code,c.wind_speed_10m].every(Number.isFinite)||![0,1].includes(c.is_day))throw Error('Risposta meteo non valida');
-  return {temperature:c.temperature_2m,code:c.weather_code,day:c.is_day===1,wind:c.wind_speed_10m,at:Date.now()};
+  const base=(import.meta.env?.VITE_API_BASE_URL||'').replace(/\/+$/,'');
+  const data=await json(base+'/api/weather-lite?'+new URLSearchParams({lat:String(p.latitude),lon:String(p.longitude)}),signal);
+  if(data?.source!=='MET Norway'||!Number.isFinite(data.temperature)||!Number.isFinite(data.code)||!Number.isFinite(data.at)||!Array.isArray(data.days)||!data.days.length||data.days.length>7||data.days.some((d:ForecastDay)=>!/^\d{4}-\d{2}-\d{2}$/.test(d.date)||![d.min,d.max,d.code].every(Number.isFinite)))throw Error('Risposta meteo non valida');
+  return data;
 }

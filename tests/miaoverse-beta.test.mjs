@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {threshold,levelOf} from '../src/lib/miaoQuest.ts';
+import {blankChest,openChest,craft,recycle,availableChests,toggleSupporter,levelReward} from '../src/lib/miaoChest.ts';
+import {normalizeMetForecast} from '../src/lib/metForecast.ts';
+import {weatherRefreshDelay,WEATHER_TTL} from '../src/lib/miaoWeather.ts';
+test('100 increasing levels',()=>{for(let i=2;i<=100;i++){assert.ok(threshold(i)>threshold(i-1));assert.equal(levelOf(threshold(i)),i);}assert.equal(levelOf(1e9),100);assert.ok(threshold(100)>250000);});
+test('chest once per ID, recycle cannot destroy last card',()=>{let s=openChest(blankChest(),'one','common',()=>0);assert.equal(s.counts[1],1);assert.equal(recycle(s,1),s);assert.equal(openChest(s,'one','common'),s);s=openChest(s,'two','common',()=>0);s=recycle(s,1);assert.equal(s.counts[1],1);assert.equal(s.fragments,1);});
+test('craft returns missing card only, consumes fragments',()=>{let s={...blankChest(),counts:{1:1},fragments:5};s=craft(s,'common',()=>0);assert.equal(s.counts[2],1);assert.equal(s.fragments,0);assert.equal(craft(s,'common'),s);});
+test('reward tiers and monthly supporter no duplicate grant',()=>{assert.equal(levelReward(25),'legendary');assert.equal(levelReward(10),'epic');assert.equal(levelReward(5),'rare');let s=toggleSupporter(blankChest(),true,'2027-01');s=toggleSupporter(toggleSupporter(s,false,'2027-01'),true,'2027-01');assert.equal(s.supporterMonths.length,1);const rewards=availableChests(s,2,[],'2027-01-01');assert.equal(rewards.filter(r=>r.id.startsWith('support:')).length,5);assert.equal(rewards.length,7);});
+test('MET daily summaries, invalid rejected, forecast bounded',()=>{const timeseries=Array.from({length:9},(_,i)=>({time:`2027-01-0${i+1}T00:00:00Z`,data:{instant:{details:{air_temperature:10+i}},next_6_hours:{summary:{symbol_code:'rain'}}}}));const f=normalizeMetForecast({properties:{timeseries}});assert.equal(f.days.length,7);assert.equal(f.days[0].code,61);assert.throws(()=>normalizeMetForecast({}));assert.equal(WEATHER_TTL,86400000);assert.equal(weatherRefreshDelay(1e9,1e9-1000,null),86400000-1000);});

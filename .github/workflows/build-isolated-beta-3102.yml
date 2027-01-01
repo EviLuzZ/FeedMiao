@@ -1,0 +1,76 @@
+name: Build isolated FeedMiao Beta 3.1.0-beta.2
+on:
+  push:
+    branches: [preview/miaoverse-3.1.0-beta.2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  beta:
+    if: github.ref == 'refs/heads/preview/miaoverse-3.1.0-beta.2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify isolated package
+        run: |
+          test "$(node -p "require('./package.json').version")" = 3.1.0-beta.2
+          grep -q 'applicationId "app.sfoglia.rss.beta"' android/app/build.gradle
+          grep -q 'versionName "3.1.0-beta.2"' android/app/build.gradle
+          test "$(node -p "require('./capacitor.config.json').appId")" = app.sfoglia.rss.beta
+      - run: npm ci --legacy-peer-deps
+      - name: Targeted tests and typecheck
+        run: |
+          node --import tsx --test tests/beta-ad-policy.test.mjs tests/editorial-permissions.test.mjs tests/miaoverse-beta.test.mjs
+          npm run lint
+      - name: Full regression report (experimental beta; not a release gate waiver)
+        run: |
+          mkdir -p beta-output
+          set +e
+          node --import tsx --test tests/*.test.mjs > beta-output/regressions.txt 2>&1
+          result=$?
+          cat beta-output/regressions.txt
+          echo "Regression suite exit: $result" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$result" -ne 0 ]; then echo "::warning::Regression suite has failures; this experimental APK must not be released."; fi
+      - name: Compile web with demo ads only
+        env:
+          VITE_BETA_NATIVE_TEST_ADS: 'true'
+        run: npm run build
+      - name: Install Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+      - name: Sync Capacitor
+        run: |
+          npm install --legacy-peer-deps @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
+          npx cap sync android
+      - name: Build signed, isolated debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - name: Verify APK and signature
+        run: |
+          mkdir -p beta-output
+          apk=beta-output/FeedMiao-3.1.0-beta.2-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | head -1
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -q "package: name='app.sfoglia.rss.beta'"
+          sha256sum "$apk" > beta-output/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: FeedMiao-3.1.0-beta.2-private-test
+          path: beta-output/
+          retention-days: 7
+          if-no-files-found: warn

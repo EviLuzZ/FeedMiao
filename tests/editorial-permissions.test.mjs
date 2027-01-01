@@ -37,7 +37,8 @@ test('source-level guards cover web reader, browser, advertising, native jobs an
  assert.match(read('src/lib/clientRss.ts'),/feeds=feeds\.filter\(f=>canFetchEditorialFeed/);
  assert.match(read('src/components/ReaderDrawer.tsx'),/!canUseArticle\(article\.link, 'fullText'\)/);
  assert.match(read('src/components/ReaderDrawer.tsx'),/openEditorialBrowser/);
- assert.match(read('src/components/AdMobSlot.tsx'),/placement === 'quest'/);
+ assert.match(read('src/components/AdMobSlot.tsx'),/canShowBetaAd/);
+ assert.match(read('src/lib/adPolicy.ts'),/\['today','quest','cards','statistics'\]/);
  assert.match(read('server.ts'),/!canUseArticle\(rawUrl,'fullText'\)/);
  assert.match(read('src/lib/cloudSync.ts'),/restrictArticle\(art,true\)/);
  assert.match(read('android/app/src/main/java/app/sfoglia/rss/BackgroundCheckJobService.java'),/EditorialPolicy\.hasApprovedFeeds\(\)/);

@@ -19,11 +19,11 @@ android {
     namespace "app.sfoglia.rss"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "app.sfoglia.rss"
+        applicationId "app.sfoglia.rss.beta"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 135
-        versionName "2.9.21"
+        versionCode 31002
+        versionName "3.1.0-beta.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -115,7 +115,7 @@ dependencies {
 apply from: 'capacitor.build.gradle'
 
 // Isolated validation/migration IDs must not register as production Firebase apps.
-if (!project.hasProperty("feedmiaoValidation") && !project.hasProperty("feedmiaoMigrationPreview")) {
+if (android.defaultConfig.applicationId == "app.sfoglia.rss" && !project.hasProperty("feedmiaoValidation") && !project.hasProperty("feedmiaoMigrationPreview")) {
     if (!file('google-services.json').exists()) throw new GradleException('Missing Firebase Android configuration')
     apply plugin: 'com.google.gms.google-services'
     apply plugin: 'com.google.firebase.crashlytics'

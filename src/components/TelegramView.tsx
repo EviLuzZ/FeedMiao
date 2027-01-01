@@ -563,8 +563,7 @@ export function TelegramView({
                   ? matchArticleAgainstTags(post, combinedTags)
                   : [];
               return (
-                <DiscoverCard
-                  key={post.articleKey}
+                <div key={post.articleKey}><DiscoverCard
                   article={post}
                   variant={idx === 0 ? 'lead' : 'compact'}
                   paletteIndex={idx}
@@ -575,7 +574,7 @@ export function TelegramView({
                   onSummarize={onSummarize}
                   onOpen={onOpenPost}
                   onExternalRead={onExternalRead}
-                />
+                /></div>
               );
             })}
           </div>
@@ -898,8 +897,7 @@ export function TelegramView({
               ) : (
                 <div className={minimal ? 'space-y-0' : 'space-y-4'}>
                   {filteredTagEntries.map(({ post, matchedTags }, idx) => (
-                    <DiscoverCard
-                      key={post.articleKey}
+                    <div key={post.articleKey}><DiscoverCard
                       article={post}
                       variant={idx === 0 ? 'lead' : 'compact'}
                       paletteIndex={idx}
@@ -914,7 +912,7 @@ export function TelegramView({
                         const target = channels.find((c) => c.id === feedId);
                         if (target) handleOpenChannel(target.id);
                       }}
-                    />
+                    /></div>
                   ))}
                 </div>
               )}

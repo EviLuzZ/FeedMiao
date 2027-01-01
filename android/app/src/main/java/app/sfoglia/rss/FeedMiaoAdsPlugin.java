@@ -25,6 +25,10 @@ import com.google.android.gms.ads.AdLoader;
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.AdError;
+import com.google.android.gms.ads.FullScreenContentCallback;
+import com.google.android.gms.ads.rewarded.RewardedAd;
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 import com.google.android.gms.ads.nativead.MediaView;
 import com.google.android.gms.ads.nativead.NativeAd;
 import com.google.android.gms.ads.nativead.NativeAdView;
@@ -40,6 +44,8 @@ import java.util.Map;
 @CapacitorPlugin(name = "FeedMiaoAds")
 public class FeedMiaoAdsPlugin extends Plugin {
     private static final String TAG = "FeedMiaoAds";
+    private static final String DEMO_REWARDED_UNIT = "ca-app-pub-3940256099942544/5224354917";
+    private boolean rewardedBusy = false;
     private static final String DEMO_UNIT = "ca-app-pub-3940256099942544/2247696110";
     private final Map<String, Entry> entries = new HashMap<>();
     private final List<PluginCall> pendingPrepare = new ArrayList<>();
@@ -53,7 +59,7 @@ public class FeedMiaoAdsPlugin extends Plugin {
 
     private boolean trusted() {
         String pkg = getContext() != null ? getContext().getPackageName() : null;
-        boolean validPkg = "app.sfoglia.rss".equals(pkg) || "app.sfoglia.rss.validation".equals(pkg);
+        boolean validPkg = "app.sfoglia.rss.beta".equals(pkg);
         if (!validPkg || getBridge() == null || getBridge().getWebView() == null) return false;
         String url = getBridge().getWebView().getUrl();
         if (url == null) return false;
@@ -173,6 +179,42 @@ public class FeedMiaoAdsPlugin extends Plugin {
         });
     }
 
+    /** Voluntary, test-only reward. Resolve once, after dismissal; never grant for a click. */
+    @PluginMethod public void showRewarded(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            resolveBool(call, "earned", false, "Schermata non pronta"); return;
+        }
+        activity.runOnUiThread(() -> {
+            if (!trusted() || !allowed || !initialized || paused || rewardedBusy
+                    || !UserMessagingPlatform.getConsentInformation(getContext()).canRequestAds()) {
+                resolveBool(call, "earned", false, "Video non disponibile"); return;
+            }
+            rewardedBusy = true;
+            final boolean[] earned = {false};
+            final boolean[] done = {false};
+            Runnable finish = () -> {
+                if (done[0]) return;
+                done[0] = true; rewardedBusy = false;
+                resolveBool(call, "earned", earned[0], earned[0] ? null : "Video non completato");
+            };
+            try {
+                RewardedAd.load(getContext(), DEMO_REWARDED_UNIT, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
+                    @Override public void onAdFailedToLoad(LoadAdError error) { finish.run(); }
+                    @Override public void onAdLoaded(RewardedAd ad) {
+                        if (activity.isFinishing() || activity.isDestroyed() || !trusted() || !allowed || paused) { finish.run(); return; }
+                        ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+                            @Override public void onAdDismissedFullScreenContent() { finish.run(); }
+                            @Override public void onAdFailedToShowFullScreenContent(AdError error) { finish.run(); }
+                        });
+                        try { hideAll(); ad.show(activity, reward -> earned[0] = true); }
+                        catch (Exception ex) { finish.run(); }
+                    }
+                });
+            } catch (Exception ex) { finish.run(); }
+        });
+    }
+
     @PluginMethod public void loadAd(PluginCall call) {
         Activity activity = getActivity();
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
@@ -181,7 +223,7 @@ public class FeedMiaoAdsPlugin extends Plugin {
         }
         activity.runOnUiThread(() -> {
             String id = call.getString("id", ""), placement = call.getString("placement", "");
-            if (!trusted() || !allowed || !initialized || paused || !id.matches("ad-[0-9]{1,10}") || !placement.matches("feed|today|reader|quest") || entries.size() >= 8) {
+            if (!trusted() || !allowed || !initialized || paused || !id.matches("ad-[0-9]{1,10}") || !placement.matches("today|quest|cards|statistics") || entries.size() >= 8) {
                 resolveBool(call, "loaded", false, paused ? "paused" : "not_ready");
                 return;
             }

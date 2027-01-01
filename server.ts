@@ -1,5 +1,6 @@
 const AI_EDITORIAL_PROVENANCE_ENABLED = false; // Endpoint cannot yet verify provenance of submitted text.
 import {canFetchEditorialFeed,canUseArticle,EDITORIAL_BLOCKED,referenceDiscovery,restrictArticle} from './src/lib/editorialRegistry.ts';
+import {metProxy} from './src/lib/metProxy.ts';
 import {normalizeLinkedText,type TextSegment} from './src/lib/readerLinks.ts';
 import type {AnyNode} from 'domhandler';
 import type {ArticleLink} from './src/types/feed.ts';
@@ -2638,7 +2639,7 @@ async function startServer() {
     next();
   });
 
-  app.use(['/api/rss', '/api/telegram', '/api/tts', '/api/amazon'], (req, res, next) => {
+  app.use(['/api/rss', '/api/telegram', '/api/tts', '/api/amazon', '/api/weather-lite'], (req, res, next) => {
     const origin = req.headers.origin;
     if (origin && ALLOWED_CAPACITOR_ORIGINS.has(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
@@ -2662,6 +2663,7 @@ async function startServer() {
     next();
   });
 
+  app.get('/api/weather-lite', metProxy);
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
   });

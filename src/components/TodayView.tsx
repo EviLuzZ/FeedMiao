@@ -1,6 +1,6 @@
 import {Fragment} from 'react';
 import {AdMobSlot} from './AdMobSlot';
-import {useMiaoWeather,WeatherInfo} from './MiaoWeather';
+import {useMiaoWeather,WeatherInfo,WeatherLiteDays} from './MiaoWeather';
 import {weatherMascot} from '../lib/miaoWeather';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowRight, BarChart3, Bookmark, ChevronRight, MoreHorizontal, Newspaper, Play, RefreshCw, Rss, Search, Send, Settings, SlidersHorizontal, Tag } from 'lucide-react';
@@ -207,14 +207,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     return null;
   };
   const visibleModules=prefs.sectionOrder.filter(id=>v[id]);
-  let adAfterIndex=visibleModules.length>2?1:-1;
-  if(adAfterIndex>=0&&prefs.sizes[visibleModules[adAfterIndex]]==='half'){
-    let run=0;
-    for(let i=adAfterIndex;i>=0&&prefs.sizes[visibleModules[i]]==='half';i--)run++;
-    if(run%2===1&&adAfterIndex+1<visibleModules.length&&prefs.sizes[visibleModules[adAfterIndex+1]]==='half'){
-      adAfterIndex++;
-    }
-  }
+  const adAfterIndex=summary.unreadCount>0?visibleModules.indexOf('unread'):-1;
   const effectiveHalf=visibleModules.map(id=>prefs.sizes[id]==='half');
   for(let i=0;i<visibleModules.length;){
     if(!effectiveHalf[i]){i++;continue;}
@@ -235,6 +228,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
       <WeatherInfo weather={weather}/>
       {!v.highlights&&warning}<button type="button" onClick={p.onCustomize} aria-label="Personalizza Oggi" title="Personalizza Oggi" className="w-11 h-11 flex items-center justify-center rounded-xl text-pal-royal dark:text-pal-amethyst"><SlidersHorizontal className="w-5 h-5"/></button>
     </div>
+    <WeatherLiteDays weather={weather}/>
     {!v.highlights&&warningDetails}
     <div className="grid grid-cols-2 gap-2 items-stretch">
       {visibleModules.map((id,index)=><Fragment key={id}><div data-module={id} className={`min-w-0 ${effectiveHalf[index]?'col-span-1':'col-span-2'}`} style={{contentVisibility:'auto',containIntrinsicSize:'auto 180px'}}>{renderSection(id,effectiveHalf[index])}</div>{index===adAfterIndex&&<div className="col-span-2"><AdMobSlot placement="today"/></div>}</Fragment>)}

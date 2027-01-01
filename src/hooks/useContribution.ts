@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {readContribution,CONTRIBUTION_EVENT,syncNativeConsent} from '../lib/contributionPrefs';
 import {collectDiagnosticReport,type DiagnosticContext} from '../lib/diagnostics';
 import {sendContribution} from '../lib/contributionReports';
-import {IS_MIGRATION_PREVIEW} from '../lib/appInfo';
+import {IS_ISOLATED_BETA,IS_MIGRATION_PREVIEW} from '../lib/appInfo';
 import {readPowerDiagnostics} from '../lib/performancePrefs';
 const WEEK=7*24*60*60*1000;
 const KEY='feedmiao-last-weekly-report-v1';
@@ -10,12 +10,12 @@ export function useContribution(context:DiagnosticContext,canPrompt:boolean){
   const ref=useRef(context);ref.current=context;
   const [show,setShow]=useState(false);
   useEffect(()=>{
-    if(IS_MIGRATION_PREVIEW||!canPrompt||readContribution().decided)return;
+    if(IS_ISOLATED_BETA||IS_MIGRATION_PREVIEW||!canPrompt||readContribution().decided)return;
     const timer=window.setTimeout(()=>{if(document.visibilityState==='visible'&&!readContribution().decided)setShow(true);},1200);
     return()=>window.clearTimeout(timer);
   },[canPrompt]);
   useEffect(()=>{
-    if(IS_MIGRATION_PREVIEW)return;
+    if(IS_ISOLATED_BETA||IS_MIGRATION_PREVIEW)return;
     syncNativeConsent();
     let busy=false;let lastAttempt=0;
     const tick=async()=>{

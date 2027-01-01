@@ -1,3 +1,4 @@
+import {AdMobSlot} from './AdMobSlot';
 import { useMemo, useState } from 'react';
 import { ArrowLeft, BookOpen, Clock, ChevronDown, ShieldCheck } from 'lucide-react';
 import { computeReadingStats, type ReadingSession, type StatsRange } from '../hooks/useReadingStats';
@@ -44,6 +45,7 @@ export function ReadingStatsView({ sessions, trackingEnabled, onBack }: {session
         <h2 className="font-semibold text-sm">Argomenti più letti</h2>
         {topCategories.length ? topCategories.map(c=><div key={c.category} className="space-y-1.5"><div className="flex items-center justify-between gap-2 text-xs"><span className="break-words min-w-0">{c.category}</span><span className="shrink-0 tabular-nums text-pal-muted dark:text-pal-lilac/80">{c.articles} {c.articles===1?'articolo':'articoli'}</span></div><div className="h-2 rounded-full bg-pal-lilac/35 dark:bg-white/10 overflow-hidden"><div className="h-full rounded-full bg-pal-royal dark:bg-pal-amethyst" style={{width: c.articles/topCategories[0].articles*100+'%'}} /></div></div>) : <p className="text-xs text-pal-muted dark:text-pal-lilac/80">Gli argomenti appariranno dopo le prime letture.</p>}
       </div>
+      {stats.totalSessions>0&&<AdMobSlot placement="statistics"/>}
       <details className={card+' group'}>
         <summary className="cursor-pointer list-none p-4 flex justify-between items-center text-sm font-medium">Dettagli <ChevronDown className="w-4 h-4 group-open:rotate-180" /></summary>
         <div className="border-t border-pal-lilac/40 dark:border-white/10 p-4 space-y-4 text-xs">

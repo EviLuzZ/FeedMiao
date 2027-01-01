@@ -25,7 +25,7 @@ export const DASHBOARD_SECTION_META: Record<DashboardSectionId, { label: string;
   continueReading: { label:'Continua a leggere', description:'Articoli salvati non ancora letti' },
   shortcuts: { label:'Fonti preferite', description:'Scorciatoie alle singole fonti RSS' },
   saved: { label:'Salvati', description:'Gli ultimi articoli salvati' },
-  weather: { label:'MiaoMeteo Lite', description:'Previsioni dei prossimi giorni' },
+  weather: { label:'MiaoMeteo', description:'Previsioni dei prossimi giorni' },
   youtube: { label:'Ultimi video', description:'Video recenti dei tuoi canali' },
   telegram: { label:'Telegram', description:'Ultimi messaggi dei canali seguiti' },
   topics: { label:'Argomenti preferiti', description:'Notizie che corrispondono ai tag che segui' },

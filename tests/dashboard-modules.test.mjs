@@ -81,13 +81,15 @@ test('Oggi renders chosen grid order and only enabled modules, five highlights a
     assert.deepEqual(ids,['highlights','unread','digest','sources']);
     assert.equal((markup.match(/<article /g)||[]).length,5);
     assert.match(markup,/data-module="unread" class="min-w-0 col-span-1"/);
-    assert.match(markup,/aria-label="Apri MiaoMeteo Lite"/);
+    assert.match(markup,/aria-label="Apri MiaoMeteo"/);
     assert.doesNotMatch(markup,/data-module="weather"/);
     assert.equal((markup.match(/Statistiche di lettura/g)||[]).length,1);
     prefs=sanitizeDashboardPrefs({visibleSections:Object.fromEntries(DEFAULT_DASHBOARD_ORDER.map(id=>[id,true])),sizes:{youtube:'half',telegram:'compact',saved:'compact'}});
     const all=renderToStaticMarkup(React.createElement(TodayView,{...common,dashboardPrefs:prefs}));
     assert.equal((all.match(/data-module="/g)||[]).length,DEFAULT_DASHBOARD_ORDER.length);
     assert.match(all,/Saved preview/);
+    assert.match(all,/MiaoMeteo/);
+    assert.doesNotMatch(all,/MiaoMeteo Lite/);
     const hiddenPlatform=renderToStaticMarkup(React.createElement(TodayView,{...common,navVisibility:{telegram:false,youtube:false,amazon:false},dashboardPrefs:prefs}));
     assert.match(hiddenPlatform,/Telegram preview/);
     assert.match(hiddenPlatform,/Video preview/);

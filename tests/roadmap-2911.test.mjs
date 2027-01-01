@@ -7,7 +7,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('MiaoMeteo uses the same nine WMO variants with lightweight WebP assets',()=>{
  for(const [code,day,wind,id] of [[0,true,0,'sun'],[2,true,0,'partly'],[3,true,0,'cloudy'],[61,true,0,'rain'],[95,false,40,'thunder'],[73,true,0,'snow'],[0,false,0,'night'],[45,true,0,'fog'],[0,true,40,'wind']]){
   assert.equal(weatherMascot(code,day,wind).id,id);
-  const bytes=readFileSync(new URL('../public/miaometeo/'+id+'.webp',import.meta.url));assert.equal(bytes.toString('ascii',8,12),'WEBP');assert.ok(bytes.length<12000);assert.ok(bytes.includes(Buffer.from('ALPH')),'transparent alpha channel');
+  const bytes=readFileSync(new URL('../public/miaometeo/'+id+'.webp',import.meta.url));assert.equal(bytes.toString('ascii',8,12),'WEBP');assert.ok(bytes.length<12000);assert.equal(bytes.toString('ascii',12,16),'VP8X');assert.ok(bytes[20]&0x10,'transparent alpha channel');assert.equal(bytes.readUIntLE(24,3)+1,192,'consistent icon width');assert.equal(bytes.readUIntLE(27,3)+1,192,'consistent icon height');
  }
 });
 test('notification categories cover native legacy links and explicit origins without confusing Amazon article links with tracked prices',()=>{

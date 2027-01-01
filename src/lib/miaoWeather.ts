@@ -34,7 +34,7 @@ export function weatherErrorLabel(kind:WeatherErrorKind|null|undefined):string{
   }
 }
 
-/** Resolve the dedicated MiaoMeteo Lite Worker URL without reading VITE_API_BASE_URL. */
+/** Resolve the dedicated MiaoMeteo Worker URL without reading VITE_API_BASE_URL. */
 export function resolveWeatherApiBaseUrl(override?:string):string{
   const envUrl=(import.meta as {env?:Record<string,string|undefined>}).env?.VITE_WEATHER_API_BASE_URL;
   const raw=(override!==undefined?override:(envUrl??DEFAULT_WEATHER_API_BASE_URL)).trim();
@@ -302,7 +302,7 @@ async function fetchWeatherOnce(url:string,signal:AbortSignal):Promise<WeatherSn
 }
 
 /**
- * Fetches MiaoMeteo Lite forecast exclusively from the dedicated Cloudflare Worker
+ * Fetches MiaoMeteo forecast exclusively from the dedicated Cloudflare Worker
  * (VITE_WEATHER_API_BASE_URL). Sends only 1-decimal rounded coordinates with no
  * cookies, referrer, user IDs, or Firebase tokens, and never falls back to direct APIs.
  */

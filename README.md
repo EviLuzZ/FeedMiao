@@ -23,7 +23,7 @@ FeedMiao riunisce in una sola app le notizie dei tuoi siti preferiti, i post dei
 | **📰 RSS e Atom** | Segui i tuoi siti, organizza le fonti e usa la ricerca unificata. |
 | **✈️ Telegram** | Leggi i canali pubblici e filtra i post con i tag che ti interessano. |
 | **▶️ YouTube** | Ricevi gli aggiornamenti dei canali seguiti e apri i video. |
-| **MiaoMeteo Lite** | Previsioni meteo sintetiche, con modulo Oggi facoltativo. |
+| **MiaoMeteo** | Previsioni meteo sintetiche, con modulo Oggi facoltativo. |
 | **☀️ Oggi** | Una schermata modulare con notizie in evidenza, riepiloghi e MiaoMeteo facoltativo. Scegli quali moduli mostrare e in quale ordine. |
 | **🔖 Lettura** | Salva gli articoli, usa i gesti rapidi, personalizza il testo e consulta le statistiche di lettura. |
 | **🔔 Avvisi** | Parole chiave, tag, digest giornaliero e notifiche configurabili. |

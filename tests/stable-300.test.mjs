@@ -31,7 +31,7 @@ test('Oggi can add, reposition and hide the weather module while obsolete slots 
  p=setDashboardModuleVisibility(p,'weather',false);
  assert.equal(p.visibleSections.weather,false);
  assert.equal(WEATHER_TTL,43_200_000);
- assert.match(read('src/components/TodayView.tsx'),/aria-label="Apri MiaoMeteo Lite"/);
+ assert.match(read('src/components/TodayView.tsx'),/aria-label="Apri MiaoMeteo"/);
  assert.doesNotMatch(read('src/components/BottomNavV2.tsx'),/Meteo|Amazon/);
 });
 

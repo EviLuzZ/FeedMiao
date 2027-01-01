@@ -58,3 +58,21 @@ test('stable integration keeps RSS, package, no Amazon or reader ads and only de
  assert.match(read('android/app/src/main/java/app/sfoglia/rss/FeedMiaoAdsPlugin.java'),/ca-app-pub-3940256099942544\/5224354917/);
  assert.match(read('src/components/AdMobSlot.tsx'),/result.earned===true&&enabled\(\)/);
 });
+
+test('shop exchanges only earned fragments, delivers correct rarity quantities and persists purchased chests',async()=>{
+ const {purchaseChest,CHEST_COST,QUANTITY}=await import('../src/lib/miaoChest.ts');
+ const initial={...blankChest(),fragments:1000};
+ let s=initial;
+ for(const rarity of RARITIES){
+  const before=s, bought=purchaseChest(before,rarity,()=>0);
+  assert.notEqual(bought,before);
+  assert.equal(bought.fragments,before.fragments-CHEST_COST[rarity]);
+  const ids=Object.keys(bought.opened).filter(k=>!Object.hasOwn(before.opened,k));
+  assert.equal(ids.length,1);assert.match(ids[0],/^shop:[1-9]\d*$/);
+  assert.equal(bought.opened[ids[0]].length,QUANTITY[rarity]);
+  assert.deepEqual(normalizeChest(bought),bought);
+  s=bought;
+ }
+ assert.equal(initial.fragments,1000);assert.deepEqual(initial.opened,{});
+ const empty=blankChest();assert.equal(purchaseChest(empty,'common'),empty);assert.equal(purchaseChest(s,'invalid'),s);
+});

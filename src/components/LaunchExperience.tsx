@@ -1,5 +1,5 @@
 import {useState,type ReactNode} from 'react';
-import {ArrowRight,Bell,Check,CloudSun,Rss,Sparkles,X} from 'lucide-react';
+import {ArrowRight,Bell,Check,FlaskConical,Gift,Sparkles,X} from 'lucide-react';
 import type {User} from 'firebase/auth';
 import {useBackHandler} from '../lib/backNavigation';
 import {getNotificationPermissionState,requestNotificationPermission} from '../lib/notifications';
@@ -25,9 +25,9 @@ function Modal({title,onClose,children}:{title:string;onClose:()=>void;children:
 const primary='w-full min-h-12 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold text-sm flex items-center justify-center gap-2';
 export function ChangelogDialog({onClose}:{onClose:()=>void}){
   const entries=[
-    {Icon:CloudSun,title:'MiaoMeteo Lite',detail:'Apri le previsioni dal meteo in Oggi o aggiungi il modulo facoltativo.'},
-    {Icon:Sparkles,title:'MiaoQuest',detail:'100 livelli, nuove missioni e 100 armature da collezionare.'},
-    {Icon:Rss,title:'Lettura più pulita',detail:'Nessuna pubblicità negli articoli. Monitoraggio prezzi Amazon rimosso.'},
+    {Icon:Sparkles,title:'MiaoQuest',detail:'100 livelli e 100 armature, con tutte le armature visibili e bloccate fino al livello corrispondente.'},
+    {Icon:Gift,title:'MiaoChest',detail:'Quattro nuovi forzieri da aprire usando i frammenti ottenuti dai doppioni, senza denaro reale.'},
+    {Icon:FlaskConical,title:'Modalità test',detail:'Prova sfide, livelli e forzieri in uno spazio temporaneo senza modificare i progressi reali.'},
   ];
   return <Modal title={'Novità di FeedMiao '+APP_VERSION} onClose={onClose}><div className="space-y-3">{entries.map(({Icon,title,detail})=><div key={title} className="flex gap-3 items-start"><span className="w-10 h-10 rounded-xl bg-pal-lilac/35 dark:bg-pal-amethyst/15 text-pal-royal dark:text-pal-amethyst flex items-center justify-center shrink-0"><Icon className="w-5 h-5"/></span><div><h3 className="font-semibold text-sm">{title}</h3><p className="text-sm text-pal-muted dark:text-pal-lilac">{detail}</p></div></div>)}</div><button type="button" className={primary} onClick={onClose}>Fantastico, iniziamo <ArrowRight className="w-4 h-4"/></button></Modal>;
 }

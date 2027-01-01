@@ -1,7 +1,8 @@
-/** Free, local collection. No real-money, tradeable rewards or purchase simulation. */
+/** Free local collection. Shop exchanges only earned, non-transferable fragments; no real-money purchases. */
 export type Rarity='common'|'rare'|'epic'|'legendary';
 export const RARITIES:readonly Rarity[]=['common','rare','epic','legendary'];
 export const LABELS={common:'Comune',rare:'Rara',epic:'Epica',legendary:'Leggendaria'};
+export const CHEST_COST={common:10,rare:25,epic:50,legendary:100};
 export const QUANTITY={common:1,rare:2,epic:3,legendary:5};
 export const FRAGMENTS={common:1,rare:3,epic:8,legendary:20};
 export const COST={common:5,rare:15,epic:40,legendary:100};
@@ -10,13 +11,13 @@ export const CARDS=['Neon','Pixel','Moka','Byte','Kira','Vanta','Nova','Onyx','L
 export type ChestState={opened:Record<string,number[]>;crafts:number[];fragments:number;counts:Record<number,number>;cosmeticFrame?:boolean};
 export const blankChest=():ChestState=>({opened:{},crafts:[],fragments:0,counts:{}});
 type Reward={id:string;rarity:Rarity;label:string};
-const MAX_COUNT=100000;
+const MAX_COUNT=100000,MAX_OPENED=20000;
 const object=(value:unknown):Record<string,unknown>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
 const cardId=(value:unknown):value is number=>typeof value==='number'&&Number.isInteger(value)&&value>=1&&value<=CARDS.length;
 export function normalizeChest(value:unknown):ChestState{
   const raw=object(value),s=blankChest();
-  for(const [key,cards] of Object.entries(object(raw.opened)).slice(0,20000)){
-    if(/^(?:daily:20\d\d-\d\d-\d\d|level:(?:[2-9]|[1-9]\d|100)|quest:[dwm]:20\d\d-\d\d(?:-\d\d)?)$/.test(key)&&Array.isArray(cards)&&cards.length>0&&cards.length<=5&&cards.every(cardId))s.opened[key]=[...cards];
+  for(const [key,cards] of Object.entries(object(raw.opened)).slice(0,MAX_OPENED)){
+    if(/^(?:daily:20\d\d-\d\d-\d\d|level:(?:[2-9]|[1-9]\d|100)|quest:[dwm]:20\d\d-\d\d(?:-\d\d)?|shop:[1-9]\d{0,8})$/.test(key)&&Array.isArray(cards)&&cards.length>0&&cards.length<=5&&cards.every(cardId))s.opened[key]=[...cards];
   }
   for(const c of CARDS){
     const n=object(raw.counts)[String(c.id)];
@@ -39,6 +40,15 @@ export function openChest(s:ChestState,id:string,rarity:Rarity,random=Math.rando
  const cards=Array.from({length:QUANTITY[rarity]},()=>rollCard(rarity,random));
  const counts={...s.counts};for(const c of cards)counts[c]=Math.min(MAX_COUNT,(counts[c]||0)+1);
  return {...s,opened:{...s.opened,[id]:cards},counts};
+}
+/** Atomically exchange fragments and open exactly one chest. */
+export function purchaseChest(s:ChestState,rarity:Rarity,random=Math.random):ChestState{
+ if(!RARITIES.includes(rarity)||s.fragments<CHEST_COST[rarity]||Object.keys(s.opened).length>=MAX_OPENED)return s;
+ let index=1;
+ for(const id of Object.keys(s.opened))if(id.startsWith('shop:'))index=Math.max(index,Number(id.slice(5))+1);
+ if(!Number.isSafeInteger(index)||index>999999999)return s;
+ const opened=openChest(s,'shop:'+index,rarity,random);
+ return opened===s?s:{...opened,fragments:s.fragments-CHEST_COST[rarity]};
 }
 export function recycle(s:ChestState,id:number):ChestState{
  const c=CARDS.find(c=>c.id===id);if(!c||(s.counts[id]||0)<2||s.fragments+FRAGMENTS[c.rarity]>MAX_COUNT)return s;

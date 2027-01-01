@@ -99,7 +99,7 @@ try {
       const search=()=>host.querySelector('[data-followed-search-slot] input');
       const click=button=>flushSync(()=>button.click());
       check(host.querySelectorAll('[data-followed-toolbar]').length===1&&header.querySelector('[data-followed-toolbar]'),'Hub actions not in shared header');
-      check(tabs.length===4&&Array.from(tabs).every(t=>t.querySelector('svg')),'Hub icons missing');
+      check(tabs.length===3&&Array.from(tabs).every(t=>t.querySelector('svg')),'Hub icons missing');
       click(header.querySelector('[aria-label="Cerca rss"]'));
       check(search()&&document.activeElement===search(),'Hub search did not open or focus');
       const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;

@@ -26,6 +26,7 @@ jobs:
 
       - name: Build web assets
         env:
+          VITE_WEATHER_API_BASE_URL: ${{ vars.VITE_WEATHER_API_BASE_URL || 'https://feedmiao-meteo.feedmiao.workers.dev' }}
           VITE_GITHUB_REPO: ${{ github.repository }}
         run: npm run build
 

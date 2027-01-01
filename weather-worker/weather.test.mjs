@@ -100,3 +100,18 @@ test('SQLite storage persists real gate, entries and global block; expired rows 
    assert.equal(first.reserve(start+3600001).allowed,true);
  } finally {db.close();}
 });
+
+test('default fetch uses the Worker global context rather than a class receiver',async()=>{
+ const original=globalThis.fetch;
+ try{
+  let calls=0;
+  globalThis.fetch=function(url,options){
+   assert.equal(this,globalThis,'Cloudflare fetch requires its global receiver');
+   assert.match(url,/api\.met\.no/);assert.match(options.headers.get('User-Agent'),/feedmiao@gmail.com/);
+   calls++;return Promise.resolve(Response.json(raw));
+  };
+  const weather=new WeatherService(new Store(),{enabled:'true',agent:'FeedMiao (feedmiao@gmail.com)',now:()=>start});
+  const result=await weather.forecast(point);
+  assert.equal(result.status,200);assert.equal(calls,1);assert.equal((await result.json()).days.length,5);
+ }finally{globalThis.fetch=original;}
+});

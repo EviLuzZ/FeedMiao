@@ -74,9 +74,11 @@ export function reserveGate(previous,now) {
 
 // One service instance, globally shared persistent cache and rate gate. No user identifiers.
 export class WeatherService {
-  constructor(store,{agent,enabled,request=fetch,now=Date.now}={}) {
+  constructor(store,{agent,enabled,request=(input,init)=>globalThis.fetch(input,init),now=Date.now}={}) {
     this.store=store;this.agent=typeof agent==='string'?agent.trim():'';
-    this.enabled=enabled==='true';this.request=request;this.now=now;this.pending=new Map();
+    this.enabled=enabled==='true';
+    // Workers fetch must run in its global context, not as a WeatherService method.
+    this.request=(input,init)=>request(input,init);this.now=now;this.pending=new Map();
   }
   async forecast(point) {
     if(!this.enabled||!this.agent)return failure();
@@ -146,7 +148,7 @@ export async function gateway(request,env) {
   const reply=(value,status=200)=>withCors(json(value,status),origin);
   if(request.method==='OPTIONS')return withCors(new Response(null,{status:204}),origin);
   if(request.method!=='GET')return reply({error:'Metodo non consentito'},405);
-  if(url.pathname==='/health')return reply({status:'ok',service:'FeedMiao MiaoMeteo Lite',provider:'MET Norway'});
+  if(url.pathname==='/health')return reply({status:'ok',service:'FeedMiao MiaoMeteo Lite',provider:'MET Norway',revision:'fetch-context-v2'});
   if(url.pathname!=='/api/weather-lite')return reply({error:'Endpoint non disponibile'},404);
   const p=coordinates(url);
   if(!p)return reply({error:'Coordinate non valide'},400);

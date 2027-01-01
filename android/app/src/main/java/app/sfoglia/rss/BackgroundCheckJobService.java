@@ -817,6 +817,9 @@ public class BackgroundCheckJobService extends JobService {
             }
         }
 
+        synchronized (BackgroundCheckJobService.class) {
+        if (generation != sDataGeneration || cancelled.get() || !prefs.contains(KEY_CONFIG_JSON)) return;
+
         // Persist updated seen keys & HTTP cache headers
         SharedPreferences.Editor editor = prefs.edit();
         if (dirtySeen || !wasSeeded) {

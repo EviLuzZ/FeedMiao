@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState} from 'react';
-import {Gift,Gem,Lock,Layers} from 'lucide-react';
+import {Gift,Gem,Lock,Layers,ChevronDown} from 'lucide-react';
 import {AdMobSlot,canRequestRewardedTest,showRewardedCosmetic} from './AdMobSlot';
 import {cardArtwork} from '../lib/miaoCardArt';
-import {CARDS,CHEST_COST,COST,FRAGMENTS,LABELS,ODDS,QUANTITY,RARITIES,availableChests,blankChest,chestStorageKey,craft,grantCosmeticFrame,normalizeChest,openChest,purchaseChest,recycle,type ChestState,type Rarity} from '../lib/miaoChest';
+import {CARDS,CARD_CATEGORIES,CHEST_COST,COST,FRAGMENTS,LABELS,ODDS,QUANTITY,RARITIES,availableChests,blankChest,chestStorageKey,craft,grantCosmeticFrame,normalizeChest,openChest,purchaseChest,recycle,type ChestState,type Rarity} from '../lib/miaoChest';
 
 function load(key:string):ChestState{try{return normalizeChest(JSON.parse(localStorage.getItem(key)||'null'));}catch{return blankChest();}}
 const box='rounded-2xl p-3 border border-pal-lilac/60 dark:border-white/10 bg-white dark:bg-pal-dark-card space-y-3';
@@ -12,9 +12,16 @@ const muted='text-xs text-pal-muted dark:text-pal-lilac';
 export function MiaoAlbum({state,onRecycle}:{state:ChestState;onRecycle:(id:number)=>void}){
  return <div className={box}>
    <div className="flex items-center justify-between gap-2"><h2 className="font-editorial text-lg font-bold">MiaoAlbum</h2><strong className="text-sm tabular-nums">{CARDS.filter(c=>state.counts[c.id]>0).length}/{CARDS.length}</strong></div>
-   <p className={muted}>Cyberpunk · Collezione iniziale</p>
-   <div className="grid grid-cols-3 gap-x-2 gap-y-3" data-miao-card-grid>
-    {CARDS.map(c=>{
+   {CARD_CATEGORIES.map((category,index)=>{
+    const cards=CARDS.filter(c=>c.category===category.id);
+    return <details key={category.id} open={index===0} data-miao-category={category.id} className="group border-t border-pal-lilac/60 dark:border-white/10">
+     <summary className="flex items-center justify-between gap-2 min-h-11 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+      <span className="font-editorial text-base font-semibold">{category.label}</span>
+      <span className="ml-auto text-sm tabular-nums" data-miao-category-count>{cards.filter(c=>state.counts[c.id]>0).length}/{cards.length}</span>
+      <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-pal-muted dark:text-pal-lilac group-open:rotate-180"/>
+     </summary>
+     <div className="grid grid-cols-3 gap-x-2 gap-y-3 pb-3 pt-1" data-miao-card-grid>
+    {cards.map(c=>{
       const n=state.counts[c.id]||0;
       return <div key={c.id} data-miao-card={c.id} className="min-w-0 flex flex-col gap-1">
        <div role="img" aria-label={n?c.name+', '+LABELS[c.rarity]:'Carta '+String(c.id).padStart(3,'0')+' non trovata'}
@@ -30,7 +37,9 @@ export function MiaoAlbum({state,onRecycle}:{state:ChestState;onRecycle:(id:numb
        </button>
       </div>
     })}
-   </div>
+     </div>
+    </details>
+   })}
  </div>;
 }
 

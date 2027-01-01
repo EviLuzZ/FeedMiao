@@ -24,7 +24,7 @@ try {
   const {MainSectionHeader}=await server.ssrLoadModule('/src/components/MainSectionHeader.tsx');
   const {SourcesHubView}=await server.ssrLoadModule('/src/components/SourcesHubView.tsx');
   const {MiaoAlbum}=await server.ssrLoadModule('/src/components/MiaoChest.tsx');
-  const album=renderToStaticMarkup(React.createElement(MiaoAlbum,{state:{opened:{},crafts:[],fragments:0,counts:{1:3,2:3,3:1,4:1,5:1,6:2,7:1,8:2,9:1}},onRecycle(){}}));
+  const album=renderToStaticMarkup(React.createElement(MiaoAlbum,{state:{opened:{},crafts:[],fragments:0,counts:{1:3,2:3,3:1,4:1,5:1,6:2,7:1,8:2,9:1,11:2,20:1,21:1,30:1}},onRecycle(){}}));
 
   const hub=renderToStaticMarkup(React.createElement(SourcesHubView,{activeTab:'rss',feeds:[{id:'one',enabled:true}],feedStatuses:{},telegramCount:2,youtubeCount:3,onChangeTab(){},onRetryFeeds(){},renderRss:()=>null,renderTelegram:()=>null,renderYouTube:()=>null}));
   const cssFiles=readdirSync('dist/assets').filter(name=>name.endsWith('.css'));
@@ -300,7 +300,15 @@ try {
       }
       const album=document.getElementById('album');
       const cards=Array.from(album.querySelectorAll('[data-miao-card]'));
-      if(cards.length!==10)throw Error('Missing MiaoCards');
+      const categories=Array.from(album.querySelectorAll('[data-miao-category]'));
+      if(cards.length!==30||categories.length!==3||categories.map(d=>d.dataset.miaoCategory).join(',')!=='cyberpunk,aldila,magia')throw Error('Missing MiaoCards categories');
+      if(categories.map(d=>d.querySelector('[data-miao-category-count]').textContent).join(',')!=='9/10,2/10,2/10')throw Error('Wrong category progress counts');
+      if(!categories[0].open||categories[1].open||categories[2].open)throw Error('Wrong initial album sections');
+      categories[1].querySelector('summary').click();
+      if(!categories[1].open)throw Error('Cannot open category');
+      categories[1].querySelector('summary').click();
+      if(categories[1].open)throw Error('Cannot close category');
+      for(const category of categories)category.open=true;
       for(const width of [240,280,320,384,480,720]){
         album.style.width=width+'px';
         for(const dark of [false,true]){
@@ -313,11 +321,17 @@ try {
               Math.abs(r.width/r.height-.6)>.01||Math.abs(b.left-r.left)>1||Math.abs(b.right-r.right)>1||
               getComputedStyle(label).textAlign!=='center'||r.left<album.getBoundingClientRect().left||r.right>album.getBoundingClientRect().right)
               throw Error('MiaoCard geometry '+width+' '+i);
-            if(i%3&&Math.abs(r.top-artworks[i-1].top)>1)throw Error('MiaoCard row not aligned');
-            if(i%3&&Math.abs(b.top-buttons[i-1].top)>1)throw Error('MiaoCard controls not aligned');
+            if((i%10)%3&&Math.abs(r.top-artworks[i-1].top)>1)throw Error('MiaoCard row not aligned');
+            if((i%10)%3&&Math.abs(b.top-buttons[i-1].top)>1)throw Error('MiaoCard controls not aligned');
           }
         }
       }
+      const headerMark=headers[0].querySelector('img[src="/brand/logo-light.webp"]');
+      const darkMark=headers[0].querySelector('img[src="/brand/logo-dark.webp"]');
+      root.classList.remove('dark');
+      const lightWidth=headerMark.getBoundingClientRect().width;
+      root.classList.add('dark');
+      if(Math.abs(darkMark.getBoundingClientRect().width/lightWidth-1.055)>.01)throw Error('Dark logo optical size imbalance');
       root.dataset.palette='violet';root.dataset.design='minimal';root.dataset.personalPalette='true';
       for(const [key,value] of Object.entries({'--fm-bg':'#F1F1F1','--fm-surface':'#E3E4E5','--fm-text':'#112233','--fm-primary':'#113355','--fm-primary-ink':'#FFFFFF','--fm-accent':'#113355','--fm-accent-ink':'#FFFFFF','--fm-muted':'#445566','--fm-soft':'#DDEEFF'}))root.style.setProperty(key,value);
       root.classList.remove('dark');

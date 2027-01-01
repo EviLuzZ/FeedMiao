@@ -1,20 +1,52 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {CARDS,ODDS,RARITIES,blankChest,availableChests,openChest,craft,recycle,levelReward,normalizeChest,chestStorageKey,grantCosmeticFrame} from '../src/lib/miaoChest.ts';
+import {CARDS,CARD_CATEGORIES,ODDS,RARITIES,blankChest,availableChests,openChest,craft,recycle,levelReward,normalizeChest,chestStorageKey,grantCosmeticFrame,rollCard} from '../src/lib/miaoChest.ts';
 import {CARD_ATLAS_SIZE,CARD_CROPS,cardArtwork} from '../src/lib/miaoCardArt.ts';
 
-test('ten card windows exactly match original atlas, without neighbouring cards or gutters',()=>{
- assert.equal(CARD_CROPS.length,10);
+test('thirty card windows match their three atlases, without neighbouring cards or gutters',()=>{
+ assert.equal(CARD_CROPS.length,30);
  for(const [i,c] of CARD_CROPS.entries()){
    assert.ok(c.x>=0&&c.y>=0&&c.x+c.width<=CARD_ATLAS_SIZE.width&&c.y+c.height<=CARD_ATLAS_SIZE.height);
    const css=cardArtwork(i+1),[sx,sy]=css.backgroundSize.split(' ').map(parseFloat),[px,py]=css.backgroundPosition.split(' ').map(parseFloat);
+   assert.equal(css.backgroundImage,'url('+c.atlas+')');
+   assert.equal(c.atlas,`/miaocards/${CARDS[i].category==='cyberpunk'?'cyberpunk-preview':CARDS[i].category}.webp`);
    assert.ok(Math.abs((sx/100-1)*px/100*c.width-c.x)<.001);
    assert.ok(Math.abs((sy/100-1)*py/100*c.height-c.y)<.001);
    assert.ok(Math.abs(c.width/c.height-.6)<.005);
    if(i%5!==4)assert.ok(c.x+c.width<CARD_CROPS[i+1].x);
  }
- assert.ok(CARD_CROPS[0].y+CARD_CROPS[0].height<CARD_CROPS[5].y);
+ for(let i=0;i<30;i+=10)assert.ok(CARD_CROPS[i].y+CARD_CROPS[i].height<CARD_CROPS[i+5].y);
+});
+test('new categories keep the original ten IDs and all rarities, with no robot cards',()=>{
+ assert.deepEqual(CARD_CATEGORIES.map(c=>c.id),['cyberpunk','aldila','magia']);
+ assert.deepEqual(CARDS.slice(0,10).map(c=>c.name),['Neon','Pixel','Moka','Byte','Kira','Vanta','Nova','Onyx','Luna','Solaris']);
+ assert.deepEqual(CARDS.map(c=>c.id),Array.from({length:30},(_,i)=>i+1));
+ for(const category of CARD_CATEGORIES){
+  const cards=CARDS.filter(c=>c.category===category.id);
+  assert.equal(cards.length,10);
+  assert.deepEqual(RARITIES.map(r=>cards.filter(c=>c.rarity===r).length),[4,3,2,1]);
+ }
+ assert.equal(new Set(CARDS.map(c=>c.name)).size,30);
+ const choose=(categoryRoll)=>{let n=0;return rollCard('common',()=>n++?categoryRoll:0);};
+ assert.equal(choose(0),1);assert.equal(choose(.4),11);assert.equal(choose(.85),23);
+ const old={...blankChest(),counts:{1:3,10:1},opened:{'daily:2027-01-01':[1]},crafts:[10],fragments:7};
+ assert.deepEqual(normalizeChest(old),old);
+ const updated={...old,counts:{...old.counts,11:2,30:1},opened:{...old.opened,'shop:1':[11,30]},crafts:[10,30]};
+ assert.deepEqual(normalizeChest(updated),updated);
+ assert.equal(recycle(updated,11).counts[11],1);
+ const owned=Object.fromEntries(CARDS.filter(c=>c.id!==30).map(c=>[c.id,1]));
+ assert.equal(craft({...blankChest(),counts:owned,fragments:100},'legendary',()=>0).counts[30],1);
+});
+test('dark launcher and UI logo use the same centered optical correction without changing light artwork',()=>{
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ const light=read('android/app/src/main/res/drawable/feedmiao_launcher_mark.xml');
+ const dark=read('android/app/src/main/res/drawable-night/feedmiao_launcher_mark.xml');
+ const insets=xml=>Array.from(xml.matchAll(/android:inset(?:Left|Right|Top|Bottom)="(-?\d+)%"/g),m=>Number(m[1]));
+ assert.deepEqual(insets(light),[-5,-5,-5,-5]);
+ assert.deepEqual(insets(dark),[-8,-8,-8,-8]);
+ assert.ok(Math.abs((1.16/1.10)-1.055)<.001);
+ assert.match(read('src/components/FeedMiaoLogo.tsx'),/logo-dark\.webp[^>]+dark:scale-\[1\.055\]/);
 });
 test('free chests are idempotent and available once per UTC day, level and completed quest group',()=>{
  const day='2027-01-01',claims=['d-articles:'+day,'d-extra:'+day,'d-diverse:'+day,'d-extra:'+day];
@@ -44,7 +76,7 @@ test('local albums are scoped, malformed payloads sanitized and simulation ignor
  const s=normalizeChest({counts:{1:2,2:-5,3:.5,999:4},opened:{bad:[1],'daily:2027-01-01':[4],'daily:2027-01-02':[999]},fragments:-1,crafts:[1,999],supporter:true,supporterMonths:['2027-01']});
  assert.deepEqual(s,{counts:{1:2},opened:{'daily:2027-01-01':[4]},fragments:0,crafts:[1]});
  assert.equal(availableChests(s,1,[],'2027-01-01').length,0);
- assert.equal(CARDS.length,10);
+ assert.equal(CARDS.length,30);
  assert.equal(grantCosmeticFrame(s,false),s);
  assert.equal(grantCosmeticFrame(s,true).cosmeticFrame,true);
 });

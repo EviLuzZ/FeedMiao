@@ -310,7 +310,7 @@ public class FeedMiaoServicesPlugin extends Plugin {
         new Thread(() -> {
             try {
                 JSObject result = new JSObject();
-                result.put("entries", LocalCrashLog.read(getContext().getApplicationContext()));
+                result.put("entries", LocalCrashHistory.read(getContext().getApplicationContext()));
                 call.resolve(result);
             } catch (Exception e) { call.reject("Log non disponibile"); }
         }).start();
@@ -318,7 +318,7 @@ public class FeedMiaoServicesPlugin extends Plugin {
     @PluginMethod public void clearLocalCrashLog(PluginCall call) {
         if (!trustedLocalPage()) { call.reject("Log non disponibile"); return; }
         new Thread(() -> {
-            try { LocalCrashLog.clear(getContext().getApplicationContext()); call.resolve(); }
+            try { LocalCrashHistory.clear(getContext().getApplicationContext()); call.resolve(); }
             catch (Exception e) { call.reject("Log non disponibile"); }
         }).start();
     }

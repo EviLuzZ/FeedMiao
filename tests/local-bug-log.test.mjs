@@ -14,7 +14,7 @@ test('technical log retains safe error type and bundle position but rejects any 
 });
 test('local crash view uses no raw OS description or trace and remains separate from submission',()=>{
  const src=p=>readFileSync(p,'utf8');
- const java=src('android/app/src/main/java/app/sfoglia/rss/LocalCrashLog.java');
+ const java=src('android/app/src/main/java/app/sfoglia/rss/LocalCrashHistory.java');
  assert.match(java,/getHistoricalProcessExitReasons\(app.getPackageName\(\),0,15\)/);
  assert.doesNotMatch(java,/\.getDescription\(|\.getTraceInputStream\(|\.getMessage\(|\.getProcessName\(/);
  assert.match(java,/previous\.uncaughtException\(thread, error\)/);

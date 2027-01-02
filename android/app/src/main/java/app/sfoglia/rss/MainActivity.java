@@ -128,7 +128,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(FeedMiaoAdsPlugin.class);
         SplashScreen.installSplashScreen(this);
         super.onCreate(savedInstanceState);
-        try { LocalCrashLog.install(getApplicationContext()); } catch (Exception ignored) { /* Local logging is optional. */ }
+        try { LocalCrashHistory.install(getApplicationContext()); } catch (Exception ignored) { /* Local logging is optional. */ }
 
         fetchExecutor = Executors.newFixedThreadPool(4);
         ensureNotificationChannel();
@@ -2578,7 +2578,7 @@ public class MainActivity extends BridgeActivity {
                 pendingDigestJson.set(null);
                 appCtx.getSharedPreferences(DIGEST_HISTORY_PREFS, Context.MODE_PRIVATE).edit().clear().commit();
                 BackgroundCheckJobService.clearStoredData(appCtx);
-                LocalCrashLog.clear(appCtx);
+                LocalCrashHistory.clear(appCtx);
                 // Only remove temporary copies produced by the app, not user-exported files.
                 // Include exports from prior versions and the new confined directory.
                 File[] exportDirs = { appCtx.getCacheDir(), new File(appCtx.getCacheDir(), "exports") };

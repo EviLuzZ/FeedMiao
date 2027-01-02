@@ -9,11 +9,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Bounded, local-only crash diagnostics. No exception messages, paths, or OS trace payloads. */
-final class LocalCrashLog {
+final class LocalCrashHistory {
     private static final String PREFS = "feedmiao_local_crash_v1";
     private static final long RETENTION_MS = 14L * 24 * 60 * 60 * 1000;
     private static boolean installed;
-    private LocalCrashLog() {}
+    private LocalCrashHistory() {}
     private static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }

@@ -201,7 +201,7 @@ test('city switch clears cache, expired cache remains readable for offline fallb
 test('WeatherLiteDays renders temperature, condition, wind, 5-day MiaoIcons, Light/Dark/AMOLED classes, attribution and stale fallback', async () => {
   const server = await createServer({server: {middlewareMode: true, hmr: false}, appType: 'custom'});
   try {
-    const {WeatherLiteDays, WeatherInfo} = await server.ssrLoadModule('/src/components/MiaoWeather.tsx');
+    const {WeatherLiteDays, WeatherInfo, WeatherLiteDialog, MiaoWeatherIcon} = await server.ssrLoadModule('/src/components/MiaoWeather.tsx');
     const place = approximatePlace('Sassari', 40.7, 8.6);
     const snap = validPayload(Date.now() - WEATHER_TTL - 10_000);
 
@@ -222,6 +222,16 @@ test('WeatherLiteDays renders temperature, condition, wind, 5-day MiaoIcons, Lig
     assert.match(cardHtml, /dark:bg-pal-dark-card/);
     assert.match(cardHtml, /dark:text-pal-lilac/);
     assert.match(cardHtml, /Dati in cache/);
+    assert.equal((cardHtml.match(/<img [^>]*width="192" height="192"/g)||[]).length,5);
+    const dialogHtml = renderToStaticMarkup(React.createElement(WeatherLiteDialog, {
+      weather: {place,snapshot:snap,error:false,errorKind:null,choose(){}},onClose(){}
+    }));
+    assert.match(dialogHtml,/aria-label="MiaoMeteo"/);
+    assert.match(dialogHtml,/>MiaoMeteo<\/h2>/);
+    assert.doesNotMatch(dialogHtml,/MiaoMeteo Lite/);
+    const iconHtml=renderToStaticMarkup(React.createElement(MiaoWeatherIcon,{mascot:{id:'cloudy',label:'Nuvoloso'},decorative:true}));
+    assert.match(iconHtml,/src="\/miaometeo\/cloudy\.webp" alt=""/);
+    assert.match(iconHtml,/width="192" height="192"/);
 
     const infoHtml = renderToStaticMarkup(
       React.createElement(WeatherInfo, {

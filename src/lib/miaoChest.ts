@@ -9,12 +9,13 @@ export const COST={common:5,rare:15,epic:40,legendary:100};
 export const ODDS={common:[75,20,4.5,.5],rare:[50,35,13,2],epic:[30,40,25,5],legendary:[15,30,40,15]};
 // Permanent IDs: adding categories must never change previously owned cards.
 export const CARD_CATEGORIES=[
- {id:'cyberpunk',label:'Cyberpunk',names:['Neon','Pixel','Moka','Byte','Kira','Vanta','Nova','Onyx','Luna','Solaris']},
- {id:'aldila',label:"L'Aldilà",names:['Vesper','Osso','Nebbia','Corvo','Lume','Cripta','Ombra','Mortis','Eclisse','Eterno']},
- {id:'magia',label:'Magia',names:['Sigil','Fiora','Rune','Misu','Flux','Prisma','Brace','Kaori','Tempo','Arcanum']},
+ {id:'cyberpunk',label:'Cyberpunk',names:['Neon','Pixel','Moka','Byte','Circuit','Kira','Vanta','Nova','Hikari','Onyx','Luna','Solaris'],ids:[1,2,3,4,31,5,6,7,32,8,9,10]},
+ {id:'aldila',label:"L'Aldilà",names:['Vesper','Osso','Nebbia','Corvo','Yurei','Lume','Cripta','Ombra','Kitsune','Mortis','Eclisse','Eterno'],ids:[11,12,13,14,33,15,16,17,34,18,19,20]},
+ {id:'magia',label:'Magia',names:['Sigil','Fiora','Rune','Misu','Kumo','Flux','Prisma','Brace','Tsuki','Kaori','Tempo','Arcanum'],ids:[21,22,23,24,35,25,26,27,36,28,29,30]},
 ] as const;
 export type CardCategory=(typeof CARD_CATEGORIES)[number]['id'];
-export const CARDS=CARD_CATEGORIES.flatMap((category,group)=>category.names.map((name,i)=>({id:group*10+i+1,name,category:category.id,rarity:RARITIES[i<4?0:i<7?1:i<9?2:3]})));
+// Stored ID is permanent. The printed collection number follows the rarity-ordered album.
+export const CARDS=CARD_CATEGORIES.flatMap((category,group)=>category.names.map((name,i)=>({id:category.ids[i],number:group*12+i+1,name,category:category.id,rarity:RARITIES[i<5?0:i<9?1:i<11?2:3]}))).sort((a,b)=>a.id-b.id);
 export type ChestState={opened:Record<string,number[]>;crafts:number[];fragments:number;counts:Record<number,number>;cosmeticFrame?:boolean};
 export const blankChest=():ChestState=>({opened:{},crafts:[],fragments:0,counts:{}});
 type Reward={id:string;rarity:Rarity;label:string};

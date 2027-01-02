@@ -1,6 +1,6 @@
 import {Fragment} from 'react';
 import {AdMobSlot} from './AdMobSlot';
-import {useMiaoWeather,WeatherInfo,WeatherLiteDays,WeatherLiteDialog} from './MiaoWeather';
+import {useMiaoWeather,WeatherInfo,WeatherLiteDays,WeatherLiteDialog,MiaoWeatherIcon} from './MiaoWeather';
 import {weatherMascot} from '../lib/miaoWeather';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowRight, BarChart3, Bookmark, ChevronRight, MoreHorizontal, Newspaper, Play, RefreshCw, Rss, Search, Send, Settings, SlidersHorizontal, CloudSun } from 'lucide-react';
@@ -196,7 +196,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     if(id==='telegram')return renderArticleList(id,telegram,'Nessun messaggio disponibile.',()=>p.onOpenFeed('telegram'),half);
     if(id==='topics')return renderArticleList(id,topics,(Array.isArray(p.highlightTags)?p.highlightTags.length:Object.values(p.highlightTags).some(t=>t.length))?'Nessuna notizia per i tuoi argomenti.':'Aggiungi i tag che segui nelle opzioni.',undefined,half);
     if(id==='shortcuts')return <section className="space-y-1"><SectionHeading label="Fonti preferite" half={half} onOpen={()=>p.onOpenSources('rss')}/>{enabledRss.length?<div className={half?'grid gap-1.5':'flex flex-wrap gap-2'}>{enabledRss.slice(0,prefs.limits.shortcuts).map(feed=><button type="button" key={feed.id} onClick={()=>p.onSelectSourceShortcut(feed.id)} className={`min-h-[42px] min-w-0 max-w-full truncate px-3 rounded-xl text-sm text-left ${CARD}`}>{feed.name}</button>)}</div>:<Empty>Nessuna fonte disponibile.</Empty>}</section>;
-    if(id==='weather')return <section className="space-y-1"><SectionHeading label="MiaoMeteo Lite" onOpen={()=>setWeatherOpen(true)}/><button type="button" className="w-full text-left" aria-label="Apri previsioni meteo" onClick={()=>setWeatherOpen(true)}>{weather.place?<WeatherLiteDays weather={weather}/>:<Empty>Scegli una località per vedere le previsioni.</Empty>}</button></section>;
+    if(id==='weather')return <section className="space-y-1"><SectionHeading label="MiaoMeteo" onOpen={()=>setWeatherOpen(true)}/><button type="button" className="w-full text-left" aria-label="Apri previsioni meteo" onClick={()=>setWeatherOpen(true)}>{weather.place?<WeatherLiteDays weather={weather}/>:<Empty>Scegli una località per vedere le previsioni.</Empty>}</button></section>;
     return null;
   };
   const visibleModules=prefs.sectionOrder.filter(id=>v[id]);
@@ -222,7 +222,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
   }
   const headBtn='w-11 h-11 rounded-xl flex items-center justify-center text-pal-royal dark:text-pal-amethyst hover:bg-pal-lilac/25 dark:hover:bg-white/[0.06]';
   return <div className="space-y-1.5 pb-2">
-    <MainSectionHeader title="Oggi" leading={<button type="button" aria-label="Apri MiaoMeteo Lite" onClick={()=>setWeatherOpen(true)} className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl">{mascot?<img src={'/miaometeo/'+mascot.id+'.webp'} alt="" className="w-full h-full object-contain"/>:<CloudSun className="w-7 h-7 text-pal-royal dark:text-pal-amethyst"/>}</button>} actions={<> <button type="button" onClick={p.onOpenSearch} aria-label="Cerca in FeedMiao" className={headBtn}><Search className="w-5 h-5"/></button><button type="button" onClick={p.onOpenReadingStats} aria-label="Statistiche di lettura" className={headBtn}><BarChart3 className="w-5 h-5"/></button><button type="button" onClick={p.onOpenSettings} aria-label="Impostazioni" className={headBtn}><Settings className="w-5 h-5"/></button> </>} />
+    <MainSectionHeader title="Oggi" leading={<button type="button" aria-label="Apri MiaoMeteo" onClick={()=>setWeatherOpen(true)} className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl">{mascot?<MiaoWeatherIcon mascot={mascot} decorative/>:<CloudSun className="w-7 h-7 text-pal-royal dark:text-pal-amethyst"/>}</button>} actions={<> <button type="button" onClick={p.onOpenSearch} aria-label="Cerca in FeedMiao" className={headBtn}><Search className="w-5 h-5"/></button><button type="button" onClick={p.onOpenReadingStats} aria-label="Statistiche di lettura" className={headBtn}><BarChart3 className="w-5 h-5"/></button><button type="button" onClick={p.onOpenSettings} aria-label="Impostazioni" className={headBtn}><Settings className="w-5 h-5"/></button> </>} />
     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0 min-w-0" data-today-date-weather>
       <p className="text-xs text-pal-muted dark:text-pal-lilac shrink-0">{new Intl.DateTimeFormat('it-IT',{weekday:'short',day:'numeric',month:'short'}).format(now)}</p>
       <WeatherInfo weather={weather}/>

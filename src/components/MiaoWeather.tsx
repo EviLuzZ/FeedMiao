@@ -122,11 +122,16 @@ export function WeatherInfo({weather}:{weather:ReturnType<typeof useMiaoWeather>
   </div>;
 }
 
+/** All MiaoMeteo assets use the same transparent square and optical scale. */
+export function MiaoWeatherIcon({mascot,decorative=false}:{mascot:ReturnType<typeof weatherMascot>;decorative?:boolean}){
+  return <img src={'/miaometeo/'+mascot.id+'.webp'} alt={decorative?'':mascot.label} width={192} height={192} draggable={false} className="block w-full max-w-12 aspect-square object-contain mx-auto"/>;
+}
+
 export function WeatherLiteDays({weather}:{weather:ReturnType<typeof useMiaoWeather>}){
   const s=weather.snapshot;
   if(!weather.place)return null;
   if(!s?.days?.length){
-    return <p className="text-xs text-pal-muted dark:text-pal-lilac">MiaoMeteo Lite: {weather.error?`${weatherErrorLabel(weather.errorKind).toLowerCase()} · riprova più tardi`:'caricamento…'}</p>;
+    return <p className="text-xs text-pal-muted dark:text-pal-lilac">MiaoMeteo: {weather.error?`${weatherErrorLabel(weather.errorKind).toLowerCase()} · riprova più tardi`:'caricamento…'}</p>;
   }
   const stale=Date.now()-s.at>=WEATHER_TTL||weather.error;
   return <section className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10 p-3">
@@ -135,12 +140,12 @@ export function WeatherLiteDays({weather}:{weather:ReturnType<typeof useMiaoWeat
       <span className="inline-flex items-center gap-1"><Wind className="w-3.5 h-3.5" aria-hidden="true"/>Vento {Math.round(s.wind)} km/h</span>
       {stale&&<span>· {weather.error?`Non aggiornato (${weatherErrorLabel(weather.errorKind)})`:'Dati in cache'}</span>}
     </div>
-    <div className="grid grid-cols-5 gap-1 mt-2">{s.days.slice(0,5).map(d=><div key={d.date} className="text-center min-w-0 text-xs text-pal-deep dark:text-pal-mist"><div>{new Intl.DateTimeFormat('it-IT',{weekday:'short',timeZone:'UTC'}).format(new Date(d.date+'T12:00:00Z'))}</div><img className="w-full max-w-12 aspect-square object-contain mx-auto" src={'/miaometeo/'+weatherMascot(d.code,true,0).id+'.webp'} alt={weatherMascot(d.code,true,0).label}/><div className="font-bold">{d.max}°</div><div className="text-pal-muted dark:text-pal-lilac">{d.min}°</div></div>)}</div>
+    <div className="grid grid-cols-5 gap-1 mt-2">{s.days.slice(0,5).map(d=><div key={d.date} className="text-center min-w-0 text-xs text-pal-deep dark:text-pal-mist"><div>{new Intl.DateTimeFormat('it-IT',{weekday:'short',timeZone:'UTC'}).format(new Date(d.date+'T12:00:00Z'))}</div><MiaoWeatherIcon mascot={weatherMascot(d.code,true,0)}/><div className="font-bold">{d.max}°</div><div className="text-pal-muted dark:text-pal-lilac">{d.min}°</div></div>)}</div>
     <p className="text-[10px] text-pal-muted dark:text-pal-lilac mt-2">MET Norway · CC BY 4.0 · Min/max stimati dai campioni, giorni UTC · {new Date(s.at).toLocaleString('it-IT')}{stale?' · Dati in cache':''}</p>
   </section>;
 }
 
 export function WeatherLiteDialog({weather,onClose}:{weather:ReturnType<typeof useMiaoWeather>;onClose:()=>void}){
   useBackHandler(true,125,()=>{onClose();return true;});
-  return <div className="fixed inset-0 z-[82] bg-black/45 flex items-center justify-center p-4" data-no-pull-refresh><section role="dialog" aria-modal="true" aria-label="MiaoMeteo Lite" className="w-full max-w-[420px] max-h-[85dvh] overflow-y-auto rounded-3xl bg-white dark:bg-pal-dark-card p-5 space-y-4"><header className="flex items-center gap-2"><CloudSun className="w-6 h-6 text-pal-royal dark:text-pal-amethyst"/><h2 className="font-editorial text-xl font-semibold flex-1">MiaoMeteo Lite</h2><button aria-label="Chiudi" type="button" onClick={onClose} className="w-11 h-11 flex items-center justify-center"><X className="w-5 h-5"/></button></header><WeatherLiteDays weather={weather}/><WeatherSettings embedded place={weather.place} onChoose={weather.choose} onClose={onClose}/></section></div>;
+  return <div className="fixed inset-0 z-[82] bg-black/45 flex items-center justify-center p-4" data-no-pull-refresh><section role="dialog" aria-modal="true" aria-label="MiaoMeteo" className="w-full max-w-[420px] max-h-[85dvh] overflow-y-auto rounded-3xl bg-white dark:bg-pal-dark-card p-5 space-y-4"><header className="flex items-center gap-2"><CloudSun className="w-6 h-6 text-pal-royal dark:text-pal-amethyst"/><h2 className="font-editorial text-xl font-semibold flex-1">MiaoMeteo</h2><button aria-label="Chiudi" type="button" onClick={onClose} className="w-11 h-11 flex items-center justify-center"><X className="w-5 h-5"/></button></header><WeatherLiteDays weather={weather}/><WeatherSettings embedded place={weather.place} onChoose={weather.choose} onClose={onClose}/></section></div>;
 }

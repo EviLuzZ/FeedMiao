@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEMO_BOOKS,initialBookState,normalizeBookState,progressFor,setBookPage,toggleBookMark,importTextBook,createPdfBook,demoPdfBytes,createEpubBook,readingGesture,pdfTextFromItems,splitReflowText} from '../src/lib/miaoBooks.ts';
+import {DEMO_BOOKS,initialBookState,normalizeBookState,progressFor,setBookPage,toggleBookMark,importTextBook,createPdfBook,demoPdfBytes,createEpubBook,readingGesture,pdfTextFromItems,splitReflowText,booksGuideSeen,completeBooksGuide} from '../src/lib/miaoBooks.ts';
 test('sample library contains 3 collections and original readable pages',()=>{
  assert.equal(DEMO_BOOKS.length,8);assert.equal(new Set(DEMO_BOOKS.map(b=>b.collection)).size,3);
  for(const b of DEMO_BOOKS.filter(b=>!b.format))assert.ok(b.pages.every(p=>p.length>100));
@@ -54,4 +54,11 @@ test('reading tap is distinct from vertical scrolling and horizontal page turn',
 test('PDF text recomposes layout lines and splits text within bounds',()=>{
  assert.equal(pdfTextFromItems([{str:'Prima riga',hasEOL:true},{str:'seconda riga',hasEOL:true}]),'Prima riga seconda riga');
  const pages=splitReflowText('Parola '.repeat(1300));assert.ok(pages.every(p=>p.length<=1600));assert.ok(pages.length>1);
+});
+
+test('MiaoBooks guide is shown until dismissed; completion persists without changing books',()=>{
+ const cache=new Map();const storage={getItem:k=>cache.get(k)??null,setItem:(k,v)=>cache.set(k,v)};
+ assert.equal(booksGuideSeen(storage),false);completeBooksGuide(storage);assert.equal(booksGuideSeen(storage),true);
+ assert.equal(booksGuideSeen({getItem(){throw Error('blocked');}}),false);
+ assert.doesNotThrow(()=>completeBooksGuide({setItem(){throw Error('blocked');}}));
 });

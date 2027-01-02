@@ -9,6 +9,7 @@ export type SettingsSubViewId =
   | 'appearance'
   | 'reading'
   | 'gestures'
+  | 'booksGuide'
   | 'feedPreferences'
   | 'sources'
   | 'notifications'
@@ -159,6 +160,7 @@ export interface SettingsSearchEntry {
 }
 
 export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
+  {id:'miaobooks-guide',title:'Guida a MiaoBooks',categoryLabel:'Preferenze',description:'Tutorial per gesti, font, colori e segnalibri dei libri',target:'booksGuide',keywords:['miaobooks','ebook','libri','epub','pdf','tutorial','guida','segnalibri']},
   {id:'weather-config',title:'MiaoMeteo',categoryLabel:'Preferenze',description:'Città, posizione approssimativa e meteo in Oggi',target:'weather',keywords:['meteo','città','temperatura','posizione','località']},
   {
     id: 'appearance-theme',

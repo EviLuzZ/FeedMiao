@@ -141,3 +141,7 @@ export function readingGesture(g:ReadingGesture,mode:ReadingMode):'tap'|'next'|'
  if(g.durationMs<=350&&g.maxMovement<=10&&Math.hypot(g.dx,g.dy)<=10)return 'tap';
  return 'none';
 }
+
+const BOOKS_GUIDE_KEY='feedmiao_miaobooks_guide_seen_v1';
+export function booksGuideSeen(storage?:Pick<Storage,'getItem'>):boolean{try{return (storage??globalThis.localStorage).getItem(BOOKS_GUIDE_KEY)==='1';}catch{return false;}}
+export function completeBooksGuide(storage?:Pick<Storage,'setItem'>):void{try{(storage??globalThis.localStorage).setItem(BOOKS_GUIDE_KEY,'1');}catch{/* optional local preference; reading remains available */}}

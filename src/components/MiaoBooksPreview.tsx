@@ -1,12 +1,13 @@
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,BookOpen,Bookmark,ChevronLeft,ChevronRight,Minus,Plus,Upload,X} from 'lucide-react';
 import type {PDFDocumentProxy} from 'pdfjs-dist';
+import {MiaoBooksGuide} from './MiaoBooksGuide';
 import {MiaoPdfText} from './MiaoPdfText';
 import {demoEpubBytes,MAX_EPUB_BYTES,parseEpub} from '../lib/miaoEpub';
 import {MiaoPdfPage} from './MiaoPdfPage';
 import {MAX_PDF_BYTES,openPdf,putPdf,readPdf,removePdf} from '../lib/miaoPdf';
 import {useBackHandler} from '../lib/backNavigation';
-import {DEMO_BOOKS,THEMES,initialBookState,normalizeBookState,progressFor,setBookPage,toggleBookMark,importTextBook,createPdfBook,createEpubBook,readingGesture,type Book,type BookState,type ReaderTheme} from '../lib/miaoBooks';
+import {DEMO_BOOKS,THEMES,initialBookState,normalizeBookState,progressFor,setBookPage,toggleBookMark,importTextBook,createPdfBook,createEpubBook,readingGesture,booksGuideSeen,type Book,type BookState,type ReaderTheme} from '../lib/miaoBooks';
 const key='feedmiao_miaobooks_preview_v1';
 const button='min-h-11 rounded-xl border border-pal-lilac/60 dark:border-white/15 px-3 text-sm font-medium disabled:opacity-40';
 function load(){try{return normalizeBookState(JSON.parse(localStorage.getItem(key)||'null'));}catch{return initialBookState();}}
@@ -14,6 +15,7 @@ export function MiaoBooksPreview({onClose}:{onClose:()=>void}){
  const ref=useRef<HTMLDialogElement>(null),fileRef=useRef<HTMLInputElement>(null),bodyRef=useRef<HTMLDivElement>(null);
  const [state,setState]=useState(load),[selected,setSelected]=useState<string|null>(null),[collection,setCollection]=useState('Tutte'),[marksOpen,setMarksOpen]=useState(false),[notice,setNotice]=useState('');
  const current=useRef(state);current.current=state;
+ const [guideOpen,setGuideOpen]=useState(false),guideShown=useRef(false);
  const [toolsOpen,setToolsOpen]=useState(false),[epubPages,setEpubPages]=useState<readonly string[]|null>(null);
  const [epubError,setEpubError]=useState('');
  const [pdf,setPdf]=useState<PDFDocumentProxy|null>(null),[pdfError,setPdfError]=useState(''),[importing,setImporting]=useState(false);
@@ -52,7 +54,7 @@ export function MiaoBooksPreview({onClose}:{onClose:()=>void}){
  }
  function back(){if(marksOpen){setMarksOpen(false);return;}if(book&&toolsOpen){setToolsOpen(false);return;}if(book){setSelected(null);return;}onClose();}
  useBackHandler(true,150,()=>{back();return true;});
- function choose(b:Book){setSelected(b.id);setMarksOpen(false);setToolsOpen(false);}
+ function choose(b:Book){setSelected(b.id);setMarksOpen(false);setToolsOpen(false);if(!guideShown.current&&!booksGuideSeen()){guideShown.current=true;setGuideOpen(true);}}
  useEffect(()=>{if(!book)return;const bridge=(window as Window&{SfogliaNative?:{setBookReadingFullscreen?:(on:boolean)=>void}}).SfogliaNative;try{bridge?.setBookReadingFullscreen?.(true);}catch{}return()=>{try{bridge?.setBookReadingFullscreen?.(false);}catch{}};},[!!book]);
  function setFont(size:number){const root=bodyRef.current;if(!book||!root){save({...current.current,fontSize:size,pdfLayout:'text'});return;}const p=progressFor(current.current,book).page,target=root.querySelector<HTMLElement>('[data-reading-page="'+p+'"]');const ratio=target?Math.max(0,Math.min(1,(root.getBoundingClientRect().top-target.getBoundingClientRect().top)/Math.max(1,target.offsetHeight))):0;if(save({...current.current,fontSize:size,pdfLayout:'text'}))requestAnimationFrame(()=>{const box=bodyRef.current,el=box?.querySelector<HTMLElement>('[data-reading-page="'+p+'"]');if(box&&el)box.scrollTop+=el.getBoundingClientRect().top-box.getBoundingClientRect().top+ratio*el.offsetHeight;});}
  function go(page:number){if(book){if(save(setBookPage(current.current,book,page))&&state.mode==='scroll')scrollToPage(page);setMarksOpen(false);}}
@@ -137,5 +139,6 @@ export function MiaoBooksPreview({onClose}:{onClose:()=>void}){
     <p className="text-xs text-pal-muted dark:text-pal-lilac">Tocca una pagina per visualizzare i comandi: lo scorrimento non li apre. Racconti originali di prova, realizzati con assistenza AI. Nessun XP o sincronizzazione in questa anteprima.</p>
    </div>}
   </div>
+  {guideOpen&&<MiaoBooksGuide firstBook onClose={()=>setGuideOpen(false)}/>}
  </dialog>;
 }

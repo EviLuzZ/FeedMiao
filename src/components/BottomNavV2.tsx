@@ -1,21 +1,21 @@
 import {QUEST_ENABLED} from '../lib/questFlags';
-import { Bell, Bookmark, Home, Layers, Menu, Trophy } from 'lucide-react';
+import { Bell, Bookmark, BookOpen, Home, Menu, Trophy } from 'lucide-react';
 import type { ActiveView } from '../types/feed';
 
 interface BottomNavV2Props {
   activeView: ActiveView;
   unreadAlertsCount: number;
-  onSelect: (view: 'today' | 'feed' | 'sources' | 'saved' | 'alerts' | 'quest') => void;
+  onSelect: (view: 'today' | 'feed' | 'books' | 'saved' | 'alerts' | 'quest') => void;
 }
 
 const TABS: ReadonlyArray<{
-  id: 'today' | 'feed' | 'sources' | 'saved' | 'alerts' | 'quest';
+  id: 'today' | 'feed' | 'books' | 'saved' | 'alerts' | 'quest';
   label: string;
   Icon: typeof Home;
 }> = [
   { id: 'today', label: 'Oggi', Icon: Home },
   { id: 'feed', label: 'Feed', Icon: Menu },
-  { id: 'sources', label: 'Seguiti', Icon: Layers },
+  { id: 'books', label: 'Libri', Icon: BookOpen },
   ...(QUEST_ENABLED ? [{id:'alerts' as const,label:'Avvisi',Icon:Bell},{id:'quest' as const,label:'Quest',Icon:Trophy}] : [{id:'saved' as const,label:'Salvati',Icon:Bookmark},{id:'alerts' as const,label:'Avvisi',Icon:Bell}]),
 ];
 
@@ -24,15 +24,15 @@ export function BottomNavV2({
   unreadAlertsCount,
   onSelect,
 }: BottomNavV2Props) {
-  const resolvedTab: 'today' | 'feed' | 'sources' | 'saved' | 'alerts' | 'quest' | null =
+  const resolvedTab: 'today' | 'feed' | 'books' | 'saved' | 'alerts' | 'quest' | null =
     (activeView === 'today' || activeView === 'readingStats')
       ? 'today'
       : (activeView === 'feed' || (activeView==='saved'&&QUEST_ENABLED))
         ? 'feed'
-        : activeView === 'sources' ||
-            activeView === 'telegram' ||
-            activeView === 'youtube'
-          ? 'sources'
+        : activeView === 'books'
+          ? 'books'
+        : activeView === 'sources' || activeView === 'telegram' || activeView === 'youtube'
+          ? null
           : activeView === 'saved'
             ? 'saved'
             : activeView==='quest'?'quest': (activeView === 'alerts' || activeView === 'digest')

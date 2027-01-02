@@ -1804,6 +1804,20 @@ public class MainActivity extends BridgeActivity {
 
     public final class SfogliaNativeBridge {
         @JavascriptInterface
+        public void setBookReadingFullscreen(boolean enabled) {
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                if (enabled) {
+                    controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    controller.hide(WindowInsetsCompat.Type.systemBars());
+                } else {
+                    controller.show(WindowInsetsCompat.Type.systemBars());
+                    controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_DEFAULT);
+                }
+            });
+        }
+        @JavascriptInterface
         public void syncSystemBars(String hexColor, boolean isDark) {
             if (hexColor == null || !hexColor.matches("^#[0-9A-Fa-f]{6}$")) {
                 return;

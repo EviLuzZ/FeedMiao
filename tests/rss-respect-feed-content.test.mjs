@@ -61,7 +61,7 @@ test('extractItemContentAndImage faithfully preserves full articles, partial art
   assert.deepEqual(excerptOnly.paragraphs, ['Breve estratto.']);
 });
 
-test('ReaderDrawer renders full RSS blocks, partial excerpts, and title-only entries faithfully', async () => {
+test('ReaderDrawer protects unlicensed full RSS blocks, excerpts and title-only entries while preserving original link', async () => {
   const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
     const { ReaderDrawer } = await server.ssrLoadModule('/src/components/ReaderDrawer.tsx');
@@ -92,11 +92,9 @@ test('ReaderDrawer renders full RSS blocks, partial excerpts, and title-only ent
     const fullHtml = renderToStaticMarkup(
       React.createElement(ReaderDrawer, { article: baseArticle, onClose() {} })
     );
-    assert.match(fullHtml, /<h2[^>]*>Sintesi<\/h2>/);
-    assert.match(fullHtml, /<blockquote[^>]*>Citazione fedele\.<\/blockquote>/);
-    assert.match(fullHtml, /<li[^>]*>Voce A<\/li>/);
-    assert.match(fullHtml, /Feed RSS/);
-    assert.doesNotMatch(fullHtml, /Caricamento articolo completo/);
+    assert.doesNotMatch(fullHtml, /Sintesi|Citazione fedele|Voce A|Primo paragrafo|Caricamento articolo completo/);
+    assert.match(fullHtml, /Leggi sul sito originale/);
+    assert.match(fullHtml, /href="https:\/\/news\.example\/post"/);
 
     const excerptArticle = {
       ...baseArticle,
@@ -108,8 +106,8 @@ test('ReaderDrawer renders full RSS blocks, partial excerpts, and title-only ent
     const excerptHtml = renderToStaticMarkup(
       React.createElement(ReaderDrawer, { article: excerptArticle, onClose() {} })
     );
-    assert.match(excerptHtml, /Solo un estratto concesso dal sito\./);
-    assert.match(excerptHtml, /usa Fonte nella barra in basso/);
+    assert.doesNotMatch(excerptHtml, /Solo un estratto concesso dal sito\./);
+    assert.match(excerptHtml, /Leggi sul sito originale/);
 
     const titleOnlyArticle = {
       ...baseArticle,
@@ -121,7 +119,8 @@ test('ReaderDrawer renders full RSS blocks, partial excerpts, and title-only ent
     const titleOnlyHtml = renderToStaticMarkup(
       React.createElement(ReaderDrawer, { article: titleOnlyArticle, onClose() {} })
     );
-    assert.match(titleOnlyHtml, /Questo feed condivide solo il titolo/);
+    assert.match(titleOnlyHtml, /Titolo notizia/);
+    assert.match(titleOnlyHtml, /Leggi sul sito originale/);
   } finally {
     await server.close();
   }

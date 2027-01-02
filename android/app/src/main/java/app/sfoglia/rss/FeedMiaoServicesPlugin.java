@@ -1,6 +1,16 @@
 package app.sfoglia.rss;
 
 import android.content.Context;
+import android.database.Cursor;
+import android.provider.DocumentsContract;
+import android.util.Base64;
+import androidx.browser.customtabs.CustomTabsIntent;
+import com.getcapacitor.JSArray;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.ArrayDeque;
+import java.util.UUID;
 import android.app.Activity;
 import android.content.Intent;
 import androidx.activity.result.ActivityResult;
@@ -75,6 +85,98 @@ public class FeedMiaoServicesPlugin extends Plugin {
                 });
             } catch (Exception e) { call.reject("App Check non disponibile"); }
         });
+    }
+
+
+    // Publisher pages run in a browser-owned Custom Tab, not the privileged FeedMiao WebView.
+    @PluginMethod public void openPublisherPage(PluginCall call) {
+        if (!trustedLocalPage()) { call.reject("Fonte non disponibile"); return; }
+        String raw=call.getString("url","");
+        Uri uri=Uri.parse(raw);
+        if (raw.length()>4096 || uri.getHost()==null || uri.getUserInfo()!=null ||
+            !("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))) {
+            call.reject("Indirizzo non valido"); return;
+        }
+        getActivity().runOnUiThread(() -> {
+            try { new CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(getActivity(),uri); call.resolve(); }
+            catch(Exception e) { try { Intent browser=new Intent(Intent.ACTION_VIEW,uri); browser.addCategory(Intent.CATEGORY_BROWSABLE);getActivity().startActivity(browser);call.resolve(); }
+                catch(Exception ignored) { call.reject("Browser non disponibile"); } }
+        });
+    }
+
+    private static final String BOOK_FOLDER="book_folder";
+    private static final int BOOK_MAX=20*1024*1024;
+    private final AtomicBoolean bookPickerBusy=new AtomicBoolean(false);
+    private final AtomicBoolean bookScanBusy=new AtomicBoolean(false);
+    private final ConcurrentHashMap<String,Uri> bookScanFiles=new ConcurrentHashMap<>();
+    private SharedPreferences bookFolderPrefs(){return getContext().getSharedPreferences("feedmiao_miaobooks_folder",Context.MODE_PRIVATE);}
+    private Uri bookTree(){String raw=bookFolderPrefs().getString(BOOK_FOLDER,""); return raw.isEmpty()?null:Uri.parse(raw);}
+    private void releaseBookTree(Uri uri){if(uri!=null)try{getContext().getContentResolver().releasePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}}
+    @PluginMethod public void pickBooksFolder(PluginCall call){
+        if(!trustedLocalPage()||!bookPickerBusy.compareAndSet(false,true)){call.reject("Selettore cartella non disponibile");return;}
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        try{startActivityForResult(call,intent,"onBooksFolderResult");}catch(Exception e){bookPickerBusy.set(false);call.reject("Selettore cartella non disponibile");}
+    }
+    @ActivityCallback private void onBooksFolderResult(PluginCall call,ActivityResult result){
+        bookPickerBusy.set(false);if(call==null)return;
+        Uri uri=result.getData()==null?null:result.getData().getData();JSObject out=new JSObject();
+        if(result.getResultCode()!=Activity.RESULT_OK||uri==null){out.put("selected",false);call.resolve(out);return;}
+        if(!"content".equals(uri.getScheme())||!DocumentsContract.isTreeUri(uri)){call.reject("Cartella non valida");return;}
+        try{getContext().getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Uri old=bookTree();bookFolderPrefs().edit().putString(BOOK_FOLDER,uri.toString()).apply();bookScanFiles.clear();if(old!=null&&!old.equals(uri))releaseBookTree(old);
+            out.put("selected",true);call.resolve(out);
+        }catch(Exception e){call.reject("Non è stato possibile conservare l'autorizzazione alla cartella");}
+    }
+    @PluginMethod public void forgetBooksFolder(PluginCall call){
+        if(!trustedLocalPage()||bookScanBusy.get()){call.reject("Cartella occupata");return;}
+        Uri old=bookTree();bookFolderPrefs().edit().remove(BOOK_FOLDER).apply();bookScanFiles.clear();releaseBookTree(old);call.resolve();
+    }
+    private static class BookDirectory { final String id,collection;final int depth;BookDirectory(String id,String collection,int depth){this.id=id;this.collection=collection;this.depth=depth;} }
+    @PluginMethod public void listBooksFolder(PluginCall call){
+        if(!trustedLocalPage()||!bookScanBusy.compareAndSet(false,true)){call.reject("Scansione non disponibile");return;}
+        new Thread(()->{
+            try{
+                Uri tree=bookTree();JSObject out=new JSObject();JSArray files=new JSArray();out.put("configured",tree!=null);out.put("files",files);
+                if(tree==null){out.put("truncated",false);call.resolve(out);return;}
+                ConcurrentHashMap<String,Uri> next=new ConcurrentHashMap<>();ArrayDeque<BookDirectory> dirs=new ArrayDeque<>();
+                dirs.add(new BookDirectory(DocumentsContract.getTreeDocumentId(tree),"Importati",0));Set<String> visited=new HashSet<>();int examined=0;boolean limited=false;
+                String[] columns={DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE,DocumentsContract.Document.COLUMN_SIZE,DocumentsContract.Document.COLUMN_LAST_MODIFIED};
+                while(!dirs.isEmpty()&&files.length()<600&&examined<4000){
+                    BookDirectory dir=dirs.removeFirst();if(!visited.add(dir.id))continue;
+                    Uri child=DocumentsContract.buildChildDocumentsUriUsingTree(tree,dir.id);
+                    try(Cursor c=getContext().getContentResolver().query(child,columns,null,null,null)){
+                        if(c==null)continue;
+                        while(c.moveToNext()&&examined++<4000&&files.length()<600){
+                            String id=c.getString(0),name=c.getString(1),mime=c.getString(2);if(id==null||name==null)continue;
+                            if(DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)){
+                                if(dir.depth<10)dirs.add(new BookDirectory(id,name.substring(0,Math.min(60,name.length())),dir.depth+1));else limited=true;continue;
+                            }
+                            if(!name.toLowerCase(Locale.ROOT).matches(".*\\.(pdf|epub|txt)$"))continue;
+                            long size=c.isNull(3)?-1:c.getLong(3);if(size>BOOK_MAX||size==0)continue;
+                            String key=UUID.nameUUIDFromBytes((tree.toString()+"\\n"+id).getBytes(StandardCharsets.UTF_8)).toString();
+                            Uri doc=DocumentsContract.buildDocumentUriUsingTree(tree,id);next.put(key,doc);
+                            JSObject item=new JSObject();item.put("id",key);item.put("name",name.substring(0,Math.min(300,name.length())));item.put("collection",dir.collection);item.put("size",size);item.put("modified",c.isNull(4)?0:c.getLong(4));files.put(item);
+                        }
+                    }
+                }
+                if(!tree.equals(bookTree())){call.reject("Cartella cambiata");return;}
+                bookScanFiles.clear();bookScanFiles.putAll(next);out.put("truncated",limited||!dirs.isEmpty()||examined>=4000||files.length()>=600);call.resolve(out);
+            }catch(Exception e){call.reject("Cartella non accessibile: selezionala di nuovo");}
+            finally{bookScanBusy.set(false);}
+        }).start();
+    }
+    @PluginMethod public void readBooksFolderFile(PluginCall call){
+        if(!trustedLocalPage()){call.reject("File non disponibile");return;}
+        Uri uri=bookScanFiles.get(call.getString("id",""));if(uri==null){call.reject("File non più disponibile");return;}
+        new Thread(()->{
+            try(InputStream in=getContext().getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                if(in==null)throw new Exception();byte[] buffer=new byte[32768];int n,total=0;
+                while((n=in.read(buffer))!=-1){total+=n;if(total>BOOK_MAX)throw new Exception();out.write(buffer,0,n);}
+                if(total==0)throw new Exception();
+                JSObject data=new JSObject();data.put("base64",Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP));call.resolve(data);
+            }catch(Exception e){call.reject("File non disponibile o troppo grande");}
+        }).start();
     }
 
     private boolean production() {

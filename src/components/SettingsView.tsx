@@ -1,3 +1,4 @@
+import {MiaoBooksGuide} from './MiaoBooksGuide';
 import {AdMobTestSettings} from './AdMobSlot';
 import {MiaoAvatar} from './MiaoAvatar';
 import {getUpdateChannel} from '../lib/updateChannel';
@@ -685,6 +686,8 @@ export function SettingsView({
     );
   }
 
+  if (subView === 'booksGuide') return <MiaoBooksGuide onClose={handleBackFromChild}/>;
+
   if (subView === 'gestures') {
     return <GestureSettingsView preferences={gesturePreferences} onChange={onUpdateGesturePreferences} onOpenTutorial={onOpenGestureTutorial} onBack={handleBackFromChild}/>;
   }
@@ -931,6 +934,8 @@ export function SettingsView({
             <div className="rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/[0.08] divide-y divide-pal-lilac/40 dark:divide-white/[0.07] overflow-hidden">
               <SettingsMenuRow icon={<Palette className="w-5 h-5" strokeWidth={1.8}/>} title="Aspetto" subtitle="Tema, colori e personalizzazione" onClick={() => navigateTo('appearance')}/>
               <SettingsMenuRow icon={<BookOpen className="w-5 h-5" strokeWidth={1.8}/>} title="Lettura" subtitle="Testo, gesture e sintesi vocale" onClick={() => navigateTo('reading')}/>
+              <SettingsMenuRow icon={<BookOpen className="w-5 h-5" strokeWidth={1.8}/>} title="Guida a MiaoBooks" subtitle="Tutorial del lettore ebook" onClick={()=>navigateTo('booksGuide')}/>
+              <SettingsMenuRow icon={<Rss className="w-5 h-5" strokeWidth={1.8}/>} title="Gestione fonti" subtitle="RSS, Telegram e YouTube seguiti" onClick={()=>onOpenSources('rss')}/>
               <SettingsMenuRow icon={<Rss className="w-5 h-5" strokeWidth={1.8}/>} title="Preferenze feed" subtitle="Contenuti, frequenza e filtri" onClick={()=>navigateTo('feedPreferences')}/>
               <SettingsMenuRow icon={<Bell className="w-5 h-5" strokeWidth={1.8}/>} title="Tag e notifiche" subtitle="Avvisi, parole chiave e digest" rightText={unreadNotifCount>0?String(unreadNotifCount):undefined} showDot={unreadNotifCount>0} onClick={()=>navigateTo('notifications')}/>
               <SettingsMenuRow icon={<CloudSun className="w-5 h-5" strokeWidth={1.8}/>} title="MiaoMeteo" subtitle="Località e meteo in Oggi" onClick={()=>navigateTo('weather')}/>

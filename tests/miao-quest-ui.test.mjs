@@ -15,7 +15,7 @@ test('Stable Quest uses shared UI and preserves the five-tab floating navigation
   const {MiaoQuestView}=await server.ssrLoadModule('/src/components/MiaoQuestView.tsx');
   const nav=renderToStaticMarkup(React.createElement(BottomNavV2,navProps));
   assert.match(nav,/fm-floating-nav/);
-  assert.match(nav,/>Oggi<[\s\S]*?>Feed<[\s\S]*?>Seguiti<[\s\S]*?>Avvisi<[\s\S]*?>Quest</);
+  assert.match(nav,/>Oggi<[\s\S]*?>Feed<[\s\S]*?>Libri<[\s\S]*?>Avvisi<[\s\S]*?>Quest</);
   assert.doesNotMatch(nav,/>Salvati</);
   const html=renderToStaticMarkup(React.createElement(MiaoQuestView,{quest:{scope:'guest',state:profile,ready:true,sync:'guest',storageError:false,guestAvailable:false,importGuest:nop,retry:nop,profile:nop,read:nop,claim:nop,cloudEnabled:false},onAccount:nop}));
   for(const label of ['MiaoQuest','Sfide','Avatar','Carte','Miao Uno','Livello 1','Giornaliere','Settimanali','Mensili'])assert.match(html,new RegExp(label));

@@ -80,11 +80,26 @@ jobs:
           name: FeedMiao-release-unsigned
           path: android/app/build/outputs/apk/release/*-unsigned.apk
           retention-days: 7
+      - name: Verify validation APK signature and checksum
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          APKSIGNER=$(find "$SDK_ROOT/build-tools" -name apksigner | sort -V | tail -n 1)
+          AAPT=$(find "$SDK_ROOT/build-tools" -name aapt | sort -V | tail -n 1)
+          cd android/app/build/outputs/apk/debug
+          shopt -s nullglob
+          apks=(*.apk)
+          test "${#apks[@]}" -eq 1
+          "$APKSIGNER" verify --verbose --print-certs "${apks[0]}"
+          "$AAPT" dump badging "${apks[0]}" | grep -F "package: name='app.sfoglia.rss.validation'"
+          sha256sum "${apks[0]}" | tee SHA256SUMS.txt
       - name: Upload test APK only
         uses: actions/upload-artifact@v6
         with:
           name: FeedMiao-validation-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/debug/SHA256SUMS.txt
           retention-days: 7
       - name: Check TypeScript
         run: npm run lint

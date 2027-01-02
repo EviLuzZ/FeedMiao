@@ -24,7 +24,10 @@ test('Seguiti: tre schede visibili, scelta attiva, visibilità indipendente dall
     for (const label of ['RSS','Telegram','YouTube']) assert.match(legacy,new RegExp('>'+label+'<'));
     assert.match(legacy,/fm-source-tabs grid grid-cols-3/);
     const nav=renderToStaticMarkup(React.createElement(BottomNavV2,{activeView:'sources',unreadAlertsCount:0,unreadDropsCount:1,onSelect(){}}));
-    assert.match(nav,/aria-current="page"[\s\S]*?Seguiti/);
+    assert.doesNotMatch(nav,/aria-current="page"|>Seguiti</);
+    assert.match(nav,/>Libri</);
+    const booksNav=renderToStaticMarkup(React.createElement(BottomNavV2,{activeView:"books",unreadAlertsCount:0,onSelect(){}}));
+    assert.match(booksNav,/aria-current="page"[^>]*>[\s\S]*?>Libri</);
   } finally {await server.close();}
 });
 

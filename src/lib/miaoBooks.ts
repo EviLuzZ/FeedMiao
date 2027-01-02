@@ -1,6 +1,7 @@
 export type Book={id:string;title:string;collection:string;palette:string;pages:readonly string[];format?:'pdf'|'epub'};
 export type ReaderTheme='paper'|'sepia'|'sage'|'night';
-export type BookProgress={page:number;marks:number[]};
+export type BookReadingStatus='unread'|'reading'|'read';
+export type BookProgress={page:number;marks:number[];status?:BookReadingStatus};
 export type ReadingMode='page'|'scroll';
 export type BookState={theme:ReaderTheme;fontSize:number;mode:ReadingMode;pdfZoom:number;pdfLayout:'text'|'original';progress:Record<string,BookProgress>;imports:Book[]};
 export const THEMES:Record<ReaderTheme,{label:string;bg:string;fg:string;muted:string}>={
@@ -39,6 +40,7 @@ export const DEMO_BOOKS:readonly Book[]=[
  'Decise di portare con sé soltanto il ricordo, lasciando l’orologio al suo posto. Il ponte svanì all’alba.\n\nMa Luna sapeva che avrebbe ritrovato la strada ogni volta che il cielo fosse tornato sereno.']},
 ];
 const record=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};
+const normalizedCollection=(v:unknown)=>typeof v==='string'&&v.trim()?v.trim().slice(0,60):'Importati';
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.max(min,Math.min(max,Math.round(v))):fallback;
 export const initialBookState=():BookState=>({theme:'sepia',fontSize:19,mode:'page',pdfZoom:100,pdfLayout:'text',progress:{},imports:[]});
 export function normalizeBookState(raw:unknown):BookState{
@@ -46,21 +48,21 @@ export function normalizeBookState(raw:unknown):BookState{
  if(typeof r.theme==='string'&&Object.hasOwn(THEMES,r.theme))s.theme=r.theme as ReaderTheme;
  s.fontSize=clamp(r.fontSize,14,32,19);
  s.mode=r.mode==='scroll'?'scroll':'page';s.pdfZoom=100;s.pdfLayout=r.pdfLayout==='original'?'original':'text';
- if(Array.isArray(r.imports))for(const rawBook of r.imports.slice(0,8)){
+ if(Array.isArray(r.imports))for(const rawBook of r.imports.slice(0,48)){
   const b=record(rawBook);
   if(typeof b.id==='string'&&/^epub-[a-f0-9-]{36}$/.test(b.id)&&typeof b.title==='string'&&b.format==='epub'&&Array.isArray(b.pages)&&b.pages.length>0&&b.pages.length<=2500&&b.pages.every(p=>p==='')&&!s.imports.some(x=>x.id===b.id)){
-   s.imports.push({id:b.id,title:b.title.slice(0,100),collection:'Importati',palette:'#78649d',format:'epub',pages:b.pages});continue;
+   s.imports.push({id:b.id,title:b.title.slice(0,100),collection:normalizedCollection(b.collection),palette:'#78649d',format:'epub',pages:b.pages});continue;
   }
   if(typeof b.id==='string'&&/^pdf-[a-f0-9-]{36}$/.test(b.id)&&typeof b.title==='string'&&b.format==='pdf'&&Array.isArray(b.pages)&&b.pages.length>0&&b.pages.length<=300&&b.pages.every(p=>p==='')&&!s.imports.some(x=>x.id===b.id)){
-   s.imports.push({id:b.id,title:b.title.slice(0,100),collection:'Importati',palette:'#4e696f',format:'pdf',pages:b.pages});continue;
+   s.imports.push({id:b.id,title:b.title.slice(0,100),collection:normalizedCollection(b.collection),palette:'#4e696f',format:'pdf',pages:b.pages});continue;
   }
   if(typeof b.id!=='string'||!/^txt-[a-f0-9-]{36}$/.test(b.id)||typeof b.title!=='string'||!Array.isArray(b.pages)||!b.pages.length||b.pages.length>600||!b.pages.every(p=>typeof p==='string'&&p.length<=4000)||b.pages.join('').length>400000||s.imports.some(x=>x.id===b.id))continue;
-  s.imports.push({id:b.id,title:b.title.slice(0,100),collection:'Importati',palette:'#4e696f',pages:b.pages});
+  s.imports.push({id:b.id,title:b.title.slice(0,100),collection:normalizedCollection(b.collection),palette:'#4e696f',pages:b.pages});
  }
  for(const b of [...DEMO_BOOKS,...s.imports]){
   const p=record(record(r.progress)[b.id]);
   if(!Object.keys(p).length)continue;
-  s.progress[b.id]={page:clamp(p.page,0,b.pages.length-1,0),marks:Array.isArray(p.marks)?[...new Set(p.marks.filter((n):n is number=>typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<b.pages.length))].sort((a,b)=>a-b):[]};
+  s.progress[b.id]={...(p.status==='unread'||p.status==='reading'||p.status==='read'?{status:p.status}:{}),page:clamp(p.page,0,b.pages.length-1,0),marks:Array.isArray(p.marks)?[...new Set(p.marks.filter((n):n is number=>typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<b.pages.length))].sort((a,b)=>a-b):[]};
  }
  return s;
 }
@@ -145,3 +147,38 @@ export function readingGesture(g:ReadingGesture,mode:ReadingMode):'tap'|'next'|'
 const BOOKS_GUIDE_KEY='feedmiao_miaobooks_guide_seen_v1';
 export function booksGuideSeen(storage?:Pick<Storage,'getItem'>):boolean{try{return (storage??globalThis.localStorage).getItem(BOOKS_GUIDE_KEY)==='1';}catch{return false;}}
 export function completeBooksGuide(storage?:Pick<Storage,'setItem'>):void{try{(storage??globalThis.localStorage).setItem(BOOKS_GUIDE_KEY,'1');}catch{/* optional local preference; reading remains available */}}
+
+export const BOOK_STATUS_LABELS:Record<BookReadingStatus,string>={unread:'Da leggere',reading:'In lettura',read:'Letti'};
+export type BookFilter='all'|BookReadingStatus;
+export type BookSort='recent'|'title'|'progress';
+export function bookStatus(s:BookState,b:Book):BookReadingStatus{
+ const p=s.progress[b.id];if(!p)return 'unread';
+ return p.status??(b.pages.length>1&&p.page===b.pages.length-1?'read':'reading');
+}
+export function setBookStatus(s:BookState,b:Book,status:BookReadingStatus):BookState{
+ return {...s,progress:{...s.progress,[b.id]:{...progressFor(s,b),status}}};
+}
+export function markBookOpened(s:BookState,b:Book):BookState{
+ return bookStatus(s,b)==='unread'?setBookStatus(s,b,'reading'):s;
+}
+export function advanceBookPage(s:BookState,b:Book,page:number):BookState{
+ const next=setBookPage(s,b,page),p=progressFor(next,b);
+ if(p.page===b.pages.length-1&&p.page!==progressFor(s,b).page)return setBookStatus(next,b,'read');
+ return bookStatus(s,b)==='unread'?setBookStatus(next,b,'reading'):next;
+}
+export function bookPercent(s:BookState,b:Book):number{
+ const status=bookStatus(s,b);if(status==='unread')return 0;if(status==='read')return 100;
+ return Math.min(99,Math.max(1,Math.round((progressFor(s,b).page+1)/b.pages.length*100)));
+}
+export function selectLibraryBooks(s:BookState,filter:BookFilter,query:string,collection:string|null,sort:BookSort):Book[]{
+ const q=query.trim().toLocaleLowerCase('it');
+ const books=[...s.imports].reverse().concat(DEMO_BOOKS).filter(b=>(filter==='all'||bookStatus(s,b)===filter)&&(!collection||b.collection===collection)&&(!q||(b.title+' '+b.collection).toLocaleLowerCase('it').includes(q)));
+ if(sort==='title')books.sort((a,b)=>a.title.localeCompare(b.title,'it'));else if(sort==='progress')books.sort((a,b)=>bookPercent(s,b)-bookPercent(s,a));
+ return books;
+}
+export function editImportedBook(s:BookState,id:string,title:string,collection:string):BookState{
+ return {...s,imports:s.imports.map(b=>b.id===id?{...b,title:title.trim().slice(0,100)||b.title,collection:normalizedCollection(collection)}:b)};
+}
+export function deleteImportedBook(s:BookState,id:string):BookState{
+ if(!s.imports.some(b=>b.id===id))return s;const progress={...s.progress};delete progress[id];return {...s,imports:s.imports.filter(b=>b.id!==id),progress};
+}

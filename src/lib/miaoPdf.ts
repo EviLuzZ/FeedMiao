@@ -15,6 +15,9 @@ async function transact<T>(mode:IDBTransactionMode,run:(store:IDBObjectStore)=>I
 }
 export const putPdf=(id:string,file:Blob)=>transact('readwrite',s=>s.put(file,id));
 export const removePdf=(id:string)=>transact('readwrite',s=>s.delete(id));
+export const readCachedBookCover=(id:string)=>transact<Blob|undefined>('readonly',s=>s.get('cover:'+id));
+export const putCachedBookCover=(id:string,file:Blob)=>transact('readwrite',s=>s.put(file,'cover:'+id));
+export const removeCachedBookCover=(id:string)=>transact('readwrite',s=>s.delete('cover:'+id));
 export async function readPdf(id:string):Promise<Uint8Array>{
  if(id==='pdf-demo')return demoPdfBytes();
  const blob=await transact<Blob|undefined>('readonly',s=>s.get(id));

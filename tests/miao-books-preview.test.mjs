@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEMO_BOOKS,initialBookState,normalizeBookState,progressFor,setBookPage,toggleBookMark,importTextBook,createPdfBook,demoPdfBytes,createEpubBook,readingGesture,pdfTextFromItems,splitReflowText,booksGuideSeen,completeBooksGuide} from '../src/lib/miaoBooks.ts';
+import {DEMO_BOOKS,initialBookState,normalizeBookState,progressFor,setBookPage,toggleBookMark,importTextBook,createPdfBook,demoPdfBytes,createEpubBook,readingGesture,pdfTextFromItems,splitReflowText,booksGuideSeen,completeBooksGuide,bookStatus,markBookOpened,advanceBookPage,setBookStatus,bookPercent,selectLibraryBooks,editImportedBook,deleteImportedBook} from '../src/lib/miaoBooks.ts';
 test('sample library contains 3 collections and original readable pages',()=>{
  assert.equal(DEMO_BOOKS.length,8);assert.equal(new Set(DEMO_BOOKS.map(b=>b.collection)).size,3);
  for(const b of DEMO_BOOKS.filter(b=>!b.format))assert.ok(b.pages.every(p=>p.length>100));
@@ -61,4 +61,20 @@ test('MiaoBooks guide is shown until dismissed; completion persists without chan
  assert.equal(booksGuideSeen(storage),false);completeBooksGuide(storage);assert.equal(booksGuideSeen(storage),true);
  assert.equal(booksGuideSeen({getItem(){throw Error('blocked');}}),false);
  assert.doesNotThrow(()=>completeBooksGuide({setItem(){throw Error('blocked');}}));
+});
+
+test('library status filters keep progress and bookmarks through manual and automatic transitions',()=>{
+ const b=DEMO_BOOKS[0];let s=initialBookState();
+ assert.equal(bookStatus(s,b),'unread');assert.equal(bookPercent(s,b),0);
+ s=markBookOpened(s,b);assert.equal(bookStatus(s,b),'reading');assert.ok(bookPercent(s,b)>0);
+ assert.deepEqual(selectLibraryBooks(s,'reading','','' ,'title').map(x=>x.id),[b.id]);
+ s=advanceBookPage(s,b,b.pages.length-1);assert.equal(bookStatus(s,b),'read');assert.equal(bookPercent(s,b),100);
+ s=toggleBookMark(s,b,1);s=setBookStatus(s,b,'unread');assert.equal(bookStatus(s,b),'unread');assert.equal(progressFor(s,b).page,b.pages.length-1);assert.deepEqual(progressFor(s,b).marks,[1]);assert.deepEqual(normalizeBookState(s),s);
+});
+test('imported collections, title search and deletion preserve other books',()=>{
+ const a=createPdfBook('Zeta','pdf-00000000-0000-4000-8000-000000000001',5),b=createEpubBook('Alfa','epub-00000000-0000-4000-8000-000000000002',3);
+ let s={...initialBookState(),imports:[a,b]};
+ s=editImportedBook(s,a.id,'Rivista','Periodici');assert.deepEqual(normalizeBookState(s),s);
+ assert.deepEqual(selectLibraryBooks(s,'all','rivista','Periodici','title').map(x=>x.id),[a.id]);
+ s=setBookStatus(s,a,'read');s=deleteImportedBook(s,a.id);assert.equal(s.progress[a.id],undefined);assert.deepEqual(s.imports,[b]);
 });

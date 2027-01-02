@@ -75,3 +75,24 @@ export function demoEpubBytes():Uint8Array{
  for(const [id,title,...paragraphs] of chapters)files['OEBPS/'+id+'.xhtml']=strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>'+title+'</title></head><body><h1>'+title+'</h1>'+paragraphs.map(p=>'<p>'+p+'</p>').join('')+'</body></html>');
  return zipSync(files,{level:0});
 }
+
+// Read only the manifest and the explicitly declared raster cover; never render EPUB markup or SVG.
+const COVER_TYPES:Record<string,string>={'jpg':'image/jpeg','jpeg':'image/jpeg','png':'image/png','webp':'image/webp','gif':'image/gif'};
+const MAX_COVER_BYTES=6*1024*1024;
+export function extractEpubCover(bytes:Uint8Array):{bytes:Uint8Array;mime:string}|null{
+ if(!bytes.length||bytes.length>MAX_EPUB_BYTES)return null;
+ try{
+  let entries=0,total=0;
+  const meta=unzipSync(bytes,{filter:f=>{if(++entries>8000)throw Error('EPUB troppo complesso');if(f.name!=='META-INF/container.xml'&&!/\.opf$/i.test(f.name))return false;if(f.originalSize>MAX_ENTRY||(total+=f.originalSize)>MAX_EXTRACTED)throw Error('Manifest troppo grande');return true;}});
+  const container=xml(strFromU8(meta['META-INF/container.xml'])),root=elements(container,'rootfile')[0]?.getAttribute('full-path');
+  if(!root)return null;const opfPath=entryPath('',root),opf=xml(strFromU8(meta[opfPath]));
+  const items=elements(opf,'item'),legacyId=elements(opf,'meta').find(m=>m.getAttribute('name')?.toLowerCase()==='cover')?.getAttribute('content');
+  const cover=items.find(i=>i.getAttribute('properties')?.split(/\s+/).includes('cover-image'))??items.find(i=>!!legacyId&&i.getAttribute('id')===legacyId)??items.find(i=>/(?:^|[/_-])cover\.(?:png|jpe?g|gif|webp)$/i.test(i.getAttribute('href')||''));
+  const href=cover?.getAttribute('href');if(!href)return null;
+  const path=entryPath(opfPath,href),mime=COVER_TYPES[path.split('.').at(-1)?.toLowerCase()||''];if(!mime)return null;
+  const image=unzipSync(bytes,{filter:f=>{if(f.name!==path)return false;if(f.originalSize>MAX_COVER_BYTES)throw Error('Copertina troppo grande');return true;}})[path];if(!image?.length)return null;
+  // Do not trust a filename or OPF media type alone.
+  const signature=mime==='image/jpeg'?image[0]===255&&image[1]===216&&image[2]===255:mime==='image/png'?image[0]===137&&image[1]===80&&image[2]===78&&image[3]===71:mime==='image/gif'?strFromU8(image.subarray(0,6))==='GIF87a'||strFromU8(image.subarray(0,6))==='GIF89a':strFromU8(image.subarray(0,4))==='RIFF'&&strFromU8(image.subarray(8,12))==='WEBP';
+  return signature?{bytes:image,mime}:null;
+ }catch{return null;}
+}

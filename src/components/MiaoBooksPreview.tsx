@@ -1,19 +1,20 @@
 import {useEffect,useRef,useState} from 'react';
-import {ArrowLeft,BookOpen,Bookmark,ChevronLeft,ChevronRight,Minus,Plus,Upload,X} from 'lucide-react';
+import {ArrowLeft,Bookmark,ChevronLeft,ChevronRight,Minus,Plus,X} from 'lucide-react';
 import type {PDFDocumentProxy} from 'pdfjs-dist';
+import {MiaoBooksLibrary} from './MiaoBooksLibrary';
+import {forgetBookCover} from './MiaoBookCover';
 import {MiaoBooksGuide} from './MiaoBooksGuide';
 import {MiaoPdfText} from './MiaoPdfText';
 import {demoEpubBytes,MAX_EPUB_BYTES,parseEpub} from '../lib/miaoEpub';
 import {MiaoPdfPage} from './MiaoPdfPage';
 import {MAX_PDF_BYTES,openPdf,putPdf,readPdf,removePdf} from '../lib/miaoPdf';
 import {useBackHandler} from '../lib/backNavigation';
-import {DEMO_BOOKS,THEMES,initialBookState,normalizeBookState,progressFor,setBookPage,toggleBookMark,importTextBook,createPdfBook,createEpubBook,readingGesture,booksGuideSeen,type Book,type BookState,type ReaderTheme} from '../lib/miaoBooks';
+import {DEMO_BOOKS,THEMES,initialBookState,normalizeBookState,progressFor,advanceBookPage,markBookOpened,setBookStatus,editImportedBook,deleteImportedBook,toggleBookMark,importTextBook,createPdfBook,createEpubBook,readingGesture,booksGuideSeen,type Book,type BookState,type ReaderTheme} from '../lib/miaoBooks';
 const key='feedmiao_miaobooks_preview_v1';
-const button='min-h-11 rounded-xl border border-pal-lilac/60 dark:border-white/15 px-3 text-sm font-medium disabled:opacity-40';
 function load(){try{return normalizeBookState(JSON.parse(localStorage.getItem(key)||'null'));}catch{return initialBookState();}}
 export function MiaoBooksPreview({onClose}:{onClose:()=>void}){
- const ref=useRef<HTMLDialogElement>(null),fileRef=useRef<HTMLInputElement>(null),bodyRef=useRef<HTMLDivElement>(null);
- const [state,setState]=useState(load),[selected,setSelected]=useState<string|null>(null),[collection,setCollection]=useState('Tutte'),[marksOpen,setMarksOpen]=useState(false),[notice,setNotice]=useState('');
+ const ref=useRef<HTMLDialogElement>(null),bodyRef=useRef<HTMLDivElement>(null);
+ const [state,setState]=useState(load),[selected,setSelected]=useState<string|null>(null),[marksOpen,setMarksOpen]=useState(false),[notice,setNotice]=useState('');
  const current=useRef(state);current.current=state;
  const [guideOpen,setGuideOpen]=useState(false),guideShown=useRef(false);
  const [toolsOpen,setToolsOpen]=useState(false),[epubPages,setEpubPages]=useState<readonly string[]|null>(null);
@@ -45,7 +46,7 @@ export function MiaoBooksPreview({onClose}:{onClose:()=>void}){
    const blocks=Array.from(root.querySelectorAll<HTMLElement>('[data-reading-page]'));
    const visible=blocks.find(b=>b.getBoundingClientRect().bottom>line)??blocks.at(-1);
    const page=Number(visible?.dataset.readingPage);
-   if(Number.isInteger(page)&&page!==progressFor(current.current,book).page)save(setBookPage(current.current,book,page));
+   if(Number.isInteger(page)&&page!==progressFor(current.current,book).page)save(advanceBookPage(current.current,book,page));
   });
  }
  function save(next:BookState){
@@ -54,15 +55,15 @@ export function MiaoBooksPreview({onClose}:{onClose:()=>void}){
  }
  function back(){if(marksOpen){setMarksOpen(false);return;}if(book&&toolsOpen){setToolsOpen(false);return;}if(book){setSelected(null);return;}onClose();}
  useBackHandler(true,150,()=>{back();return true;});
- function choose(b:Book){setSelected(b.id);setMarksOpen(false);setToolsOpen(false);if(!guideShown.current&&!booksGuideSeen()){guideShown.current=true;setGuideOpen(true);}}
+ function choose(b:Book){const opened=markBookOpened(current.current,b);if(opened!==current.current)save(opened);setSelected(b.id);setMarksOpen(false);setToolsOpen(false);if(!guideShown.current&&!booksGuideSeen()){guideShown.current=true;setGuideOpen(true);}}
  useEffect(()=>{if(!book)return;const bridge=(window as Window&{SfogliaNative?:{setBookReadingFullscreen?:(on:boolean)=>void}}).SfogliaNative;try{bridge?.setBookReadingFullscreen?.(true);}catch{}return()=>{try{bridge?.setBookReadingFullscreen?.(false);}catch{}};},[!!book]);
  function setFont(size:number){const root=bodyRef.current;if(!book||!root){save({...current.current,fontSize:size,pdfLayout:'text'});return;}const p=progressFor(current.current,book).page,target=root.querySelector<HTMLElement>('[data-reading-page="'+p+'"]');const ratio=target?Math.max(0,Math.min(1,(root.getBoundingClientRect().top-target.getBoundingClientRect().top)/Math.max(1,target.offsetHeight))):0;if(save({...current.current,fontSize:size,pdfLayout:'text'}))requestAnimationFrame(()=>{const box=bodyRef.current,el=box?.querySelector<HTMLElement>('[data-reading-page="'+p+'"]');if(box&&el)box.scrollTop+=el.getBoundingClientRect().top-box.getBoundingClientRect().top+ratio*el.offsetHeight;});}
- function go(page:number){if(book){if(save(setBookPage(current.current,book,page))&&state.mode==='scroll')scrollToPage(page);setMarksOpen(false);}}
+ function go(page:number){if(book){if(save(advanceBookPage(current.current,book,page))&&state.mode==='scroll')scrollToPage(page);setMarksOpen(false);}}
  async function importFile(file:File|undefined){
   if(!file||importBusy.current)return;
   importBusy.current=true;setImporting(true);
   try{
-   if(current.current.imports.length>=8)throw new Error('Massimo 8 libri importati in questa prova.');
+   if(current.current.imports.length>=48)throw new Error('Massimo 48 libri importati in questa prova.');
    let b:Book;
    if(/\.pdf$/i.test(file.name)){
     if(file.size>MAX_PDF_BYTES)throw new Error('PDF troppo grande: massimo 20 MB.');
@@ -80,18 +81,15 @@ export function MiaoBooksPreview({onClose}:{onClose:()=>void}){
     b=importTextBook(file.name.replace(/\.txt$/i,''),await file.text(),'txt-'+crypto.randomUUID());
    }
    if(!alive.current){if(b.format==='pdf'||b.format==='epub')await removePdf(b.id);return;}
-   if(save({...current.current,imports:[...current.current.imports,b]})){setCollection('Importati');choose(b);}
-   else if(b.format==='pdf'||b.format==='epub')await removePdf(b.id);
+   if(!save({...current.current,imports:[...current.current.imports,b]})&&(b.format==='pdf'||b.format==='epub'))await removePdf(b.id);
   }catch(e){if(alive.current)setNotice(e instanceof Error?e.message:'Importazione non riuscita.');}
   finally{importBusy.current=false;if(alive.current)setImporting(false);}
  }
- return <dialog ref={ref} onCancel={e=>{e.preventDefault();back();}} aria-label="MiaoBooks – anteprima" data-miao-books data-no-pull-refresh className={'fixed inset-0 m-auto w-full bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist p-0 overflow-hidden backdrop:bg-black/65 '+(book?'w-screen max-w-none h-[100dvh] max-h-none rounded-none':'max-w-[700px] h-[94dvh] max-h-[94dvh] rounded-3xl')}>
+ async function removeBook(b:Book){if(!current.current.imports.some(x=>x.id===b.id))return;if(save(deleteImportedBook(current.current,b.id))){await forgetBookCover(b.id);if(b.format)await removePdf(b.id).catch(()=>setNotice('Libro rimosso, ma non è stato possibile liberare il file locale.'));}}
+ return <dialog ref={ref} onCancel={e=>{e.preventDefault();back();}} aria-label="MiaoBooks – anteprima" data-miao-books data-no-pull-refresh className={'fixed inset-0 m-auto w-full bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist p-0 overflow-hidden backdrop:bg-black/65 '+(book?'w-screen max-w-none h-[100dvh] max-h-none rounded-none':'max-w-[700px] h-[100dvh] max-h-none rounded-none')}>
   <div className="flex flex-col h-full min-h-0">
-   {!book&&<header className="flex items-center justify-between gap-2 px-3 py-2 border-b border-pal-lilac/60 dark:border-white/10">
-    <BookOpen size={24} className="text-pal-royal dark:text-pal-amethyst shrink-0"/>
-    <h2 className="font-editorial text-xl font-bold flex-1 truncate">MiaoBooks</h2><button className={button+' !px-2'} aria-label="Chiudi MiaoBooks" onClick={onClose}><X size={20}/></button>
-   </header>}
    {notice&&<p role="status" className="p-2 text-sm text-red-600 dark:text-red-300">{notice}</p>}
+   <MiaoBooksLibrary state={state} visible={!book} importing={importing} onClose={onClose} onChoose={choose} onImport={f=>void importFile(f)} onStatus={(b,status)=>save(setBookStatus(current.current,b,status))} onEdit={(b,title,collection)=>save(editImportedBook(current.current,b.id,title,collection))} onDelete={b=>void removeBook(b)}/>
    {book&&progress?<div className="relative flex flex-col flex-1 min-h-0 overflow-hidden" style={{background:theme.bg,color:theme.fg}}>
     <button className="sr-only focus:not-sr-only" onClick={()=>setToolsOpen(v=>!v)} aria-expanded={toolsOpen}>Mostra o nascondi comandi di lettura</button>
     <div ref={bodyRef} onScroll={trackScroll}
@@ -126,18 +124,7 @@ export function MiaoBooksPreview({onClose}:{onClose:()=>void}){
      <div className="h-1 rounded-full overflow-hidden" style={{background:theme.muted+'40'}}><div className="h-full rounded-full" style={{background:theme.fg,width:(progress.page+1)/book.pages.length*100+'%'}}/></div>
      <div className="flex items-center justify-between gap-2"><button aria-label="Pagina precedente" disabled={progress.page===0} className="w-11 h-11 flex items-center justify-center rounded-xl border border-current/25 disabled:opacity-30" onClick={()=>go(progress.page-1)}><ChevronLeft size={24}/></button><span className="text-xs tabular-nums">{progress.page+1} / {book.pages.length}</span><button aria-label="Pagina successiva" disabled={progress.page===book.pages.length-1} className="w-11 h-11 flex items-center justify-center rounded-xl border border-current/25 disabled:opacity-30" onClick={()=>go(progress.page+1)}><ChevronRight size={24}/></button></div>
     </div>}
-   </div>:<div className="flex-1 min-h-0 overflow-auto overscroll-contain p-3 space-y-4">
-    <div className="flex gap-2 items-center justify-between"><p className="text-sm text-pal-muted dark:text-pal-lilac">Libreria di prova · solo locale</p><button className={button+' flex items-center gap-1'} disabled={importing} onClick={()=>fileRef.current?.click()}><Upload size={15}/> {importing?'Caricamento…':'Importa'}</button><input ref={fileRef} type="file" accept=".txt,text/plain,.pdf,application/pdf,.epub,application/epub+zip" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';void importFile(f);}}/></div>
-    <div className="flex flex-wrap gap-2" aria-label="Collezioni">{['Tutte','Leggende','Avventure','Misteri','Importati'].map(c=><button key={c} aria-pressed={collection===c} onClick={()=>setCollection(c)} className={button+' '+(collection===c?'bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg':'')}>{c}</button>)}</div>
-    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-    {all.filter(b=>collection==='Tutte'||b.collection===collection).map(b=><button key={b.id} className="min-w-0 text-left rounded-2xl border border-pal-lilac/60 dark:border-white/10 p-2 flex flex-col gap-2" onClick={()=>choose(b)}>
-     <div className="w-full aspect-[4/5] max-h-52 relative overflow-hidden rounded-xl p-3 flex flex-col items-center justify-center text-white text-center shadow-inner" style={{background:'linear-gradient(145deg,'+b.palette+',#211b31)'}}><span className="absolute inset-2 rounded-lg border border-white/30"/><BookOpen size={35} className="mb-2"/><strong className="font-editorial text-sm">{b.title}</strong><span className="text-[10px] mt-1">{b.collection==='Importati'?'Documento personale':'MiaoStories'}</span></div>
-     <span className="text-xs font-medium text-pal-muted dark:text-pal-lilac">{b.collection}{b.format?' · '+b.format.toUpperCase():''}</span><span className="text-xs tabular-nums">{state.progress[b.id]?'Riprendi · pagina '+(progressFor(state,b).page+1):'Inizia a leggere'}</span>
-    </button>)}
-    </div>
-    {collection==='Importati'&&!state.imports.length&&<p className="text-sm text-pal-muted dark:text-pal-lilac">Importa un tuo EPUB, PDF o TXT per provare la lettura.</p>}
-    <p className="text-xs text-pal-muted dark:text-pal-lilac">Tocca una pagina per visualizzare i comandi: lo scorrimento non li apre. Racconti originali di prova, realizzati con assistenza AI. Nessun XP o sincronizzazione in questa anteprima.</p>
-   </div>}
+   </div>:null}
   </div>
   {guideOpen&&<MiaoBooksGuide firstBook onClose={()=>setGuideOpen(false)}/>}
  </dialog>;

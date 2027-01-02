@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bookmark, CheckCheck, CircleDot, Copy, ExternalLink, EyeOff, Share2, X } from 'lucide-react';
+import { Bookmark, BookOpen, CheckCheck, CircleDot, Copy, ExternalLink, EyeOff, Share2, X } from 'lucide-react';
 import { shareArticle } from '../lib/clientRss';
 import { useBackHandler } from '../lib/backNavigation';
 import { isSafeHttpUrl, type Article } from '../types/feed';
@@ -13,9 +13,10 @@ interface Props {
   onToggleSave: () => void;
   onHide?: () => void;
   onExternalRead: () => void;
+  onOpenPreview?: () => void;
 }
 
-export function ArticleActionsDialog({ article, read, saved, onClose, onToggleRead, onToggleSave, onHide, onExternalRead }: Props) {
+export function ArticleActionsDialog({ article, read, saved, onClose, onToggleRead, onToggleSave, onHide, onExternalRead, onOpenPreview }: Props) {
   const panel = useRef<HTMLDivElement>(null);
   const [notice, setNotice] = useState('');
   const safeLink = isSafeHttpUrl(article.link) ? article.link : '';
@@ -70,6 +71,7 @@ export function ArticleActionsDialog({ article, read, saved, onClose, onToggleRe
             else setNotice(result === 'copied' ? 'Link copiato' : 'Condivisione non riuscita');
           }}><Share2 className={iconClass}/> Condividi</button>
           <button type="button" className={buttonClass} disabled={!safeLink} onClick={() => void copy()}><Copy className={iconClass}/> Copia link</button>
+          {onOpenPreview&&<button type="button" className={buttonClass} onClick={onOpenPreview}><BookOpen className={iconClass}/> Dettagli e note</button>}
           {safeLink && <a className={buttonClass} href={safeLink} target="_blank" rel="noopener noreferrer" onClick={() => { onExternalRead(); onClose(); }}><ExternalLink className={iconClass}/> Apri nel browser</a>}
           {onHide && <button type="button" className={buttonClass} onClick={() => { onHide(); onClose(); }}><EyeOff className={iconClass}/> Nascondi da Oggi e Feed</button>}
         </div>

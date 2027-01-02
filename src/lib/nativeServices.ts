@@ -1,6 +1,6 @@
 interface NativeServices {
   getAppCheckToken():Promise<{token:string;expireTimeMillis:number}>;
-  openPublisherPage(options:{url:string}):Promise<void>;
+  openPublisherPage(options:{url:string;inAppOnly?:boolean}):Promise<void>;
   pickBooksFolder():Promise<{selected:boolean}>;
   listBooksFolder():Promise<{configured:boolean;files:Array<{id:string;name:string;collection:string;size:number;modified:number}>;truncated:boolean}>;
   readBooksFolderFile(options:{id:string}):Promise<{base64:string}>;

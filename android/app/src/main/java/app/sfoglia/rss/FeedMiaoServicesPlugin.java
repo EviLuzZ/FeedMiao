@@ -5,6 +5,7 @@ import android.database.Cursor;
 import android.provider.DocumentsContract;
 import android.util.Base64;
 import androidx.browser.customtabs.CustomTabsIntent;
+import androidx.browser.customtabs.CustomTabsClient;
 import com.getcapacitor.JSArray;
 import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
@@ -97,10 +98,20 @@ public class FeedMiaoServicesPlugin extends Plugin {
             !("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))) {
             call.reject("Indirizzo non valido"); return;
         }
+        final boolean inAppOnly = Boolean.TRUE.equals(call.getBoolean("inAppOnly",false));
         getActivity().runOnUiThread(() -> {
-            try { new CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(getActivity(),uri); call.resolve(); }
-            catch(Exception e) { try { Intent browser=new Intent(Intent.ACTION_VIEW,uri); browser.addCategory(Intent.CATEGORY_BROWSABLE);getActivity().startActivity(browser);call.resolve(); }
-                catch(Exception ignored) { call.reject("Browser non disponibile"); } }
+            try {
+                String provider=CustomTabsClient.getPackageName(getContext(),null);
+                if(provider==null)throw new IllegalStateException("Custom Tabs unavailable");
+                CustomTabsIntent tab=new CustomTabsIntent.Builder().setShowTitle(true).build();
+                tab.intent.setPackage(provider);
+                tab.launchUrl(getActivity(),uri);
+                call.resolve();
+            } catch(Exception e) {
+                if(inAppOnly){call.reject("Lettura integrata non disponibile");return;}
+                try { Intent browser=new Intent(Intent.ACTION_VIEW,uri); browser.addCategory(Intent.CATEGORY_BROWSABLE);getActivity().startActivity(browser);call.resolve(); }
+                catch(Exception ignored) { call.reject("Browser non disponibile"); }
+            }
         });
     }
 

@@ -1,8 +1,8 @@
-export type Book={id:string;title:string;collection:string;palette:string;pages:readonly string[];format?:'pdf'};
+export type Book={id:string;title:string;collection:string;palette:string;pages:readonly string[];format?:'pdf'|'epub'};
 export type ReaderTheme='paper'|'sepia'|'sage'|'night';
 export type BookProgress={page:number;marks:number[]};
 export type ReadingMode='page'|'scroll';
-export type BookState={theme:ReaderTheme;fontSize:number;mode:ReadingMode;pdfZoom:number;progress:Record<string,BookProgress>;imports:Book[]};
+export type BookState={theme:ReaderTheme;fontSize:number;mode:ReadingMode;pdfZoom:number;pdfLayout:'text'|'original';progress:Record<string,BookProgress>;imports:Book[]};
 export const THEMES:Record<ReaderTheme,{label:string;bg:string;fg:string;muted:string}>={
  paper:{label:'Chiaro',bg:'#fbfaf8',fg:'#26232a',muted:'#625c68'},
  sepia:{label:'Seppia',bg:'#f3e5ca',fg:'#493524',muted:'#705740'},
@@ -10,8 +10,9 @@ export const THEMES:Record<ReaderTheme,{label:string;bg:string;fg:string;muted:s
  night:{label:'Notte',bg:'#141219',fg:'#dcd6e3',muted:'#aaa3b5'},
 };
 export const DEMO_PDF:Book={id:'pdf-demo',title:'Atlante di Miaoland (PDF)',collection:'Leggende',palette:'#845865',format:'pdf',pages:['','','']};
+export const DEMO_EPUB:Book={id:'epub-demo',title:'Il viaggio di Miao (EPUB)',collection:'Avventure',palette:'#78649d',format:'epub',pages:['','','']};
 export const DEMO_BOOKS:readonly Book[]=[
- DEMO_PDF,
+ DEMO_EPUB,DEMO_PDF,
  {id:'sakura',title:'La lanterna di Sakura',collection:'Leggende',palette:'#ad526f',pages:[
  'Quando il sole scivolò dietro le montagne, Sakura accese l’ultima lanterna del villaggio. Il suo riflesso tremò nello stagno e, per un istante, il cielo parve avere due lune.\n\nIl piccolo gatto custode si avvicinò alla riva. Nella quiete sentì un fruscio: qualcuno aveva lasciato un biglietto sotto una pietra, con un disegno di una volpe e una stella.',
  'Sakura seguì il sentiero dei ciliegi. A ogni passo un petalo cadeva sulla sua sciarpa. Nel bosco incontrò una volpe che cercava la strada di casa.\n\nLe offrì la lanterna, e insieme trovarono un ponte nascosto dai rami. Il ponte portava a un giardino che nessuno ricordava.',
@@ -39,14 +40,17 @@ export const DEMO_BOOKS:readonly Book[]=[
 ];
 const record=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.max(min,Math.min(max,Math.round(v))):fallback;
-export const initialBookState=():BookState=>({theme:'sepia',fontSize:19,mode:'page',pdfZoom:100,progress:{},imports:[]});
+export const initialBookState=():BookState=>({theme:'sepia',fontSize:19,mode:'page',pdfZoom:100,pdfLayout:'text',progress:{},imports:[]});
 export function normalizeBookState(raw:unknown):BookState{
  const r=record(raw),s=initialBookState();
  if(typeof r.theme==='string'&&Object.hasOwn(THEMES,r.theme))s.theme=r.theme as ReaderTheme;
  s.fontSize=clamp(r.fontSize,14,32,19);
- s.mode=r.mode==='scroll'?'scroll':'page';s.pdfZoom=clamp(r.pdfZoom,75,200,100);
+ s.mode=r.mode==='scroll'?'scroll':'page';s.pdfZoom=100;s.pdfLayout=r.pdfLayout==='original'?'original':'text';
  if(Array.isArray(r.imports))for(const rawBook of r.imports.slice(0,8)){
   const b=record(rawBook);
+  if(typeof b.id==='string'&&/^epub-[a-f0-9-]{36}$/.test(b.id)&&typeof b.title==='string'&&b.format==='epub'&&Array.isArray(b.pages)&&b.pages.length>0&&b.pages.length<=2500&&b.pages.every(p=>p==='')&&!s.imports.some(x=>x.id===b.id)){
+   s.imports.push({id:b.id,title:b.title.slice(0,100),collection:'Importati',palette:'#78649d',format:'epub',pages:b.pages});continue;
+  }
   if(typeof b.id==='string'&&/^pdf-[a-f0-9-]{36}$/.test(b.id)&&typeof b.title==='string'&&b.format==='pdf'&&Array.isArray(b.pages)&&b.pages.length>0&&b.pages.length<=300&&b.pages.every(p=>p==='')&&!s.imports.some(x=>x.id===b.id)){
    s.imports.push({id:b.id,title:b.title.slice(0,100),collection:'Importati',palette:'#4e696f',format:'pdf',pages:b.pages});continue;
   }
@@ -95,4 +99,45 @@ export function demoPdfBytes():Uint8Array{
  objects.forEach((value,i)=>{offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+value+'\nendobj\n';});
  const xref=pdf.length;pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
  return new TextEncoder().encode(pdf);
+}
+
+export function createEpubBook(title:string,id:string,pageCount:number):Book{
+ if(!/^epub-[a-f0-9-]{36}$/.test(id)||!Number.isInteger(pageCount)||pageCount<1||pageCount>2500)throw new Error('EPUB non valido o troppo lungo.');
+ return {id,title:title.trim().slice(0,100)||'Senza titolo',collection:'Importati',palette:'#78649d',format:'epub',pages:Array.from({length:pageCount},()=> '')};
+}
+export function splitReflowText(input:string,max=1600):string[]{
+ const paragraphs=input.trim().split(/\n{2,}/).filter(Boolean);const pages:string[]=[];let current='';
+ for(let p of paragraphs){
+  while(p.length>max){if(current){pages.push(current);current='';}let cut=p.lastIndexOf(' ',max);if(cut<Math.floor(max/2))cut=max;pages.push(p.slice(0,cut).trim());p=p.slice(cut).trimStart();}
+  if(!p)continue;if(current.length+p.length+2>max){pages.push(current);current=p;}else current+=(current?'\n\n':'')+p;
+ }
+ if(current)pages.push(current);return pages;
+}
+export function pdfTextFromItems(items:readonly unknown[]):string{
+ const lines:string[]=[];let line='';let lastY:number|undefined,lastH=0;let gapBefore=false;
+ for(const raw of items){
+  if(!raw||typeof raw!=='object'||!('str' in raw)||typeof raw.str!=='string')continue;
+  const item=raw as {str:string;hasEOL?:boolean;transform?:number[];height?:number};
+  const y=item.transform?.[5],h=Math.abs(item.height||item.transform?.[3]||12);
+  if(lastY!==undefined&&typeof y==='number'&&Math.abs(y-lastY)>Math.max(h,lastH)*.6){
+    if(line.trim())lines.push(line.trim());
+    line='';gapBefore=Math.abs(y-lastY)>Math.max(h,lastH)*1.8;
+  }
+  if(gapBefore){if(lines.length&&lines.at(-1)!=='')lines.push('');gapBefore=false;}
+  if(item.str.trim())line+=(line&&!/\s$/.test(line)?' ':'')+item.str.trim();
+  if(item.hasEOL&&line.trim()){lines.push(line.trim());line='';}
+  if(typeof y==='number'){lastY=y;lastH=h;}
+ }
+ if(line.trim())lines.push(line.trim());
+ // Single PDF line endings are layout artifacts, not paragraph boundaries.
+ let result='';for(const l of lines){if(!l){if(result&&!result.endsWith('\n\n'))result+='\n\n';continue;}result+=(result&&!result.endsWith('\n')?' ':'')+l;}
+ return result.trim().replace(/\u00ad/g,'');
+}
+
+export type ReadingGesture={dx:number;dy:number;maxMovement:number;durationMs:number;scrollDelta:number;cancelled?:boolean};
+export function readingGesture(g:ReadingGesture,mode:ReadingMode):'tap'|'next'|'previous'|'none'{
+ if(g.cancelled||Math.abs(g.scrollDelta)>3)return 'none';
+ if(mode==='page'&&Math.abs(g.dx)>70&&Math.abs(g.dx)>Math.abs(g.dy)*1.5)return g.dx<0?'next':'previous';
+ if(g.durationMs<=350&&g.maxMovement<=10&&Math.hypot(g.dx,g.dy)<=10)return 'tap';
+ return 'none';
 }

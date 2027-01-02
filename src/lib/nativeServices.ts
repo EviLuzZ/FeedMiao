@@ -1,5 +1,10 @@
 interface NativeServices {
   getAppCheckToken():Promise<{token:string;expireTimeMillis:number}>;
+  openPublisherPage(options:{url:string}):Promise<void>;
+  pickBooksFolder():Promise<{selected:boolean}>;
+  listBooksFolder():Promise<{configured:boolean;files:Array<{id:string;name:string;collection:string;size:number;modified:number}>;truncated:boolean}>;
+  readBooksFolderFile(options:{id:string}):Promise<{base64:string}>;
+  forgetBooksFolder():Promise<void>;
   openYouTube(options:{url:string}):Promise<void>;
   saveExport(options:{filename:string;content:string;mime:string}):Promise<{saved:boolean}>;
   weatherSearch(options:{query:string}): Promise<{places:Array<{name:string;latitude:number;longitude:number}>}>;

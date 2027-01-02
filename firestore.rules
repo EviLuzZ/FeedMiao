@@ -266,6 +266,17 @@ service cloud.firestore {
           && incoming().updatedAt == request.time;
         allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
       }
+      // MiaoBooks reading metadata only. Files and document contents remain on-device/Drive.
+      match /sync/miaobooks {
+        allow get: if isValidId(userId) && isOwner(userId);
+        allow create, update: if isVerifiedUser() && isValidId(userId) && isOwner(userId)
+          && hasUserProfile(userId) && incoming().ownerId == userId
+          && incoming().keys().hasOnly(['ownerId', 'stateJson', 'updatedAt'])
+          && incoming().keys().hasAll(['ownerId', 'stateJson', 'updatedAt'])
+          && isStringBounded(incoming().stateJson, 1, 180000)
+          && incoming().updatedAt == request.time;
+        allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+      }
       match /sync/quest {
         allow get: if isValidId(userId) && isOwner(userId);
         allow create, update: if isVerifiedUser() && isValidId(userId) && isOwner(userId)

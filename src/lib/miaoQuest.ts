@@ -6,19 +6,19 @@ type Read={source:string;seconds:number};
 export type QuestState={schema:1;profile:QuestProfile|null;days:Record<string,Record<string,Read>>;claims:string[];eggs:Record<string,string>;lastDay:string};
 export type Mission={id:string;period:Period;metric:'articles'|'minutes'|'sources';target:number;xp:number;label:string};
 export const MISSIONS:readonly Mission[]=[
- {id:'d-articles',period:'daily',metric:'articles',target:3,xp:20,label:'Leggi 3 articoli'},
- {id:'d-extra',period:'daily',metric:'articles',target:5,xp:50,label:'Leggi 5 articoli'},
- {id:'d-diverse',period:'daily',metric:'sources',target:3,xp:50,label:'Leggi da 3 fonti diverse'},
+ {id:'d-articles',period:'daily',metric:'articles',target:3,xp:20,label:'Leggi 3 sezioni'},
+ {id:'d-extra',period:'daily',metric:'articles',target:5,xp:50,label:'Leggi 5 sezioni'},
+ {id:'d-diverse',period:'daily',metric:'sources',target:3,xp:50,label:'Leggi 3 libri diversi'},
  {id:'d-minutes',period:'daily',metric:'minutes',target:8,xp:25,label:'Leggi per 8 minuti'},
- {id:'d-sources',period:'daily',metric:'sources',target:2,xp:15,label:'Esplora 2 fonti'},
- {id:'w-extra',period:'weekly',metric:'articles',target:40,xp:250,label:'Leggi 40 articoli'},
- {id:'w-articles',period:'weekly',metric:'articles',target:25,xp:100,label:'Leggi 25 articoli'},
+ {id:'d-sources',period:'daily',metric:'sources',target:2,xp:15,label:'Esplora 2 libri'},
+ {id:'w-extra',period:'weekly',metric:'articles',target:40,xp:250,label:'Leggi 40 sezioni'},
+ {id:'w-articles',period:'weekly',metric:'articles',target:25,xp:100,label:'Leggi 25 sezioni'},
  {id:'w-minutes',period:'weekly',metric:'minutes',target:60,xp:125,label:'Leggi per 60 minuti'},
- {id:'w-sources',period:'weekly',metric:'sources',target:8,xp:75,label:'Esplora 8 fonti'},
- {id:'m-extra',period:'monthly',metric:'articles',target:150,xp:1000,label:'Leggi 150 articoli'},
- {id:'m-articles',period:'monthly',metric:'articles',target:90,xp:250,label:'Leggi 90 articoli'},
+ {id:'w-sources',period:'weekly',metric:'sources',target:8,xp:75,label:'Esplora 8 libri'},
+ {id:'m-extra',period:'monthly',metric:'articles',target:150,xp:1000,label:'Leggi 150 sezioni'},
+ {id:'m-articles',period:'monthly',metric:'articles',target:90,xp:250,label:'Leggi 90 sezioni'},
  {id:'m-minutes',period:'monthly',metric:'minutes',target:180,xp:300,label:'Leggi per 180 minuti'},
- {id:'m-sources',period:'monthly',metric:'sources',target:15,xp:200,label:'Esplora 15 fonti'}
+ {id:'m-sources',period:'monthly',metric:'sources',target:15,xp:200,label:'Esplora 15 libri'}
 ];
 const nowDay=(now:Date)=>now.toISOString().slice(0,10);
 const validDay=(v:unknown):v is string=>typeof v==='string'&&/^20\d\d-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v))&&nowDay(new Date(v))===v;

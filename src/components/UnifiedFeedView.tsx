@@ -1,8 +1,7 @@
 import {AdMobSlot} from './AdMobSlot';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bookmark,
-  BookOpen,
   Check,
   ChevronDown,
   ChevronUp,
@@ -38,7 +37,6 @@ import { SectionErrorBanner } from './SectionState';
 import type { MediaPlatform } from './TodayView';
 import { SwipeArticleCard } from './SwipeArticleCard';
 
-const MiaoBooksPreview=lazy(()=>import('./MiaoBooksPreview').then(m=>({default:m.MiaoBooksPreview})));
 
 export type FeedSourceOption={id:string;name:string;category:string;faviconUrl?:string;platform:'rss'|'telegram'|'youtube'};
 interface UnifiedFeedViewProps {
@@ -132,7 +130,6 @@ export function UnifiedFeedView({
 }: UnifiedFeedViewProps) {
   const [expandedClusterKey, setExpandedClusterKey] = useState<string | null>(null);
   const [filtersOpen,setFiltersOpen]=useState(false);
-  const [booksOpen,setBooksOpen]=useState(false);
   const feedDensity = useFeedDensity();
   const {autoLoad} = useImageLoadingPolicy();
   const isRefreshing = refreshing ?? loading;
@@ -167,7 +164,6 @@ export function UnifiedFeedView({
   return (
     <div className="space-y-2.5 pb-2 max-w-3xl mx-auto">
       <MainSectionHeader title="Feed" actions={<>
-          <button type="button" aria-label="MiaoBooks (test)" title="MiaoBooks (test)" className={sectionIconClass} onClick={()=>setBooksOpen(true)}><BookOpen className="w-5 h-5"/></button>
           {onOpenSaved&&<button type="button" aria-label="Salvati" title="Salvati" className={sectionIconClass} onClick={onOpenSaved}><Bookmark className="w-5 h-5"/></button>}
           <button
             type="button"
@@ -190,7 +186,6 @@ export function UnifiedFeedView({
           </button>
       </>} />
 
-      {booksOpen&&<Suspense fallback={<p role="status" className="text-xs text-pal-muted">Caricamento libreria…</p>}><MiaoBooksPreview onClose={()=>setBooksOpen(false)}/></Suspense>}
       <div role="group" aria-label="Piattaforma" className={sectionTabsClass}>
         {filterButtons.map(({id,label}) => {const Icon=id==='all'?LayoutGrid:id==='rss'?Rss:id==='telegram'?Send:Youtube;return <button key={id} type="button" onClick={()=>onChangePlatformFilter(id)} aria-pressed={platformFilter===id} className={sectionTabClass(platformFilter===id)+' flex-col sm:flex-row gap-1 sm:gap-1.5 px-1 sm:px-2 py-1.5 text-[11px] sm:text-xs'}><Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true"/><span className="truncate max-w-full">{label}</span></button>;})}
       </div>

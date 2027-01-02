@@ -1,8 +1,10 @@
 import {createQuestReadingClock} from '../lib/miaoQuest';
+import {publisherReaderArticle,canReadPublisherText} from '../lib/publisherReaderPolicy';
+import {nativeServices} from '../lib/nativeServices';
 import {sanitizeArticleBlocks,validatedArticleLinks} from '../lib/readerLinks';
 import {duplicatedReaderImageIndexes,loadedImageFingerprint,nearlyIdenticalImages} from '../lib/readerImages';
 import {readReaderPosition,saveReaderPosition} from '../lib/readerPosition';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import {
   Bookmark,
   BookOpen,
@@ -142,7 +144,7 @@ function InlineArticleImage({
 }
 
 export function ReaderDrawer({
-  article,
+  article:sourceArticle,
   onClose,
   onReadingComplete,onQuestReadingComplete,
   onExternalRead,
@@ -163,6 +165,8 @@ export function ReaderDrawer({
   ttsRate = DEFAULT_TTS_RATE,
   onSetTtsRate,
 }: ReaderDrawerProps) {
+  const article=useMemo(()=>sourceArticle?publisherReaderArticle(sourceArticle):null,[sourceArticle]);
+  const authorized=!!sourceArticle&&canReadPublisherText(sourceArticle);
   const onCompleteRef = useRef(onReadingComplete);
   onCompleteRef.current = onReadingComplete;
   const onQuestCompleteRef=useRef(onQuestReadingComplete);onQuestCompleteRef.current=onQuestReadingComplete;
@@ -376,7 +380,7 @@ export function ReaderDrawer({
   }, [article]);
 
   const computeSummary = useCallback(() => {
-    if (!article) return;
+    if (!article || !authorized) return;
     const extracted = buildOfflineExtractiveSummary(article, null);
     setSummaryOpen(true);
     if (!extracted) {
@@ -429,7 +433,7 @@ export function ReaderDrawer({
 
   // Trigger key-points extraction automatically when opened from the card's summary icon
   useEffect(() => {
-    if (!article || !autoSummarize) return;
+    if (!article || !autoSummarize || !authorized) return;
     if (autoSummarizeTriggeredRef.current === article.articleKey) return;
     autoSummarizeTriggeredRef.current = article.articleKey;
     computeSummary();
@@ -437,7 +441,7 @@ export function ReaderDrawer({
 
   // Trigger voice reading automatically when launched from the widget's TTS quick action
   useEffect(() => {
-    if (!article || !autoSpeak) return;
+    if (!article || !autoSpeak || !authorized) return;
     if (autoSpeakTriggeredRef.current === article.articleKey) return;
     autoSpeakTriggeredRef.current = article.articleKey;
     const speechText = buildArticleSpeechText(article, null);
@@ -464,6 +468,7 @@ export function ReaderDrawer({
   const displayHeroImage = article.imageUrl || '';
   const duplicateImageIndexes = duplicatedReaderImageIndexes(renderedBlocks, loadedHero===displayHeroImage?displayHeroImage:'');
 
+  const openSource=(e:ReactMouseEvent<HTMLAnchorElement>)=>{onExternalRead?.(article);const plugin=nativeServices();if(plugin?.openPublisherPage){e.preventDefault();void plugin.openPublisherPage({url:safeHref}).catch(()=>{window.open(safeHref,'_blank','noopener,noreferrer');});}};
   const handleShare = async () => {
     if (!safeHref) return;
     const outcome = await shareArticle(article.title, safeHref);
@@ -935,7 +940,7 @@ export function ReaderDrawer({
 
           {!isTelegramPost && safeHref && (
             <p className="mt-6 text-sm text-pal-muted dark:text-pal-lilac">
-              Per continuare o aprire l’articolo sul sito originale, usa Fonte nella barra in basso.
+              <a href={safeHref} target="_blank" rel="noopener noreferrer" onClick={openSource} className="inline-flex items-center gap-2 rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold px-4 py-3"><ExternalLink size={18}/> Leggi sul sito originale</a>
             </p>
           )}
           <div className="mt-8 pt-5 border-t border-pal-lilac/60 dark:border-pal-amethyst/20 flex flex-col gap-3">
@@ -950,13 +955,13 @@ export function ReaderDrawer({
         </div>
         <div data-reader-toolbar className="shrink-0 safe-pb safe-px bg-pal-mist dark:bg-pal-dark-card relative">
           {moreOpen && <div className="absolute bottom-full left-4 right-4 sm:left-auto sm:w-64 mb-2 p-2 rounded-2xl bg-white dark:bg-pal-dark-bg shadow-lg border border-pal-lilac/60 dark:border-pal-amethyst/30">
-            <button type="button" className="flex items-center gap-3 min-h-11 w-full px-3 text-left" onClick={()=>{setMoreOpen(false);handleToggleListen();}}><Volume2 className="w-5 h-5"/>{speech.status==='loading'?'Caricamento…':audioPanelOpen?'Ferma ascolto':'Ascolta articolo'}</button>
+            <button type="button" disabled={!authorized} className="flex items-center gap-3 min-h-11 w-full px-3 text-left disabled:opacity-40" onClick={()=>{setMoreOpen(false);handleToggleListen();}}><Volume2 className="w-5 h-5"/>{speech.status==='loading'?'Caricamento…':audioPanelOpen?'Ferma ascolto':'Ascolta articolo'}</button>
             {onToggleRead&&<button type="button" className="flex items-center gap-3 min-h-11 w-full px-3 text-left" onClick={()=>{onToggleRead(article);setMoreOpen(false);}}>{isRead?<CheckCheck className="w-5 h-5"/>:<CircleDot className="w-5 h-5"/>}{isRead?'Segna come non letto':'Segna come letto'}</button>}
-            <button type="button" className="flex items-center gap-3 min-h-11 w-full px-3 text-left" onClick={()=>{setMoreOpen(false);handleToggleSummary();}}><ListCollapse className="w-5 h-5"/>{summaryOpen?'Nascondi punti chiave':'Punti chiave'}</button>
+            <button type="button" disabled={!authorized} className="flex items-center gap-3 min-h-11 w-full px-3 text-left disabled:opacity-40" onClick={()=>{setMoreOpen(false);handleToggleSummary();}}><ListCollapse className="w-5 h-5"/>{summaryOpen?'Nascondi punti chiave':'Punti chiave'}</button>
             {onUpdateAnnotation&&<button type="button" className="flex items-center gap-3 min-h-11 w-full px-3 text-left" onClick={()=>{setMoreOpen(false);setNotesPanelOpen(v=>!v);}}><StickyNote className="w-5 h-5"/>Appunti</button>}
           </div>}
           <div className="mx-3 my-2 p-1 rounded-full bg-white dark:bg-pal-dark-bg border border-pal-lilac/60 dark:border-pal-amethyst/25 shadow-sm flex items-center justify-between gap-1">
-            {safeHref&&<a href={safeHref} target="_blank" rel="noopener noreferrer" onClick={()=>onExternalRead?.(article)} aria-label="Apri fonte originale" className="flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 min-h-12 rounded-full text-pal-royal dark:text-pal-lilac"><ExternalLink className="w-5 h-5"/><span className="text-[10px]">Fonte</span></a>}
+            {safeHref&&<a href={safeHref} target="_blank" rel="noopener noreferrer" onClick={openSource} aria-label="Apri fonte originale" className="flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 min-h-12 rounded-full text-pal-royal dark:text-pal-lilac"><ExternalLink className="w-5 h-5"/><span className="text-[10px]">Fonte</span></a>}
             {safeHref&&<button type="button" onClick={handleShare} aria-label="Condividi articolo" className="flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 min-h-12 rounded-full text-pal-royal dark:text-pal-lilac">{copied?<Check className="w-5 h-5"/>:<Share2 className="w-5 h-5"/>}<span className="text-[10px]">{copied?'Copiato':'Condividi'}</span></button>}
             {onToggleSave&&<button type="button" onClick={()=>onToggleSave(article)} aria-pressed={isSaved} className={'flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 min-h-12 rounded-full text-pal-royal dark:text-pal-lilac '+(isSaved?'bg-pal-lilac/40 dark:bg-pal-amethyst/25':'')}><Bookmark className={'w-5 h-5 '+(isSaved?'fill-current':'')}/><span className="text-[10px]">{isSaved?'Salvato':'Salva'}</span></button>}
             <button type="button" aria-expanded={moreOpen} onClick={()=>setMoreOpen(v=>!v)} className="flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 min-h-12 rounded-full text-pal-royal dark:text-pal-lilac"><MoreHorizontal className="w-5 h-5"/><span className="text-[10px]">Altro</span></button>

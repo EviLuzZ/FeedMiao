@@ -73,6 +73,7 @@ const NotificationsView = lazy(() =>
     default: m.NotificationsView,
   }))
 );
+const MiaoBooksPreview = lazy(() => import('./components/MiaoBooksPreview').then(m=>({default:m.MiaoBooksPreview})));
 const ReaderDrawer = lazy(() =>
   import('./components/ReaderDrawer').then((m) => ({ default: m.ReaderDrawer }))
 );
@@ -228,6 +229,7 @@ export default function App() {
   const readingStats = useReadingStats();
   const keyboardVisible = useKeyboardViewport();
   const [activeView, setActiveView] = useState<ActiveView>('today');
+  const sourcesBackToOptions=useRef(false);
   const [gesturePrefs, setGesturePrefs] = useState(loadGesturePreferences);
   const [gestureTutorialSeen, setGestureTutorialSeen] = useState(hasSeenGestureTutorial);
   const [gestureTutorialMode, setGestureTutorialMode] = useState<'auto' | 'manual' | null>(null);
@@ -1191,11 +1193,11 @@ export default function App() {
   }, []);
 
   const handleOpenSourcesView = useCallback((tab: SourcesHubTab = 'rss') => {
-
+    sourcesBackToOptions.current=activeView==='settings';
     setSourcesHubTab(tab);
     setActiveView('sources');
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
+  }, [activeView]);
 
   const handleOpenSavedView = useCallback(() => {
     setSelectedSourceId(null);
@@ -1783,6 +1785,7 @@ export default function App() {
     selectedCategory !== 'Tutti';
 
   useBackHandler(hasTopLevelBackTarget, 10, () => {
+    if(activeView==='sources'&&sourcesBackToOptions.current){setActiveView('settings');return true;}
     if (activeView === 'digest') {
       if (digestBackView === 'today') handleOpenTodayView(); else handleOpenAlertsView();
       return true;
@@ -1797,7 +1800,7 @@ export default function App() {
       activeView === 'saved' ||
       activeView === 'telegram' ||
       activeView === 'youtube' ||
-      activeView === 'alerts' || activeView === 'quest'
+      activeView === 'alerts' || activeView === 'quest' || activeView === 'books'
     ) {
       setActiveView('today');
       return true;
@@ -2213,7 +2216,7 @@ export default function App() {
             activeView === 'today' ||
             activeView === 'feed' ||
             activeView === 'sources' ||
-            activeView === 'saved'
+            activeView === 'saved' || activeView === 'books'
               ? 'max-w-5xl'
               : 'max-w-3xl'
           } pt-3 sm:pt-6`}
@@ -2225,7 +2228,7 @@ export default function App() {
           activeView !== 'settings' &&
           activeView !== 'alerts' &&
           activeView !== 'readingStats' &&
-          activeView !== 'digest' && activeView !== 'quest' && (
+          activeView !== 'digest' && activeView !== 'quest' && activeView !== 'books' && (
           <button type="button" onClick={() => setGlobalSearchOpen(true)} className="mb-4 w-full flex items-center gap-2 h-10 px-3 rounded-xl border border-pal-lilac/80 dark:border-pal-amethyst/30 bg-white dark:bg-pal-dark-card text-sm text-pal-muted dark:text-pal-lilac">
             <Search className="w-4 h-4 text-pal-amethyst" /> Cerca in FeedMiao
           </button>
@@ -2362,6 +2365,7 @@ export default function App() {
           />
         )}
 
+        {activeView==='books'&&<MiaoBooksPreview embedded onClose={handleOpenTodayView} cloudUid={cloudSync.user?.uid??null} cloudAllowed={cloudSync.authReady&&cloudSync.emailVerified&&cloudSync.autoSyncEnabled} onQuestReading={QUEST_ENABLED?(id,page,seconds)=>quest.read('book:'+id+':'+page,'book:'+id,seconds):undefined}/>}
         {QUEST_ENABLED&&activeView==='quest'&&<MiaoQuestView quest={quest} onAccount={()=>{setSettingsNav(prev=>({subView:'cloud',nonce:prev.nonce+1}));setActiveView('settings');window.scrollTo({top:0,behavior:'auto'});}}/>}
 
         {activeView === 'saved' && (
@@ -2712,7 +2716,7 @@ export default function App() {
         onSelect={(view) => {
           if (view === 'today') handleOpenTodayView();
           else if (view === 'feed') handleOpenFeedView();
-          else if (view === 'sources') handleOpenSourcesView(sourcesHubTab);
+          else if (view === 'books') {setActiveView('books');window.scrollTo({top:0,behavior:'auto'});}
           else if (view === 'quest' && QUEST_ENABLED) {setActiveView('quest');window.scrollTo({top:0,behavior:'auto'});}
           else if (view === 'saved') {
 
@@ -2756,7 +2760,7 @@ export default function App() {
             article={readerArticle}
             onClose={handleCloseReader}
             onReadingComplete={handleReadingComplete}
-            onQuestReadingComplete={QUEST_ENABLED?(art,sec)=>quest.read(art.articleKey,art.feedId||art.sourceName,sec):undefined}
+            // Third-party feed visits do not earn Quest rewards.
             onExternalRead={(art) => {
               readingStats.recordExternalOpen(art);
               handleMarkArticleRead(art.articleKey);

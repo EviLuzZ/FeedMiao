@@ -1,0 +1,6 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {canReadPublisherText,publisherReaderArticle} from '../src/lib/publisherReaderPolicy.ts';
+const art={id:'1',articleKey:'1',feedId:'f',title:'Titolo',link:'https://publisher.test/a',sourceName:'Fonte',sourceUrl:'https://publisher.test/rss',faviconUrl:'',category:'News',author:'',publishedAt:'',excerpt:'testo',paragraphs:['testo completo'],blocks:[{type:'paragraph',text:'testo completo'}],imageUrl:'https://publisher.test/image.jpg',readMinutes:2};
+test('no full text, summary input or image by default; original link retained',()=>{const p=publisherReaderArticle(art);assert.deepEqual(p.paragraphs,[]);assert.deepEqual(p.blocks,[]);assert.equal(p.excerpt,'');assert.equal(p.imageUrl,'');assert.equal(p.link,art.link);});
+test('reviewed licence permits exact feed only, and expiry is enforced',()=>{const grant={feedUrl:art.sourceUrl,evidence:'Documented publisher authorization',expires:'2030-01-01'};assert.equal(canReadPublisherText(art,[grant],new Date('2027-01-01')),true);assert.equal(canReadPublisherText({...art,sourceUrl:'https://publisher.test/other'},[grant],new Date('2027-01-01')),false);assert.equal(canReadPublisherText(art,[grant],new Date('2031-01-01')),false);});

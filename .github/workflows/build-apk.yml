@@ -406,9 +406,7 @@ jobs:
             NOTES="$NOTES"$'\n\n'"$(cat "release-notes/$TAG.md")"
           fi
 
-          if [[ "$TAG" == "v3.0.5" || "$TAG" == "v3.0.6" || "$TAG" == "v3.0.7" || "$TAG" == "v3.0.8" ]]; then
-            NOTES="$NOTES"$'\n\n'"SHA-256 APK: $(sha256sum "$APK_PATH" | cut -d' ' -f1)"
-          fi
+          NOTES="$NOTES"
           FLAGS=(--latest)
           if [[ "$CHANNEL" == beta ]]; then
             FLAGS=(--prerelease --latest=false)
@@ -436,13 +434,12 @@ jobs:
     # Only a successfully published stable APK can trigger destructive cleanup.
     # This job has no signing credentials and never deletes source, tags or workflow definitions.
     needs: build-apk
-    if: needs.build-apk.result == 'success' && needs.build-apk.outputs.published_tag != '' && needs.build-apk.outputs.published_tag != 'v2.9.7' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    if: needs.build-apk.result == 'success' && needs.build-apk.outputs.published_tag != '' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: write
     steps:
-      - name: Verify the new release and prune older published versions and completed runs
+      - name: Verify the new release and prune only older published versions
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.build-apk.outputs.published_tag }}
@@ -456,11 +453,6 @@ jobs:
           apk="FeedMiao-${TAG}.apk"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$apk" --dir "$RUNNER_TEMP"
           echo "$APK_SHA256  $RUNNER_TEMP/$apk" | sha256sum --check
-          # Preserve all previously published releases for this explicitly authorized release.
-          if [[ "$TAG" == "v3.0.5" || "$TAG" == "v3.0.6" || "$TAG" == "v3.0.7" || "$TAG" == "v3.0.8" ]]; then
-            echo "Release $TAG verified; previous releases and workflow runs preserved."
-            exit 0
-          fi
           # Freeze the list before deleting. Never remove drafts, newer builds, or unrelated tags.
           releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s 'add')
           current=$(jq -er --arg tag "$TAG" '.[] | select(.tag_name == $tag and (.draft|not)) | .created_at' <<< "$releases")
@@ -469,13 +461,4 @@ jobs:
             [[ "$id" =~ ^[0-9]+$ ]]
             gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
           done
-          # Preserve the current execution and all active/newer executions. Deleting a
-          # completed run also removes its old artifacts and logs.
-          run_created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
-          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" | jq -s '[.[].workflow_runs[]]')
-          old_runs=$(jq -r --arg id "$GITHUB_RUN_ID" --arg created "$run_created" '.[] | select((.id|tostring) != $id and .status == "completed" and .created_at <= $created) | .id' <<< "$runs")
-          for id in $old_runs; do
-            [[ "$id" =~ ^[0-9]+$ ]]
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$id"
-          done
-          echo "Release $TAG verificata: APK corrispondente; vecchie release ed esecuzioni concluse rimosse."
+          echo "Release $TAG verificata: APK corrispondente; vecchie release pubblicate rimosse. Tag e workflow conservati."

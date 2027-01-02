@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
-import {Gift,Gem,Lock,Layers,ChevronDown} from 'lucide-react';
+import {Gift,Gem,Lock,Layers,ChevronDown,X} from 'lucide-react';
 import {AdMobSlot,canRequestRewardedTest,showRewardedCosmetic} from './AdMobSlot';
+import {useBackHandler} from '../lib/backNavigation';
 import {cardArtwork} from '../lib/miaoCardArt';
 import {CARDS,CARD_CATEGORIES,CHEST_COST,COST,FRAGMENTS,LABELS,ODDS,QUANTITY,RARITIES,availableChests,blankChest,chestStorageKey,craft,grantCosmeticFrame,normalizeChest,openChest,purchaseChest,recycle,type ChestState,type Rarity} from '../lib/miaoChest';
 
@@ -10,10 +11,16 @@ const btn='rounded-xl border border-pal-lilac/60 dark:border-white/15 min-h-11 p
 const muted='text-xs text-pal-muted dark:text-pal-lilac';
 
 export function MiaoAlbum({state,onRecycle}:{state:ChestState;onRecycle:(id:number)=>void}){
+ const [selected,setSelected]=useState<number|null>(null);
+ const dialogRef=useRef<HTMLDialogElement>(null);
+ const preview=selected===null?undefined:CARDS.find(c=>c.id===selected&&state.counts[c.id]>0);
+ const closePreview=()=>{dialogRef.current?.close();setSelected(null);};
+ useBackHandler(!!preview,140,()=>{closePreview();return true;});
+ useEffect(()=>{const modal=dialogRef.current;if(preview&&modal&&!modal.open)modal.showModal();},[preview]);
  return <div className={box}>
    <div className="flex items-center justify-between gap-2"><h2 className="font-editorial text-lg font-bold">MiaoAlbum</h2><strong className="text-sm tabular-nums">{CARDS.filter(c=>state.counts[c.id]>0).length}/{CARDS.length}</strong></div>
    {CARD_CATEGORIES.map((category,index)=>{
-    const cards=CARDS.filter(c=>c.category===category.id);
+    const cards=CARDS.filter(c=>c.category===category.id).sort((a,b)=>a.number-b.number);
     return <details key={category.id} open={index===0} data-miao-category={category.id} className="group border-t border-pal-lilac/60 dark:border-white/10">
      <summary className="flex items-center justify-between gap-2 min-h-11 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
       <span className="font-editorial text-base font-semibold">{category.label}</span>
@@ -24,12 +31,12 @@ export function MiaoAlbum({state,onRecycle}:{state:ChestState;onRecycle:(id:numb
     {cards.map(c=>{
       const n=state.counts[c.id]||0;
       return <div key={c.id} data-miao-card={c.id} className="min-w-0 flex flex-col gap-1">
-       <div role="img" aria-label={n?c.name+', '+LABELS[c.rarity]:'Carta '+String(c.id).padStart(3,'0')+' non trovata'}
+       <button type="button" disabled={!n} onClick={()=>setSelected(c.id)} aria-label={n?'Ingrandisci '+c.name+', '+LABELS[c.rarity]:'Carta '+String(c.number).padStart(3,'0')+' non trovata'}
          data-miao-card-art={c.id}
-         className={'relative w-full aspect-[3/5] rounded-lg overflow-hidden bg-pal-lilac/15 dark:bg-white/5 '+(state.cosmeticFrame&&n?'ring-2 ring-amber-400':'')}
+         className={'relative w-full aspect-[1/2] rounded-lg overflow-hidden bg-pal-lilac/15 dark:bg-white/5 '+(state.cosmeticFrame&&n?'ring-2 ring-amber-400':'')}
          style={n?cardArtwork(c.id):undefined}>
-         {n===0&&<div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-pal-lilac dark:border-white/20 text-pal-muted dark:text-pal-lilac"><Lock size={19}/><span className="text-xs tabular-nums">#{String(c.id).padStart(3,'0')}</span></div>}
-       </div>
+         {n===0&&<div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-pal-lilac dark:border-white/20 text-pal-muted dark:text-pal-lilac"><Lock size={19}/><span className="text-xs tabular-nums">#{String(c.number).padStart(3,'0')}</span></div>}
+       </button>
        <p data-miao-card-label className="min-h-5 w-full truncate text-center text-xs font-medium tabular-nums">{n?c.name+' ×'+n:'Non trovata'}</p>
        <button type="button" disabled={n<2} onClick={()=>onRecycle(c.id)} aria-label={'Ricicla doppione '+c.name}
         className={btn+' w-full !min-h-10 !px-1 text-[11px] flex items-center justify-center gap-1 tabular-nums'}>
@@ -40,6 +47,10 @@ export function MiaoAlbum({state,onRecycle}:{state:ChestState;onRecycle:(id:numb
      </div>
     </details>
    })}
+   {preview&&<dialog ref={dialogRef} aria-label={'Anteprima '+preview.name} onCancel={e=>{e.preventDefault();closePreview();}} onClose={()=>setSelected(null)} onClick={e=>{if(e.target===e.currentTarget)closePreview();}} className="fixed inset-0 m-auto max-h-[92dvh] w-fit max-w-[94vw] overflow-auto rounded-2xl bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist p-3 backdrop:bg-black/75" data-no-pull-refresh>
+    <div className="flex items-center justify-between gap-3 mb-2"><strong>{String(preview.number).padStart(3,'0')} · {preview.name}</strong><button type="button" aria-label="Chiudi anteprima" onClick={closePreview} className="w-11 h-11 flex items-center justify-center"><X size={22}/></button></div>
+    <div role="img" aria-label={preview.name+', '+LABELS[preview.rarity]} data-miao-card-preview className="mx-auto w-[min(76vw,38dvh,340px)] aspect-[1/2] rounded-lg" style={cardArtwork(preview.id)}/>
+   </dialog>}
  </div>;
 }
 

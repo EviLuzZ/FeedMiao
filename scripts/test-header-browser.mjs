@@ -180,6 +180,12 @@ try {
        check(host.querySelector('[aria-label="1000 frammenti"]'),'Fragments spent before confirmation');
        click(button('Conferma acquisto Raro'));
        check(host.querySelector('[aria-label="975 frammenti"]')&&host.textContent.includes('Hai trovato:'),'Chest purchase not credited');
+       for(const group of host.querySelectorAll('[data-miao-category]'))group.open=true;
+       const owned=host.querySelector('button[data-miao-card-art]:not(:disabled)');
+       check(owned,'No owned card to preview');click(owned);
+       const preview=host.querySelector('dialog[open] [data-miao-card-preview]');
+       check(preview&&preview.getBoundingClientRect().width>owned.getBoundingClientRect().width,'Card preview not enlarged');
+       click(button('Chiudi anteprima'));check(!host.querySelector('dialog[open]'),'Card preview did not close');
        click(textButton('+1.000 frammenti'));check(host.querySelector('[aria-label="1975 frammenti"]'),'Sandbox top-up failed');
        click(textButton('Esci dal test'));
        check(!host.querySelector('[data-quest-sandbox]')&&host.textContent.includes('Miao Reale'),'Real profile not restored');
@@ -301,8 +307,8 @@ try {
       const album=document.getElementById('album');
       const cards=Array.from(album.querySelectorAll('[data-miao-card]'));
       const categories=Array.from(album.querySelectorAll('[data-miao-category]'));
-      if(cards.length!==30||categories.length!==3||categories.map(d=>d.dataset.miaoCategory).join(',')!=='cyberpunk,aldila,magia')throw Error('Missing MiaoCards categories');
-      if(categories.map(d=>d.querySelector('[data-miao-category-count]').textContent).join(',')!=='9/10,2/10,2/10')throw Error('Wrong category progress counts');
+      if(cards.length!==36||categories.length!==3||categories.map(d=>d.dataset.miaoCategory).join(',')!=='cyberpunk,aldila,magia')throw Error('Missing MiaoCards categories');
+      if(categories.map(d=>d.querySelector('[data-miao-category-count]').textContent).join(',')!=='9/12,2/12,2/12')throw Error('Wrong category progress counts');
       if(!categories[0].open||categories[1].open||categories[2].open)throw Error('Wrong initial album sections');
       categories[1].querySelector('summary').click();
       if(!categories[1].open)throw Error('Cannot open category');
@@ -314,15 +320,15 @@ try {
         for(const dark of [false,true]){
           root.classList.toggle('dark',dark);
           const artworks=cards.map(c=>c.querySelector('[data-miao-card-art]').getBoundingClientRect());
-          const buttons=cards.map(c=>c.querySelector('button').getBoundingClientRect());
+          const buttons=cards.map(c=>c.querySelector('button[aria-label^="Ricicla doppione"]').getBoundingClientRect());
           for(let i=0;i<cards.length;i++){
             const item=cards[i],r=artworks[i],b=buttons[i],label=item.querySelector('[data-miao-card-label]');
             if(Math.abs(r.width/artworks[0].width-1)>.015||Math.abs(r.height/artworks[0].height-1)>.015||
-              Math.abs(r.width/r.height-.6)>.01||Math.abs(b.left-r.left)>1||Math.abs(b.right-r.right)>1||
+              Math.abs(r.width/r.height-.5)>.01||Math.abs(b.left-r.left)>1||Math.abs(b.right-r.right)>1||
               getComputedStyle(label).textAlign!=='center'||r.left<album.getBoundingClientRect().left||r.right>album.getBoundingClientRect().right)
               throw Error('MiaoCard geometry '+width+' '+i);
-            if((i%10)%3&&Math.abs(r.top-artworks[i-1].top)>1)throw Error('MiaoCard row not aligned');
-            if((i%10)%3&&Math.abs(b.top-buttons[i-1].top)>1)throw Error('MiaoCard controls not aligned');
+            if((i%12)%3&&Math.abs(r.top-artworks[i-1].top)>1)throw Error('MiaoCard row not aligned');
+            if((i%12)%3&&Math.abs(b.top-buttons[i-1].top)>1)throw Error('MiaoCard controls not aligned');
           }
         }
       }

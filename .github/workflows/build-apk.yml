@@ -406,6 +406,79 @@ jobs:
             NOTES="$NOTES"$'\n\n'"$(cat "release-notes/$TAG.md")"
           fi
 
+          if [[ "$TAG" == "v3.0.5" ]]; then
+            NOTES="$NOTES"
+          if [[ "$CHANNEL" == beta ]]; then
+            FLAGS=(--prerelease --latest=false)
+            NOTES="**Versione Beta per tester: non è una release stabile.**"$'\n\n'"$NOTES"
+          fi
+          gh release create "$TAG" "${ASSETS[@]}" \
+            --title "FeedMiao v${APP_VERSION}" \
+            --notes "$NOTES" \
+            --target "$GITHUB_SHA" \
+            "${FLAGS[@]}"
+          echo "published_tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=$(sha256sum "$APK_PATH" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Refuse requested publication without signing credentials
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && steps.signing.outputs.has_signing != 'true'
+        run: |
+          echo "::error::Pubblicazione richiesta ma firma Release mancante; nessuna release pubblicata."
+          exit 1
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/feedmiao-release.jks"
+
+  cleanup-release-history:
+    # Only a successfully published stable APK can trigger destructive cleanup.
+    # This job has no signing credentials and never deletes source, tags or workflow definitions.
+    needs: build-apk
+    if: needs.build-apk.result == 'success' && needs.build-apk.outputs.published_tag != '' && needs.build-apk.outputs.published_tag != 'v2.9.7' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Verify the new release and prune older published versions and completed runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.build-apk.outputs.published_tag }}
+          APK_SHA256: ${{ needs.build-apk.outputs.apk_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$APK_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$latest" == "$TAG" ]] || { echo "::error::Nuova release non ancora latest: nessuna eliminazione."; exit 1; }
+          apk="FeedMiao-${TAG}.apk"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$apk" --dir "$RUNNER_TEMP"
+          echo "$APK_SHA256  $RUNNER_TEMP/$apk" | sha256sum --check
+          # Preserve all previously published releases for this explicitly authorized release.
+          if [[ "$TAG" == "v3.0.5" ]]; then
+            echo "Release $TAG verified; previous releases and workflow runs preserved."
+            exit 0
+          fi
+          # Freeze the list before deleting. Never remove drafts, newer builds, or unrelated tags.
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s 'add')
+          current=$(jq -er --arg tag "$TAG" '.[] | select(.tag_name == $tag and (.draft|not)) | .created_at' <<< "$releases")
+          old_ids=$(jq -r --arg tag "$TAG" --arg current "$current" '.[] | select((.draft|not) and (.tag_name != $tag) and (.created_at <= $current) and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+(-beta\\.[0-9]+)?$"))) | .id' <<< "$releases")
+          for id in $old_ids; do
+            [[ "$id" =~ ^[0-9]+$ ]]
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+          done
+          # Preserve the current execution and all active/newer executions. Deleting a
+          # completed run also removes its old artifacts and logs.
+          run_created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" | jq -s '[.[].workflow_runs[]]')
+          old_runs=$(jq -r --arg id "$GITHUB_RUN_ID" --arg created "$run_created" '.[] | select((.id|tostring) != $id and .status == "completed" and .created_at <= $created) | .id' <<< "$runs")
+          for id in $old_runs; do
+            [[ "$id" =~ ^[0-9]+$ ]]
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$id"
+          done
+          echo "Release $TAG verificata: APK corrispondente; vecchie release ed esecuzioni concluse rimosse."
+\n\n'"SHA-256 APK: $(sha256sum "$APK_PATH" | cut -d' ' -f1)"
+          fi
           FLAGS=(--latest)
           if [[ "$CHANNEL" == beta ]]; then
             FLAGS=(--prerelease --latest=false)

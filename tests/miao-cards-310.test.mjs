@@ -4,8 +4,8 @@ import {readFileSync} from 'node:fs';
 import {CARDS,CARD_CATEGORIES,ODDS,RARITIES,blankChest,availableChests,openChest,craft,recycle,levelReward,normalizeChest,chestStorageKey,grantCosmeticFrame,rollCard} from '../src/lib/miaoChest.ts';
 import {CARD_ATLAS_SIZE,CARD_CROPS,cardArtwork} from '../src/lib/miaoCardArt.ts';
 
-test('thirty card windows match their three atlases, without neighbouring cards or gutters',()=>{
- assert.equal(CARD_CROPS.length,30);
+test('36 card windows match their three rarity-ordered atlases, without neighbouring artwork',()=>{
+ assert.equal(CARD_CROPS.length,36);
  for(const [i,c] of CARD_CROPS.entries()){
    assert.ok(c.x>=0&&c.y>=0&&c.x+c.width<=CARD_ATLAS_SIZE.width&&c.y+c.height<=CARD_ATLAS_SIZE.height);
    const css=cardArtwork(i+1),[sx,sy]=css.backgroundSize.split(' ').map(parseFloat),[px,py]=css.backgroundPosition.split(' ').map(parseFloat);
@@ -13,23 +13,32 @@ test('thirty card windows match their three atlases, without neighbouring cards 
    assert.equal(c.atlas,`/miaocards/${CARDS[i].category==='cyberpunk'?'cyberpunk-preview':CARDS[i].category}.webp`);
    assert.ok(Math.abs((sx/100-1)*px/100*c.width-c.x)<.001);
    assert.ok(Math.abs((sy/100-1)*py/100*c.height-c.y)<.001);
-   assert.ok(Math.abs(c.width/c.height-.6)<.005);
-   if(i%5!==4)assert.ok(c.x+c.width<CARD_CROPS[i+1].x);
+   assert.ok(Math.abs(c.width/c.height-.5)<.012);
  }
- for(let i=0;i<30;i+=10)assert.ok(CARD_CROPS[i].y+CARD_CROPS[i].height<CARD_CROPS[i+5].y);
+ for(const category of CARD_CATEGORIES){
+  const crops=CARDS.filter(c=>c.category===category.id).sort((a,b)=>a.number-b.number).map(c=>CARD_CROPS[c.id-1]);
+  assert.equal(crops.length,12);
+  for(let i=0;i<12;i++){
+   if(i%4!==3)assert.ok(crops[i].x+crops[i].width<crops[i+1].x);
+   if(i<8)assert.ok(crops[i].y+crops[i].height<crops[i+4].y);
+  }
+ }
 });
-test('new categories keep the original ten IDs and all rarities, with no robot cards',()=>{
+test('new album preserves all 30 stored IDs and orders 36 printed numbers by rarity',()=>{
  assert.deepEqual(CARD_CATEGORIES.map(c=>c.id),['cyberpunk','aldila','magia']);
- assert.deepEqual(CARDS.slice(0,10).map(c=>c.name),['Neon','Pixel','Moka','Byte','Kira','Vanta','Nova','Onyx','Luna','Solaris']);
- assert.deepEqual(CARDS.map(c=>c.id),Array.from({length:30},(_,i)=>i+1));
+ assert.deepEqual(CARDS.slice(0,30).map(c=>c.name),['Neon','Pixel','Moka','Byte','Kira','Vanta','Nova','Onyx','Luna','Solaris','Vesper','Osso','Nebbia','Corvo','Lume','Cripta','Ombra','Mortis','Eclisse','Eterno','Sigil','Fiora','Rune','Misu','Flux','Prisma','Brace','Kaori','Tempo','Arcanum']);
+ assert.deepEqual(CARDS.map(c=>c.number).sort((a,b)=>a-b),Array.from({length:36},(_,i)=>i+1));
+ assert.equal(CARDS.find(c=>c.id===31).number,5);
+ assert.deepEqual(CARDS.map(c=>c.id),Array.from({length:36},(_,i)=>i+1));
  for(const category of CARD_CATEGORIES){
   const cards=CARDS.filter(c=>c.category===category.id);
-  assert.equal(cards.length,10);
-  assert.deepEqual(RARITIES.map(r=>cards.filter(c=>c.rarity===r).length),[4,3,2,1]);
+  assert.equal(cards.length,12);
+  assert.deepEqual(cards.sort((a,b)=>a.number-b.number).map(c=>c.rarity),['common','common','common','common','common','rare','rare','rare','rare','epic','epic','legendary']);
+  assert.deepEqual(RARITIES.map(r=>cards.filter(c=>c.rarity===r).length),[5,4,2,1]);
  }
- assert.equal(new Set(CARDS.map(c=>c.name)).size,30);
+ assert.equal(new Set(CARDS.map(c=>c.name)).size,36);
  const choose=(categoryRoll)=>{let n=0;return rollCard('common',()=>n++?categoryRoll:0);};
- assert.equal(choose(0),1);assert.equal(choose(.4),11);assert.equal(choose(.85),23);
+ assert.equal(choose(0),1);assert.equal(choose(.4),13);assert.equal(choose(.85),31);
  const old={...blankChest(),counts:{1:3,10:1},opened:{'daily:2027-01-01':[1]},crafts:[10],fragments:7};
  assert.deepEqual(normalizeChest(old),old);
  const updated={...old,counts:{...old.counts,11:2,30:1},opened:{...old.opened,'shop:1':[11,30]},crafts:[10,30]};
@@ -76,7 +85,7 @@ test('local albums are scoped, malformed payloads sanitized and simulation ignor
  const s=normalizeChest({counts:{1:2,2:-5,3:.5,999:4},opened:{bad:[1],'daily:2027-01-01':[4],'daily:2027-01-02':[999]},fragments:-1,crafts:[1,999],supporter:true,supporterMonths:['2027-01']});
  assert.deepEqual(s,{counts:{1:2},opened:{'daily:2027-01-01':[4]},fragments:0,crafts:[1]});
  assert.equal(availableChests(s,1,[],'2027-01-01').length,0);
- assert.equal(CARDS.length,30);
+ assert.equal(CARDS.length,36);
  assert.equal(grantCosmeticFrame(s,false),s);
  assert.equal(grantCosmeticFrame(s,true).cosmeticFrame,true);
 });

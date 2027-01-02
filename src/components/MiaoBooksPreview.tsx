@@ -5,7 +5,7 @@ import {MiaoBooksLibrary} from './MiaoBooksLibrary';
 import {forgetBookCover} from './MiaoBookCover';
 import {MiaoBooksGuide} from './MiaoBooksGuide';
 import {MiaoPdfText} from './MiaoPdfText';
-import {demoEpubBytes,MAX_EPUB_BYTES,parseEpub} from '../lib/miaoEpub';
+import {demoEpubBytes,parseEpub} from '../lib/miaoEpub';
 import {MiaoPdfPage} from './MiaoPdfPage';
 import {MAX_PDF_BYTES,openPdf,putPdf,readPdf,removePdf} from '../lib/miaoPdf';
 import {useMiaoBooksSync} from '../hooks/useMiaoBooksSync';

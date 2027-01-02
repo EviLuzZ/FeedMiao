@@ -1,3 +1,4 @@
+import {openPublisherFromFeed} from './lib/publisherOpenFlow';
 import {QUEST_ENABLED} from './lib/questFlags';
 import {useMiaoQuest} from './hooks/useMiaoQuest';
 import {MiaoQuestView} from './components/MiaoQuestView';
@@ -164,6 +165,7 @@ import {
 import {
   fetchTelegramChannel,
   isTelegramFeedId,
+  isTelegramPostUrl,
   loadTelegramChannels,
   loadTelegramPostsCache,
   saveTelegramChannels,
@@ -1518,15 +1520,31 @@ export default function App() {
   }, []);
 
   useEffect(()=>installYouTubeLinkHandler(),[]);
+  const publisherOpeningRef=useRef(false);
+  const handleOpenReaderPreview = useCallback((article:Article)=>{
+    setReaderAutoSummarize(false);
+    setReaderAutoSpeak(false);
+    setReaderArticle(article);
+    handleMarkArticleRead(article.articleKey);
+  },[handleMarkArticleRead]);
   const handleOpenReader = useCallback(
     (article: Article) => {
+      if(publisherOpeningRef.current)return;
       if(openYouTubeNative(article.link)){handleMarkArticleRead(article.articleKey);return;}
-      setReaderAutoSummarize(false);
-      setReaderAutoSpeak(false);
-      setReaderArticle(article);
-      handleMarkArticleRead(article.articleKey);
+      const rss=!isTelegramFeedId(article.feedId)&&!isTelegramPostUrl(article.link)&&!isYouTubeUrl(article.link);
+      const opening=openPublisherFromFeed(article,rss);
+      if(!opening){handleOpenReaderPreview(article);return;}
+      publisherOpeningRef.current=true;
+      void opening.then(opened=>{
+        if(!opened){handleOpenReaderPreview(article);return;}
+        setReaderArticle(null);
+        setReaderAutoSummarize(false);
+        setReaderAutoSpeak(false);
+        readingStats.recordExternalOpen(article);
+        handleMarkArticleRead(article.articleKey);
+      }).finally(()=>{publisherOpeningRef.current=false;});
     },
-    [handleMarkArticleRead]
+    [handleOpenReaderPreview,handleMarkArticleRead,readingStats.recordExternalOpen]
   );
   const handleSummarizeArticle = useCallback(
     (article: Article) => {
@@ -2739,6 +2757,7 @@ export default function App() {
           onClose={() => setActionArticle(null)}
           onToggleRead={() => handleToggleReadArticle(actionArticle)}
           onToggleSave={() => handleToggleSaveArticle(actionArticle)}
+          onOpenPreview={() => {setActionArticle(null);handleOpenReaderPreview(actionArticle);}}
           onHide={hiddenKeys.has(actionArticle.articleKey) ? undefined : () => hideArticle(actionArticle)}
           onExternalRead={() => { readingStats.recordExternalOpen(actionArticle); handleMarkArticleRead(actionArticle.articleKey); }}
         />}

@@ -1,5 +1,4 @@
 import type {PDFDocumentProxy} from 'pdfjs-dist';
-import {demoPdfBytes} from './miaoBooks';
 export const MAX_PDF_BYTES=20*1024*1024;
 function db():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{
  const req=indexedDB.open('feedmiao_miaobooks_pdf_v1',1);
@@ -19,7 +18,6 @@ export const readCachedBookCover=(id:string)=>transact<Blob|undefined>('readonly
 export const putCachedBookCover=(id:string,file:Blob)=>transact('readwrite',s=>s.put(file,'cover:'+id));
 export const removeCachedBookCover=(id:string)=>transact('readwrite',s=>s.delete('cover:'+id));
 export async function readPdf(id:string):Promise<Uint8Array>{
- if(id==='pdf-demo')return demoPdfBytes();
  const blob=await transact<Blob|undefined>('readonly',s=>s.get(id));
  if(!(blob instanceof Blob)||blob.size>MAX_PDF_BYTES)throw new Error('PDF non disponibile nella libreria locale.');
  return new Uint8Array(await blob.arrayBuffer());

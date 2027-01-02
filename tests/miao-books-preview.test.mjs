@@ -1,12 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DEMO_BOOKS,initialBookState,normalizeBookState,progressFor,setBookPage,toggleBookMark,importTextBook,createPdfBook,demoPdfBytes,createEpubBook,readingGesture,pdfTextFromItems,splitReflowText,booksGuideSeen,completeBooksGuide,bookStatus,markBookOpened,advanceBookPage,setBookStatus,bookPercent,selectLibraryBooks,editImportedBook,deleteImportedBook} from '../src/lib/miaoBooks.ts';
-test('sample library contains 3 collections and original readable pages',()=>{
- assert.equal(DEMO_BOOKS.length,8);assert.equal(new Set(DEMO_BOOKS.map(b=>b.collection)).size,3);
- for(const b of DEMO_BOOKS.filter(b=>!b.format))assert.ok(b.pages.every(p=>p.length>100));
+test('new library is empty and old demo progress is discarded without touching personal books',()=>{
+ const old=DEMO_BOOKS[0],personal=createPdfBook('Personale','pdf-00000000-0000-4000-8000-000000000001',3);
+ const state=normalizeBookState({...initialBookState(),imports:[personal],progress:{[old.id]:{page:1,marks:[1]},[personal.id]:{page:2,marks:[2]}}});
+ assert.equal(selectLibraryBooks(initialBookState(),'all','',null,'recent').length,0);
+ assert.deepEqual(selectLibraryBooks(state,'all','',null,'recent'),[personal]);
+ assert.equal(state.progress[old.id],undefined);
+ assert.deepEqual(progressFor(state,personal),{page:2,marks:[2]});
 });
 test('reader preferences, bookmarks and page survive normalization; positions clamp',()=>{
- const b=DEMO_BOOKS[0];let s={...initialBookState(),theme:'night',fontSize:28};
+ const b=createPdfBook('Personale','pdf-00000000-0000-4000-8000-000000000001',3);let s={...initialBookState(),imports:[b],theme:'night',fontSize:28};
  s=setBookPage(s,b,2);s=toggleBookMark(s,b,2);
  assert.deepEqual(normalizeBookState(s),s);assert.deepEqual(progressFor(s,b),{page:2,marks:[2]});
  s=toggleBookMark(s,b,2);assert.deepEqual(progressFor(s,b).marks,[]);
@@ -64,7 +68,7 @@ test('MiaoBooks guide is shown until dismissed; completion persists without chan
 });
 
 test('library status filters keep progress and bookmarks through manual and automatic transitions',()=>{
- const b=DEMO_BOOKS[0];let s=initialBookState();
+ const b=createPdfBook('Personale','pdf-00000000-0000-4000-8000-000000000001',3);let s={...initialBookState(),imports:[b]};
  assert.equal(bookStatus(s,b),'unread');assert.equal(bookPercent(s,b),0);
  s=markBookOpened(s,b);assert.equal(bookStatus(s,b),'reading');assert.ok(bookPercent(s,b)>0);
  assert.deepEqual(selectLibraryBooks(s,'reading','','' ,'title').map(x=>x.id),[b.id]);

@@ -59,7 +59,7 @@ export function normalizeBookState(raw:unknown):BookState{
   if(typeof b.id!=='string'||!/^txt-[a-f0-9-]{36}$/.test(b.id)||typeof b.title!=='string'||!Array.isArray(b.pages)||!b.pages.length||b.pages.length>600||!b.pages.every(p=>typeof p==='string'&&p.length<=4000)||b.pages.join('').length>400000||s.imports.some(x=>x.id===b.id))continue;
   s.imports.push({id:b.id,title:b.title.slice(0,100),collection:normalizedCollection(b.collection),palette:'#4e696f',pages:b.pages});
  }
- for(const b of [...DEMO_BOOKS,...s.imports]){
+ for(const b of s.imports){
   const p=record(record(r.progress)[b.id]);
   if(!Object.keys(p).length)continue;
   s.progress[b.id]={...(p.status==='unread'||p.status==='reading'||p.status==='read'?{status:p.status}:{}),page:clamp(p.page,0,b.pages.length-1,0),marks:Array.isArray(p.marks)?[...new Set(p.marks.filter((n):n is number=>typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<b.pages.length))].sort((a,b)=>a-b):[]};
@@ -172,7 +172,7 @@ export function bookPercent(s:BookState,b:Book):number{
 }
 export function selectLibraryBooks(s:BookState,filter:BookFilter,query:string,collection:string|null,sort:BookSort):Book[]{
  const q=query.trim().toLocaleLowerCase('it');
- const books=[...s.imports].reverse().concat(DEMO_BOOKS).filter(b=>(filter==='all'||bookStatus(s,b)===filter)&&(!collection||b.collection===collection)&&(!q||(b.title+' '+b.collection).toLocaleLowerCase('it').includes(q)));
+ const books=[...s.imports].reverse().filter(b=>(filter==='all'||bookStatus(s,b)===filter)&&(!collection||b.collection===collection)&&(!q||(b.title+' '+b.collection).toLocaleLowerCase('it').includes(q)));
  if(sort==='title')books.sort((a,b)=>a.title.localeCompare(b.title,'it'));else if(sort==='progress')books.sort((a,b)=>bookPercent(s,b)-bookPercent(s,a));
  return books;
 }

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { APP_NAME } from '../lib/appInfo';
 import { AppIcon } from './FeedMiaoLogo';
 
-const mascotAssets:Record<string,string>={Feed:'feed',Seguiti:'seguiti',Salvati:'salvati',Avvisi:'avvisi',Opzioni:'opzioni',MiaoQuest:'miaoquest'};
+const mascotAssets:Record<string,string>={Feed:'feed',Seguiti:'seguiti',Salvati:'salvati',Avvisi:'avvisi',Opzioni:'opzioni',MiaoQuest:'miaoquest',MiaoBooks:'libri'};
 /** One visual baseline for every main navigation destination. */
 export function MainSectionHeader({ title, actions, leading, showIcon = true, compact = false }: {
   title: string;

@@ -24,6 +24,7 @@
     "lucide-react": "^0.546.0",
     "parse5": "8.1.1",
     "parse5-htmlparser2-tree-adapter": "8.0.2",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "rss-parser": "^3.13.0",

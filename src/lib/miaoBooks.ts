@@ -1,14 +1,17 @@
-export type Book={id:string;title:string;collection:string;palette:string;pages:readonly string[]};
+export type Book={id:string;title:string;collection:string;palette:string;pages:readonly string[];format?:'pdf'};
 export type ReaderTheme='paper'|'sepia'|'sage'|'night';
 export type BookProgress={page:number;marks:number[]};
-export type BookState={theme:ReaderTheme;fontSize:number;progress:Record<string,BookProgress>;imports:Book[]};
+export type ReadingMode='page'|'scroll';
+export type BookState={theme:ReaderTheme;fontSize:number;mode:ReadingMode;pdfZoom:number;progress:Record<string,BookProgress>;imports:Book[]};
 export const THEMES:Record<ReaderTheme,{label:string;bg:string;fg:string;muted:string}>={
  paper:{label:'Chiaro',bg:'#fbfaf8',fg:'#26232a',muted:'#625c68'},
  sepia:{label:'Seppia',bg:'#f3e5ca',fg:'#493524',muted:'#705740'},
  sage:{label:'Salvia',bg:'#e0ebdf',fg:'#253c32',muted:'#42594b'},
  night:{label:'Notte',bg:'#141219',fg:'#dcd6e3',muted:'#aaa3b5'},
 };
+export const DEMO_PDF:Book={id:'pdf-demo',title:'Atlante di Miaoland (PDF)',collection:'Leggende',palette:'#845865',format:'pdf',pages:['','','']};
 export const DEMO_BOOKS:readonly Book[]=[
+ DEMO_PDF,
  {id:'sakura',title:'La lanterna di Sakura',collection:'Leggende',palette:'#ad526f',pages:[
  'Quando il sole scivolò dietro le montagne, Sakura accese l’ultima lanterna del villaggio. Il suo riflesso tremò nello stagno e, per un istante, il cielo parve avere due lune.\n\nIl piccolo gatto custode si avvicinò alla riva. Nella quiete sentì un fruscio: qualcuno aveva lasciato un biglietto sotto una pietra, con un disegno di una volpe e una stella.',
  'Sakura seguì il sentiero dei ciliegi. A ogni passo un petalo cadeva sulla sua sciarpa. Nel bosco incontrò una volpe che cercava la strada di casa.\n\nLe offrì la lanterna, e insieme trovarono un ponte nascosto dai rami. Il ponte portava a un giardino che nessuno ricordava.',
@@ -36,13 +39,17 @@ export const DEMO_BOOKS:readonly Book[]=[
 ];
 const record=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.max(min,Math.min(max,Math.round(v))):fallback;
-export const initialBookState=():BookState=>({theme:'sepia',fontSize:19,progress:{},imports:[]});
+export const initialBookState=():BookState=>({theme:'sepia',fontSize:19,mode:'page',pdfZoom:100,progress:{},imports:[]});
 export function normalizeBookState(raw:unknown):BookState{
  const r=record(raw),s=initialBookState();
  if(typeof r.theme==='string'&&Object.hasOwn(THEMES,r.theme))s.theme=r.theme as ReaderTheme;
  s.fontSize=clamp(r.fontSize,14,32,19);
+ s.mode=r.mode==='scroll'?'scroll':'page';s.pdfZoom=clamp(r.pdfZoom,75,200,100);
  if(Array.isArray(r.imports))for(const rawBook of r.imports.slice(0,8)){
   const b=record(rawBook);
+  if(typeof b.id==='string'&&/^pdf-[a-f0-9-]{36}$/.test(b.id)&&typeof b.title==='string'&&b.format==='pdf'&&Array.isArray(b.pages)&&b.pages.length>0&&b.pages.length<=300&&b.pages.every(p=>p==='')&&!s.imports.some(x=>x.id===b.id)){
+   s.imports.push({id:b.id,title:b.title.slice(0,100),collection:'Importati',palette:'#4e696f',format:'pdf',pages:b.pages});continue;
+  }
   if(typeof b.id!=='string'||!/^txt-[a-f0-9-]{36}$/.test(b.id)||typeof b.title!=='string'||!Array.isArray(b.pages)||!b.pages.length||b.pages.length>600||!b.pages.every(p=>typeof p==='string'&&p.length<=4000)||b.pages.join('').length>400000||s.imports.some(x=>x.id===b.id))continue;
   s.imports.push({id:b.id,title:b.title.slice(0,100),collection:'Importati',palette:'#4e696f',pages:b.pages});
  }
@@ -65,4 +72,27 @@ export function importTextBook(title:string,text:string,id:string):Book{
  while(remaining.length>4000){let end=remaining.lastIndexOf('\n',3500);if(end<1000)end=remaining.lastIndexOf(' ',3500);if(end<1000)end=3500;pages.push(remaining.slice(0,end).trim());remaining=remaining.slice(end).trimStart();}
  if(remaining)pages.push(remaining);
  return {id,title:title.trim().slice(0,100)||'Senza titolo',collection:'Importati',palette:'#4e696f',pages};
+}
+
+export function createPdfBook(title:string,id:string,pageCount:number):Book{
+ if(!/^pdf-[a-f0-9-]{36}$/.test(id)||!Number.isInteger(pageCount)||pageCount<1||pageCount>300)throw new Error('PDF non valido o oltre 300 pagine.');
+ return {id,title:title.trim().slice(0,100)||'Senza titolo',collection:'Importati',palette:'#4e696f',format:'pdf',pages:Array.from({length:pageCount},()=> '')};
+}
+export function demoPdfBytes():Uint8Array{
+ // Original 3-page, ASCII-only PDF; no links, forms, scripts or embedded images.
+ const contents=[
+  ['MIAOLAND', 'Atlante di viaggio', 'Capitolo 1 - Il continente delle nuvole', 'Un piccolo gatto attraversa il mare alla ricerca', 'di una terra che appare soltanto all alba.', 'MiaoBooks - documento di prova'],
+  ['MIAOLAND', 'Capitolo 2 - Il porto delle lanterne', 'Le barche riposano vicino alle case di legno.', 'Ogni viaggiatore accende una lanterna prima', 'di partire per una nuova avventura.', 'MiaoBooks - documento di prova'],
+  ['MIAOLAND', 'Capitolo 3 - La mappa incompleta', 'Il custode del faro traccia i primi sentieri.', 'Oltre le montagne la mappa rimane vuota:', 'tocchera ai lettori immaginare il resto.', 'MiaoBooks - documento di prova']
+ ];
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+ for(let i=0;i<contents.length;i++){
+  const page=4+2*i;
+  const stream='0.94 0.9 0.82 rg 0 0 420 595 re f\n0.19 0.13 0.25 rg BT /F1 23 Tf 40 540 Td ('+contents[i][0]+') Tj /F1 13 Tf '+contents[i].slice(1).map(l=>'0 -36 Td ('+l+') Tj').join(' ')+' ET';
+  objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 595] /Resources << /Font << /F1 3 0 R >> >> /Contents '+(page+1)+' 0 R >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream');
+ }
+ let pdf='%PDF-1.4\n';const offsets=[0];
+ objects.forEach((value,i)=>{offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+value+'\nendobj\n';});
+ const xref=pdf.length;pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ return new TextEncoder().encode(pdf);
 }

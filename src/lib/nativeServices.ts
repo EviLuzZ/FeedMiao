@@ -10,6 +10,8 @@ interface NativeServices {
   weatherSearch(options:{query:string}): Promise<{places:Array<{name:string;latitude:number;longitude:number}>}>;
   weatherLocation(): Promise<{latitude:number;longitude:number;city:string}>;
   googleCredential(): Promise<{idToken:string}>;
+  getLocalCrashLog():Promise<{entries:unknown[]}>;
+  clearLocalCrashLog():Promise<void>;
   setCrashConsent(options:{enabled:boolean}): Promise<void>;
   recordTechnicalError(options:{category:string}): Promise<void>;
 }

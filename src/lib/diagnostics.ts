@@ -1,3 +1,4 @@
+import {getBookImportDiagnostics} from './miaoBookImport';
 import {getUpdateChannel} from './updateChannel';
 import {diagnosticFilename} from './testerFeedback';
 import {getDiagnosticCounters,getRecentDiagnosticErrors,getScrollMetrics,classifyDiagnosticError,type RefreshPlatform} from './diagnosticCounters';
@@ -57,6 +58,7 @@ export function collectDiagnosticReport(context:DiagnosticContext){
     platform:power.isAndroidNative?'android':'web-or-desktop',androidApi:power.androidSdkInt,
     sources:{rss:context.enabledSources.rss,telegram:context.enabledSources.telegram,youtube:context.enabledSources.youtube,amazon:context.enabledSources.amazon},
     counters:getDiagnosticCounters(),
+    miaoBooksImport:getBookImportDiagnostics(),
     memory:readMemory(),
     rendering:{todayScroll:getScrollMetrics(),firstContentfulPaintMs:typeof performance!=='undefined'&&typeof performance.getEntriesByName==='function'?bytes(performance.getEntriesByName('first-contentful-paint')[0]?.startTime):null},
     cache:{temporaryLocalEstimateBytes:storage.totalBytes,telegramEstimateBytes:storage.telegramPostsBytes,youtubeEstimateBytes:storage.youtubeVideosBytes,miscEstimateBytes:storage.miscCacheBytes,offlineArchiveEstimateBytes:storage.preservedOfflineArchiveBytes,savedEstimateBytes:storage.preservedSavedBytes,unmeasuredNativeWebCache:storage.hasNativeWebCache,memoryEstimate:getTemporaryNetworkCacheMetrics()},

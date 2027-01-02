@@ -125,7 +125,7 @@ public class FeedMiaoServicesPlugin extends Plugin {
         if(!"content".equals(uri.getScheme())||!DocumentsContract.isTreeUri(uri)){call.reject("Cartella non valida");return;}
         try{getContext().getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
             Uri old=bookTree();bookFolderPrefs().edit().putString(BOOK_FOLDER,uri.toString()).apply();bookScanFiles.clear();if(old!=null&&!old.equals(uri))releaseBookTree(old);
-            out.put("selected",true);call.resolve(out);
+            out.put("selected",true);out.put("changed",!uri.equals(old));call.resolve(out);
         }catch(Exception e){call.reject("Non è stato possibile conservare l'autorizzazione alla cartella");}
     }
     @PluginMethod public void forgetBooksFolder(PluginCall call){
@@ -153,7 +153,7 @@ public class FeedMiaoServicesPlugin extends Plugin {
                                 if(dir.depth<10)dirs.add(new BookDirectory(id,name.substring(0,Math.min(60,name.length())),dir.depth+1));else limited=true;continue;
                             }
                             if(!name.toLowerCase(Locale.ROOT).matches(".*\\.(pdf|epub|txt)$"))continue;
-                            long size=c.isNull(3)?-1:c.getLong(3);if(size>BOOK_MAX||size==0)continue;
+                            long size=c.isNull(3)?-1:c.getLong(3); // Include rejected candidates in the anonymous import summary.
                             String key=UUID.nameUUIDFromBytes((tree.toString()+"\\n"+id).getBytes(StandardCharsets.UTF_8)).toString();
                             Uri doc=DocumentsContract.buildDocumentUriUsingTree(tree,id);next.put(key,doc);
                             JSObject item=new JSObject();item.put("id",key);item.put("name",name.substring(0,Math.min(300,name.length())));item.put("collection",dir.collection);item.put("size",size);item.put("modified",c.isNull(4)?0:c.getLong(4));files.put(item);
@@ -171,9 +171,9 @@ public class FeedMiaoServicesPlugin extends Plugin {
         Uri uri=bookScanFiles.get(call.getString("id",""));if(uri==null){call.reject("File non più disponibile");return;}
         new Thread(()->{
             try(InputStream in=getContext().getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                if(in==null)throw new Exception();byte[] buffer=new byte[32768];int n,total=0;
-                while((n=in.read(buffer))!=-1){total+=n;if(total>BOOK_MAX)throw new Exception();out.write(buffer,0,n);}
-                if(total==0)throw new Exception();
+                if(in==null){call.reject("File non disponibile");return;}byte[] buffer=new byte[32768];int n,total=0;
+                while((n=in.read(buffer))!=-1){total+=n;if(total>BOOK_MAX){call.reject("File troppo grande");return;}out.write(buffer,0,n);}
+                if(total==0){call.reject("File vuoto");return;}
                 JSObject data=new JSObject();data.put("base64",Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP));call.resolve(data);
             }catch(Exception e){call.reject("File non disponibile o troppo grande");}
         }).start();

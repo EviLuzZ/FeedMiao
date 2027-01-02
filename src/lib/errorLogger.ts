@@ -1,5 +1,5 @@
-import { APP_NAME } from './appInfo';
-import { reportTechnicalError } from './contributionPrefs';
+import { APP_NAME } from './appInfo.ts';
+import { reportTechnicalError } from './contributionPrefs.ts';
 
 export type ErrorSource = 'runtime' | 'promise' | 'ui' | 'rss' | 'drive' | 'network';
 
@@ -117,6 +117,7 @@ export function logAppError(input: {
   source: ErrorSource;
   message: string;
   details?: string;
+  localOnly?: boolean;
 }): void {
   const cleanMessage = scrubSensitiveText(input.message || 'Errore sconosciuto', 320);
   if (!cleanMessage) return;
@@ -152,7 +153,7 @@ export function logAppError(input: {
   };
 
   writeErrorLogs([entry, ...existing].slice(0, MAX_ERROR_LOGS));
-  reportTechnicalError(input.source,cleanMessage);
+  if(!input.localOnly)reportTechnicalError(input.source,cleanMessage);
   notifyListeners();
 }
 
@@ -286,7 +287,7 @@ export function installGlobalErrorListeners(): void {
   window.addEventListener('error', (event) => {
     const message =
       event.error instanceof Error
-        ? event.error.message
+        ? event.error.name+': '+event.error.message
         : event.message || 'Errore imprevisto di esecuzione';
     const location = event.filename
       ? `${event.filename.split('/').pop()}:${event.lineno || 0}`
@@ -302,7 +303,7 @@ export function installGlobalErrorListeners(): void {
     const reason = event.reason;
     const message =
       reason instanceof Error
-        ? reason.message
+        ? reason.name+': '+reason.message
         : typeof reason === 'string'
           ? reason
           : 'Promessa non gestita';

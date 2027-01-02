@@ -305,6 +305,24 @@ public class FeedMiaoServicesPlugin extends Plugin {
         });
     }
 
+    @PluginMethod public void getLocalCrashLog(PluginCall call) {
+        if (!trustedLocalPage()) { call.reject("Log non disponibile"); return; }
+        new Thread(() -> {
+            try {
+                JSObject result = new JSObject();
+                result.put("entries", LocalCrashHistory.read(getContext().getApplicationContext()));
+                call.resolve(result);
+            } catch (Exception e) { call.reject("Log non disponibile"); }
+        }).start();
+    }
+    @PluginMethod public void clearLocalCrashLog(PluginCall call) {
+        if (!trustedLocalPage()) { call.reject("Log non disponibile"); return; }
+        new Thread(() -> {
+            try { LocalCrashHistory.clear(getContext().getApplicationContext()); call.resolve(); }
+            catch (Exception e) { call.reject("Log non disponibile"); }
+        }).start();
+    }
+
     @PluginMethod public void setCrashConsent(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             if (!trustedPage()) { call.reject("Diagnostica nativa non disponibile"); return; }

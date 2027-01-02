@@ -1,3 +1,4 @@
+import {logAppError} from '../lib/errorLogger';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,Bookmark,ChevronLeft,ChevronRight,Minus,Plus,X} from 'lucide-react';
 import type {PDFDocumentProxy} from 'pdfjs-dist';
@@ -33,12 +34,12 @@ export function MiaoBooksPreview({onClose,embedded=false,onQuestReading,cloudUid
   setPdf(null);setPdfError('');setEpubPages(null);setEpubError('');
   if(!book)return;
   if(book.format==='epub'){
-   let active=true;void (async()=>{try{const bytes=book.id==='epub-demo'?demoEpubBytes():await readPdf(book.id);const parsed=parseEpub(bytes);if(active)setEpubPages(parsed.pages);}catch{if(active)setEpubError('EPUB non disponibile, danneggiato o protetto.');}})();return()=>{active=false;};
+   let active=true;void (async()=>{try{const bytes=book.id==='epub-demo'?demoEpubBytes():await readPdf(book.id);const parsed=parseEpub(bytes);if(active)setEpubPages(parsed.pages);}catch{if(active)logAppError({source:'ui',message:'MiaoBooks: apertura EPUB non riuscita',localOnly:true});if(active)setEpubError('EPUB non disponibile, danneggiato o protetto.');}})();return()=>{active=false;};
   }
   if(book.format!=='pdf')return;
   let active=true;let close:(()=>Promise<void>)|undefined;
   void (async()=>{try{const opened=await openPdf(await readPdf(book.id));if(!active){await opened.close();return;}close=opened.close;setPdf(opened.doc);}
-  catch{if(active)setPdfError('PDF non disponibile, danneggiato o protetto da password.');}})();
+  catch{if(active)logAppError({source:'ui',message:'MiaoBooks: apertura PDF non riuscita',localOnly:true});if(active)setPdfError('PDF non disponibile, danneggiato o protetto da password.');}})();
   return()=>{active=false;void close?.().catch(()=>{});};
  },[selected]);
  useEffect(()=>{if(!book||!progress||guideOpen||!questReadRef.current||(book.format==='pdf'&&!pdf)||(book.format==='epub'&&!epubPages))return;const page=progress.page,root=bodyRef.current;if(!root)return;const clock=createQuestReadingClock(performance.now(),document.visibilityState==='visible');const act=()=>clock.activity(performance.now());const visibility=()=>clock.visibility(performance.now(),document.visibilityState==='visible');root.addEventListener('scroll',act,{passive:true});root.addEventListener('pointerdown',act);document.addEventListener('visibilitychange',visibility);return()=>{root.removeEventListener('scroll',act);root.removeEventListener('pointerdown',act);document.removeEventListener('visibilitychange',visibility);const seconds=clock.finish(performance.now());if(seconds>=30)questReadRef.current?.(book.id,page,seconds);};},[book?.id,progress?.page,guideOpen,!!pdf,!!epubPages]);
@@ -89,7 +90,7 @@ export function MiaoBooksPreview({onClose,embedded=false,onQuestReading,cloudUid
  async function importFiles(input:File[]){
    if(!input.length||importBusy.current)return;
    importBusy.current=true;setImporting(true);let added=0,skipped=0,errors=0;
-   try{for(const file of input){if(!alive.current)break;try{if(await importOne(file))added++;else skipped++;}catch{errors++;}}if(alive.current)setNotice(added+' importati · '+skipped+' già presenti'+(errors?' · '+errors+' non importati (formato, dimensione o spazio)':''));}
+   try{for(const file of input){if(!alive.current)break;try{if(await importOne(file))added++;else skipped++;}catch{errors++;logAppError({source:'ui',message:'MiaoBooks: importazione non riuscita',localOnly:true});}}if(alive.current)setNotice(added+' importati · '+skipped+' già presenti'+(errors?' · '+errors+' non importati (formato, dimensione o spazio)':''));}
    finally{importBusy.current=false;if(alive.current)setImporting(false);}
  }
  async function scanFolder(manual=false){
@@ -114,7 +115,7 @@ export function MiaoBooksPreview({onClose,embedded=false,onQuestReading,cloudUid
     const clean=Object.fromEntries(result.files.filter(f=>typeof seen[f.id]==='string').map(f=>[f.id,seen[f.id]]));
     try{localStorage.setItem(cacheKey,JSON.stringify(clean));}catch{}
     if(alive.current&&(manual||added||failed))setNotice(added+' nuovi libri'+(failed?' · '+failed+' non importati':'')+(result.truncated||current.current.imports.length>=48?' · limite scansione raggiunto':''));
-   }catch{if(alive.current&&manual)setNotice('Cartella non accessibile: selezionala di nuovo.');}
+   }catch{if(alive.current)logAppError({source:'ui',message:'MiaoBooks: scansione non disponibile',localOnly:true});if(alive.current&&manual)setNotice('Cartella non accessibile: selezionala di nuovo.');}
    finally{importBusy.current=false;if(alive.current)setImporting(false);}
  }
  async function chooseFolder(){

@@ -1,3 +1,4 @@
+import {LocalBugLogPanel} from './LocalBugLogPanel';
 import {saveExport} from '../lib/saveExport';
 import React, { useCallback, useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
@@ -175,6 +176,7 @@ export function BugReportView({
         </h1>
       </header>
 
+      <LocalBugLogPanel/>
       {/* Admin-only Received Bug Reports Inbox */}
       {isAdmin && (
         <div className="space-y-1.5">

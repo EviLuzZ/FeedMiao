@@ -1,7 +1,8 @@
 import {useEffect,useRef,useState} from 'react';
-import {Gift,Lock,ChevronDown,X} from 'lucide-react';
+import {Gift,Lock,ChevronDown,X,Plus,ShoppingBag} from 'lucide-react';
 import {AdMobSlot,canRequestRewardedTest,showRewardedCosmetic} from './AdMobSlot';
 import {useBackHandler} from '../lib/backNavigation';
+import {COIN_PACKS,formatPackPrice,simulateCoinPack,type CoinPackId} from '../lib/miaoCoinShop';
 import {cardArtwork} from '../lib/miaoCardArt';
 import {CARDS,CARD_CATEGORIES,CHEST_COST,COIN_VALUE,LABELS,ODDS,QUANTITY,RARITIES,availableChests,blankChest,chestStorageKey,grantCosmeticFrame,normalizeChest,openChest,purchaseChest,recycle,type ChestState,type Rarity} from '../lib/miaoChest';
 
@@ -13,6 +14,73 @@ const muted='text-xs text-pal-muted dark:text-pal-lilac';
 // A gold coin carries the official, transparent FeedMiao mark.
 function MiaoCoin({size=18}:{size?:number}){
  return <span aria-hidden="true" className="inline-flex items-center justify-center shrink-0 rounded-full border border-amber-700 bg-gradient-to-br from-amber-100 via-yellow-400 to-amber-600 shadow-sm" style={{width:size,height:size}}><img src="/brand/logo-light.webp" alt="" className="w-[72%] h-[72%] object-contain"/></span>;
+}
+
+function CoinPile({tier}:{tier:number}){
+ const coins=[
+  [50,47,44,-10],[28,59,32,-22],[72,59,32,18],[34,31,34,10],
+  [66,27,36,-10],[14,45,24,18],[86,42,24,-15],[51,78,32,12],
+ ];
+ return <div aria-hidden="true" className="relative mx-auto h-[76px] w-full max-w-[144px]">
+  <span className="absolute inset-x-4 bottom-1 h-4 rounded-full bg-amber-900/15 blur-sm"/>
+  {tier>=2&&<><span className="absolute left-[12%] top-2 text-sm text-amber-500">✦</span><span className="absolute right-[10%] top-3 text-xs text-amber-500">✧</span></>}
+  {coins.slice(0,[1,2,3,5,7,8][tier]).reverse().map(([x,y,size,angle],i)=><span key={i} className="absolute" style={{left:x+'%',top:y+'%',transform:'translate(-50%, -50%) rotate('+angle+'deg)'}}>
+   <MiaoCoin size={size}/>
+  </span>)}
+ </div>;
+}
+
+function MiaoShop({coins,testMode,onClose,onConfirm}:{coins:number;testMode:boolean;onClose:()=>void;onConfirm:(id:CoinPackId)=>boolean}){
+ const ref=useRef<HTMLDialogElement>(null);
+ const [selected,setSelected]=useState<CoinPackId|null>(null);
+ const selectionRef=useRef<CoinPackId|null>(null);
+ const [notice,setNotice]=useState('');
+ const pack=COIN_PACKS.find(p=>p.id===selected);
+ function select(id:CoinPackId|null){selectionRef.current=id;setSelected(id);setNotice('');}
+ function close(){ref.current?.close();onClose();}
+ useBackHandler(true,150,()=>{if(selectionRef.current)select(null);else close();return true;});
+ useEffect(()=>{const modal=ref.current;if(modal&&!modal.open)modal.showModal();return()=>{if(modal?.open)modal.close();};},[]);
+ function confirm(){
+  const id=selectionRef.current;if(!testMode||!id)return;
+  selectionRef.current=null;setSelected(null);
+  const bought=COIN_PACKS.find(p=>p.id===id);
+  if(bought&&onConfirm(id))setNotice('+'+bought.coins.toLocaleString('it-IT')+' MiaoCoins di prova accreditati!');
+  else setNotice('Ricarica non riuscita: verifica il limite del saldo e riprova.');
+ }
+ return <dialog ref={ref} aria-labelledby="miao-shop-title" data-miao-shop data-no-pull-refresh
+  onCancel={e=>{e.preventDefault();if(selectionRef.current)select(null);else close();}}
+  onClick={e=>{if(e.target===e.currentTarget)close();}}
+  className="fixed inset-0 m-auto w-[94vw] max-w-[420px] max-h-[88dvh] overflow-y-auto overscroll-contain rounded-3xl bg-white dark:bg-pal-dark-card text-pal-deep dark:text-pal-mist p-0 shadow-2xl backdrop:bg-black/60">
+  <header className="sticky top-0 z-10 flex min-h-14 items-center justify-between gap-2 bg-white dark:bg-pal-dark-card px-4 border-b border-pal-lilac/40 dark:border-white/10">
+   <h2 id="miao-shop-title" className="flex items-center gap-2 font-editorial text-xl font-bold"><ShoppingBag size={21} className="text-pal-royal dark:text-pal-amethyst"/>MiaoShop</h2>
+   <button type="button" aria-label="Chiudi MiaoShop" onClick={close} className="min-w-11 min-h-11 flex items-center justify-center"><X size={21}/></button>
+  </header>
+  <div className="p-3 sm:p-4 space-y-3">
+   <div className="relative overflow-hidden rounded-2xl border border-amber-300/70 dark:border-amber-400/30 bg-gradient-to-br from-amber-50 via-yellow-100 to-orange-100 dark:from-amber-950 dark:via-amber-900 dark:to-orange-950 px-4 py-3 flex items-center gap-3">
+    <div className="flex-1 min-w-0"><p className="text-xs font-medium text-amber-900 dark:text-amber-100">Il tuo saldo</p><p className="font-editorial text-2xl font-bold tabular-nums text-amber-950 dark:text-amber-50">{coins.toLocaleString('it-IT')}</p><p className="text-xs text-amber-900 dark:text-amber-100">MiaoCoins</p></div>
+    <div className="w-24 shrink-0"><CoinPile tier={4}/></div>
+   </div>
+   <p className="text-xs rounded-xl bg-pal-lilac/20 dark:bg-white/5 px-3 py-2 text-pal-muted dark:text-pal-lilac">{testMode?'Modalità test · Prezzi indicativi, nessun addebito.':'Anteprima · Acquisti non ancora disponibili.'}</p>
+   <h3 className="font-editorial font-bold text-base">Scegli il tuo pacchetto</h3>
+   <div className="grid grid-cols-2 gap-2.5">
+    {COIN_PACKS.map((p,i)=><div key={p.id} data-miao-coin-pack={p.id} className={'flex min-w-0 flex-col items-center text-center rounded-2xl border p-2.5 gap-1 '+(i===5?'border-amber-400/80 bg-amber-50 dark:bg-amber-900/20':'border-pal-lilac/60 dark:border-white/10 bg-pal-lilac/10 dark:bg-white/[0.03]')}>
+     <span className="text-xs font-semibold text-pal-muted dark:text-pal-lilac min-h-5">{p.name}</span>
+     <CoinPile tier={i}/>
+     <strong className="font-editorial text-xl tabular-nums">{p.coins.toLocaleString('it-IT')}</strong>
+     <span className="text-[11px] text-pal-muted dark:text-pal-lilac">MiaoCoins</span>
+     <button type="button" aria-label={'Seleziona '+p.coins+' MiaoCoins, '+formatPackPrice(p.cents)+' (prezzo indicativo)'} aria-pressed={selected===p.id} onClick={()=>select(p.id)} className="mt-1 min-h-11 w-full rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-bold text-sm">{formatPackPrice(p.cents)}</button>
+    </div>)}
+   </div>
+   <p className={muted}>I MiaoCoins servono per acquistare i forzieri. Puoi ottenerli anche riciclando i doppioni.</p>
+  </div>
+  {notice&&!pack&&<div className="sticky bottom-0 bg-white dark:bg-pal-dark-card p-3 border-t border-pal-lilac/60 dark:border-white/10"><p role="status" className="text-sm font-medium">{notice}</p><button type="button" className={btn+' w-full mt-2'} onClick={()=>setNotice('')}>OK</button></div>}
+  {pack&&<div className="sticky bottom-0 z-10 bg-white dark:bg-pal-dark-card border-t border-pal-lilac/60 dark:border-white/10 p-3 space-y-2" role="group" aria-label="Riepilogo pacchetto">
+   <div className="flex items-center gap-2 text-sm"><MiaoCoin size={24}/><strong className="flex-1">{pack.coins.toLocaleString('it-IT')} MiaoCoins</strong><strong>{formatPackPrice(pack.cents)}</strong></div>
+   {testMode?<button type="button" disabled={coins+pack.coins>100000} onClick={confirm} className="min-h-11 w-full rounded-xl bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg font-semibold disabled:opacity-40">Simula ricarica</button>:<p className={muted}>Questo pacchetto è in anteprima. Non è possibile acquistarlo.</p>}
+   {testMode&&coins+pack.coins>100000&&<p className={muted}>Limite del saldo di prova raggiunto.</p>}
+   <button type="button" className={btn+' w-full'} onClick={()=>select(null)}>Annulla</button>
+  </div>}
+ </dialog>;
 }
 
 export function MiaoAlbum({state,onRecycle}:{state:ChestState;onRecycle:(id:number)=>void}){
@@ -80,6 +148,7 @@ type ChestSandbox={state:ChestState;commit:(state:ChestState)=>void};
 export function MiaoChest({level,claims,scope,sandbox}:{level:number;claims:readonly string[];scope:string;sandbox?:ChestSandbox}){
  const key=chestStorageKey(scope),testMode=!!sandbox;
  const [localState,setLocalState]=useState(()=>testMode?blankChest():load(key)),[message,setMessage]=useState(''),[last,setLast]=useState<number[]>([]);
+ const [shopOpen,setShopOpen]=useState(false);
  const state=sandbox?.state??localState;
  const stateRef=useRef(state);
  useEffect(()=>{stateRef.current=state;},[state]);
@@ -128,14 +197,15 @@ export function MiaoChest({level,claims,scope,sandbox}:{level:number;claims:read
  </button>;
  return <div className="space-y-3">
   <div className={box}>
-    <div className="flex items-center justify-between gap-2"><h2 className="font-editorial text-xl font-bold flex items-center gap-2"><Gift size={20}/> MiaoChest</h2><strong aria-label={state.coins+' MiaoCoins'} className="rounded-xl border border-pal-lilac/60 dark:border-white/15 flex items-center gap-1.5 px-2.5 py-1.5 text-sm tabular-nums"><MiaoCoin size={18}/>{state.coins}</strong></div>
-    <p className={muted}>{pending.length} forzieri gratuiti disponibili. Accumulane altri completando sfide e livelli.</p>
+    <div className="flex items-center justify-between gap-2"><h2 className="font-editorial text-xl font-bold flex items-center gap-2"><Gift size={20}/> MiaoChest</h2><button type="button" aria-label={'Apri MiaoShop · '+state.coins+' MiaoCoins'} onClick={()=>setShopOpen(true)} className="min-h-11 rounded-xl border border-pal-lilac/60 dark:border-white/15 flex items-center gap-1.5 px-2.5 py-1.5 text-sm font-bold tabular-nums"><MiaoCoin size={18}/>{state.coins.toLocaleString('it-IT')}<Plus size={16} className="text-pal-royal dark:text-pal-amethyst"/></button></div>
+    <p className={muted}>{pending.length===1?'1 forziere gratuito disponibile':pending.length+' forzieri gratuiti disponibili'}. Accumulane altri completando sfide e livelli.</p>
     {pending[0]&&freeButton(pending[0])}
     {pending.length>1&&<details className="space-y-2"><summary className="cursor-pointer text-sm text-pal-royal dark:text-pal-amethyst">Altri forzieri gratuiti ({pending.length-1})</summary>{pending.slice(1,20).map(freeButton)}{pending.length>20&&<p className={muted}>Apri i primi 20 forzieri per vedere le altre ricompense.</p>}</details>}
     <MiaoChestShop coins={state.coins} onPurchase={buy}/>
     {!!last.length&&<p role="status" className="text-sm font-bold">Hai trovato: {last.map(id=>CARDS.find(c=>c.id===id)?.name).join(', ')}</p>}
     <details className={muted}><summary>Probabilità di estrazione</summary>{RARITIES.map(r=><p key={r}>{chestName[r]}: {ODDS[r].map((n,i)=>LABELS[RARITIES[i]]+' '+n+'%').join(' · ')}</p>)}</details>
   </div>
+  {shopOpen&&<MiaoShop coins={state.coins} testMode={testMode} onClose={()=>setShopOpen(false)} onConfirm={id=>!!sandbox&&change(s=>simulateCoinPack(s,id,true))}/>}
   <MiaoAlbum state={state} onRecycle={id=>change(s=>recycle(s,id))}/>
   {!testMode&&CARDS.some(c=>state.counts[c.id]>0)&&<AdMobSlot placement="cards"/>}
   {!testMode&&!state.cosmeticFrame&&rewardAvailable&&<div className={box}>

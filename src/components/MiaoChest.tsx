@@ -1,14 +1,19 @@
 import {useEffect,useRef,useState} from 'react';
-import {Gift,Gem,Lock,Layers,ChevronDown,X} from 'lucide-react';
+import {Gift,Lock,ChevronDown,X} from 'lucide-react';
 import {AdMobSlot,canRequestRewardedTest,showRewardedCosmetic} from './AdMobSlot';
 import {useBackHandler} from '../lib/backNavigation';
 import {cardArtwork} from '../lib/miaoCardArt';
-import {CARDS,CARD_CATEGORIES,CHEST_COST,COST,FRAGMENTS,LABELS,ODDS,QUANTITY,RARITIES,availableChests,blankChest,chestStorageKey,craft,grantCosmeticFrame,normalizeChest,openChest,purchaseChest,recycle,type ChestState,type Rarity} from '../lib/miaoChest';
+import {CARDS,CARD_CATEGORIES,CHEST_COST,COIN_VALUE,LABELS,ODDS,QUANTITY,RARITIES,availableChests,blankChest,chestStorageKey,grantCosmeticFrame,normalizeChest,openChest,purchaseChest,recycle,type ChestState,type Rarity} from '../lib/miaoChest';
 
 function load(key:string):ChestState{try{return normalizeChest(JSON.parse(localStorage.getItem(key)||'null'));}catch{return blankChest();}}
 const box='rounded-2xl p-3 border border-pal-lilac/60 dark:border-white/10 bg-white dark:bg-pal-dark-card space-y-3';
 const btn='rounded-xl border border-pal-lilac/60 dark:border-white/15 min-h-11 px-3 text-sm font-medium disabled:opacity-40';
 const muted='text-xs text-pal-muted dark:text-pal-lilac';
+
+// A gold coin carries the official, transparent FeedMiao mark.
+function MiaoCoin({size=18}:{size?:number}){
+ return <span aria-hidden="true" className="inline-flex items-center justify-center shrink-0 rounded-full border border-amber-700 bg-gradient-to-br from-amber-100 via-yellow-400 to-amber-600 shadow-sm" style={{width:size,height:size}}><img src="/brand/logo-light.webp" alt="" className="w-[72%] h-[72%] object-contain"/></span>;
+}
 
 export function MiaoAlbum({state,onRecycle}:{state:ChestState;onRecycle:(id:number)=>void}){
  const [selected,setSelected]=useState<number|null>(null);
@@ -40,7 +45,7 @@ export function MiaoAlbum({state,onRecycle}:{state:ChestState;onRecycle:(id:numb
        <p data-miao-card-label className="min-h-5 w-full truncate text-center text-xs font-medium tabular-nums">{n?c.name+' ×'+n:'Non trovata'}</p>
        <button type="button" disabled={n<2} onClick={()=>onRecycle(c.id)} aria-label={'Ricicla doppione '+c.name}
         className={btn+' w-full !min-h-10 !px-1 text-[11px] flex items-center justify-center gap-1 tabular-nums'}>
-        +{FRAGMENTS[c.rarity]} <Gem size={13} className="text-cyan-500"/>
+        +{COIN_VALUE[c.rarity]} <MiaoCoin size={13}/>
        </button>
       </div>
     })}
@@ -55,19 +60,19 @@ export function MiaoAlbum({state,onRecycle}:{state:ChestState;onRecycle:(id:numb
 }
 
 const chestName:Record<Rarity,string>={common:'Comune',rare:'Raro',epic:'Epico',legendary:'Leggendario'};
-export function MiaoChestShop({fragments,onPurchase}:{fragments:number;onPurchase:(rarity:Rarity)=>void}){
+export function MiaoChestShop({coins,onPurchase}:{coins:number;onPurchase:(rarity:Rarity)=>void}){
  const [selected,setSelected]=useState<Rarity|null>(null);
  return <section className="space-y-2" aria-label="Forzieri da acquistare">
   <h3 className="font-editorial text-base font-bold">Forzieri da acquistare</h3>
-  <p className={muted}>Usa i frammenti ottenuti riciclando i doppioni.</p>
+  <p className={muted}>Usa i MiaoCoins ottenuti riciclando i doppioni.</p>
   <div className="grid grid-cols-2 gap-2" data-miao-chest-shop>{RARITIES.map(r=><div key={r} className="min-w-0 flex flex-col items-center text-center gap-1 rounded-xl p-2 border border-pal-lilac/60 dark:border-white/10 bg-pal-lilac/10 dark:bg-white/[0.03]">
    <img src={'/miaochests/'+r+'.webp'} alt="" width={320} height={320} loading="lazy" decoding="async" className="w-full max-w-[180px] aspect-square object-contain"/>
    <strong className="text-sm break-words">{chestName[r]}</strong>
    <span className={muted}>{QUANTITY[r]} {QUANTITY[r]===1?'carta':'carte'}</span>
    {selected===r?<div className="w-full flex flex-col gap-1">
-    <button type="button" disabled={fragments<CHEST_COST[r]} aria-label={'Conferma acquisto '+chestName[r]} className={btn+' w-full bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg'} onClick={()=>{if(fragments>=CHEST_COST[r])onPurchase(r);setSelected(null);}}>Conferma · {CHEST_COST[r]}</button>
+    <button type="button" disabled={coins<CHEST_COST[r]} aria-label={'Conferma acquisto '+chestName[r]} className={btn+' w-full bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg'} onClick={()=>{if(coins>=CHEST_COST[r])onPurchase(r);setSelected(null);}}>Conferma · {CHEST_COST[r]}</button>
     <button type="button" className="text-xs min-h-9 w-full text-pal-muted dark:text-pal-lilac" onClick={()=>setSelected(null)}>Annulla</button>
-   </div>:<button type="button" aria-label={'Acquista forziere '+chestName[r]+' · '+CHEST_COST[r]+' frammenti'} disabled={fragments<CHEST_COST[r]} className={btn+' w-full flex justify-center items-center gap-2 bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg'} onClick={()=>setSelected(r)}><Gem size={18} className="text-cyan-300 dark:text-cyan-700"/>{CHEST_COST[r]}</button>}
+   </div>:<button type="button" aria-label={'Acquista forziere '+chestName[r]+' · '+CHEST_COST[r]+' MiaoCoins'} disabled={coins<CHEST_COST[r]} className={btn+' w-full flex justify-center items-center gap-2 bg-pal-royal dark:bg-pal-amethyst text-white dark:text-pal-dark-bg'} onClick={()=>setSelected(r)}><MiaoCoin size={18}/>{CHEST_COST[r]}</button>}
   </div>)}</div>
  </section>;
 }
@@ -123,11 +128,11 @@ export function MiaoChest({level,claims,scope,sandbox}:{level:number;claims:read
  </button>;
  return <div className="space-y-3">
   <div className={box}>
-    <div className="flex items-center justify-between gap-2"><h2 className="font-editorial text-xl font-bold flex items-center gap-2"><Gift size={20}/> MiaoChest</h2><strong aria-label={state.fragments+' frammenti'} className="rounded-xl border border-pal-lilac/60 dark:border-white/15 flex items-center gap-1.5 px-2.5 py-1.5 text-sm tabular-nums"><Gem size={18} className="text-cyan-500"/>{state.fragments}</strong></div>
+    <div className="flex items-center justify-between gap-2"><h2 className="font-editorial text-xl font-bold flex items-center gap-2"><Gift size={20}/> MiaoChest</h2><strong aria-label={state.coins+' MiaoCoins'} className="rounded-xl border border-pal-lilac/60 dark:border-white/15 flex items-center gap-1.5 px-2.5 py-1.5 text-sm tabular-nums"><MiaoCoin size={18}/>{state.coins}</strong></div>
     <p className={muted}>{pending.length} forzieri gratuiti disponibili. Accumulane altri completando sfide e livelli.</p>
     {pending[0]&&freeButton(pending[0])}
     {pending.length>1&&<details className="space-y-2"><summary className="cursor-pointer text-sm text-pal-royal dark:text-pal-amethyst">Altri forzieri gratuiti ({pending.length-1})</summary>{pending.slice(1,20).map(freeButton)}{pending.length>20&&<p className={muted}>Apri i primi 20 forzieri per vedere le altre ricompense.</p>}</details>}
-    <MiaoChestShop fragments={state.fragments} onPurchase={buy}/>
+    <MiaoChestShop coins={state.coins} onPurchase={buy}/>
     {!!last.length&&<p role="status" className="text-sm font-bold">Hai trovato: {last.map(id=>CARDS.find(c=>c.id===id)?.name).join(', ')}</p>}
     <details className={muted}><summary>Probabilità di estrazione</summary>{RARITIES.map(r=><p key={r}>{chestName[r]}: {ODDS[r].map((n,i)=>LABELS[RARITIES[i]]+' '+n+'%').join(' · ')}</p>)}</details>
   </div>
@@ -138,11 +143,7 @@ export function MiaoChest({level,claims,scope,sandbox}:{level:number;claims:read
     <p className={muted}>Video dimostrativo facoltativo per sbloccare la cornice dorata. Non modifica le probabilità o i forzieri gratuiti.</p>
     <button type="button" className={btn+' w-full'} disabled={rewardBusy} onClick={()=>void reward()}>{rewardBusy?'Caricamento…':'Guarda video e sblocca cornice'}</button>
   </div>}
-  <div className={box}><h2 className="font-editorial text-lg font-bold flex items-center gap-2"><Layers size={19}/> MiaoCraft · {state.fragments} <Gem size={16} className="text-cyan-500"/></h2>
-    <p className={muted}>Ricicla i doppioni per creare le carte mancanti.</p>
-    {RARITIES.map(r=><button type="button" key={r} className={btn+' w-full'} disabled={state.fragments<COST[r]||!CARDS.some(c=>c.rarity===r&&!state.counts[c.id])} onClick={()=>change(s=>craft(s,r))}>Crea carta {LABELS[r].toLowerCase()} · {COST[r]} frammenti</button>)}
-  </div>
-  <p className={muted+' text-center'}>{testMode?'Album e frammenti di prova: nessun salvataggio o acquisto reale.':'Album e frammenti sono salvati su questo dispositivo per il profilo attivo. Nessun acquisto reale.'}</p>
+  <p className={muted+' text-center'}>{testMode?'Album e MiaoCoins di prova: nessun salvataggio o acquisto reale.':'Album e MiaoCoins sono salvati su questo dispositivo per il profilo attivo. Nessun acquisto reale.'}</p>
   {message&&<p role="status" className="text-sm">{message}</p>}
  </div>;
 }

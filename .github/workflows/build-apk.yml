@@ -406,7 +406,7 @@ jobs:
             NOTES="$NOTES"$'\n\n'"$(cat "release-notes/$TAG.md")"
           fi
 
-          if [[ "$TAG" == "v3.0.5" ]]; then
+          if [[ "$TAG" == "v3.0.5" || "$TAG" == "v3.0.6" ]]; then
             NOTES="$NOTES"$'\n\n'"SHA-256 APK: $(sha256sum "$APK_PATH" | cut -d' ' -f1)"
           fi
           FLAGS=(--latest)
@@ -457,7 +457,7 @@ jobs:
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$apk" --dir "$RUNNER_TEMP"
           echo "$APK_SHA256  $RUNNER_TEMP/$apk" | sha256sum --check
           # Preserve all previously published releases for this explicitly authorized release.
-          if [[ "$TAG" == "v3.0.5" ]]; then
+          if [[ "$TAG" == "v3.0.5" || "$TAG" == "v3.0.6" ]]; then
             echo "Release $TAG verified; previous releases and workflow runs preserved."
             exit 0
           fi

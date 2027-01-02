@@ -1,11 +1,10 @@
-/** Free local collection. Shop exchanges only earned, non-transferable fragments; no real-money purchases. */
+/** Free local collection. Shop exchanges only earned, non-transferable MiaoCoins; no real-money purchases. */
 export type Rarity='common'|'rare'|'epic'|'legendary';
 export const RARITIES:readonly Rarity[]=['common','rare','epic','legendary'];
 export const LABELS={common:'Comune',rare:'Rara',epic:'Epica',legendary:'Leggendaria'};
-export const CHEST_COST={common:10,rare:25,epic:50,legendary:100};
+export const CHEST_COST={common:20,rare:50,epic:100,legendary:200};
 export const QUANTITY={common:1,rare:2,epic:3,legendary:5};
-export const FRAGMENTS={common:1,rare:3,epic:8,legendary:20};
-export const COST={common:5,rare:15,epic:40,legendary:100};
+export const COIN_VALUE={common:1,rare:2,epic:5,legendary:10};
 export const ODDS={common:[75,20,4.5,.5],rare:[50,35,13,2],epic:[30,40,25,5],legendary:[15,30,40,15]};
 // Permanent IDs: adding categories must never change previously owned cards.
 export const CARD_CATEGORIES=[
@@ -16,8 +15,8 @@ export const CARD_CATEGORIES=[
 export type CardCategory=(typeof CARD_CATEGORIES)[number]['id'];
 // Stored ID is permanent. The printed collection number follows the rarity-ordered album.
 export const CARDS=CARD_CATEGORIES.flatMap((category,group)=>category.names.map((name,i)=>({id:category.ids[i],number:group*12+i+1,name,category:category.id,rarity:RARITIES[i<5?0:i<9?1:i<11?2:3]}))).sort((a,b)=>a.id-b.id);
-export type ChestState={opened:Record<string,number[]>;crafts:number[];fragments:number;counts:Record<number,number>;cosmeticFrame?:boolean};
-export const blankChest=():ChestState=>({opened:{},crafts:[],fragments:0,counts:{}});
+export type ChestState={opened:Record<string,number[]>;crafts:number[];coins:number;counts:Record<number,number>;cosmeticFrame?:boolean};
+export const blankChest=():ChestState=>({opened:{},crafts:[],coins:0,counts:{}});
 type Reward={id:string;rarity:Rarity;label:string};
 const MAX_COUNT=100000,MAX_OPENED=20000;
 const object=(value:unknown):Record<string,unknown>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
@@ -32,7 +31,9 @@ export function normalizeChest(value:unknown):ChestState{
     if(typeof n==='number'&&Number.isSafeInteger(n)&&n>0)s.counts[c.id]=Math.min(n,MAX_COUNT);
   }
   s.crafts=Array.isArray(raw.crafts)?raw.crafts.filter(cardId).slice(0,MAX_COUNT):[];
-  if(typeof raw.fragments==='number'&&Number.isSafeInteger(raw.fragments)&&raw.fragments>=0)s.fragments=Math.min(raw.fragments,MAX_COUNT);
+  // Legacy balances are migrated once, 1:1. Prefer the canonical value even when zero.
+  const balance=raw.coins??raw.fragments;
+  if(typeof balance==='number'&&Number.isSafeInteger(balance)&&balance>=0)s.coins=Math.min(balance,MAX_COUNT);
   if(raw.cosmeticFrame===true)s.cosmeticFrame=true;
   return s;
 }
@@ -49,24 +50,18 @@ export function openChest(s:ChestState,id:string,rarity:Rarity,random=Math.rando
  const counts={...s.counts};for(const c of cards)counts[c]=Math.min(MAX_COUNT,(counts[c]||0)+1);
  return {...s,opened:{...s.opened,[id]:cards},counts};
 }
-/** Atomically exchange fragments and open exactly one chest. */
+/** Atomically exchange coins and open exactly one chest. */
 export function purchaseChest(s:ChestState,rarity:Rarity,random=Math.random):ChestState{
- if(!RARITIES.includes(rarity)||s.fragments<CHEST_COST[rarity]||Object.keys(s.opened).length>=MAX_OPENED)return s;
+ if(!RARITIES.includes(rarity)||s.coins<CHEST_COST[rarity]||Object.keys(s.opened).length>=MAX_OPENED)return s;
  let index=1;
  for(const id of Object.keys(s.opened))if(id.startsWith('shop:'))index=Math.max(index,Number(id.slice(5))+1);
  if(!Number.isSafeInteger(index)||index>999999999)return s;
  const opened=openChest(s,'shop:'+index,rarity,random);
- return opened===s?s:{...opened,fragments:s.fragments-CHEST_COST[rarity]};
+ return opened===s?s:{...opened,coins:s.coins-CHEST_COST[rarity]};
 }
 export function recycle(s:ChestState,id:number):ChestState{
- const c=CARDS.find(c=>c.id===id);if(!c||(s.counts[id]||0)<2||s.fragments+FRAGMENTS[c.rarity]>MAX_COUNT)return s;
- return {...s,counts:{...s.counts,[id]:s.counts[id]-1},fragments:s.fragments+FRAGMENTS[c.rarity]};
-}
-export function craft(s:ChestState,rarity:Rarity,random=Math.random):ChestState{
- const missing=CARDS.filter(c=>c.rarity===rarity&&!s.counts[c.id]);
- if(!missing.length||s.fragments<COST[rarity])return s;
- const c=missing[Math.min(missing.length-1,Math.floor(random()*missing.length))];
- return {...s,counts:{...s.counts,[c.id]:1},fragments:s.fragments-COST[rarity],crafts:[...s.crafts,c.id]};
+ const c=CARDS.find(c=>c.id===id);if(!c||(s.counts[id]||0)<2||s.coins+COIN_VALUE[c.rarity]>MAX_COUNT)return s;
+ return {...s,counts:{...s.counts,[id]:s.counts[id]-1},coins:s.coins+COIN_VALUE[c.rarity]};
 }
 export function availableChests(s:ChestState,level:number,claims:readonly string[],day:string){
  const rewards:Reward[]=[{id:'daily:'+day,rarity:'common',label:'Forziere quotidiano'}];

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {CARDS,CARD_CATEGORIES,ODDS,RARITIES,blankChest,availableChests,openChest,craft,recycle,levelReward,normalizeChest,chestStorageKey,grantCosmeticFrame,rollCard} from '../src/lib/miaoChest.ts';
+import {CARDS,CARD_CATEGORIES,ODDS,RARITIES,blankChest,availableChests,openChest,recycle,levelReward,normalizeChest,chestStorageKey,grantCosmeticFrame,rollCard} from '../src/lib/miaoChest.ts';
 import {CARD_ATLAS_SIZE,CARD_CROPS,cardArtwork} from '../src/lib/miaoCardArt.ts';
 
 test('36 card windows match their three rarity-ordered atlases, without neighbouring artwork',()=>{
@@ -39,13 +39,11 @@ test('new album preserves all 30 stored IDs and orders 36 printed numbers by rar
  assert.equal(new Set(CARDS.map(c=>c.name)).size,36);
  const choose=(categoryRoll)=>{let n=0;return rollCard('common',()=>n++?categoryRoll:0);};
  assert.equal(choose(0),1);assert.equal(choose(.4),13);assert.equal(choose(.85),31);
- const old={...blankChest(),counts:{1:3,10:1},opened:{'daily:2027-01-01':[1]},crafts:[10],fragments:7};
+ const old={...blankChest(),counts:{1:3,10:1},opened:{'daily:2027-01-01':[1]},crafts:[10],coins:7};
  assert.deepEqual(normalizeChest(old),old);
  const updated={...old,counts:{...old.counts,11:2,30:1},opened:{...old.opened,'shop:1':[11,30]},crafts:[10,30]};
  assert.deepEqual(normalizeChest(updated),updated);
  assert.equal(recycle(updated,11).counts[11],1);
- const owned=Object.fromEntries(CARDS.filter(c=>c.id!==30).map(c=>[c.id,1]));
- assert.equal(craft({...blankChest(),counts:owned,fragments:100},'legendary',()=>0).counts[30],1);
 });
 test('dark launcher and UI logo use the same centered optical correction without changing light artwork',()=>{
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -70,20 +68,26 @@ test('free chests are idempotent and available once per UTC day, level and compl
  assert.deepEqual([levelReward(5),levelReward(10),levelReward(25)],['rare','epic','legendary']);
  for(const r of RARITIES)assert.equal(ODDS[r].reduce((a,b)=>a+b,0),100);
 });
-test('recycling protects last card; craft consumes fragments and creates only missing cards',()=>{
+test('recycling protects last card and grants the agreed MiaoCoin values',()=>{
  let s=openChest(blankChest(),'daily:2027-01-01','common',()=>0);
  assert.equal(recycle(s,1),s);
  s=openChest(s,'daily:2027-01-02','common',()=>0);
- s=recycle(s,1);assert.equal(s.counts[1],1);assert.equal(s.fragments,1);
- s=craft({...s,fragments:5},'common',()=>0);assert.equal(s.counts[2],1);assert.equal(s.fragments,0);
- assert.equal(craft(s,'common'),s);
+ s=recycle(s,1);assert.equal(s.counts[1],1);assert.equal(s.coins,1);
+ const values=[['common',1],['rare',2],['epic',5],['legendary',10]];
+ for(const [rarity,value] of values){
+  const id=CARDS.find(c=>c.rarity===rarity).id;
+  const before={...blankChest(),counts:{[id]:2}};
+  const after=recycle(before,id);
+  assert.equal(after.coins,value);assert.equal(after.counts[id],1);
+  assert.equal(recycle(after,id),after);
+ }
  assert.deepEqual(normalizeChest(s),s);
 });
 test('local albums are scoped, malformed payloads sanitized and simulation ignored',()=>{
  assert.notEqual(chestStorageKey('guest'),chestStorageKey('account_A'));
  assert.notEqual(chestStorageKey('account_A'),chestStorageKey('account_B'));
- const s=normalizeChest({counts:{1:2,2:-5,3:.5,999:4},opened:{bad:[1],'daily:2027-01-01':[4],'daily:2027-01-02':[999]},fragments:-1,crafts:[1,999],supporter:true,supporterMonths:['2027-01']});
- assert.deepEqual(s,{counts:{1:2},opened:{'daily:2027-01-01':[4]},fragments:0,crafts:[1]});
+ const s=normalizeChest({counts:{1:2,2:-5,3:.5,999:4},opened:{bad:[1],'daily:2027-01-01':[4],'daily:2027-01-02':[999]},coins:-1,crafts:[1,999],supporter:true,supporterMonths:['2027-01']});
+ assert.deepEqual(s,{counts:{1:2},opened:{'daily:2027-01-01':[4]},coins:0,crafts:[1]});
  assert.equal(availableChests(s,1,[],'2027-01-01').length,0);
  assert.equal(CARDS.length,36);
  assert.equal(grantCosmeticFrame(s,false),s);
@@ -100,20 +104,33 @@ test('stable integration keeps RSS, package, no Amazon or reader ads and only de
  assert.match(read('src/components/AdMobSlot.tsx'),/result.earned===true&&enabled\(\)/);
 });
 
-test('shop exchanges only earned fragments, delivers correct rarity quantities and persists purchased chests',async()=>{
+test('shop exchanges only earned MiaoCoins, delivers correct rarity quantities and persists purchased chests',async()=>{
  const {purchaseChest,CHEST_COST,QUANTITY}=await import('../src/lib/miaoChest.ts');
- const initial={...blankChest(),fragments:1000};
+ const initial={...blankChest(),coins:1000};
  let s=initial;
  for(const rarity of RARITIES){
   const before=s, bought=purchaseChest(before,rarity,()=>0);
   assert.notEqual(bought,before);
-  assert.equal(bought.fragments,before.fragments-CHEST_COST[rarity]);
+  assert.equal(bought.coins,before.coins-CHEST_COST[rarity]);
   const ids=Object.keys(bought.opened).filter(k=>!Object.hasOwn(before.opened,k));
   assert.equal(ids.length,1);assert.match(ids[0],/^shop:[1-9]\d*$/);
   assert.equal(bought.opened[ids[0]].length,QUANTITY[rarity]);
   assert.deepEqual(normalizeChest(bought),bought);
   s=bought;
  }
- assert.equal(initial.fragments,1000);assert.deepEqual(initial.opened,{});
+ assert.equal(initial.coins,1000);assert.deepEqual(initial.opened,{});
  const empty=blankChest();assert.equal(purchaseChest(empty,'common'),empty);assert.equal(purchaseChest(s,'invalid'),s);
+});
+
+test('legacy fragments migrate 1:1 without duplication or card loss; new chest prices are exact',async()=>{
+ const {CHEST_COST,purchaseChest}=await import('../src/lib/miaoChest.ts');
+ const legacy={fragments:175,counts:{1:2,30:1,36:1},opened:{'daily:2027-01-01':[1]},crafts:[30],cosmeticFrame:true};
+ const migrated=normalizeChest(legacy);
+ assert.equal(migrated.coins,175);assert.deepEqual(migrated.counts,legacy.counts);
+ assert.deepEqual(migrated.opened,legacy.opened);assert.deepEqual(migrated.crafts,[30]);assert.equal(migrated.cosmeticFrame,true);
+ assert.deepEqual(normalizeChest(migrated),migrated);
+ assert.equal(normalizeChest({...legacy,coins:0}).coins,0);
+ assert.deepEqual(CHEST_COST,{common:20,rare:50,epic:100,legendary:200});
+ assert.equal(purchaseChest(migrated,'legendary'),migrated);
+ assert.equal(purchaseChest(migrated,'rare',()=>0).coins,125);
 });

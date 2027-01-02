@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DEFAULT_DASHBOARD_ORDER, DEFAULT_DASHBOARD_PREFS, sanitizeDashboardPrefs, loadDashboardPrefs, saveDashboardPrefs,
+  todayAdLayout, DEFAULT_DASHBOARD_ORDER, DEFAULT_DASHBOARD_PREFS, sanitizeDashboardPrefs, loadDashboardPrefs, saveDashboardPrefs,
   moveDashboardSectionTo, moveVisibleDashboardSection, setDashboardModuleVisibility, dashboardPreset, selectDashboardArticles, summarizeTodayNews,
 } from '../src/lib/dashboardPrefs.ts';
 import React from 'react';
@@ -109,4 +109,12 @@ test('Oggi prioritizes recent unread news and rotates displayed results on manua
  const data={rss:[old,...newer],telegram:[],youtube:[]};
  const first=summarizeTodayNews(data,new Set(),['AI']);assert.equal(first.highlights.length,5);assert.ok(first.highlights.every(x=>x.article.articleKey!==old.articleKey));
  const second=summarizeTodayNews(data,new Set(),['AI'],true,new Set(first.highlights.map(x=>x.article.link)));assert.equal(second.highlights.length,5);assert.ok(second.highlights.every(x=>!first.highlights.some(y=>y.article.articleKey===x.article.articleKey)));
+});
+
+test('Oggi has at most two ad slots spaced by two visible modules, respecting half-width pairs',()=>{
+ assert.deepEqual(todayAdLayout([]).adAfter,[]);
+ assert.deepEqual(todayAdLayout([false]).adAfter,[]);
+ assert.deepEqual(todayAdLayout([false,false,false,false,false,false]).adAfter,[1,3]);
+ assert.deepEqual(todayAdLayout([false,true,true,false,false]).adAfter,[2,4]);
+ assert.deepEqual(todayAdLayout([true,true,true,true,true]).effectiveHalf,[true,true,true,true,false]);
 });

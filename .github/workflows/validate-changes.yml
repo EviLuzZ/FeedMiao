@@ -91,7 +91,7 @@ jobs:
 
   verify-production-signature:
     # Production certificate check on explicitly authorized same-repository validation branches only.
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'security/v2.1.6' || github.head_ref == 'release/3.0.5-miaocards-meteo')
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'security/v2.1.6' || github.head_ref == 'release/3.0.5-miaocards-meteo' || github.head_ref == 'release/3.0.6-miaocoins')
     needs: web-android
     runs-on: ubuntu-latest
     permissions: {}

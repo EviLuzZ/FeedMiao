@@ -29,3 +29,13 @@ test('weather hook schedules against cache expiry and cleans up on visibility, n
   assert.match(source,/controller\.abort\(\);window\.clearTimeout\(timer\);window\.clearTimeout\(requestTimeout\)/);
   assert.match(source,/busy=false;\s*if\(!controller\.signal\.aborted\)void refresh\(\)/);
 });
+
+test('forecast filters out yesterday using the device calendar day, without a network request',async()=>{
+ const {localWeatherDate,localWeatherDayDelay,upcomingWeatherDays}=await import('../src/lib/miaoWeather.ts');
+ const dates=['2027-01-01','2027-01-02','2027-01-03','2027-01-04','2027-01-05'].map(date=>({date,min:1,max:10,code:0}));
+ const midnight=new Date(2027,0,2,0,0,0);
+ assert.equal(localWeatherDate(midnight),'2027-01-02');
+ assert.deepEqual(upcomingWeatherDays(dates,localWeatherDate(midnight)).map(d=>d.date),['2027-01-02','2027-01-03','2027-01-04','2027-01-05']);
+ assert.equal(localWeatherDayDelay(new Date(2027,0,1,23,59,59)),1100);
+ assert.deepEqual(upcomingWeatherDays(dates,'2027-01-06'),[]);
+});

@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {CloudSun,MapPin,Search,Wind,X} from 'lucide-react';
 import {useBackHandler} from '../lib/backNavigation';
 import {nativeServices,isNativeAndroid} from '../lib/nativeServices';
-import {approximatePlace,fetchWeather,loadWeatherPlace,readWeatherCache,saveWeatherPlace,searchWeatherPlaces,weatherErrorLabel,weatherMascot,writeWeatherCache,loadWeatherAccountPrefs,setWeatherAccountSync,WEATHER_CHANGED,WEATHER_TTL,WeatherFetchError,weatherRefreshDelay,type WeatherErrorKind,type WeatherPlace,type WeatherSnapshot} from '../lib/miaoWeather';
+import {approximatePlace,fetchWeather,loadWeatherPlace,readWeatherCache,saveWeatherPlace,searchWeatherPlaces,weatherErrorLabel,weatherMascot,writeWeatherCache,loadWeatherAccountPrefs,setWeatherAccountSync,WEATHER_CHANGED,WEATHER_TTL,WeatherFetchError,weatherRefreshDelay,localWeatherDate,localWeatherDayDelay,upcomingWeatherDays,type WeatherErrorKind,type WeatherPlace,type WeatherSnapshot} from '../lib/miaoWeather';
 
 export function useMiaoWeather(){
   const [place,setPlace]=useState(loadWeatherPlace);
@@ -129,6 +129,14 @@ export function MiaoWeatherIcon({mascot,decorative=false}:{mascot:ReturnType<typ
 
 export function WeatherLiteDays({weather}:{weather:ReturnType<typeof useMiaoWeather>}){
   const s=weather.snapshot;
+  const [today,setToday]=useState(localWeatherDate);
+  useEffect(()=>{
+    let timer:number|undefined;
+    const update=()=>{window.clearTimeout(timer);setToday(localWeatherDate());if(document.visibilityState==='visible')timer=window.setTimeout(update,localWeatherDayDelay());};
+    update();window.addEventListener('focus',update);window.addEventListener('pageshow',update);document.addEventListener('visibilitychange',update);
+    return()=>{window.clearTimeout(timer);window.removeEventListener('focus',update);window.removeEventListener('pageshow',update);document.removeEventListener('visibilitychange',update);};
+  },[]);
+  const days=upcomingWeatherDays(s?.days,today);
   if(!weather.place)return null;
   if(!s?.days?.length){
     return <p className="text-xs text-pal-muted dark:text-pal-lilac">MiaoMeteo: {weather.error?`${weatherErrorLabel(weather.errorKind).toLowerCase()} · riprova più tardi`:'caricamento…'}</p>;
@@ -140,7 +148,8 @@ export function WeatherLiteDays({weather}:{weather:ReturnType<typeof useMiaoWeat
       <span className="inline-flex items-center gap-1"><Wind className="w-3.5 h-3.5" aria-hidden="true"/>Vento {Math.round(s.wind)} km/h</span>
       {stale&&<span>· {weather.error?`Non aggiornato (${weatherErrorLabel(weather.errorKind)})`:'Dati in cache'}</span>}
     </div>
-    <div className="grid grid-cols-5 gap-1 mt-2">{s.days.slice(0,5).map(d=><div key={d.date} className="text-center min-w-0 text-xs text-pal-deep dark:text-pal-mist"><div>{new Intl.DateTimeFormat('it-IT',{weekday:'short',timeZone:'UTC'}).format(new Date(d.date+'T12:00:00Z'))}</div><MiaoWeatherIcon mascot={weatherMascot(d.code,true,0)}/><div className="font-bold">{d.max}°</div><div className="text-pal-muted dark:text-pal-lilac">{d.min}°</div></div>)}</div>
+    <div className="grid grid-cols-5 gap-1 mt-2">{days.map(d=><div key={d.date} className="text-center min-w-0 text-xs text-pal-deep dark:text-pal-mist"><div>{new Intl.DateTimeFormat('it-IT',{weekday:'short',timeZone:'UTC'}).format(new Date(d.date+'T12:00:00Z'))}</div><MiaoWeatherIcon mascot={weatherMascot(d.code,true,0)}/><div className="font-bold">{d.max}°</div><div className="text-pal-muted dark:text-pal-lilac">{d.min}°</div></div>)}</div>
+    {!days.length&&<p className="text-xs text-pal-muted mt-2">Previsioni dei prossimi giorni non disponibili in cache.</p>}
     <p className="text-[10px] text-pal-muted dark:text-pal-lilac mt-2">MET Norway · CC BY 4.0 · Min/max stimati dai campioni, giorni UTC · {new Date(s.at).toLocaleString('it-IT')}{stale?' · Dati in cache':''}</p>
   </section>;
 }

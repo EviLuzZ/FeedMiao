@@ -204,6 +204,9 @@ test('WeatherLiteDays renders temperature, condition, wind, 5-day MiaoIcons, Lig
     const {WeatherLiteDays, WeatherInfo, WeatherLiteDialog, MiaoWeatherIcon} = await server.ssrLoadModule('/src/components/MiaoWeather.tsx');
     const place = approximatePlace('Sassari', 40.7, 8.6);
     const snap = validPayload(Date.now() - WEATHER_TTL - 10_000);
+    const now=new Date();
+    const date=(i)=>{const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
+    snap.days=snap.days.map((d,i)=>({...d,date:date(i)}));
 
     const cardHtml = renderToStaticMarkup(
       React.createElement(WeatherLiteDays, {
@@ -223,6 +226,10 @@ test('WeatherLiteDays renders temperature, condition, wind, 5-day MiaoIcons, Lig
     assert.match(cardHtml, /dark:text-pal-lilac/);
     assert.match(cardHtml, /Dati in cache/);
     assert.equal((cardHtml.match(/<img [^>]*width="192" height="192"/g)||[]).length,5);
+    const yesterday={...snap,days:snap.days.map((d,i)=>({...d,date:date(i-1)}))};
+    const shifted=renderToStaticMarkup(React.createElement(WeatherLiteDays,{weather:{place,snapshot:yesterday,error:false,errorKind:null,choose(){}}}));
+    assert.equal((shifted.match(/<img [^>]*width="192" height="192"/g)||[]).length,4);
+    assert.doesNotMatch(shifted,/miaometeo\/partly\.webp/);
     const dialogHtml = renderToStaticMarkup(React.createElement(WeatherLiteDialog, {
       weather: {place,snapshot:snap,error:false,errorKind:null,choose(){}},onClose(){}
     }));

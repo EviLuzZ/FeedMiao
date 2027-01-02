@@ -6,7 +6,7 @@ import {MainSectionHeader} from './MainSectionHeader';
 import {sectionIconClass,sectionTabClass,sectionTabsClass} from './SectionControls';
 import {claimQuest,levelOf,MAX_QUEST_LEVEL,MISSIONS,missionStatus,normalizeNickname,threshold,totalXP,validNickname,type Period} from '../lib/miaoQuest';
 import type {QuestController} from '../hooks/useMiaoQuest';
-import {addSandboxFragments,createQuestSandbox,sandboxXP,setSandboxLevel,setSandboxProfile,simulateSandboxReads,type QuestSandbox} from '../lib/miaoQuestSandbox';
+import {addSandboxCoins,createQuestSandbox,sandboxXP,setSandboxLevel,setSandboxProfile,simulateSandboxReads,type QuestSandbox} from '../lib/miaoQuestSandbox';
 import type {ChestState} from '../lib/miaoChest';
 
 const cardClass='rounded-2xl bg-white dark:bg-pal-dark-card border border-pal-lilac/60 dark:border-white/10 p-4 space-y-3';
@@ -43,9 +43,9 @@ function QuestSession({real}:{real:QuestController}){
  };
  const panel=<div className="rounded-2xl p-3 border border-amber-500/60 bg-amber-500/10 space-y-3" data-quest-sandbox>
   <div className="flex items-center justify-between gap-2"><strong className="flex items-center gap-1.5"><FlaskConical size={18}/> Modalità test</strong><button type="button" className={secondary} onClick={()=>setSandbox(null)}>Esci dal test</button></div>
-  <p className={muted}>XP, frammenti, carte e armature di prova sono temporanei. Non vengono salvati né sincronizzati.</p>
+  <p className={muted}>XP, MiaoCoins, carte e armature di prova sono temporanei. Non vengono salvati né sincronizzati.</p>
   <label className="flex items-center gap-2 text-sm font-medium justify-between">Livello di partenza<select aria-label="Livello di partenza" value={sandbox.baseLevel} onChange={e=>update(s=>setSandboxLevel(s,Number(e.target.value)))} className="min-h-11 rounded-xl border border-pal-lilac/60 dark:border-white/15 bg-white dark:bg-pal-dark-card px-3">{Array.from({length:MAX_QUEST_LEVEL},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select></label>
-  <div className="grid grid-cols-2 gap-2"><button type="button" className={secondary} onClick={()=>update(simulateSandboxReads)}>Simula 5 letture</button><button type="button" className={secondary} onClick={()=>update(addSandboxFragments)}>+1.000 frammenti</button></div>
+  <div className="grid grid-cols-2 gap-2"><button type="button" className={secondary} onClick={()=>update(simulateSandboxReads)}>Simula 5 letture</button><button type="button" className={secondary} onClick={()=>update(addSandboxCoins)}>+1.000 MiaoCoins</button></div>
   <button type="button" className={secondary+' w-full'} onClick={()=>{setSandbox(createQuestSandbox());setResetVersion(n=>n+1);}}>Azzera dati di prova</button>
  </div>;
  return <QuestContent key={'test:'+resetVersion} quest={testing} onTest={()=>setSandbox(null)} preview={{xp:sandboxXP(sandbox),chest:sandbox.chest,setChest:chest=>update(s=>({...s,chest})),panel}}/>;

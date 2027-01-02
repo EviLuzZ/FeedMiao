@@ -258,3 +258,28 @@ export function isWithinQuietHours(
   return current >= start || current < end;
 }
 
+
+/** Place up to two full-width banners after two visible modules, without splitting a pair of half-width modules. */
+export function todayAdLayout(half:readonly boolean[]){
+ const adAfter:number[]=[];
+ let start=0;
+ while(adAfter.length<2&&start+1<half.length){
+  let index=start+1;
+  if(half[index]){
+   let run=0;for(let i=index;i>=start&&half[i];i--)run++;
+   if(run%2===1&&half[index+1])index++;
+  }
+  adAfter.push(index);start=index+1;
+ }
+ const effectiveHalf=[...half];
+ for(let i=0;i<effectiveHalf.length;){
+  if(!effectiveHalf[i]){i++;continue;}
+  let j=i;
+  while(j<effectiveHalf.length&&effectiveHalf[j]){
+   const split=adAfter.includes(j);j++;if(split)break;
+  }
+  if((j-i)%2===1)effectiveHalf[j-1]=false;
+  i=j;
+ }
+ return {adAfter,effectiveHalf};
+}

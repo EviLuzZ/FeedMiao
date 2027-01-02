@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowRight, BarChart3, Bookmark, ChevronRight, MoreHorizontal, Newspaper, Play, RefreshCw, Rss, Search, Send, Settings, SlidersHorizontal, CloudSun } from 'lucide-react';
 import { recordScrollFrame } from '../lib/diagnosticCounters';
 import { useImageLoadingPolicy } from '../lib/performancePrefs';
-import { DASHBOARD_SECTION_META, PLATFORM_LABELS, selectDashboardArticles, summarizeFeedHealth, summarizeTodayNews, type DashboardPreferences, type DashboardSectionId, type DashboardPlatform, type NewsPlatform, type TodayHighlight } from '../lib/dashboardPrefs';
+import {todayAdLayout, DASHBOARD_SECTION_META, PLATFORM_LABELS, selectDashboardArticles, summarizeFeedHealth, summarizeTodayNews, type DashboardPreferences, type DashboardSectionId, type DashboardPlatform, type NewsPlatform, type TodayHighlight } from '../lib/dashboardPrefs';
 import { isTelegramFeedId } from '../lib/telegram';
 import { DashboardEditor } from './DashboardEditor';
 import { formatRelativeTimeIt, type Article, type FeedFetchStatus, type FeedSource } from '../types/feed';
@@ -200,26 +200,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     return null;
   };
   const visibleModules=prefs.sectionOrder.filter(id=>v[id]);
-  let adAfterIndex=visibleModules.length>2?1:-1;
-  if(adAfterIndex>=0&&prefs.sizes[visibleModules[adAfterIndex]]==='half'){
-    let run=0;
-    for(let i=adAfterIndex;i>=0&&prefs.sizes[visibleModules[i]]==='half';i--)run++;
-    if(run%2===1&&adAfterIndex+1<visibleModules.length&&prefs.sizes[visibleModules[adAfterIndex+1]]==='half'){
-      adAfterIndex++;
-    }
-  }
-  const effectiveHalf=visibleModules.map(id=>prefs.sizes[id]==='half');
-  for(let i=0;i<visibleModules.length;){
-    if(!effectiveHalf[i]){i++;continue;}
-    let j=i;
-    while(j<visibleModules.length&&effectiveHalf[j]){
-      const splitAfter=j===adAfterIndex;
-      j++;
-      if(splitAfter)break;
-    }
-    if((j-i)%2===1)effectiveHalf[j-1]=false;
-    i=j;
-  }
+  const {adAfter,effectiveHalf}=todayAdLayout(visibleModules.map(id=>prefs.sizes[id]==='half'));
   const headBtn='w-11 h-11 rounded-xl flex items-center justify-center text-pal-royal dark:text-pal-amethyst hover:bg-pal-lilac/25 dark:hover:bg-white/[0.06]';
   return <div className="space-y-1.5 pb-2">
     <MainSectionHeader title="Oggi" leading={<button type="button" aria-label="Apri MiaoMeteo" onClick={()=>setWeatherOpen(true)} className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl">{mascot?<MiaoWeatherIcon mascot={mascot} decorative/>:<CloudSun className="w-7 h-7 text-pal-royal dark:text-pal-amethyst"/>}</button>} actions={<> <button type="button" onClick={p.onOpenSearch} aria-label="Cerca in FeedMiao" className={headBtn}><Search className="w-5 h-5"/></button><button type="button" onClick={p.onOpenReadingStats} aria-label="Statistiche di lettura" className={headBtn}><BarChart3 className="w-5 h-5"/></button><button type="button" onClick={p.onOpenSettings} aria-label="Impostazioni" className={headBtn}><Settings className="w-5 h-5"/></button> </>} />
@@ -231,7 +212,7 @@ function TodayDashboard(p:TodayViewProps&{onCustomize:()=>void}) {
     </div>
     {!v.highlights&&warningDetails}
     <div className="grid grid-cols-2 gap-2 items-stretch">
-      {visibleModules.map((id,index)=><Fragment key={id}><div data-module={id} className={`min-w-0 ${effectiveHalf[index]?'col-span-1':'col-span-2'}`} style={{contentVisibility:'auto',containIntrinsicSize:'auto 180px'}}>{renderSection(id,effectiveHalf[index])}</div>{index===adAfterIndex&&<div className="col-span-2"><AdMobSlot placement="today"/></div>}</Fragment>)}
+      {visibleModules.map((id,index)=><Fragment key={id}><div data-module={id} className={`min-w-0 ${effectiveHalf[index]?'col-span-1':'col-span-2'}`} style={{contentVisibility:'auto',containIntrinsicSize:'auto 180px'}}>{renderSection(id,effectiveHalf[index])}</div>{adAfter.includes(index)&&<div className="col-span-2"><AdMobSlot placement="today"/></div>}</Fragment>)}
     </div>
     {!visibleModules.length&&<Empty>Nessun modulo visibile. Personalizza Oggi per aggiungerne uno.</Empty>}
 

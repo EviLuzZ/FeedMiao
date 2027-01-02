@@ -322,3 +322,15 @@ export async function fetchWeather(place:WeatherPlace,signal:AbortSignal,baseUrl
     if(inflightWeather.get(key)===task)inflightWeather.delete(key);
   }
 }
+
+/** The forecast dates are UTC calendar labels from the Worker; compare them to the local device day. */
+export function localWeatherDate(now=new Date()):string{
+ return String(now.getFullYear())+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+}
+export function localWeatherDayDelay(now=new Date()):number{
+ const tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+ return Math.max(1000,tomorrow.getTime()-now.getTime()+100);
+}
+export function upcomingWeatherDays(days:readonly ForecastDay[]|undefined,today=localWeatherDate()):ForecastDay[]{
+ return [...(days??[])].filter(d=>d.date>=today).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,5);
+}

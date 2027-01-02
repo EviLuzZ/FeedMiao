@@ -24,7 +24,7 @@ try {
   const {MainSectionHeader}=await server.ssrLoadModule('/src/components/MainSectionHeader.tsx');
   const {SourcesHubView}=await server.ssrLoadModule('/src/components/SourcesHubView.tsx');
   const {MiaoAlbum}=await server.ssrLoadModule('/src/components/MiaoChest.tsx');
-  const album=renderToStaticMarkup(React.createElement(MiaoAlbum,{state:{opened:{},crafts:[],fragments:0,counts:{1:3,2:3,3:1,4:1,5:1,6:2,7:1,8:2,9:1,11:2,20:1,21:1,30:1}},onRecycle(){}}));
+  const album=renderToStaticMarkup(React.createElement(MiaoAlbum,{state:{opened:{},crafts:[],coins:0,counts:{1:3,2:3,3:1,4:1,5:1,6:2,7:1,8:2,9:1,11:2,20:1,21:1,30:1}},onRecycle(){}}));
 
   const hub=renderToStaticMarkup(React.createElement(SourcesHubView,{activeTab:'rss',feeds:[{id:'one',enabled:true}],feedStatuses:{},telegramCount:2,youtubeCount:3,onChangeTab(){},onRetryFeeds(){},renderRss:()=>null,renderTelegram:()=>null,renderYouTube:()=>null}));
   const cssFiles=readdirSync('dist/assets').filter(name=>name.endsWith('.css'));
@@ -146,7 +146,7 @@ try {
     window.checkQuestSandbox=()=>{
       const host=document.getElementById('quest-live-fixture');
       const root=createRoot(host), scope='browser-test-real';
-      const original=JSON.stringify({...blankChest(),fragments:7});
+      const original=JSON.stringify({opened:{},crafts:[],fragments:7,counts:{}});
       localStorage.setItem(chestStorageKey(scope),original);
       const real=setQuestProfile(blankQuest(),'Miao Reale');
       const before=JSON.stringify(real);let realWrites=0,localWrites=0;
@@ -168,32 +168,32 @@ try {
        click(button('Livello 100'));check(button('Livello 100').getAttribute('aria-pressed')==='true','High avatar not selectable');
        click(textButton('Carte'));
        const shop=host.querySelector('[data-miao-chest-shop]');
-       check(shop&&shop.querySelectorAll('img').length===4&&host.querySelector('[aria-label="1000 frammenti"]'),'Shop not initialized');
+       check(shop&&shop.querySelectorAll('img[src^="/miaochests/"]').length===4&&host.querySelector('[aria-label="1000 MiaoCoins"]'),'Shop not initialized');
        for(const width of [280,320,384,480]){
         host.style.width=width+'px';
-        const imgs=Array.from(shop.querySelectorAll('img')).map(i=>i.getBoundingClientRect());
+        const imgs=Array.from(shop.querySelectorAll('img[src^="/miaochests/"]')).map(i=>i.getBoundingClientRect());
         const bounds=shop.getBoundingClientRect();
         check(imgs.every(i=>i.left>=bounds.left-1&&i.right<=bounds.right+1&&Math.abs(i.width-i.height)<1),'Chest art overflow '+width);
         check(Math.abs(imgs[0].top-imgs[1].top)<1&&Math.abs(imgs[2].top-imgs[3].top)<1,'Chest grid not aligned '+width);
        }
-       click(button('Acquista forziere Raro · 25 frammenti'));
-       check(host.querySelector('[aria-label="1000 frammenti"]'),'Fragments spent before confirmation');
+       click(button('Acquista forziere Raro · 50 MiaoCoins'));
+       check(host.querySelector('[aria-label="1000 MiaoCoins"]'),'Fragments spent before confirmation');
        click(button('Conferma acquisto Raro'));
-       check(host.querySelector('[aria-label="975 frammenti"]')&&host.textContent.includes('Hai trovato:'),'Chest purchase not credited');
+       check(host.querySelector('[aria-label="950 MiaoCoins"]')&&host.textContent.includes('Hai trovato:'),'Chest purchase not credited');
        for(const group of host.querySelectorAll('[data-miao-category]'))group.open=true;
        const owned=host.querySelector('button[data-miao-card-art]:not(:disabled)');
        check(owned,'No owned card to preview');click(owned);
        const preview=host.querySelector('dialog[open] [data-miao-card-preview]');
        check(preview&&preview.getBoundingClientRect().width>owned.getBoundingClientRect().width,'Card preview not enlarged');
        click(button('Chiudi anteprima'));check(!host.querySelector('dialog[open]'),'Card preview did not close');
-       click(textButton('+1.000 frammenti'));check(host.querySelector('[aria-label="1975 frammenti"]'),'Sandbox top-up failed');
+       click(textButton('+1.000 MiaoCoins'));check(host.querySelector('[aria-label="1950 MiaoCoins"]'),'Sandbox top-up failed');
        click(textButton('Esci dal test'));
        check(!host.querySelector('[data-quest-sandbox]')&&host.textContent.includes('Miao Reale'),'Real profile not restored');
        click(textButton('Carte'));
-       check(host.querySelector('[aria-label="7 frammenti"]'),'Real album was changed');
+       check(host.querySelector('[aria-label="7 MiaoCoins"]'),'Real album was changed');
        check(localWrites===0&&realWrites===0&&JSON.stringify(real)===before&&localStorage.getItem(chestStorageKey(scope))===original,'Sandbox leaked changes');
        click(button('Attiva modalità test'));click(textButton('Carte'));
-       check(host.querySelector('[aria-label="1000 frammenti"]'),'Re-entering test did not reset the sandbox');
+       check(host.querySelector('[aria-label="1000 MiaoCoins"]'),'Re-entering test did not reset the sandbox');
       }finally{Storage.prototype.setItem=storageSet;flushSync(()=>root.unmount());localStorage.removeItem(chestStorageKey(scope));}
     };
     const root=createRoot(document.getElementById('search-fixture'));

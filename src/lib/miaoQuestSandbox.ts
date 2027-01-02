@@ -4,7 +4,7 @@ import {blankChest,type ChestState} from './miaoChest.ts';
 
 export type QuestSandbox={baseLevel:number;quest:QuestState;chest:ChestState;sequence:number};
 export function createQuestSandbox():QuestSandbox {
- return {baseLevel:1,quest:setQuestProfile(blankQuest(),'Miao Test'),chest:{...blankChest(),fragments:1000},sequence:0};
+ return {baseLevel:1,quest:setQuestProfile(blankQuest(),'Miao Test'),chest:{...blankChest(),coins:1000},sequence:0};
 }
 export function sandboxXP(s:QuestSandbox){return threshold(s.baseLevel)+totalXP(s.quest);}
 export function sandboxLevel(s:QuestSandbox){return levelOf(sandboxXP(s));}
@@ -26,6 +26,6 @@ export function simulateSandboxReads(s:QuestSandbox,now=new Date()):QuestSandbox
  }
  return {...s,quest:claimReadyQuests(quest,now),sequence:s.sequence+5};
 }
-export function addSandboxFragments(s:QuestSandbox):QuestSandbox{
- return {...s,chest:{...s.chest,fragments:Math.min(100000,s.chest.fragments+1000)}};
+export function addSandboxCoins(s:QuestSandbox):QuestSandbox{
+ return {...s,chest:{...s.chest,coins:Math.min(100000,s.chest.coins+1000)}};
 }

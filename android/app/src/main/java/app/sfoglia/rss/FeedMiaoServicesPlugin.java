@@ -186,6 +186,16 @@ public class FeedMiaoServicesPlugin extends Plugin {
         return production() && trustedLocalPage();
     }
     private boolean trustedLocalPage() {
+        // Capacitor plugin methods may run on its worker thread; all WebView
+        // access must run on the UI looper. A stalled or destroyed view is
+        // rejected without bypassing the origin check or blocking the UI.
+        final Handler main = new Handler(Looper.getMainLooper());
+        return WebViewThreadGate.check(Looper.myLooper() == Looper.getMainLooper(),
+            command -> { if (!main.post(command)) throw new IllegalStateException("UI unavailable"); },
+            this::trustedLocalPageOnUi, 2000);
+    }
+    private boolean trustedLocalPageOnUi() {
+        if (Looper.myLooper() != Looper.getMainLooper()) return false;
         if (getBridge() == null || getBridge().getWebView() == null) return false;
         String url = getBridge().getWebView().getUrl();
         if (url == null) return false;

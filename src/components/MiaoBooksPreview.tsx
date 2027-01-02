@@ -6,14 +6,14 @@ import {MiaoBooksLibrary} from './MiaoBooksLibrary';
 import {forgetBookCover} from './MiaoBookCover';
 import {MiaoBooksGuide} from './MiaoBooksGuide';
 import {MiaoPdfText} from './MiaoPdfText';
-import {demoEpubBytes,parseEpub} from '../lib/miaoEpub';
+import {parseEpub} from '../lib/miaoEpub';
 import {MiaoPdfPage} from './MiaoPdfPage';
 import {MAX_PDF_BYTES,openPdf,putPdf,readPdf,removePdf} from '../lib/miaoPdf';
 import {useMiaoBooksSync} from '../hooks/useMiaoBooksSync';
 import {createQuestReadingClock} from '../lib/miaoQuest';
 import {nativeServices} from '../lib/nativeServices';
 import {useBackHandler} from '../lib/backNavigation';
-import {DEMO_BOOKS,THEMES,initialBookState,normalizeBookState,progressFor,advanceBookPage,markBookOpened,setBookStatus,editImportedBook,deleteImportedBook,toggleBookMark,importTextBook,createPdfBook,createEpubBook,readingGesture,booksGuideSeen,type Book,type BookState,type ReaderTheme} from '../lib/miaoBooks';
+import {THEMES,initialBookState,normalizeBookState,progressFor,advanceBookPage,markBookOpened,setBookStatus,editImportedBook,deleteImportedBook,toggleBookMark,importTextBook,createPdfBook,createEpubBook,readingGesture,booksGuideSeen,type Book,type BookState,type ReaderTheme} from '../lib/miaoBooks';
 const key='feedmiao_miaobooks_preview_v1';
 function load(){try{return normalizeBookState(JSON.parse(localStorage.getItem(key)||'null'));}catch{return initialBookState();}}
 export function MiaoBooksPreview({onClose,embedded=false,onQuestReading,cloudUid=null,cloudAllowed=false}:{onClose:()=>void;embedded?:boolean;cloudUid?:string|null;cloudAllowed?:boolean;onQuestReading?:(bookId:string,segment:number,seconds:number)=>void}){
@@ -27,14 +27,14 @@ export function MiaoBooksPreview({onClose,embedded=false,onQuestReading,cloudUid
  const [folderLinked,setFolderLinked]=useState(false);
  const importBusy=useRef(false),alive=useRef(true),scrollFrame=useRef(0),gesture=useRef<{id:number;x:number;y:number;start:number;scroll:number;max:number}|null>(null);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;cancelAnimationFrame(scrollFrame.current);};},[]);
- const all=[...DEMO_BOOKS,...state.imports],book=all.find(b=>b.id===selected),progress=book?progressFor(state,book):undefined,theme=THEMES[state.theme];
+ const book=state.imports.find(b=>b.id===selected),progress=book?progressFor(state,book):undefined,theme=THEMES[state.theme];
  useEffect(()=>{const modal=ref.current;if(modal&&(!embedded||book)&&!modal.open)modal.showModal();return()=>{if(modal?.open)modal.close();};},[embedded,!!book]);
  useEffect(()=>{if(book&&!guideShown.current&&!booksGuideSeen()){guideShown.current=true;setGuideOpen(true);}},[book?.id]);
  useEffect(()=>{
   setPdf(null);setPdfError('');setEpubPages(null);setEpubError('');
   if(!book)return;
   if(book.format==='epub'){
-   let active=true;void (async()=>{try{const bytes=book.id==='epub-demo'?demoEpubBytes():await readPdf(book.id);const parsed=parseEpub(bytes);if(active)setEpubPages(parsed.pages);}catch{if(active)logAppError({source:'ui',message:'MiaoBooks: apertura EPUB non riuscita',localOnly:true});if(active)setEpubError('EPUB non disponibile, danneggiato o protetto.');}})();return()=>{active=false;};
+   let active=true;void (async()=>{try{const bytes=await readPdf(book.id);const parsed=parseEpub(bytes);if(active)setEpubPages(parsed.pages);}catch{if(active)logAppError({source:'ui',message:'MiaoBooks: apertura EPUB non riuscita',localOnly:true});if(active)setEpubError('EPUB non disponibile, danneggiato o protetto.');}})();return()=>{active=false;};
   }
   if(book.format!=='pdf')return;
   let active=true;let close:(()=>Promise<void>)|undefined;

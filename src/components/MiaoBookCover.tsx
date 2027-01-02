@@ -1,10 +1,9 @@
 import { useEffect,useRef,useState } from 'react';
-import { BookOpen, Moon, Waves, Sparkles, Flower2, Compass, Mountain, LibraryBig } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import type { Book } from '../lib/miaoBooks';
 import { extractEpubCover } from '../lib/miaoEpub';
 import { openPdf,readPdf,readCachedBookCover,putCachedBookCover,removeCachedBookCover } from '../lib/miaoPdf';
 
-const demoIcons={sakura:Flower2,neon:Sparkles,arcana:LibraryBig,vesper:Moon,kumo:Waves,luna:Moon,'epub-demo':Compass,'pdf-demo':Mountain};
 const canceled=new Set<string>();
 let queue:Promise<unknown>=Promise.resolve();
 const pending=new Map<string,Promise<Blob|null>>();
@@ -12,7 +11,7 @@ const canvasBlob=(canvas:HTMLCanvasElement)=>new Promise<Blob|null>(resolve=>can
 async function thumbnail(book:Book):Promise<Blob|null>{
  if(canceled.has(book.id))return null;
  const cached=await readCachedBookCover(book.id).catch(()=>undefined);if(cached instanceof Blob&&cached.size<=1024*1024)return cached;
- if(!book.format||book.id==='epub-demo')return null;
+ if(!book.format)return null;
  const bytes=await readPdf(book.id);
  const canvas=document.createElement('canvas');
  try{
@@ -40,6 +39,6 @@ export function MiaoBookCover({book}:{book:Book}){
  const [url,setUrl]=useState<string|null>(null),[near,setNear]=useState(false);const host=useRef<HTMLDivElement>(null);
  useEffect(()=>{const el=host.current;if(!el)return;if(typeof IntersectionObserver==='undefined'){setNear(true);return;}const o=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){setNear(true);o.disconnect();}},{root:el.closest('[data-miao-library-scroll]'),rootMargin:'250px'});o.observe(el);return()=>o.disconnect();},[]);
  useEffect(()=>{let active=true,own:string|undefined;setUrl(null);if(book.format&&near){void getCover(book).then(blob=>{if(active&&blob){own=URL.createObjectURL(blob);setUrl(own);}});}return()=>{active=false;if(own)URL.revokeObjectURL(own);};},[book.id,book.format,near]);
- const Icon=demoIcons[book.id as keyof typeof demoIcons]??BookOpen;
- return <div ref={host} className="absolute inset-0 block">{url?<img src={url} alt="" draggable={false} loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-contain bg-pal-dark-bg"/>:<div className="absolute inset-0 flex flex-col items-center justify-between gap-1 px-2 py-3 text-white text-center overflow-hidden" style={{background:'linear-gradient(155deg,'+book.palette+',#211b31)'}}><div className="absolute inset-[5px] rounded-sm border border-white/30 pointer-events-none"/><span className="relative text-[9px] uppercase tracking-wider opacity-80">{book.format?.toUpperCase()??'MiaoStories'}</span><Icon className="relative w-[34%] h-[27%] shrink-0" strokeWidth={1.3}/><strong className="relative font-editorial text-[clamp(11px,3.55vw,19px)] leading-tight line-clamp-4 break-words max-w-full">{book.title}</strong><span className="relative text-[9px] opacity-80">MiaoBooks</span></div>}</div>;
+ const Icon=BookOpen;
+ return <div ref={host} className="absolute inset-0 block">{url?<img src={url} alt="" draggable={false} loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-contain bg-pal-dark-bg"/>:<div className="absolute inset-0 flex flex-col items-center justify-between gap-1 px-2 py-3 text-white text-center overflow-hidden" style={{background:'linear-gradient(155deg,'+book.palette+',#211b31)'}}><div className="absolute inset-[5px] rounded-sm border border-white/30 pointer-events-none"/><span className="relative text-[9px] uppercase tracking-wider opacity-80">{book.format?.toUpperCase()??'TXT'}</span><Icon className="relative w-[34%] h-[27%] shrink-0" strokeWidth={1.3}/><strong className="relative font-editorial text-[clamp(11px,3.55vw,19px)] leading-tight line-clamp-4 break-words max-w-full">{book.title}</strong><span className="relative text-[9px] opacity-80">MiaoBooks</span></div>}</div>;
 }

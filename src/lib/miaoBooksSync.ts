@@ -1,9 +1,9 @@
-import {DEMO_BOOKS,progressFor,bookStatus,type BookState,type BookReadingStatus,type ReaderTheme,type ReadingMode} from './miaoBooks.ts';
+import {progressFor,bookStatus,type BookState,type BookReadingStatus,type ReaderTheme,type ReadingMode} from './miaoBooks.ts';
 type Meta={page:number;marks:number[];status:BookReadingStatus;title?:string;collection?:string};
 type Prefs={theme:ReaderTheme;fontSize:number;mode:ReadingMode;pdfLayout:'text'|'original'};
 export type BooksCloud={books:Record<string,Meta>;prefs?:Prefs};
 export type BooksPatch={id?:string;seed?:Meta;page?:number;status?:BookReadingStatus;add?:number[];remove?:number[];title?:string;collection?:string;prefs?:Prefs};
-const safeId=(id:string)=>DEMO_BOOKS.some(b=>b.id===id)||/^(pdf|epub|txt)-[a-f0-9-]{36}$/.test(id);
+const safeId=(id:string)=>/^(pdf|epub|txt)-[a-f0-9-]{36}$/.test(id);
 const obj=(x:unknown):Record<string,unknown>=>x&&typeof x==='object'&&!Array.isArray(x)?x as Record<string,unknown>:{};
 const integer=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>=0&&v<2500;
 const status=(v:unknown):v is BookReadingStatus=>v==='unread'||v==='reading'||v==='read';
@@ -27,11 +27,11 @@ export function mergeBooksPatches(remote:BooksCloud,patches:readonly BooksPatch[
  return normalizeBooksCloud(result);
 }
 const bookPrefs=(s:BookState):Prefs=>({theme:s.theme,fontSize:s.fontSize,mode:s.mode,pdfLayout:s.pdfLayout});
-export function seedBooks(s:BookState):BooksPatch[]{return [...DEMO_BOOKS,...s.imports].filter(b=>s.progress[b.id]||s.imports.some(x=>x.id===b.id)).map(b=>({id:b.id,seed:{...progressFor(s,b),status:bookStatus(s,b),...(s.imports.some(x=>x.id===b.id)?{title:b.title,collection:b.collection}:{})}}));}
+export function seedBooks(s:BookState):BooksPatch[]{return s.imports.map(b=>({id:b.id,seed:{...progressFor(s,b),status:bookStatus(s,b),title:b.title,collection:b.collection}}));}
 export function diffBooks(before:BookState,after:BookState):BooksPatch[]{
  const out:BooksPatch[]=[];if(JSON.stringify(bookPrefs(before))!==JSON.stringify(bookPrefs(after)))out.push({prefs:bookPrefs(after)});
- for(const b of [...DEMO_BOOKS,...after.imports]){
-  const old=[...DEMO_BOOKS,...before.imports].find(x=>x.id===b.id),a=progressFor(before,b),z=progressFor(after,b);
+ for(const b of after.imports){
+  const old=before.imports.find(x=>x.id===b.id),a=progressFor(before,b),z=progressFor(after,b);
   if(!old){out.push({id:b.id,seed:{...z,status:bookStatus(after,b),title:b.title,collection:b.collection}});continue;}
   const add=z.marks.filter(m=>!a.marks.includes(m)),remove=a.marks.filter(m=>!z.marks.includes(m));
   const p:BooksPatch={id:b.id,...(a.page!==z.page?{page:z.page}:{}),...(bookStatus(before,b)!==bookStatus(after,b)?{status:bookStatus(after,b)}:{}),...(add.length?{add}:{}),...(remove.length?{remove}:{}),...(old.title!==b.title?{title:b.title}:{}),...(old.collection!==b.collection?{collection:b.collection}:{})};
@@ -41,6 +41,6 @@ export function diffBooks(before:BookState,after:BookState):BooksPatch[]{
 }
 export function applyBooksCloud(local:BookState,cloud:BooksCloud):BookState{
  const next={...local,...cloud.prefs,progress:{...local.progress},imports:local.imports.map(b=>{const m=cloud.books[b.id];return m?{...b,title:m.title??b.title,collection:m.collection??b.collection}:b;})};
- for(const b of [...DEMO_BOOKS,...next.imports]){const m=cloud.books[b.id];if(m)next.progress[b.id]={page:Math.min(b.pages.length-1,m.page),marks:m.marks.filter(n=>n<b.pages.length),status:m.status};}
+ for(const b of next.imports){const m=cloud.books[b.id];if(m)next.progress[b.id]={page:Math.min(b.pages.length-1,m.page),marks:m.marks.filter(n=>n<b.pages.length),status:m.status};}
  return next;
 }
